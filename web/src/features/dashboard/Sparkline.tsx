@@ -1,18 +1,8 @@
-import type { ApiSchemas } from "@/lib/api";
+import type { SparklineBucketDTO } from "./helpers";
 
-type SparklineBucketDTO = ApiSchemas["SparklineBucketDTO"];
-
-export interface SparklineProps {
-  buckets: SparklineBucketDTO[];
-}
-
-export function Sparkline({ buckets }: SparklineProps) {
-  if (!buckets || buckets.length === 0) {
-    return (
-      <div className="flex h-10 items-center text-xs text-muted-foreground">
-        No 24h traffic recorded
-      </div>
-    );
+export function Sparkline({ buckets }: { buckets: SparklineBucketDTO[] }) {
+  if (!buckets || buckets.every((bucket) => bucket.total === 0)) {
+    return null;
   }
 
   const width = 180;
@@ -26,12 +16,14 @@ export function Sparkline({ buckets }: SparklineProps) {
       viewBox={`0 0 ${width} ${height}`}
       className="h-9 w-full max-w-[180px] overflow-visible"
       role="img"
-      aria-label="24-hour tool calls and errors sparkline"
+      aria-label="Calls per hour in the last 24 hours"
     >
       {buckets.map((bucket, idx) => {
         const x = idx * step;
         const totalHeight =
-          bucket.total > 0 ? Math.max(3, (bucket.total / maxTotal) * (height - 4)) : 1.5;
+          bucket.total > 0
+            ? Math.max(3, (bucket.total / maxTotal) * (height - 4))
+            : 1.5;
         const totalY = height - totalHeight;
         const errorCount = bucket.errors + bucket.denied;
         const errorHeight =
@@ -41,7 +33,7 @@ export function Sparkline({ buckets }: SparklineProps) {
         return (
           <g key={bucket.hour_utc || idx}>
             <title>
-              {`${bucket.hour_utc}: ${bucket.total} calls, ${bucket.errors} errors, ${bucket.denied} denied`}
+              {`${bucket.hour_utc}: ${bucket.total} calls, ${errorCount} did not work`}
             </title>
             <rect
               x={x}
