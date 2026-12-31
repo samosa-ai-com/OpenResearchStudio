@@ -4,6 +4,12 @@ name: Docker image
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build and push (e.g. v0.23.0)"
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -11,22 +17,26 @@ permissions:
 
 jobs:
   image:
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: [self-hosted, Linux, X64, docker-node]
     timeout-minutes: 30
     env:
       IMAGE: ghcr.io/samosa-ai-com/openresearchstudio
-      TAG: ${{ github.event.release.tag_name }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
 
       - name: Build and push
         env:
           ORS_BUILD_TELEMETRY_URL: ${{ secrets.TELEMETRY_URL }}
           ORS_BUILD_TELEMETRY_KEY: ${{ secrets.TELEMETRY_KEY }}
         run: |
+          if [ -z "$TAG" ]; then
+            echo "Missing release tag" >&2
+            exit 1
+          fi
           # Keep the registry sign-in out of the self-hosted machine's own Docker settings.
           DOCKER_CONFIG="$(mktemp -d)"
           export DOCKER_CONFIG
@@ -38,7 +48,7 @@ jobs:
               --secret id=telemetry_key,env=ORS_BUILD_TELEMETRY_KEY
             )
           fi
-          DOCKER_BUILDKIT=1 docker build "${SECRET_ARGS[@]}" --tag "$IMAGE:${TAG#v}" --tag "$IMAGE:latest" .
+          DOCKER_BUILDKIT=1 docker build --progress=plain "${SECRET_ARGS[@]}" --tag "$IMAGE:${TAG#v}" --tag "$IMAGE:latest" .
           echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           docker push "$IMAGE:${TAG#v}"
           docker push "$IMAGE:latest"
