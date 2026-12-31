@@ -20,7 +20,7 @@ test("all OpenResearchStudio desktop screens & flows work end-to-end with zero c
   // 1. Projects page + first-run Terms & Privacy dialog + Ask Agent prompt + create project
   await page.goto("/");
   const firstRunDialog = page.getByTestId("first-run-privacy-dialog");
-  if (await firstRunDialog.isVisible({ timeout: 3000 }).catch(() => false)) {
+  if (await firstRunDialog.waitFor({ timeout: 5000 }).then(() => true, () => false)) {
     await page.getByTestId("first-run-accept-btn").click();
     await expect(firstRunDialog).toBeHidden();
   }
@@ -54,9 +54,9 @@ test("all OpenResearchStudio desktop screens & flows work end-to-end with zero c
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
-  // 3. Files & Universal Anchored Comments (text + click-to-pin SVG figure)
+  // 3. Files & Comments (text + click-to-pin SVG figure)
   await page.goto("/projects/demo-gait-study/files");
-  await expect(page.getByRole("heading", { name: /Files & Universal Anchored Comments/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Files & Comments", level: 1 })).toBeVisible();
   await page.getByTestId("comment-body-input").fill("Check method rationale here");
   await page.getByTestId("comment-submit-btn").click();
   await expect(page.getByText("Check method rationale here").first()).toBeVisible();
@@ -92,19 +92,19 @@ test("all OpenResearchStudio desktop screens & flows work end-to-end with zero c
 
   // 5. Literature & Paywall Queue
   await page.goto("/projects/demo-gait-study/literature");
-  await expect(page.getByRole("heading", { name: /Literature & Shared PDF Library/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Literature", level: 1 })).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/05-literature.png`, fullPage: true });
 
   // 6. Journal & Submission Readiness
   await page.goto("/projects/demo-gait-study/submission");
-  await expect(page.getByRole("heading", { name: /Journal & Submission Readiness/ })).toBeVisible();
-  await page.getByRole("button", { name: "Run 5 Auditors" }).click();
+  await expect(page.getByRole("heading", { name: "Submission", level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: /Run .*Auditors/ }).click();
   await expect(page.getByText("citation_verifier").first()).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/06-submission.png`, fullPage: true });
 
-  // 7. Skills & Memory Hub — English-only default, click-to-open SkillDetailDrawer, NO Model Presets here
+  // 7. Skills & Memory — English-only default, click-to-open SkillDetailDrawer, NO Model Presets here
   await page.goto("/hub");
-  await expect(page.getByRole("heading", { name: /Skills & Memory Hub/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Skills & Memory", level: 1 })).toBeVisible();
   await expect(page.getByText(/Model Endpoint Presets/)).toHaveCount(0);
   await page.getByTestId("skills-search-input").fill("leakage");
   await expect(page.getByText("leakage-free-ml-training").first()).toBeVisible();

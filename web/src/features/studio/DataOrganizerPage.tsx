@@ -145,16 +145,16 @@ const PRIVACY_TIERS: Array<{
   {
     value: "deidentified",
     label: "deidentified",
-    summary: "Leak-scanned, safe for ZDR",
+    summary: "Checked for personal details",
     tooltip:
-      "De-identified research data scanned for direct identifiers. Safe for Zero Data Retention (ZDR) cloud endpoints and local models.",
+      "Research data checked for names and other direct identifiers. Local models may read it, and so may cloud services that keep nothing (zero data retention).",
   },
   {
     value: "restricted-phi",
     label: "restricted-phi",
-    summary: "Hard MCP egress block",
+    summary: "Agents cannot send it out",
     tooltip:
-      "Protected health information or sensitive participant data. MCP strictly blocks external cloud egress; local or BAA-covered models only.",
+      "Health information or other sensitive data about participants. The studio blocks agents from sending it out. Only local models, or services covered by a BAA, may read it.",
   },
 ];
 
@@ -443,12 +443,12 @@ export default function DataOrganizerPage() {
               Data {activeProj ? `— ${activeProj.name}` : "(All Projects)"}
             </h1>
             <InfoTooltip
-              title="Zero-Copy & Privacy Governance"
-              content="Register datasets via browser upload or workstation browsing. Studio hashes every dataset with SHA-256, scans column headers for PHI, and enforces privacy tiers at the MCP gateway."
+              title="How your data is protected"
+              content="The studio takes a fingerprint of every dataset, so a later change is noticed. It checks column names for patient data, and agents can read only what the privacy level allows."
             />
           </div>
           <p className="max-w-2xl text-sm text-muted-foreground">
-            Upload from your browser, browse workstation files zero-copy, or drag dataset cards onto any project below to reassign without duplication.
+            Upload files, or link files that are already on this computer without copying them. Drag a dataset onto a project to move it there.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -555,7 +555,7 @@ export default function DataOrganizerPage() {
                 : "Drop CSV, TSV, ZIP, EDF, or media files here"}
             </p>
             <p className="mt-1 max-w-lg text-xs text-muted-foreground">
-              Files are hashed with SHA-256 and scanned for PHI headers before being exposed to connected agents.
+              Column names are checked for patient data before any agent can see the files.
             </p>
 
             <input
@@ -593,9 +593,9 @@ export default function DataOrganizerPage() {
           </div>
 
           <p className="text-xs text-muted-foreground">
-            Uploads from your browser always create a managed copy (with SHA-256 & PHI scan). Use{" "}
+            Uploading always makes a copy. Use{" "}
             <strong className="font-medium text-foreground">Browse Workstation Files & Folders</strong>{" "}
-            to choose Link Zero-Copy vs Managed Copy.
+            if you would rather link the original.
           </p>
         </CardContent>
       </Card>
@@ -1063,7 +1063,7 @@ export default function DataOrganizerPage() {
             </div>
             <h2 className="text-sm font-semibold">No datasets registered yet</h2>
             <p className="mt-1 max-w-md text-xs text-muted-foreground">
-              Drop files above, click Upload from This Device, or browse workstation folders to register data with SHA-256 tracking and PHI scanning.
+              Drop files above, click Upload from This Device, or browse the folders of this computer.
             </p>
           </CardContent>
         </Card>
@@ -1137,7 +1137,7 @@ export default function DataOrganizerPage() {
                           if (ds.privacy_tier === "restricted-phi" && next !== "restricted-phi") {
                             const answer = await askForText({
                               title: `Downgrade "${ds.name}" to ${next}?`,
-                              body: "It is marked restricted-phi now. Your rationale is logged in the audit attestations.",
+                              body: "It is marked restricted-phi now. Your reason is kept in the audit log.",
                               confirmLabel: "Downgrade",
                               danger: true,
                               input: { label: "Brief rationale" },
@@ -1170,7 +1170,7 @@ export default function DataOrganizerPage() {
                       files · {formatBytes(ds.size_bytes)}
                     </span>
                     <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">
-                      SHA-256: {ds.sha256_root.slice(0, 12)}…
+                      Fingerprint {ds.sha256_root.slice(0, 12)}…
                     </code>
                   </div>
 
@@ -1771,7 +1771,7 @@ export default function DataOrganizerPage() {
                         <span>Import Managed Copy</span>
                       </div>
                       <span className="text-xs leading-snug text-muted-foreground">
-                        Isolated copy inside Studio with SHA-256 hash & upload attestation.
+                        A separate copy inside the studio. The original stays as it is.
                       </span>
                     </button>
                   </div>

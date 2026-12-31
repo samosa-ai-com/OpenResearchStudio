@@ -391,15 +391,15 @@ export default function LiteraturePage() {
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-semibold tracking-tight">
-              Literature & Shared PDF Library
+              Literature
             </h1>
             <InfoTooltip
-              title="SHA-256 Global PDF Deduplication"
-              content="Every uploaded or open-access PDF is hashed with SHA-256 and stored once in Studio's shared library. Projects link to PDFs via lightweight symlinks so identical papers are never duplicated across studies."
+              title="One copy of every PDF"
+              content="Every PDF is stored once in a library that all your projects share. A project only links to it, so the same paper never takes up space twice."
             />
           </div>
           <p className="max-w-2xl text-sm text-muted-foreground">
-            OpenAlex + Europe PMC/PubMed + arXiv backbone. PDFs are SHA-256 deduplicated once globally and symlinked into each project.
+            Search OpenAlex, Europe PMC, PubMed and arXiv, and collect the PDFs of the papers you need.
           </p>
         </div>
         <AgentPromptButton
@@ -750,8 +750,8 @@ export default function LiteraturePage() {
               <BookOpen className="h-4 w-4 text-primary" aria-hidden="true" />
               <CardTitle className="text-base">Linked Papers</CardTitle>
               <InfoTooltip
-                title="Global Library Symlinks"
-                content="Shows papers registered to this project. PDF files live once in the global SHA-256 library and are symlinked into your project folder."
+                title="Papers in this project"
+                content="The papers saved to this project. The PDFs are kept in the shared library, and your project folder links to them."
               />
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -958,9 +958,9 @@ export default function LiteraturePage() {
             <div className="flex items-center gap-2">
               <CardTitle className="text-base">Paywalled Paper Queue</CardTitle>
               <InfoTooltip
-                title="10-Tab Paywall Queue Batch Cap"
+                title="Ten papers at a time"
                 side="left"
-                content="To keep browser sessions manageable and comply with publisher rules, Open Next 10 opens at most 10 subscription publisher tabs per batch for manual institutional download — zero paywall bypassing. Uploaded PDFs are matched and SHA-256 deduplicated globally."
+                content="Open Next 10 opens up to ten publisher pages, where you download the papers with your own access. The studio never goes around a paywall. PDFs you upload are matched to their papers."
               />
             </div>
             <div className="flex flex-wrap items-center gap-1.5">

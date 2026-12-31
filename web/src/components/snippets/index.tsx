@@ -347,10 +347,10 @@ export default function SnippetsPage() {
                 <div className="flex items-start gap-2 text-xs text-muted-foreground">
                   <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
                   <span>
-                    Creating a separate device automatically scaffolds the 4
-                    standard research roles and grants installed preset MCPs,
-                    giving that remote computer its own Kill Switch, CIDR pin,
-                    and remote-execution guardrails.
+                    A separate device gets the four standard research roles and
+                    the tools you have installed. It also has its own off
+                    switch, allowed network addresses and limits on what it
+                    may run.
                   </span>
                 </div>
 

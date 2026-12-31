@@ -207,7 +207,7 @@ export default function SubmissionPage() {
     mutationFn: () => studioApi.post<Record<string, unknown>>(`/projects/${slug}/ai-twin/verify-bundle`, {}),
     onSuccess: (d) => {
       setVerifyResult(d);
-      pushToast(d.ok ? "Bundle SHA-256 & Ed25519 signature verified!" : "Bundle verification failed", d.ok ? "default" : "destructive");
+      pushToast(d.ok ? "The bundle is complete and its signature is valid" : "Bundle verification failed", d.ok ? "default" : "destructive");
     },
     onError: (e: Error) => pushToast(e.message, "destructive"),
   });
@@ -538,15 +538,15 @@ export default function SubmissionPage() {
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-semibold tracking-tight">
-              Journal & Submission Readiness
+              Submission
             </h1>
             <InfoTooltip
-              title="Deterministic Pre-Submission Auditors"
-              content="Before export, 6 non-LLM Python auditors deterministically verify citations against SQLite papers/DOIs, diff reported numbers with Decimal math, check integrity, scan for PHI/secrets, run journal-aware style lint, and validate Human <-> AI dual-format consistency."
+              title="Checks before you submit"
+              content="Six automatic checks run before export: citations against your saved papers, reported numbers against your results, file integrity, patient data and passwords, the style of the journal, and whether the human and AI versions agree. No language model is involved, so the same files always give the same result."
             />
           </div>
           <p className="max-w-2xl text-sm text-muted-foreground">
-            Multi-domain journal &amp; venue starter packs, persisted reporting checklists, expandable deterministic auditors, and direct ZIP downloads.
+            Choose a journal, work through its checklists, run the checks and download everything as one ZIP file.
           </p>
         </div>
 
@@ -1039,7 +1039,7 @@ export default function SubmissionPage() {
                 <Skeleton className="h-12 w-full" />
               ) : bundles.length === 0 ? (
                 <p className="rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
-                  No submission ZIP bundles exported yet. Click <strong>Export Bundle</strong> above to package your manuscript, figures, cover letter, and provenance manifest.
+                  No submission ZIP bundles exported yet. Click <strong>Export Bundle</strong> above to package your manuscript, figures, cover letter and a record of where everything came from.
                 </p>
               ) : (
                 bundles.slice(0, 5).map((b) => (
