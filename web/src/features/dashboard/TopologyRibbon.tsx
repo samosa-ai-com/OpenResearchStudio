@@ -82,7 +82,7 @@ export function TopologyRibbon({ topology }: TopologyRibbonProps) {
             No machines or upstream servers configured yet.
           </div>
         ) : (
-          <div className="grid gap-4 lg:grid-cols-[1fr_auto_1fr] lg:items-start">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_auto_1fr] lg:items-start">
             {/* Left: Machines & Agents */}
             <div className="space-y-2.5">
               <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
@@ -186,7 +186,7 @@ export function TopologyRibbon({ topology }: TopologyRibbonProps) {
                   No upstream servers configured
                 </div>
               ) : (
-                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-1">
                   {servers.map((server) => {
                     const isDirectlyHovered = hoveredServerId === server.id;
                     const agentMatchCount = highlightedServersByAgent.get(server.id);
@@ -219,11 +219,11 @@ export function TopologyRibbon({ topology }: TopologyRibbonProps) {
                           />
                           <Server className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                           <div className="min-w-0">
-                            <div className="truncate text-sm font-medium">
+                            <div className="break-words text-sm font-medium">
                               {server.display_name}
                             </div>
                             <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                              <code className="truncate">{server.slug}</code>
+                              <code className="break-all">{server.slug}</code>
                               <span>·</span>
                               <span>{server.transport}</span>
                             </div>

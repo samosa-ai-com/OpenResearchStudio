@@ -145,7 +145,7 @@ export default function SetupPage() {
           </Link>
         </header>
 
-        <nav aria-label="Setup steps" className="grid gap-2 sm:grid-cols-4">
+        <nav aria-label="Setup steps" className="grid grid-cols-1 gap-2 sm:grid-cols-4">
           {STEPS.map((item) => {
             const isActive = step === item.step;
             const isDone = step > item.step;

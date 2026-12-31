@@ -482,7 +482,7 @@ export default function PipelineGatesPage() {
           <Skeleton className="h-4 w-2/3" />
         </div>
         <Skeleton className="h-64 w-full rounded-lg" />
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Skeleton className="h-52 w-full rounded-lg" />
           <Skeleton className="h-52 w-full rounded-lg" />
         </div>
@@ -606,7 +606,7 @@ export default function PipelineGatesPage() {
               </div>
             )}
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             {phaseDrift.bypassed_gates.length === 0 ? (
               <Button
                 type="button"
@@ -1303,7 +1303,7 @@ export default function PipelineGatesPage() {
       </Card>
 
       {/* Tasks & Study Pivots */}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-4">
             <div className="flex items-center gap-2">
@@ -1677,7 +1677,7 @@ export default function PipelineGatesPage() {
 
       {/* Experiment Runs & Registered Figures */}
       {((runsQ.data?.runs?.length ?? 0) > 0 || (figuresQ.data?.figures?.length ?? 0) > 0) && (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <Card>
             <CardHeader className="pb-2">
               <CardTitle className="text-sm">Experiment Analysis Runs ({runsQ.data?.runs?.length ?? 0})</CardTitle>
@@ -1777,7 +1777,7 @@ export default function PipelineGatesPage() {
                       <code className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-primary">
                         {c.short_sha}
                       </code>
-                      <span className="truncate font-medium text-foreground">{c.subject}</span>
+                      <span className="min-w-0 break-words font-medium text-foreground">{c.subject}</span>
                       <span className="text-muted-foreground">
                         ({c.agent_role} · {c.phase})
                       </span>

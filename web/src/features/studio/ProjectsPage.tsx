@@ -377,10 +377,10 @@ export default function ProjectsPage() {
               </span>
             )}
             {host.disks[0] && (
-              <span className="inline-flex items-center gap-1.5">
+              <span className="inline-flex flex-wrap items-center gap-1.5">
                 <HardDrive className="h-3.5 w-3.5" aria-hidden="true" />
                 {host.disks[0].free_gb} GB free disk
-                <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground">
+                <code className="break-all rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground">
                   {host.disks[0].path}
                 </code>
               </span>
@@ -520,7 +520,7 @@ export default function ProjectsPage() {
                 <X className="h-3.5 w-3.5" />
               </Button>
             </CardHeader>
-            <CardContent className="grid gap-3 md:grid-cols-3">
+            <CardContent className="grid grid-cols-1 gap-3 md:grid-cols-3">
               <div className="space-y-1.5 rounded-lg border border-border bg-card p-3">
                 <div className="text-xs font-semibold">1. Check Fields &amp; Tools</div>
                 <p className="text-xs text-muted-foreground">
@@ -595,7 +595,7 @@ export default function ProjectsPage() {
             />
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid gap-4 md:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <div className="space-y-1.5">
                 <label htmlFor="project-name-input" className="block text-xs font-medium text-foreground">
                   Project Name
@@ -808,7 +808,7 @@ export default function ProjectsPage() {
       )}
 
       {projectsQ.isPending ? (
-        <div className="grid gap-5 lg:grid-cols-2" aria-busy="true">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2" aria-busy="true">
           {Array.from({ length: 2 }).map((_, idx) => (
             <Card key={idx}>
               <CardHeader className="pb-3">
@@ -892,7 +892,7 @@ export default function ProjectsPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-5 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           {filteredProjects.map((p) => {
             const activeStageIdx = getLifecycleIndex(p.current_phase);
             const detectedStageIdx = p.phase_drift?.out_of_sync
@@ -1120,7 +1120,7 @@ export default function ProjectsPage() {
                   )}
 
                   {/* Compact Visual Lifecycle Progress Strip */}
-                  <div className="space-y-1.5" aria-label={`Lifecycle progress for ${p.name}`}>
+                  <div className="@container space-y-1.5" aria-label={`Lifecycle progress for ${p.name}`}>
                     <div className="grid grid-cols-8 gap-1">
                       {LIFECYCLE_BUCKETS.map((stage, idx) => {
                         const done = idx < activeStageIdx;
@@ -1157,7 +1157,8 @@ export default function ProjectsPage() {
                             />
                             <div
                               className={cn(
-                                "truncate text-center text-xs",
+                                // Eight labels need about 460px. Below that the bar and the phase badge carry it.
+                                "hidden truncate text-center text-xs @min-[29rem]:block",
                                 current
                                   ? "font-semibold text-primary"
                                   : done

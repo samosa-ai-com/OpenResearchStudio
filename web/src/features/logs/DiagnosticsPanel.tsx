@@ -173,7 +173,7 @@ export function DiagnosticsPanel() {
             {data?.diagnostics_dir && (
               <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                 <span>Saved automatically at:</span>
-                <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-foreground">
+                <code className="min-w-0 break-all rounded bg-muted px-1.5 py-0.5 font-mono text-foreground">
                   {data.diagnostics_dir}
                 </code>
                 <button
@@ -374,9 +374,9 @@ export function DiagnosticsPanel() {
                         {inc.title}
                       </span>
                     </div>
-                    <div className="flex shrink-0 items-center gap-2 font-mono text-xs text-muted-foreground">
-                      {inc.tool_name && <span>{inc.tool_name}</span>}
-                      <span>{formatTimestamp(inc.ts)}</span>
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-2 font-mono text-xs text-muted-foreground">
+                      {inc.tool_name && <span className="min-w-0 break-all">{inc.tool_name}</span>}
+                      <span className="whitespace-nowrap">{formatTimestamp(inc.ts)}</span>
                     </div>
                   </button>
                   {isOpen && (

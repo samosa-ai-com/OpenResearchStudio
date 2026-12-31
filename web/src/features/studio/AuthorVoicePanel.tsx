@@ -384,7 +384,7 @@ export function AuthorVoicePanel() {
       </div>
 
       {/* Add Writing Sample + Registered Samples */}
-      <div className="grid gap-5 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <Card className="lg:col-span-6">
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between gap-2">
@@ -638,7 +638,7 @@ export function AuthorVoicePanel() {
       </div>
 
       {/* Quantitative Stylometry + Science-First Filtered Flaws */}
-      <div className="grid gap-5 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <Card className="lg:col-span-7">
           <CardHeader className="pb-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -698,7 +698,7 @@ export function AuthorVoicePanel() {
                   />
                 </div>
 
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="rounded-lg border border-border bg-muted/20 p-3">
                     <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                       Preferred Valid Hedges
@@ -864,7 +864,7 @@ export function AuthorVoicePanel() {
       </Card>
 
       {/* Clean Exemplar Bank & Editable Rules */}
-      <div className="grid gap-5 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <Card className="lg:col-span-6">
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center justify-between text-sm">

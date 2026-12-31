@@ -1085,14 +1085,14 @@ export function EditorWorkbench({
       </FullscreenModal>
 
       {/* Slim Bottom Status Bar */}
-      <footer className="flex h-[26px] shrink-0 items-center justify-between gap-3 border-t border-border bg-muted/35 px-3 text-xs text-muted-foreground">
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="font-medium text-foreground/85">{fileKindLabel(kind)}</span>
+      <footer className="flex min-h-[26px] shrink-0 items-center justify-between gap-3 border-t border-border bg-muted/35 px-3 text-xs text-muted-foreground">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3">
+          <span className="whitespace-nowrap font-medium text-foreground/85">{fileKindLabel(kind)}</span>
           {fileData && (
-            <span className="tabular-nums">{formatBytes(fileData.size)}</span>
+            <span className="whitespace-nowrap tabular-nums">{formatBytes(fileData.size)}</span>
           )}
           {isTextEditable && (
-            <span className="tabular-nums">
+            <span className="whitespace-nowrap tabular-nums">
               {lines.length} ln · {wordCount} words
             </span>
           )}

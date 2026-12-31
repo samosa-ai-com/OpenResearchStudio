@@ -1091,7 +1091,7 @@ export default function HubPage() {
 
           {/* Skills Grid */}
           {skillsQ.isPending ? (
-            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3" aria-busy="true">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3" aria-busy="true">
               {Array.from({ length: 9 }).map((_, idx) => (
                 <div
                   key={idx}
@@ -1156,7 +1156,7 @@ export default function HubPage() {
               </div>
             </div>
           ) : (
-            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
               {skills.map((skill) => {
                 const langInfo = formatLanguagePill(skill.language);
                 const isSelected = selectedIds.has(skill.id);
@@ -1218,7 +1218,7 @@ export default function HubPage() {
                           >
                             {skill.name}
                           </button>
-                          <span className="block truncate font-mono text-xs text-muted-foreground">
+                          <span className="block break-words font-mono text-xs text-muted-foreground">
                             {skill.domain} · {skill.phase}
                           </span>
                         </div>
@@ -1254,7 +1254,7 @@ export default function HubPage() {
 
                     {/* Footer */}
                     <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-2.5 text-xs text-muted-foreground">
-                      <span className="min-w-0 truncate">
+                      <span className="min-w-0 break-words">
                         {skill.origin} · {skill.license}
                       </span>
 
@@ -1384,7 +1384,7 @@ export default function HubPage() {
                     addMemM.mutate();
                   }}
                 >
-                  <div className="grid gap-3 md:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                     <div className="space-y-1">
                       <label htmlFor="mem-category" className="block text-xs font-medium text-foreground">
                         Category
@@ -1466,7 +1466,7 @@ export default function HubPage() {
                     />
                   </div>
 
-                  <div className="grid gap-3 md:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                     <div className="space-y-1">
                       <label htmlFor="mem-applies" className="block text-xs font-medium text-foreground">
                         Applies When <span className="font-normal text-muted-foreground">(optional)</span>
@@ -1647,7 +1647,7 @@ export default function HubPage() {
 
           {/* Memory Cards */}
           {memQ.isPending ? (
-            <div className="grid gap-3 xl:grid-cols-2" aria-busy="true">
+            <div className="grid grid-cols-1 gap-3 xl:grid-cols-2" aria-busy="true">
               {Array.from({ length: 4 }).map((_, idx) => (
                 <div key={idx} className="space-y-3 rounded-xl border border-border bg-card p-4">
                   <div className="flex items-center justify-between gap-2">
@@ -1705,7 +1705,7 @@ export default function HubPage() {
               </div>
             </div>
           ) : (
-            <div className="grid items-start gap-3 xl:grid-cols-2">
+            <div className="grid grid-cols-1 items-start gap-3 xl:grid-cols-2">
               {memEntries.map((m) => {
                 const isAgent = m.created_by !== "human";
                 const isLong = m.lesson.length > 220 || m.lesson.split("\n").length > 3;
@@ -1887,7 +1887,7 @@ export default function HubPage() {
 
       {/* TAB 3: CUSTOM LAB SKILLS */}
       {activeTab === "custom" && (
-        <div role="tabpanel" aria-label="Custom Lab Skills" className="grid gap-6 lg:grid-cols-12">
+        <div role="tabpanel" aria-label="Custom Lab Skills" className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           {/* Left: Creation Form */}
           <Card className="lg:col-span-5">
             <CardHeader className="space-y-2 pb-3">
@@ -1945,7 +1945,7 @@ export default function HubPage() {
                   />
                 </div>
 
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="space-y-1">
                     <label htmlFor="cs-domain" className="block text-xs font-medium text-foreground">
                       Domain

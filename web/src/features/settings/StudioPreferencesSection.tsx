@@ -223,7 +223,7 @@ export function StudioPreferencesSection() {
               <div
                 role="radiogroup"
                 aria-label="Skill catalog language default"
-                className="grid gap-3 md:grid-cols-2"
+                className="grid grid-cols-1 gap-3 md:grid-cols-2"
               >
                 <button
                   type="button"

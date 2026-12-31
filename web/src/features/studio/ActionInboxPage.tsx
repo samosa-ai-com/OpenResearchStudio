@@ -486,7 +486,7 @@ function OpenRequestCard({
                   Stored encrypted in Studio&apos;s Vault. Raw secret values are never persisted in Action Inbox logs or chat transcripts.
                 </span>
               </div>
-              <div className="grid gap-2 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <Input
                   aria-label="Secret name"
                   value={secretName}
@@ -1027,7 +1027,7 @@ export default function ActionInboxPage() {
 
       {/* Unified Interactive KPI Strip */}
       {data && (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
           {[
             { id: "requests" as const, label: "Agent Requests", val: data.counts.open, tone: "text-warning", Icon: Inbox },
             { id: "gates" as const, label: "Gates", val: data.pending_gates.length, tone: "text-primary", Icon: ShieldAlert },
@@ -1196,7 +1196,7 @@ export default function ActionInboxPage() {
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm">Approval Gates Awaiting Action ({data.pending_gates.length})</CardTitle>
               </CardHeader>
-              <CardContent className="grid gap-2 sm:grid-cols-2 text-xs">
+              <CardContent className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs">
                 {data.pending_gates.map((g) => (
                   <Link
                     key={`${g.project_slug}-${g.gate_key}`}
@@ -1221,7 +1221,7 @@ export default function ActionInboxPage() {
           {(tab === "all" || tab === "media") &&
             data &&
             (data.open_paywall_items.length > 0 || data.open_template_items.length > 0) && (
-              <div className="grid gap-4 lg:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 {data.open_paywall_items.length > 0 && (
                   <Card>
                     <CardHeader className="pb-2">
@@ -1280,7 +1280,7 @@ export default function ActionInboxPage() {
 
           {/* Alerts: Blocker/Stale Comments, High-PHI Datasets, Failed Batches, Phase Drift */}
           {(tab === "all" || tab === "alerts") && alertsCount > 0 && (
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               {phaseDriftItems.length > 0 && (
                 <Card className="border-warning-fill/40">
                   <CardHeader className="pb-2">

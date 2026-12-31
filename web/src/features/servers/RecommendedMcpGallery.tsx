@@ -225,7 +225,7 @@ export function RecommendedMcpGallery({
               Loading recommended research MCP catalog...
             </p>
           ) : (
-            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
               {filtered.map((preset) => {
                 const needsConfig =
                   preset.requires_api_key || preset.needs_path_config;
@@ -241,7 +241,7 @@ export function RecommendedMcpGallery({
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
-                            <span className="truncate text-sm font-semibold text-foreground">
+                            <span className="min-w-0 break-words text-sm font-semibold text-foreground">
                               {preset.display_name}
                             </span>
                             {preset.docs_url && (

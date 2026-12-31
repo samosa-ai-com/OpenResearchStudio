@@ -1025,7 +1025,7 @@ export default function DataOrganizerPage() {
 
       {/* Dataset cards */}
       {datasetsQ.isPending ? (
-        <div className="grid gap-4 lg:grid-cols-2" aria-busy="true">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2" aria-busy="true">
           {Array.from({ length: 2 }).map((_, idx) => (
             <Card key={idx}>
               <CardHeader className="pb-3">
@@ -1066,7 +1066,7 @@ export default function DataOrganizerPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {datasets.map((ds) => {
             const firstProjSlug =
               slug ??
@@ -1099,7 +1099,7 @@ export default function DataOrganizerPage() {
                 )}
               >
                 <CardHeader className="pb-3">
-                  <div className="flex items-start justify-between gap-3">
+                  <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
                     <div className="flex min-w-0 items-center gap-2">
                       <Database className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
                       <CardTitle className="truncate text-sm font-semibold">{ds.name}</CardTitle>
@@ -1635,7 +1635,7 @@ export default function DataOrganizerPage() {
               </div>
 
               <div className="space-y-5 p-5">
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div className="space-y-1.5">
                     <label htmlFor="choice-label-input" className="block text-xs font-medium">
                       Dataset Label
@@ -1676,7 +1676,7 @@ export default function DataOrganizerPage() {
                       content="Privacy tier governs which AI models and MCP tools may access this dataset's contents."
                     />
                   </div>
-                  <div className="grid gap-2.5 sm:grid-cols-3" role="radiogroup" aria-label="Privacy Tier">
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3" role="radiogroup" aria-label="Privacy Tier">
                     {PRIVACY_TIERS.map((t) => {
                       const active = choiceTier === t.value;
                       return (
@@ -1717,7 +1717,7 @@ export default function DataOrganizerPage() {
                 {/* Storage Mode radio cards */}
                 <div className="space-y-2">
                   <div className="text-xs font-medium">Storage Mode</div>
-                  <div className="grid gap-2.5 sm:grid-cols-2" role="radiogroup" aria-label="Storage Mode">
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2" role="radiogroup" aria-label="Storage Mode">
                     <button
                       type="button"
                       role="radio"

@@ -510,7 +510,7 @@ export function SnippetViewer({
         </CardHeader>
         <CardContent className={cn("space-y-4", compact && "p-4 pt-0")}>
           <form onSubmit={handleMintToken} className="space-y-3">
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(180px,240px)_1fr_auto] md:items-end">
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(180px,240px)_1fr_auto] lg:items-end">
               <div className="space-y-1.5">
                 <label
                   htmlFor={`mint-token-label-${agentId}`}
@@ -1156,7 +1156,7 @@ export function SnippetViewer({
                           </div>
                         </div>
 
-                        <div className="grid gap-1.5 sm:grid-cols-2">
+                        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                           {verifyMutation.data.stages.map((stage) => (
                             <div
                               key={stage.stage}

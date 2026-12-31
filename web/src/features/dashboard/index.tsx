@@ -69,14 +69,14 @@ export function DashboardPage() {
           <Skeleton className="h-8 w-56" />
           <Skeleton className="h-9 w-24" />
         </div>
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <Skeleton className="h-28 w-full" />
           <Skeleton className="h-28 w-full" />
           <Skeleton className="h-28 w-full" />
           <Skeleton className="h-28 w-full" />
         </div>
         <Skeleton className="h-56 w-full" />
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <Skeleton className="h-52 w-full" />
           <Skeleton className="h-52 w-full" />
         </div>
@@ -163,7 +163,7 @@ export function DashboardPage() {
       </div>
 
       {/* KPI Strip */}
-      <section aria-label="Key metrics" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label="Key metrics" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
@@ -248,7 +248,7 @@ export function DashboardPage() {
       <TopologyRibbon topology={data.topology ?? { machines: [], servers: [], edges: [] }} />
 
       {/* Attention Queue + Live Recent Tool Calls */}
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <AttentionQueue
           items={data.attention_queue ?? []}
           servers={data.topology?.servers ?? []}

@@ -598,7 +598,7 @@ export default function SubmissionPage() {
       {/* Deterministic Auditor Results (Expandable Inline Findings) */}
       {auditRes && (
         <div className="space-y-3">
-          <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
             {Object.entries(auditRes.auditors).map(([name, res]) => {
               const isOpen = expandedAuditor === name;
               const metric =
@@ -829,7 +829,7 @@ export default function SubmissionPage() {
           </div>
         </CardHeader>
         <CardContent className="space-y-3 text-xs">
-          <div className="grid gap-2 sm:grid-cols-4">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
             <div className="rounded-md border border-border bg-background p-2.5">
               <div className="text-xs uppercase text-muted-foreground">Manifest Token Budget</div>
               <div className="mt-0.5 font-mono text-sm font-semibold tabular-nums">
@@ -853,7 +853,7 @@ export default function SubmissionPage() {
             </div>
             <div className="rounded-md border border-border bg-background p-2.5">
               <div className="text-xs uppercase text-muted-foreground">Ed25519 Signing Key</div>
-              <div className="mt-0.5 font-mono text-xs font-semibold">
+              <div className="mt-0.5 break-all font-mono text-xs font-semibold">
                 {aiTwinQ.data?.signing_key_fingerprint ?? "—"}
               </div>
             </div>
@@ -881,7 +881,7 @@ export default function SubmissionPage() {
       </Card>
 
       {/* Target Journals + Template Queue + Peer Review + Exported Bundles */}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-4">
             <div className="flex items-center gap-2">
@@ -930,7 +930,7 @@ export default function SubmissionPage() {
           <CardContent className="space-y-2.5">
             {showCustomJournal && (
               <form
-                className="grid gap-2 rounded-md border border-border bg-muted/30 p-3 text-xs sm:grid-cols-2"
+                className="grid grid-cols-1 gap-2 rounded-md border border-border bg-muted/30 p-3 text-xs sm:grid-cols-2"
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (cjName.trim()) addCustomJournalM.mutate();
@@ -1547,7 +1547,7 @@ export default function SubmissionPage() {
           )}
 
           {checklistsQ.isPending ? (
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <Skeleton className="h-36 w-full" />
               <Skeleton className="h-36 w-full" />
             </div>
@@ -1571,7 +1571,7 @@ export default function SubmissionPage() {
                       {cl.completed_count}/{cl.total_count}
                     </span>
                   </div>
-                  <div className="grid gap-2 md:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
                     {cl.items.map((it) => (
                       <div key={it.id} className="space-y-1 rounded border border-border/60 bg-card/50 p-2">
                         <label className="flex cursor-pointer items-start gap-2.5 leading-snug">

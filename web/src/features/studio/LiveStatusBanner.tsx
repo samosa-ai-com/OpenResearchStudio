@@ -79,7 +79,7 @@ export function LiveStatusBanner() {
       aria-label="Live activity and mission status"
       data-testid="live-status-banner"
       className={cn(
-        "grid gap-4 rounded-xl border bg-card px-4 py-3.5 lg:grid-cols-12",
+        "grid grid-cols-1 gap-4 rounded-xl border bg-card px-4 py-3.5 lg:grid-cols-12",
         tone === "running" && "border-primary/40",
         tone === "active" && "border-success-fill/35",
         tone === "attention" && "border-warning-fill/35",
@@ -138,7 +138,7 @@ export function LiveStatusBanner() {
             <Link
               key={req.id}
               to={`/inbox?id=${encodeURIComponent(req.id)}`}
-              className="inline-flex max-w-[260px] items-center gap-1 rounded-full border border-warning-fill/40 bg-warning-fill/15 px-2.5 py-0.5 text-xs font-medium text-warning hover:bg-warning-fill/25"
+              className="inline-flex max-w-[330px] items-center gap-1 rounded-full border border-warning-fill/40 bg-warning-fill/15 px-2.5 py-0.5 text-xs font-medium text-warning hover:bg-warning-fill/25"
             >
               <Inbox className="h-3 w-3 shrink-0" aria-hidden="true" />
               <span className="truncate">{req.title}</span>

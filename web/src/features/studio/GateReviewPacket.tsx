@@ -262,7 +262,7 @@ export function GateReviewPacket({
       return (
         <div
           className={cn(
-            "ors-scroll grid gap-3 overflow-auto p-4 sm:grid-cols-2 lg:grid-cols-3",
+            "ors-scroll grid grid-cols-1 gap-3 overflow-auto p-4 sm:grid-cols-2 lg:grid-cols-3",
             isFullscreen ? "h-full flex-1 content-start" : "max-h-[70vh]"
           )}
         >

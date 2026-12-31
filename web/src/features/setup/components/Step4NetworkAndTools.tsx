@@ -250,7 +250,7 @@ export function Step4NetworkAndTools({
             <div
               role="radiogroup"
               aria-label="Network exposure mode"
-              className="grid gap-3 sm:grid-cols-2"
+              className="grid grid-cols-1 gap-3 sm:grid-cols-2"
             >
               <button
                 type="button"
@@ -371,7 +371,7 @@ export function Step4NetworkAndTools({
                   </div>
 
                   {(!passwordAlreadySet || changePassword) && (
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div className="space-y-1.5">
                         <Label htmlFor="wizard-admin-password">
                           Admin password (min 8 characters)
@@ -458,7 +458,7 @@ export function Step4NetworkAndTools({
                 .
               </p>
             ) : (
-              <div className="grid gap-2.5 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 {presets.slice(0, 8).map((preset) => (
                   <div
                     key={preset.id}

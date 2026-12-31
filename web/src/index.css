@@ -225,6 +225,12 @@
     font-family: var(--font-mono);
   }
 
+  /* A long option never makes a dropdown wider than the space it has. */
+  select {
+    min-width: 0;
+    max-width: 100%;
+  }
+
   ::selection {
     background-color: color-mix(in srgb, var(--primary) 22%, transparent);
     color: var(--foreground);

@@ -243,7 +243,7 @@ export function ModelPresetsSection() {
       <CardContent className="space-y-5">
         {presetsQuery.isLoading ? (
           <div className="space-y-3" aria-label="Loading model presets">
-            <div className="grid gap-3 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               <Skeleton className="h-28 w-full" />
               <Skeleton className="h-28 w-full" />
               <Skeleton className="h-28 w-full" />
@@ -277,7 +277,7 @@ export function ModelPresetsSection() {
             <div
               role="radiogroup"
               aria-label="Model endpoint presets"
-              className="grid gap-3 md:grid-cols-2"
+              className="grid grid-cols-1 gap-3 md:grid-cols-2"
             >
               {presets.map((preset) => {
                 const isComingSoon = preset.status === "coming_soon";
@@ -358,7 +358,7 @@ export function ModelPresetsSection() {
                         {isComingSoon
                           ? preset.interest_requested
                             ? "Requested ✓"
-                            : "Not yet available — request early access"
+                            : "Not available yet"
                           : preset.base_url || "Harness provider default"}
                       </div>
                     </div>

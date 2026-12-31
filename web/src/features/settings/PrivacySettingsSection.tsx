@@ -206,7 +206,7 @@ export function PrivacySettingsSection() {
             </div>
 
             {/* Two-column promise */}
-            <div className="grid gap-3 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               <div className="space-y-2.5 rounded-xl border border-border bg-card p-4">
                 <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
                   <CheckCircle2 className="h-4 w-4 text-status-healthy" />

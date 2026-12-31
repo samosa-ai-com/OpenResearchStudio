@@ -216,7 +216,7 @@ export function Step3SystemReadiness({
                 )}
               </div>
 
-              <div className="grid gap-2 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {coreChecks.map((check) => {
                   const Icon =
                     check.status === "ok"

@@ -147,7 +147,7 @@ export function DomainPacksPicker({
               </h3>
               <p className="text-xs text-muted-foreground">{group.subtitle}</p>
             </div>
-            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
               {group.items.map((pack) => {
                 const isOn = selectedSet.has(pack.id);
                 return (
