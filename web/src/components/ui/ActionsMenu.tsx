@@ -1,0 +1,94 @@
+import { useEffect, useRef, useState } from "react";
+import { MoreHorizontal, type LucideIcon } from "lucide-react";
+import { moveFocus } from "@/lib/moveFocus";
+import { useDialog } from "@/lib/useDialog";
+import { cn } from "@/lib/utils";
+
+export interface MenuAction {
+  label: string;
+  Icon: LucideIcon;
+  onSelect: () => void;
+  danger?: boolean;
+  disabled?: boolean;
+}
+
+/** The "…" button at the end of a row, for things that are done now and then. */
+export function ActionsMenu({
+  label,
+  actions,
+  className,
+}: {
+  /** Names the button, for example "Actions for Sleep Study". */
+  label: string;
+  actions: MenuAction[];
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const menuRef = useDialog({ open, onClose: () => setOpen(false), modal: false });
+
+  useEffect(() => {
+    if (!open) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    return () => document.removeEventListener("pointerdown", closeOutside);
+  }, [open]);
+
+  return (
+    <div ref={rootRef} className={cn("relative", className)}>
+      <button
+        type="button"
+        aria-label={label}
+        title="More actions"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((was) => !was)}
+        className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-muted aria-expanded:text-foreground"
+      >
+        <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+      </button>
+      {open && (
+        <div
+          ref={menuRef}
+          tabIndex={-1}
+          role="menu"
+          aria-label={label}
+          onKeyDown={(event) => {
+            if (moveFocus(event, event.currentTarget, "[role=menuitem]", { wrap: true })) return;
+            if (event.key === "Tab") {
+              event.preventDefault();
+              setOpen(false);
+            }
+          }}
+          className="absolute right-0 top-full z-30 mt-1 w-44 rounded-md border border-border bg-popover p-1 shadow-lg focus:outline-none"
+        >
+          {actions.map(({ label: name, Icon, onSelect, danger, disabled }, idx) => (
+            <button
+              key={name}
+              type="button"
+              role="menuitem"
+              tabIndex={-1}
+              data-autofocus={idx === 0 || undefined}
+              disabled={disabled}
+              onClick={() => {
+                setOpen(false);
+                onSelect();
+              }}
+              className={cn(
+                "flex w-full items-center gap-2.5 rounded px-2.5 py-1.5 text-left text-sm focus:outline-none disabled:opacity-50",
+                danger
+                  ? "text-danger hover:bg-danger-fill/10 focus:bg-danger-fill/10"
+                  : "text-foreground hover:bg-accent focus:bg-accent"
+              )}
+            >
+              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {name}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
