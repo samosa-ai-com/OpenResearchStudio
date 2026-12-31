@@ -28,6 +28,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import { plural } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 import { formatBytes } from "../studioApi";
 import { FileNodeIcon, FolderNodeIcon } from "./FileIcon";
@@ -425,7 +426,7 @@ export function FileTreeSidebar({
           <div className="ml-1 flex shrink-0 items-center gap-1 group-hover:hidden">
             {node.staleCommentCount > 0 && (
               <span
-                title={`${node.staleCommentCount} stale comment anchor(s)`}
+                title={plural(node.staleCommentCount, "stale comment anchor")}
                 className="inline-flex h-5 items-center gap-0.5 px-1 text-xs font-medium tabular-nums text-warning"
               >
                 <AlertTriangle className="h-2.5 w-2.5" aria-hidden="true" />
@@ -434,7 +435,7 @@ export function FileTreeSidebar({
             )}
             {node.openCommentCount > 0 && (
               <span
-                title={`${node.openCommentCount} open comment(s)`}
+                title={plural(node.openCommentCount, "open comment")}
                 className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary/15 px-1 text-xs font-semibold tabular-nums text-primary"
               >
                 {node.openCommentCount}
@@ -665,7 +666,7 @@ export function FileTreeSidebar({
             title={
               showHidden
                 ? "Hide build & dotfiles"
-                : `Show ${hiddenCount} hidden/build file(s)`
+                : `Show ${plural(hiddenCount, "hidden/build file")}`
             }
             aria-label={showHidden ? "Hide build and dotfiles" : "Show build and dotfiles"}
             onClick={onToggleHidden}

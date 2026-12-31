@@ -25,6 +25,7 @@ import { Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { FullscreenModal } from "@/components/ui/FullscreenModal";
 import { Skeleton } from "@/components/ui/skeleton";
+import { plural } from "@/lib/labels";
 import { isPrimaryModEvent } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 import { formatBytes, type CommentItem } from "../studioApi";
@@ -555,7 +556,7 @@ export function EditorWorkbench({
               <div>
                 <h2 className="text-sm font-semibold">{getBaseName(selectedPath)}</h2>
                 <p className="text-xs text-muted-foreground tabular-nums">
-                  {fileData?.zip_entries?.length ?? 0} archived file(s) · {formatBytes(fileData?.size ?? 0)}
+                  {plural(fileData?.zip_entries?.length ?? 0, "archived file")} · {formatBytes(fileData?.size ?? 0)}
                 </p>
               </div>
             </div>
@@ -1030,7 +1031,7 @@ export function EditorWorkbench({
                   onClick={() => emptyUploadRef.current?.click()}
                 >
                   <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                  Upload File(s)
+                  Upload Files
                 </Button>
               </div>
             )}

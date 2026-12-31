@@ -126,7 +126,7 @@ export function RecommendedMcpGallery({
         {}
       ),
     onSuccess: (res) => {
-      pushToast(`Ensured ${res.total} essential research & data MCP server(s)`);
+      pushToast(`Ensured ${res.total} essential research & data MCP servers`);
       void qc.invalidateQueries({ queryKey: ["servers"] });
       void qc.invalidateQueries({ queryKey: ["mcp-presets"] });
     },

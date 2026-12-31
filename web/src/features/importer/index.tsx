@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { ApiClientError, api } from "@/lib/api";
+import { plural } from "@/lib/labels";
 import { pushToast } from "@/components/ui/toast";
 import { CommitSummary } from "./CommitSummary";
 import { ConfigInputZone } from "./ConfigInputZone";
@@ -318,11 +319,11 @@ export default function ImporterPage() {
 
       if (res.failed_count > 0) {
         pushToast(
-          `Imported ${res.imported_count} server(s), ${res.failed_count} failed`,
+          `Imported ${plural(res.imported_count, "server")}, ${res.failed_count} failed`,
           "destructive"
         );
       } else {
-        pushToast(`Imported ${res.imported_count} server(s)`);
+        pushToast(`Imported ${plural(res.imported_count, "server")}`);
       }
     } catch (err) {
       setCommitError(toErrorPair(err, "Failed to commit imported servers."));

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileText, PanelLeft, PanelRight, Search } from "lucide-react";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
+import { plural } from "@/lib/labels";
 import { pushToast } from "@/components/ui/toast";
 import { formatShortcut, isPrimaryModEvent } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
@@ -530,8 +531,8 @@ export default function FilesCommentsPage() {
     if (uploadedCount > 0) {
       pushToast(
         uploadedCount === total
-          ? `Uploaded ${uploadedCount} file(s)${dirPath ? ` to ${dirPath}/` : ""}`
-          : `Uploaded ${uploadedCount}/${total} file(s)${dirPath ? ` to ${dirPath}/` : ""}`
+          ? `Uploaded ${plural(uploadedCount, "file")}${dirPath ? ` to ${dirPath}/` : ""}`
+          : `Uploaded ${uploadedCount}/${plural(total, "file")}${dirPath ? ` to ${dirPath}/` : ""}`
       );
       await qc.invalidateQueries({ queryKey: ["studio", "files", slug] });
       if (lastUploaded) selectFile(lastUploaded);

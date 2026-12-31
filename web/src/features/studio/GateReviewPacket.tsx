@@ -15,6 +15,7 @@ import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
 import { Status, Tag } from "@/components/ui/status";
 import { FullscreenModal } from "@/components/ui/FullscreenModal";
 import { Skeleton } from "@/components/ui/skeleton";
+import { plural } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 import { agentPrompts } from "./agentPrompts";
 import { CsvQuickChart, JsonQuickVisualizer } from "./files/DataQuickVisualizer";
@@ -443,7 +444,7 @@ export function GateReviewPacket({
               ))}
             </div>
             <span className="tabular-nums text-xs text-muted-foreground">
-              {parsed.totalRows} row(s) × {parsed.headers.length} col(s)
+              {plural(parsed.totalRows, "row")} × {plural(parsed.headers.length, "col")}
             </span>
           </div>
           {csvViewMode === "chart" ? (

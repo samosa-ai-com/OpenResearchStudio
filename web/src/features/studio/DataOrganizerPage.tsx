@@ -34,6 +34,7 @@ import { FullscreenModal } from "@/components/ui/FullscreenModal";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { plural } from "@/lib/labels";
 import { pushToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { agentPrompts } from "./agentPrompts";
@@ -297,7 +298,7 @@ export default function DataOrganizerPage() {
     onSuccess: (res) => {
       setDiscoverResults(res.candidates ?? []);
       setDiscoverErrors(res.errors ?? []);
-      pushToast(`Found ${(res.candidates ?? []).length} candidate open dataset(s)`);
+      pushToast(`Found ${plural((res.candidates ?? []).length, "candidate open dataset")}`);
     },
     onError: (e: Error) => pushToast(e.message, "destructive"),
   });
@@ -313,7 +314,7 @@ export default function DataOrganizerPage() {
     onSuccess: (res) => {
       setMinedData(res);
       pushToast(
-        `Scanned ${res.papers_analyzed} paper(s) · found ${res.datasets.length} benchmark dataset(s)`
+        `Scanned ${plural(res.papers_analyzed, "paper")} · found ${plural(res.datasets.length, "benchmark dataset")}`
       );
     },
     onError: (e: Error) => pushToast(e.message, "destructive"),
@@ -474,7 +475,7 @@ export default function DataOrganizerPage() {
           <div className="flex min-w-0 items-center gap-2">
             <Inbox className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
             <span className="truncate font-medium">
-              {openDatasetReqs.length} agent data request(s) waiting for your upload or download:{" "}
+              {plural(openDatasetReqs.length, "agent data request")} waiting for your upload or download:{" "}
               <strong>{openDatasetReqs[0].title}</strong>
             </span>
           </div>
@@ -709,7 +710,7 @@ export default function DataOrganizerPage() {
                 {minedData && (
                   <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground tabular-nums">
                     <span>
-                      Analyzed <strong className="text-foreground">{minedData.papers_analyzed}</strong> paper(s)
+                      Analyzed <strong className="text-foreground">{minedData.papers_analyzed}</strong> papers
                       {minedData.saved_papers_scanned > 0
                         ? ` (${minedData.saved_papers_scanned} from saved library)`
                         : ""}
@@ -718,7 +719,7 @@ export default function DataOrganizerPage() {
                       · <strong className="text-foreground">{minedData.papers_with_datasets}</strong> mentioned datasets
                     </span>
                     <span>
-                      · <strong className="text-foreground">{minedData.datasets.length}</strong> unique benchmark(s)
+                      · <strong className="text-foreground">{minedData.datasets.length}</strong> unique benchmarks
                     </span>
                   </div>
                 )}
@@ -798,7 +799,7 @@ export default function DataOrganizerPage() {
                                 ) : (
                                   <ChevronRight className="h-3 w-3" />
                                 )}
-                                Used by {ds.paper_count} similar paper(s) · {ds.total_citations.toLocaleString()} citations
+                                Used by {plural(ds.paper_count, "similar paper")} · {ds.total_citations.toLocaleString()} citations
                               </button>
                             </div>
                             <AgentPromptButton
@@ -1152,7 +1153,7 @@ export default function DataOrganizerPage() {
                   <div className="flex flex-wrap items-center justify-between gap-2 tabular-nums">
                     <span>
                       <strong className="font-medium text-foreground">{ds.file_count}</strong>{" "}
-                      file(s) · {formatBytes(ds.size_bytes)}
+                      files · {formatBytes(ds.size_bytes)}
                     </span>
                     <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">
                       SHA-256: {ds.sha256_root.slice(0, 12)}…
@@ -1175,7 +1176,7 @@ export default function DataOrganizerPage() {
                         >
                           <ShieldAlert className="h-3 w-3" aria-hidden="true" />
                           <span>
-                            {ds.phi_findings.length} PHI finding(s)
+                            {plural(ds.phi_findings.length, "PHI finding")}
                             {(ds.unreviewed_high_phi_count ?? 0) > 0
                               ? ` · ${ds.unreviewed_high_phi_count} unreviewed high`
                               : " · reviewed"}

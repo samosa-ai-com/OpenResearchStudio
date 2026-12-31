@@ -24,6 +24,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { plural } from "@/lib/labels";
 import { pushToast } from "@/components/ui/toast";
 import { copyToClipboard } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
@@ -254,7 +255,7 @@ export default function LiteraturePage() {
       for (const item of d.batch) {
         window.open(item.publisher_url, "_blank", "noopener,noreferrer");
       }
-      pushToast(`Opened ${d.batch.length} paper tab(s) (capped at 10)`);
+      pushToast(`Opened ${plural(d.batch.length, "paper tab")} (capped at 10)`);
       void qc.invalidateQueries({ queryKey: ["studio", "paywall", slug] });
     },
     onError: (e: Error) => pushToast(e.message, "destructive"),
@@ -276,7 +277,7 @@ export default function LiteraturePage() {
         purpose: "background",
       }),
     onSuccess: (d) => {
-      pushToast(`Imported ${d.imported_count} paper(s) & updated references.bib`);
+      pushToast(`Imported ${plural(d.imported_count, "paper")} & updated references.bib`);
       setBibText("");
       setShowBibImport(false);
       void qc.invalidateQueries({ queryKey: ["studio", "papers", slug] });
@@ -301,7 +302,7 @@ export default function LiteraturePage() {
         }
       }
       if (okCount > 0) {
-        pushToast(`Uploaded ${okCount}/${pdfs.length} PDF(s)`);
+        pushToast(`Uploaded ${okCount}/${plural(pdfs.length, "PDF")}`);
         await qc.invalidateQueries({ queryKey: ["studio", "papers", slug] });
         await qc.invalidateQueries({ queryKey: ["studio", "paywall", slug] });
         await qc.invalidateQueries({ queryKey: ["studio", "live-status"] });
@@ -594,7 +595,7 @@ export default function LiteraturePage() {
                   Literature Landscape
                 </h2>
                 <p className="text-xs text-muted-foreground tabular-nums">
-                  {landscape.total} saved paper(s) · {landscape.paywallOpen} paywalled queued
+                  {plural(landscape.total, "saved paper")} · {landscape.paywallOpen} paywalled queued
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -706,7 +707,7 @@ export default function LiteraturePage() {
                             fill="var(--hue-blue)"
                             fillOpacity={0.85}
                           >
-                            <title>{`${y.year}: ${y.count} paper(s)`}</title>
+                            <title>{`${y.year}: ${plural(y.count, "paper")}`}</title>
                           </rect>
                           <text
                             x={x + barW / 2}
@@ -987,7 +988,7 @@ export default function LiteraturePage() {
                 size="sm"
                 variant="outline"
                 disabled={openBatchM.isPending || queuedCount === 0}
-                title={queuedCount === 0 ? "No queued papers waiting to open" : `Open up to 10 of ${queuedCount} queued paper(s)`}
+                title={queuedCount === 0 ? "No queued papers waiting to open" : `Open up to 10 of ${plural(queuedCount, "queued paper")}`}
                 onClick={() => openBatchM.mutate()}
               >
                 <ExternalLink className="h-3.5 w-3.5" />

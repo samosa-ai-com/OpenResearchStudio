@@ -211,7 +211,7 @@ export function LiveStatusWidget({ enabled }: { enabled: boolean }) {
                             <span className="truncate">{ag.agent_display_name}</span>
                           </div>
                           <div className="truncate text-xs text-muted-foreground">
-                            {ag.last_action} · {ag.calls_last_5m} call(s) / 5m
+                            {ag.last_action} · {plural(ag.calls_last_5m, "call")} / 5m
                           </div>
                         </div>
                         <span className="shrink-0 text-xs text-muted-foreground tabular-nums">

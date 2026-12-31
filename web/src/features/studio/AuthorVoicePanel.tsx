@@ -20,6 +20,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { plural } from "@/lib/labels";
 import { pushToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { agentPrompts } from "./agentPrompts";
@@ -218,7 +219,7 @@ export function AuthorVoicePanel() {
         pushToast(
           files.length === 1
             ? "Uploaded sample & synced lab:my-author-voice skill"
-            : `Uploaded ${okCount}/${files.length} writing sample(s) & synced skill`
+            : `Uploaded ${okCount}/${plural(files.length, "writing sample")} & synced skill`
         );
         setSampleTitle("");
         invalidateAll();
@@ -277,11 +278,11 @@ export function AuthorVoicePanel() {
     onSuccess: (res, apply) => {
       setDiffScan(res);
       if (apply) {
-        pushToast(`Applied ${res.candidate_rules.length} learned rule(s) to profile`);
+        pushToast(`Applied ${plural(res.candidate_rules.length, "learned rule")} to profile`);
         invalidateAll();
       } else {
         pushToast(
-          `Scanned ${res.commits_scanned} human commit(s) · found ${res.candidate_rules.length} pattern(s)`
+          `Scanned ${plural(res.commits_scanned, "human commit")} · found ${plural(res.candidate_rules.length, "pattern")}`
         );
       }
     },
@@ -533,7 +534,7 @@ export function AuthorVoicePanel() {
                   onClick={() => fileRef.current?.click()}
                 >
                   <FileUp className="h-3.5 w-3.5" />
-                  {uploadingFiles ? "Analyzing..." : "Choose File(s) & Profile"}
+                  {uploadingFiles ? "Analyzing..." : "Choose Files & Profile"}
                 </Button>
               </div>
             )}
@@ -593,7 +594,7 @@ export function AuthorVoicePanel() {
                 Registered Samples
               </span>
               <Tag className="font-mono">
-                {profile.samples.length} sample(s)
+                {plural(profile.samples.length, "sample")}
               </Tag>
             </CardTitle>
           </CardHeader>
@@ -820,7 +821,7 @@ export function AuthorVoicePanel() {
                     disabled={learnM.isPending}
                     onClick={() => learnM.mutate(true)}
                   >
-                    Apply {diffScan.candidate_rules.length} Rule(s)
+                    Apply {plural(diffScan.candidate_rules.length, "Rule")}
                   </Button>
                 ))}
             </div>
@@ -833,7 +834,7 @@ export function AuthorVoicePanel() {
           {diffScan && (
             <div className="space-y-2 rounded-lg border border-border bg-muted/20 p-3">
               <div className="text-xs font-medium text-muted-foreground tabular-nums">
-                Scanned {diffScan.commits_scanned} human commit(s) across {diffScan.files_scanned} prose file(s).
+                Scanned {plural(diffScan.commits_scanned, "human commit")} across {plural(diffScan.files_scanned, "prose file")}.
               </div>
               {diffScan.candidate_rules.length === 0 ? (
                 <p className="text-muted-foreground">

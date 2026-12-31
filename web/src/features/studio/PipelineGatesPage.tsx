@@ -567,7 +567,7 @@ export default function PipelineGatesPage() {
           <div className="flex min-w-0 items-center gap-2">
             <Inbox className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
             <span className="truncate font-medium">
-              {openReqs.length} Action Inbox request(s) waiting on you:{" "}
+              {plural(openReqs.length, "Action Inbox request")} waiting on you:{" "}
               <strong>{openReqs[0].title}</strong>
             </span>
           </div>
@@ -594,7 +594,7 @@ export default function PipelineGatesPage() {
               />
               <span>
                 {phaseDrift.bypassed_gates.length > 0
-                  ? `Workspace ahead of recorded phase — locked gate(s): ${phaseDrift.bypassed_gates.join(", ")}`
+                  ? `Workspace ahead of recorded phase — not signed off: ${phaseDrift.bypassed_gates.map((g) => humanizeGate(g, true)).join(", ")}`
                   : `Recorded phase '${phaseDrift.recorded_phase}' is behind detected activity '${phaseDrift.detected_stage}'`}
               </span>
             </div>
@@ -1728,7 +1728,7 @@ export default function PipelineGatesPage() {
             />
           </div>
           <Tag className="tabular-nums">
-            {d.commits.length} commit(s)
+            {plural(d.commits.length, "commit")}
           </Tag>
         </CardHeader>
         <CardContent className="space-y-2">

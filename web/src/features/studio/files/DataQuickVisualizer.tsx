@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { BarChart3, CheckCircle2, LineChart, AlertTriangle, XCircle } from "lucide-react";
 import { Status } from "@/components/ui/status";
+import { plural } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 
 function toFiniteNumber(raw: string | undefined): number | null {
@@ -444,7 +445,7 @@ export function JsonQuickVisualizer({
         fallbackChecks.push({ name: "Subject / Group ID", status: data.has_group_id ? "warn" : "pass", detail: data.has_group_id ? "Enforce GroupKFold / LOSO" : "None detected" });
       }
       if (Array.isArray(data.phi_findings)) {
-        fallbackChecks.push({ name: "PHI Column Scan", status: data.phi_findings.length > 0 ? "warn" : "pass", detail: data.phi_findings.length > 0 ? `${data.phi_findings.length} finding(s)` : "Clean" });
+        fallbackChecks.push({ name: "PHI Column Scan", status: data.phi_findings.length > 0 ? "warn" : "pass", detail: data.phi_findings.length > 0 ? plural(data.phi_findings.length, "finding") : "Clean" });
       }
       if (Array.isArray(data.warnings)) {
         for (const w of data.warnings) {
@@ -549,9 +550,9 @@ export function JsonQuickVisualizer({
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums">
           <span>
             {visibleRows.length === recordRows.length
-              ? `${recordRows.length} record(s)`
-              : `Showing ${visibleRows.length} of ${recordRows.length} record(s)`}{" "}
-            · {cols.length} col(s)
+              ? plural(recordRows.length, "record")
+              : `Showing ${visibleRows.length} of ${plural(recordRows.length, "record")}`}{" "}
+            · {plural(cols.length, "col")}
           </span>
           {recordRows.length > 50 && (
             <button

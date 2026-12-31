@@ -15,6 +15,7 @@ import {
 import type { McpPresetDTO } from "@/features/servers/RecommendedMcpGallery";
 import { studioApi } from "@/features/studio/studioApi";
 import { ApiClientError, api } from "@/lib/api";
+import { plural } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
@@ -150,7 +151,7 @@ export function Step4NetworkAndTools({
         "/mcp-presets/install-essentials",
         {}
       );
-      pushToast(`Installed ${res.total} essential research MCP tool(s)`);
+      pushToast(`Installed ${plural(res.total, "essential research MCP tool")}`);
       await loadPresets();
     } catch (err) {
       pushToast(

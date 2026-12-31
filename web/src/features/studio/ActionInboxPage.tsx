@@ -28,7 +28,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pushToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
-import { humanizeGate, humanizeGateStatus, humanizeStage } from "@/lib/labels";
+import { humanizeGate, humanizeGateStatus, humanizeStage, plural } from "@/lib/labels";
 import { agentPrompts } from "./agentPrompts";
 import { LocalFsBrowserModal } from "./LocalFsBrowserModal";
 import { studioApi, TIER_STYLES, type ProjectSummary } from "./studioApi";
@@ -260,7 +260,7 @@ function OpenRequestCard({
       return studioApi.post(`/human-requests/${req.id}/fulfill-upload`, fd);
     },
     onSuccess: (_data, files) => {
-      pushToast(`Fulfilled "${req.title}" with ${files.length} file(s)`);
+      pushToast(`Fulfilled "${req.title}" with ${plural(files.length, "file")}`);
       onMutated();
     },
     onError: (e: Error) => pushToast(e.message, "destructive"),
@@ -615,9 +615,9 @@ function OpenRequestCard({
                   >
                     <div className="text-xs text-muted-foreground">
                       {uploadM.isPending
-                        ? `Uploading ${pendingUploadCount} file(s)...`
+                        ? `Uploading ${plural(pendingUploadCount, "file")}...`
                         : dropActive
-                          ? "Drop file(s) to upload & fulfill"
+                          ? "Drop files to upload & fulfill"
                           : req.kind === "paper_or_pdf"
                             ? "Drag & drop one or more PDFs here, or choose files"
                             : "Drag & drop one or more files here, or choose files"}
@@ -634,7 +634,7 @@ function OpenRequestCard({
                           ? `Uploading (${pendingUploadCount})...`
                           : req.kind === "paper_or_pdf"
                             ? "Upload PDF(s)"
-                            : "Upload File(s)"}
+                            : "Upload Files"}
                       </Button>
                       {req.kind === "dataset_download" && (
                         <Button
@@ -1315,7 +1315,7 @@ export default function ActionInboxPage() {
                         <div>
                           <div className="font-medium text-foreground">{ds.name}</div>
                           <div className="text-xs text-muted-foreground">
-                            {ds.unreviewed_high_phi_count} unreviewed high-PHI finding(s)
+                            {plural(ds.unreviewed_high_phi_count, "unreviewed high-PHI finding")}
                             {ds.project_name ? ` · ${ds.project_name}` : ""}
                           </div>
                           <p className="mt-1 text-xs text-muted-foreground">

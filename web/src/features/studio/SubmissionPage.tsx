@@ -21,6 +21,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { plural } from "@/lib/labels";
 import { pushToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { agentPrompts } from "./agentPrompts";
@@ -489,7 +490,7 @@ export default function SubmissionPage() {
         pushToast(
           files.length === 1
             ? "Template uploaded into manuscript/template/"
-            : `Uploaded ${okCount}/${files.length} template file(s) into manuscript/template/`
+            : `Uploaded ${okCount}/${plural(files.length, "template file")} into manuscript/template/`
         );
         await qc.invalidateQueries({ queryKey: ["studio", "templates", slug] });
         await qc.invalidateQueries({ queryKey: ["studio", "live-status"] });
@@ -606,7 +607,7 @@ export default function SubmissionPage() {
                   ? `${res.checked_count} checked`
                   : typeof res.abstract_words === "number"
                     ? `${res.abstract_words}w abstract`
-                    : `${res.findings.length} finding(s)`;
+                    : plural(res.findings.length, "finding");
               return (
                 <button
                   key={name}
@@ -642,8 +643,8 @@ export default function SubmissionPage() {
                   </div>
                   <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground tabular-nums">
                     <span>
-                      {res.findings.length} finding(s)
-                      {metric !== `${res.findings.length} finding(s)` ? ` · ${metric}` : ""}
+                      {plural(res.findings.length, "finding")}
+                      {metric !== plural(res.findings.length, "finding") ? ` · ${metric}` : ""}
                     </span>
                     {isOpen ? (
                       <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -671,7 +672,7 @@ export default function SubmissionPage() {
                   <p className="rounded-md border border-success-fill/30 bg-success-fill/10 px-3 py-2 text-success">
                     No issues reported by {expandedAuditEntry.name}
                     {typeof expandedAuditEntry.data.checked_count === "number"
-                      ? ` (${expandedAuditEntry.data.checked_count} item(s) verified).`
+                      ? ` (${plural(expandedAuditEntry.data.checked_count, "item")} verified).`
                       : typeof expandedAuditEntry.data.abstract_words === "number"
                         ? ` (abstract length: ${expandedAuditEntry.data.abstract_words} words).`
                         : "."}
