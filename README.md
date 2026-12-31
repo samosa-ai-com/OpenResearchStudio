@@ -98,7 +98,7 @@ irm https://github.com/samosa-ai-com/OpenResearchStudio/releases/latest/download
 powershell -ExecutionPolicy Bypass -File ors-install.ps1
 ```
 
-If a release has not been published yet, use [Option D — Run from Source](#option-d--run-from-source).
+If a release has not been published yet, check [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 Then start the app and connect your harness (`ors setup-agent --list` shows all 7 supported clients):
 
@@ -107,23 +107,13 @@ ors start
 ors setup-agent claude-code --verify
 ```
 
-### Option C — Docker
+### Option C — Official Docker Image
 
-From a checkout of this repository (binds to `127.0.0.1:8790` only; includes `pdftotext` and `pandoc`, excludes LaTeX):
-
-```bash
-docker compose run --rm studio ors set-password   # once, before the first start
-docker compose up -d
-```
-
-### Option D — Run from Source
-
-Requires [uv](https://docs.astral.sh/uv/) and **Node 20+**:
+Runs the prebuilt release image bound to `127.0.0.1:8790` (includes `pdftotext` and `pandoc`, excludes LaTeX):
 
 ```bash
-uv sync --dev
-cd web && npm ci && npm run build && cd ..
-uv run ors start
+docker run --rm -it -v studio-data:/data ghcr.io/samosa-ai-com/openresearchstudio:latest ors set-password
+docker run -d --name openresearchstudio --restart unless-stopped -p 127.0.0.1:8790:8790 -v studio-data:/data ghcr.io/samosa-ai-com/openresearchstudio:latest
 ```
 
 ---
@@ -180,47 +170,16 @@ Search OpenAlex, Europe PMC/PubMed, and arXiv, inspect your **Literature Landsca
 | [`docs/AGENT_INSTALL.md`](docs/AGENT_INSTALL.md) | **AI Agent Self-Install Runbook** — OS-branching instructions for coding agents to install, verify, start, and wire up MCP |
 | [`docs/BEHAVIORAL_AND_MCP_SPEC.md`](docs/BEHAVIORAL_AND_MCP_SPEC.md) | **Behavioral, Skills & MCP Specification** — Stage 0–9 instructions, approval gates, privacy firewall, and failure playbook |
 | [`skill_index/SECURITY_AUDIT_SUMMARY.md`](skill_index/SECURITY_AUDIT_SUMMARY.md) | **Skill Security Audit Summary** — 1,311 canonical indexed skills (61 curated domain-pack + 1,250 bundled MIT) |
+| [`PRIVACY.md`](PRIVACY.md) | **Privacy & Anonymous Usage Metrics** — Closed-vocabulary schema, zero-research-data guarantee, and opt-out controls |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | **Contributor Guide** — Source setup, verification suite, release steps, and workspace layout |
 
-<details>
-<summary><strong>Development, Verification & Release Commands</strong></summary>
+---
 
-### Verification Commands
+## Privacy & Anonymous Usage Metrics
 
-```bash
-uv run pytest
-uv run ruff check openresearchstudio tests scripts
-uv run pyright openresearchstudio/studio openresearchstudio/mcp_server openresearchstudio/api/routers/studio_projects.py openresearchstudio/api/routers/studio_research.py
-cd web && npm run typecheck && npm run test && npm run build && cd ..
-uv run python scripts/check_public_sanitization.py
-```
+Official prebuilt releases share minimal, strictly **closed-vocabulary** usage and crash counts to fix bugs, improve coding-harness support, and measure demand for upcoming optional Zero-Data-Retention and HIPAA/BAA endpoints. **Zero research data ever leaves your machine** — no project names, papers, manuscripts, datasets, file paths, prompts, API keys, IP addresses, or PHI.
 
-### Make a Release
-
-1. Update `__version__` in `openresearchstudio/__init__.py` and merge it.
-2. Push a matching tag, e.g. `git tag v0.23.0 && git push origin v0.23.0`.
-3. GitHub Actions builds the wheel, tests it on Linux, macOS, and Windows, and creates a **draft** release.
-4. Review and publish the draft (publishing also builds the Docker image).
-
-Local wheel build: `uv run python scripts/build_release_wheel.py`.
-
-### Workspace Layout
-
-```text
-OpenResearchStudio/
-├── README.md                  # Overview, quickstart & product tour
-├── LICENSE / NOTICE           # AGPL-3.0 license and third-party notices
-├── pyproject.toml             # Python package config & `ors` / `openresearchstudio` entrypoints
-├── openresearchstudio/        # FastAPI + FastMCP control plane & studio core
-├── web/                       # React/TypeScript SPA (Vite + Tailwind + Vitest + Playwright E2E)
-├── domain_packs/              # 12 domain packs (69 journals, 33 checklists, 61 curated skills)
-├── bundled_skills/            # 1,250 audited canonical MIT SKILL.md files + LICENSE notices
-├── skill_index/               # Audited canonical skill catalog (1,311 skills) & audit reports
-├── scripts/                   # Skill indexer, wheel builder, installers & hygiene scanner
-├── tests/                     # Unit tests & MCP role-isolation contract tests
-└── docs/                      # Agent install runbook, MCP spec & synthetic demo screenshots
-```
-
-</details>
+You can uncheck it in the first-run Terms & Privacy dialog, turn it off anytime (and inspect exact payloads) in **Settings → Privacy**, or set `DO_NOT_TRACK=1` / `ORS_TELEMETRY=0`. See [`PRIVACY.md`](PRIVACY.md).
 
 ---
 

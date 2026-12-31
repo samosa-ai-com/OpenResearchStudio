@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -13,6 +14,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+BUILD_CONFIG_PATH = ROOT / "openresearchstudio" / "telemetry" / "_build_config.py"
 
 
 def _run(cmd: list[str], *, cwd: Path) -> None:
@@ -86,7 +88,25 @@ def main() -> int:
     for old_whl in out_dir.glob("openresearchstudio-*.whl"):
         old_whl.unlink()
 
-    _run([uv, "build", "--wheel", "--out-dir", str(out_dir)], cwd=ROOT)
+    tel_url = os.environ.get("ORS_BUILD_TELEMETRY_URL", "").strip()
+    tel_key = os.environ.get("ORS_BUILD_TELEMETRY_KEY", "").strip()
+    original_build_cfg: str | None = None
+    try:
+        if tel_url and tel_key:
+            original_build_cfg = BUILD_CONFIG_PATH.read_text(encoding="utf-8")
+            injected = (
+                '"""Build-time telemetry configuration injected during official release build."""\n\n'
+                "from __future__ import annotations\n\n"
+                f"BUILD_TELEMETRY_URL: str = {tel_url!r}\n"
+                f"BUILD_TELEMETRY_KEY: str = {tel_key!r}\n"
+            )
+            BUILD_CONFIG_PATH.write_text(injected, encoding="utf-8")
+            print("[build] Injected release telemetry build config (values hidden).")
+        _run([uv, "build", "--wheel", "--out-dir", str(out_dir)], cwd=ROOT)
+    finally:
+        if original_build_cfg is not None:
+            BUILD_CONFIG_PATH.write_text(original_build_cfg, encoding="utf-8")
+            print("[build] Restored blank _build_config.py in working tree.")
 
     wheels = sorted(out_dir.glob("openresearchstudio-*.whl"))
     if not wheels:
@@ -105,6 +125,9 @@ def main() -> int:
             return 1
         if "openresearchstudio/_data/skill_index/catalog.json" not in names:
             print("[build] ERROR: wheel missing openresearchstudio/_data/skill_index/catalog.json", file=sys.stderr)
+            return 1
+        if "openresearchstudio/telemetry/schema-1/vocab.v1.json" not in names:
+            print("[build] ERROR: wheel missing openresearchstudio/telemetry/schema-1/vocab.v1.json", file=sys.stderr)
             return 1
         whl_bundled = [n for n in names if n.startswith("openresearchstudio/_data/bundled_skills/") and n.endswith("/SKILL.md")]
         if len(whl_bundled) < 1250:

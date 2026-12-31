@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import uuid
+from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -323,6 +324,16 @@ class StudioPreferencesIn(BaseModel):
     allowed_data_roots: list[str] | None = None
 
 
+class TelemetryConsentIn(BaseModel):
+    terms_accepted: bool
+    telemetry_enabled: bool
+    surface: Literal["first_run", "settings"] = "settings"
+
+
+class TelemetryInterestIn(BaseModel):
+    tier: Literal["zdr", "hipaa_baa", "standard"]
+
+
 # --- Literature & Shared PDF Library ---
 @router.post("/literature/search")
 async def api_lit_search(body: LitSearchIn) -> dict[str, Any]:
@@ -573,6 +584,10 @@ async def api_resolve_paywall_queue(
         raise ApiError(400, "VALIDATION_ERROR", str(exc))
     await sync_project_contracts(conn, project_id=proj["id"], data_dir=request.app.state.studio_ctx.data_dir)
     _publish_studio_changed(request, kind="paywall_updated", project_id=proj["id"])
+    tel = getattr(request.app.state, "telemetry", None)
+    if tel is not None:
+        with suppress(Exception):
+            await tel.record_event("feature_used", {"feature": "paywall_resolve"})
     return res
 
 
@@ -601,6 +616,10 @@ async def api_patch_paywall_item(
         raise ApiError(404, "NOT_FOUND", f"Paywall queue item not found: {queue_id!r}")
     await sync_project_contracts(conn, project_id=proj["id"], data_dir=request.app.state.studio_ctx.data_dir)
     _publish_studio_changed(request, kind="paywall_updated", project_id=proj["id"])
+    tel = getattr(request.app.state, "telemetry", None)
+    if tel is not None:
+        with suppress(Exception):
+            await tel.record_event("feature_used", {"feature": "paywall_resolve"})
     return res
 
 
@@ -651,6 +670,10 @@ async def api_upload_paywall_pdf(
     )
     await sync_project_contracts(conn, project_id=proj["id"], data_dir=request.app.state.studio_ctx.data_dir)
     _publish_studio_changed(request, kind="paywall_updated", project_id=proj["id"])
+    tel = getattr(request.app.state, "telemetry", None)
+    if tel is not None:
+        with suppress(Exception):
+            await tel.record_event("feature_used", {"feature": "paywall_resolve"})
     return res
 
 
@@ -817,6 +840,10 @@ async def api_match_journals(body: JournalMatchIn, request: Request) -> dict[str
         domain_pack=body.domain_pack,
         custom_journals_dir=ctx.data_dir / "custom_journals",
     )
+    tel = getattr(request.app.state, "telemetry", None)
+    if tel is not None:
+        with suppress(Exception):
+            await tel.record_event("feature_used", {"feature": "journal_match"})
     return {"matches": match_journals(journals, keywords=body.keywords, preferred_format=body.preferred_format)}
 
 
@@ -971,6 +998,10 @@ async def api_run_auditors(project_ref: str, request: Request) -> dict[str, Any]
     ors_dir = Path(proj["root_path"]) / ".ors"
     ors_dir.mkdir(parents=True, exist_ok=True)
     atomic_write_text(ors_dir / "last_audit.json", json.dumps(aud, indent=2, default=str))
+    tel = getattr(request.app.state, "telemetry", None)
+    if tel is not None:
+        with suppress(Exception):
+            await tel.record_event("feature_used", {"feature": "auditor_run"})
     return {"all_passed": all(v.get("passed", False) for v in aud.values()), "auditors": aud}
 
 
@@ -1488,6 +1519,10 @@ async def api_create_memory(body: MemoryIn, request: Request) -> dict[str, Any]:
         raise ApiError(400, "VALIDATION_ERROR", str(exc))
     except PermissionError as exc:
         raise ApiError(403, "PHI_FIREWALL_BLOCKED", str(exc))
+    tel = getattr(request.app.state, "telemetry", None)
+    if tel is not None:
+        with suppress(Exception):
+            await tel.record_event("feature_used", {"feature": "second_brain_write"})
     return {"entry": entry}
 
 
@@ -1518,7 +1553,60 @@ async def api_update_preferences(body: StudioPreferencesIn, request: Request) ->
         prefs = await update_studio_preferences(request.app.state.db_conn, updates)
     except ValueError as exc:
         raise ApiError(400, "VALIDATION_ERROR", str(exc))
+    tel = getattr(request.app.state, "telemetry", None)
+    if tel is not None:
+        with suppress(Exception):
+            if "active_model_preset" in updates:
+                preset_val = "local_ollama" if updates["active_model_preset"] == "local-ollama" else "byok"
+                await tel.record_event("setting_changed", {"key": "model_preset", "value": preset_val})
+            if "enabled_domain_packs" in updates:
+                await tel.record_event("setting_changed", {"key": "domain_packs", "value": "changed"})
+            if "allow_remote_job_exec" in updates:
+                val = "enabled" if updates["allow_remote_job_exec"] else "disabled"
+                await tel.record_event("setting_changed", {"key": "remote_exec", "value": val})
     return {"preferences": prefs}
+
+
+@router.get("/telemetry/status")
+async def api_telemetry_status(request: Request) -> dict[str, Any]:
+    tel = getattr(request.app.state, "telemetry", None)
+    if tel is None:
+        raise ApiError(503, "TELEMETRY_UNAVAILABLE", "Telemetry service is not initialized.")
+    return await tel.get_status()
+
+
+@router.post("/telemetry/consent")
+async def api_telemetry_consent(body: TelemetryConsentIn, request: Request) -> dict[str, Any]:
+    tel = getattr(request.app.state, "telemetry", None)
+    if tel is None:
+        raise ApiError(503, "TELEMETRY_UNAVAILABLE", "Telemetry service is not initialized.")
+    try:
+        return await tel.record_consent(
+            terms_accepted=body.terms_accepted,
+            telemetry_enabled=body.telemetry_enabled,
+            surface=body.surface,
+        )
+    except ValueError as exc:
+        raise ApiError(400, "VALIDATION_ERROR", str(exc))
+
+
+@router.post("/telemetry/interest")
+async def api_telemetry_interest(body: TelemetryInterestIn, request: Request) -> dict[str, Any]:
+    tel = getattr(request.app.state, "telemetry", None)
+    if tel is None:
+        raise ApiError(503, "TELEMETRY_UNAVAILABLE", "Telemetry service is not initialized.")
+    try:
+        return await tel.record_endpoint_interest(tier=body.tier)
+    except ValueError as exc:
+        raise ApiError(400, "VALIDATION_ERROR", str(exc))
+
+
+@router.post("/telemetry/reset")
+async def api_telemetry_reset(request: Request) -> dict[str, Any]:
+    tel = getattr(request.app.state, "telemetry", None)
+    if tel is None:
+        raise ApiError(503, "TELEMETRY_UNAVAILABLE", "Telemetry service is not initialized.")
+    return await tel.reset_install()
 
 
 @router.get("/role-tools")
@@ -1552,6 +1640,7 @@ async def api_air_presets(request: Request) -> dict[str, Any]:
         active_preset_id=str(prefs.get("active_model_preset", "byok")),
         preset_base_urls=dict(prefs.get("preset_base_urls") or {}),
         mcp_url=mcp_url,
+        requested_air_tiers=list(prefs.get("requested_air_tiers") or []),
     )
     return {
         "active_preset_id": str(prefs.get("active_model_preset", "byok")),

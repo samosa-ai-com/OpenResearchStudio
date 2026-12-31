@@ -7,6 +7,7 @@ import json
 import re
 import tempfile
 import uuid
+from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -325,6 +326,21 @@ async def api_create_project(body: CreateProjectIn, request: Request) -> dict[st
         if diag is not None and hasattr(diag, "register_project"):
             diag.register_project(proj["id"], proj["slug"], proj["root_path"])
         _publish_studio_changed(request, kind="project_created", project_id=proj["id"])
+        tel = getattr(request.app.state, "telemetry", None)
+        if tel is not None:
+            with suppress(Exception):
+                from openresearchstudio.telemetry.vocab import (
+                    normalize_autonomy_mode,
+                    normalize_domain_pack,
+                )
+
+                await tel.record_event(
+                    "project_created",
+                    {
+                        "autonomy_mode": normalize_autonomy_mode(str(proj.get("autonomy_mode") or "supervised")),
+                        "domain_pack": normalize_domain_pack(str(proj.get("domain_pack") or "")),
+                    },
+                )
         return {"project": proj}
     except ValueError as exc:
         raise ApiError(400, "VALIDATION_ERROR", str(exc))
@@ -853,6 +869,21 @@ async def api_decide_gate(project_ref: str, gate_key: str, body: GateDecisionIn,
     )
     await sync_project_contracts(conn, project_id=proj["id"], data_dir=request.app.state.studio_ctx.data_dir)
     _publish_studio_changed(request, kind="gate_decided", project_id=proj["id"], detail={"gate_key": gate_key, "decision": body.decision})
+    tel = getattr(request.app.state, "telemetry", None)
+    if tel is not None:
+        with suppress(Exception):
+            from openresearchstudio.telemetry.vocab import normalize_gate_id, normalize_phase
+
+            dec = body.decision if body.decision in {"approved", "rejected", "revision_requested"} else "approved"
+            await tel.record_event("gate_decided", {"decision": dec, "gate_id": normalize_gate_id(gate_key)})
+            if advanced_to:
+                await tel.record_event(
+                    "phase_advanced",
+                    {
+                        "from_phase": normalize_phase(str(proj.get("current_phase") or "init")),
+                        "to_phase": normalize_phase(advanced_to),
+                    },
+                )
     return {
         "gate_key": gate_key,
         "status": body.decision,
@@ -1381,6 +1412,13 @@ async def api_upload_dataset(
             tmp_path.unlink(missing_ok=True)
     if pid:
         await sync_project_contracts(conn, project_id=pid, data_dir=request.app.state.studio_ctx.data_dir)
+    tel = getattr(request.app.state, "telemetry", None)
+    if tel is not None:
+        with suppress(Exception):
+            tier = str(ds.get("privacy_tier") or "public").replace("-", "_")
+            if tier not in {"public", "deidentified", "restricted_phi"}:
+                tier = "deidentified"
+            await tel.record_event("dataset_registered", {"source": "upload", "tier": tier})
     return {"dataset": ds}
 
 
@@ -1406,6 +1444,13 @@ async def api_link_dataset(body: LinkDatasetIn, request: Request) -> dict[str, A
         raise ApiError(400, "DATASET_ERROR", str(exc))
     if pid:
         await sync_project_contracts(conn, project_id=pid, data_dir=request.app.state.studio_ctx.data_dir)
+    tel = getattr(request.app.state, "telemetry", None)
+    if tel is not None:
+        with suppress(Exception):
+            tier = str(ds.get("privacy_tier") or "public").replace("-", "_")
+            if tier not in {"public", "deidentified", "restricted_phi"}:
+                tier = "deidentified"
+            await tel.record_event("dataset_registered", {"source": "local_link", "tier": tier})
     return {"dataset": ds}
 
 
@@ -1511,6 +1556,10 @@ async def api_pilot_dataset(dataset_id: str, request: Request) -> dict[str, Any]
         )
     except FileNotFoundError as exc:
         raise ApiError(404, "NOT_FOUND", str(exc))
+    tel = getattr(request.app.state, "telemetry", None)
+    if tel is not None:
+        with suppress(Exception):
+            await tel.record_event("feature_used", {"feature": "pilot_run"})
     return {"dataset_id": dataset_id, "report": report}
 
 

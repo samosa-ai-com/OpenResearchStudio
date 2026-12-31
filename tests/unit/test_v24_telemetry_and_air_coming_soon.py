@@ -1,0 +1,409 @@
+"""Tests for closed-vocabulary telemetry, privacy consent flow, build injection, and Coming Soon AIR presets."""
+
+from __future__ import annotations
+
+import gzip
+import importlib.util
+import json
+import os
+import zipfile
+from pathlib import Path
+from unittest.mock import patch
+
+import httpx
+import pytest
+from httpx import ASGITransport, AsyncClient
+
+from openresearchstudio.app import create_gateway_app
+from openresearchstudio.config import EnvConfig
+from openresearchstudio.db.connection import open_connection
+from openresearchstudio.db.migrator import run_migrations
+from openresearchstudio.studio.air_presets import (
+    COMING_SOON_PRESET_IDS,
+    build_preset_details,
+    default_air_presets,
+)
+from openresearchstudio.studio.preferences import (
+    get_studio_preferences,
+    update_studio_preferences,
+)
+from openresearchstudio.telemetry import (
+    POLICY_VERSION,
+    TelemetryService,
+    app_version_code,
+    render_canonical_vocab,
+    validate_event,
+)
+from openresearchstudio.telemetry.vocab import EVENT_SPECS, VOCAB_PATH
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_canonical_vocab_byte_parity_and_no_free_text() -> None:
+    on_disk = VOCAB_PATH.read_text(encoding="utf-8")
+    assert on_disk == render_canonical_vocab()
+    assert on_disk.endswith("\n")
+
+    parsed = json.loads(on_disk)
+    assert parsed["product"] == "openresearchstudio"
+    assert parsed["schema"] == 1
+    assert {"consent", "app_start", "dataset_registered", "endpoint_interest_requested"} <= set(
+        parsed["events"]
+    )
+    for name, spec in parsed["events"].items():
+        props = spec["props"]
+        assert "platform" in props and props["platform"]["optional"] is False, name
+        for key, pspec in props.items():
+            kind = pspec["vocab"]["kind"]
+            assert kind in {"bool", "count", "words"}, f"{name}.{key} disallowed kind {kind}"
+            if kind == "words":
+                words = pspec["vocab"]["words"]
+                assert words and words == sorted(words)
+
+
+def test_validate_event_rejects_unknown_and_free_text() -> None:
+    ok, err = validate_event(
+        "app_start",
+        {
+            "platform": "linux",
+            "bind_scope": "loopback",
+            "has_projects": True,
+            "runtime": "wheel",
+        },
+    )
+    assert ok and err is None
+
+    ok, err = validate_event("unknown_event", {"platform": "linux"})
+    assert not ok and err == "event_unknown"
+
+    ok, err = validate_event(
+        "app_start",
+        {
+            "platform": "linux",
+            "bind_scope": "loopback",
+            "has_projects": True,
+            "runtime": "wheel",
+            "project_name": "secret-study",
+        },
+    )
+    assert not ok and err == "prop_unknown:project_name"
+
+    ok, err = validate_event(
+        "app_start",
+        {
+            "platform": "android",
+            "bind_scope": "loopback",
+            "has_projects": True,
+            "runtime": "wheel",
+        },
+    )
+    assert not ok and err == "prop_vocab:platform"
+
+    assert app_version_code("0.23.0") == 2300
+    assert app_version_code("1.2.3") == 10203
+    assert "endpoint_interest_requested" in EVENT_SPECS
+
+
+def test_env_config_honors_do_not_track_and_ors_telemetry() -> None:
+    cfg_dnt = EnvConfig.from_env({"DO_NOT_TRACK": "1", "ORS_TELEMETRY": "1"})
+    assert cfg_dnt.telemetry_env_override is False
+    assert cfg_dnt.telemetry_env_disabled_reason == "DO_NOT_TRACK"
+
+    cfg_off = EnvConfig.from_env({"ORS_TELEMETRY": "0"})
+    assert cfg_off.telemetry_env_override is False
+    assert cfg_off.telemetry_env_disabled_reason == "ORS_TELEMETRY"
+
+    cfg_default = EnvConfig.from_env({})
+    assert cfg_default.telemetry_env_override is None
+    assert cfg_default.telemetry_url == ""
+    assert cfg_default.telemetry_key == ""
+
+
+def test_coming_soon_presets_and_preferences_validation() -> None:
+    presets = build_preset_details(
+        default_air_presets(),
+        active_preset_id="samosa-air-zdr",
+        preset_base_urls={"samosa-air-zdr": "https://example.invalid"},
+        mcp_url="http://127.0.0.1:8790/mcp",
+        requested_air_tiers=["zdr"],
+    )
+    by_id = {p["id"]: p for p in presets}
+    assert by_id["byok"]["status"] == "available"
+    assert by_id["byok"]["active"] is True
+    assert by_id["local-ollama"]["status"] == "available"
+    assert by_id["samosa-air-zdr"]["status"] == "coming_soon"
+    assert by_id["samosa-air-zdr"]["active"] is False
+    assert by_id["samosa-air-zdr"]["base_url"] == ""
+    assert by_id["samosa-air-zdr"]["interest_requested"] is True
+    assert by_id["samosa-air-hipaa-baa"]["status"] == "coming_soon"
+    assert by_id["samosa-air-hipaa-baa"]["interest_requested"] is False
+    assert "samosa-air-zdr" in COMING_SOON_PRESET_IDS
+
+
+async def test_preferences_block_activating_coming_soon_preset(tmp_path: Path) -> None:
+    db_path = tmp_path / "state.db"
+    await run_migrations(db_path)
+    conn = await open_connection(db_path)
+    try:
+        with pytest.raises(ValueError, match="coming soon"):
+            await update_studio_preferences(conn, {"active_model_preset": "samosa-air-hipaa-baa"})
+        prefs = await update_studio_preferences(
+            conn,
+            {"requested_air_tiers": ["zdr", "zdr", "hipaa_baa"]},
+        )
+        assert prefs["requested_air_tiers"] == ["zdr", "hipaa_baa"]
+        loaded = await get_studio_preferences(conn)
+        assert loaded["active_model_preset"] == "byok"
+    finally:
+        await conn.close()
+
+
+async def test_telemetry_first_run_unchecked_and_dnt_make_zero_http_calls(tmp_path: Path) -> None:
+    db_path = tmp_path / "state.db"
+    await run_migrations(db_path)
+    conn = await open_connection(db_path)
+    calls: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return httpx.Response(200, json={"install_id": "a" * 32, "token": "tok", "region": "other", "config": {"enabled": True, "sample": 1.0}})
+
+    try:
+        cfg = EnvConfig.from_env(
+            {
+                "ORS_DATA_DIR": str(tmp_path),
+                "ORS_TELEMETRY_URL": "https://tel.test",
+                "ORS_TELEMETRY_KEY": "openresearchstudio_01_secret",
+            }
+        )
+        svc = TelemetryService(
+            conn=conn,
+            config=cfg,
+            app_version="0.23.0",
+            transport=httpx.MockTransport(handler),
+            platform_name="linux",
+        )
+        # Unchecked on first run -> zero network calls.
+        status = await svc.record_consent(
+            terms_accepted=True,
+            telemetry_enabled=False,
+            surface="first_run",
+            flush_now=False,
+        )
+        assert status["terms_accepted"] is True
+        assert status["telemetry_enabled"] is False
+        assert await svc.record_event("feature_used", {"feature": "lit_search"}) is False
+        flush_res = await svc.flush_once()
+        assert flush_res["skipped_reason"] == "disabled"
+        assert calls == []
+
+        # DNT=1 overrides even if enabled=True.
+        dnt_cfg = EnvConfig.from_env(
+            {
+                "ORS_DATA_DIR": str(tmp_path),
+                "ORS_TELEMETRY_URL": "https://tel.test",
+                "ORS_TELEMETRY_KEY": "openresearchstudio_01_secret",
+                "DO_NOT_TRACK": "1",
+            }
+        )
+        dnt_svc = TelemetryService(
+            conn=conn,
+            config=dnt_cfg,
+            app_version="0.23.0",
+            transport=httpx.MockTransport(handler),
+            platform_name="linux",
+        )
+        st_dnt = await dnt_svc.record_consent(
+            terms_accepted=True,
+            telemetry_enabled=True,
+            surface="settings",
+            flush_now=False,
+        )
+        assert st_dnt["env_disabled"] is True
+        assert st_dnt["telemetry_enabled"] is False
+        assert await dnt_svc.flush_once() == {"sent": 0, "dropped": 0, "skipped_reason": "env_disabled"}
+        assert calls == []
+        await svc.close()
+        await dnt_svc.close()
+    finally:
+        await conn.close()
+
+
+async def test_telemetry_accept_flush_opt_out_and_server_controls(tmp_path: Path) -> None:
+    db_path = tmp_path / "state.db"
+    await run_migrations(db_path)
+    conn = await open_connection(db_path)
+    seen_requests: list[tuple[str, dict[str, object]]] = []
+    event_response: dict[str, object] = {"status": 200, "body": {"enabled": True}}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/install":
+            payload = json.loads(request.content.decode("utf-8"))
+            seen_requests.append(("/v1/install", payload))
+            assert request.headers["authorization"] == "Bearer openresearchstudio_01_key"
+            assert payload["device"] == {"sdk": 0, "device_class": "desktop", "platform": "linux"}
+            return httpx.Response(
+                200,
+                json={
+                    "install_id": "b" * 32,
+                    "token": "inst-tok",
+                    "region": "other",
+                    "config": {"enabled": True, "sample": 1.0},
+                },
+            )
+        if request.url.path == "/v1/events":
+            assert request.headers["content-encoding"] == "gzip"
+            assert request.headers["authorization"] == "Bearer inst-tok"
+            decoded = json.loads(gzip.decompress(request.content).decode("utf-8"))
+            seen_requests.append(("/v1/events", decoded))
+            return httpx.Response(
+                int(event_response["status"]),  # type: ignore[arg-type]
+                json=event_response["body"],
+            )
+        return httpx.Response(404)
+
+    try:
+        cfg = EnvConfig.from_env(
+            {
+                "ORS_DATA_DIR": str(tmp_path),
+                "ORS_TELEMETRY_URL": "https://tel.test",
+                "ORS_TELEMETRY_KEY": "openresearchstudio_01_key",
+            }
+        )
+        svc = TelemetryService(
+            conn=conn,
+            config=cfg,
+            app_version="0.23.0",
+            transport=httpx.MockTransport(handler),
+            platform_name="linux",
+        )
+        await svc.record_consent(
+            terms_accepted=True,
+            telemetry_enabled=True,
+            surface="first_run",
+            flush_now=False,
+        )
+        interest = await svc.record_endpoint_interest(tier="hipaa_baa", flush_now=False)
+        assert interest["telemetry_event_queued"] is True
+        res = await svc.flush_once()
+        assert res["sent"] == 3
+        assert [p for p, _ in seen_requests] == ["/v1/install", "/v1/events"]
+        sent_events = seen_requests[1][1]["events"]
+        assert [e["name"] for e in sent_events] == [  # type: ignore[index]
+            "consent",
+            "app_start",
+            "endpoint_interest_requested",
+        ]
+        assert sent_events[0]["props"]["policy_version"] == POLICY_VERSION  # type: ignore[index]
+
+        # Queue one event then opt out in Settings -> queued event purged, single declined consent sent.
+        assert await svc.record_event("feature_used", {"feature": "lit_search"}) is True
+        await svc.record_consent(
+            terms_accepted=True,
+            telemetry_enabled=False,
+            surface="settings",
+            flush_now=False,
+        )
+        res_opt_out = await svc.flush_once(allow_register=False, consent_only=True)
+        assert res_opt_out["sent"] == 1
+        last_events = seen_requests[-1][1]["events"]
+        assert len(last_events) == 1  # type: ignore[arg-type]
+        assert last_events[0]["name"] == "consent"  # type: ignore[index]
+        assert last_events[0]["props"]["usage_data"] == "declined"  # type: ignore[index]
+
+        # Re-enable and verify server enabled:false pauses + purges.
+        await svc.record_consent(
+            terms_accepted=True,
+            telemetry_enabled=True,
+            surface="settings",
+            flush_now=False,
+        )
+        event_response["body"] = {"enabled": False}
+        await svc.flush_once()
+        st = await svc.get_status()
+        assert st["queued_count"] == 0
+        assert await svc.record_event("feature_used", {"feature": "pilot_run"}) is False
+
+        # Reset clears install ID & history.
+        st_reset = await svc.reset_install()
+        assert st_reset["registered"] is False
+        assert st_reset["recent_payloads"] == []
+        await svc.close()
+    finally:
+        await conn.close()
+
+
+async def test_telemetry_http_routes_end_to_end(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ORS_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("ORS_VAULT_BACKEND", "encrypted_file")
+    app = create_gateway_app(config=EnvConfig.from_env())
+    async with app.router.lifespan_context(app):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1:8790") as ac:
+            r = await ac.get("/api/v1/studio/telemetry/status")
+            assert r.status_code == 200
+            body = r.json()
+            assert body["terms_accepted"] is False
+            assert body["configured_in_build"] is False
+
+            r_air = await ac.get("/api/v1/studio/hub/air-presets")
+            assert r_air.status_code == 200
+            presets = {p["id"]: p for p in r_air.json()["presets"]}
+            assert presets["samosa-air-zdr"]["status"] == "coming_soon"
+
+            r_bad = await ac.put("/api/v1/studio/preferences", json={"active_model_preset": "samosa-air-zdr"})
+            assert r_bad.status_code == 400
+
+            r_c = await ac.post(
+                "/api/v1/studio/telemetry/consent",
+                json={"terms_accepted": True, "telemetry_enabled": True, "surface": "first_run"},
+            )
+            assert r_c.status_code == 200
+            assert r_c.json()["terms_accepted"] is True
+
+            r_i = await ac.post("/api/v1/studio/telemetry/interest", json={"tier": "zdr"})
+            assert r_i.status_code == 200
+            assert "zdr" in r_i.json()["requested_air_tiers"]
+
+
+def test_build_release_wheel_injects_and_restores_blank_config(tmp_path: Path) -> None:
+    spec = importlib.util.spec_from_file_location(
+        "build_release_wheel", REPO_ROOT / "scripts" / "build_release_wheel.py"
+    )
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    cfg_path = REPO_ROOT / "openresearchstudio" / "telemetry" / "_build_config.py"
+    original = cfg_path.read_text(encoding="utf-8")
+    assert 'BUILD_TELEMETRY_URL: str = ""' in original
+    assert 'BUILD_TELEMETRY_KEY: str = ""' in original
+
+    # Ensure build script injects values during uv build and restores blank file afterward.
+    captured: list[str] = []
+
+    def fake_run(cmd: list[str], *, cwd: Path) -> None:
+        captured.append(cfg_path.read_text(encoding="utf-8"))
+        whl = tmp_path / "openresearchstudio-0.0.0-py3-none-any.whl"
+        with zipfile.ZipFile(whl, "w") as zf:
+            zf.writestr("openresearchstudio/ui_dist/index.html", "<html></html>")
+            for i in range(12):
+                zf.writestr(f"openresearchstudio/_data/domain_packs/p{i}/pack.yaml", "id: p")
+            zf.writestr("openresearchstudio/_data/skill_index/catalog.json", "{}")
+            zf.writestr("openresearchstudio/telemetry/schema-1/vocab.v1.json", "{}")
+            for i in range(1250):
+                zf.writestr(f"openresearchstudio/_data/bundled_skills/s{i}/SKILL.md", "# s")
+
+    env_patch = {
+        "ORS_BUILD_TELEMETRY_URL": "https://injected.example",
+        "ORS_BUILD_TELEMETRY_KEY": "openresearchstudio_01_injected",
+    }
+    with (
+        patch.dict(os.environ, env_patch, clear=False),
+        patch.object(mod, "_run", side_effect=fake_run),
+        patch("sys.argv", ["build_release_wheel.py", "--skip-ui", "--out-dir", str(tmp_path)]),
+    ):
+        rc = mod.main()
+
+    assert rc == 0
+    assert captured and "https://injected.example" in captured[0]
+    assert cfg_path.read_text(encoding="utf-8") == original

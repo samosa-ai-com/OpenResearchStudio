@@ -1,6 +1,7 @@
 import { useSearchParams } from "react-router-dom";
 import {
   Database,
+  Eye,
   KeyRound,
   Lock,
   Server,
@@ -12,12 +13,14 @@ import { AdminPasswordSection } from "./AdminPasswordSection";
 import { BackupSection } from "./BackupSection";
 import { GatewaySettingsSection } from "./GatewaySettingsSection";
 import { ModelPresetsSection } from "./ModelPresetsSection";
+import { PrivacySettingsSection } from "./PrivacySettingsSection";
 import { SecretsVaultSection } from "./SecretsVaultSection";
 import { StudioPreferencesSection } from "./StudioPreferencesSection";
 
 type SettingsTabId =
   | "models"
   | "defaults"
+  | "privacy"
   | "secrets"
   | "network"
   | "security"
@@ -32,6 +35,7 @@ interface SettingsTabDef {
 const SETTINGS_TABS: SettingsTabDef[] = [
   { id: "models", label: "Model Endpoints & AIR", icon: ShieldCheck },
   { id: "defaults", label: "Studio Defaults", icon: SlidersHorizontal },
+  { id: "privacy", label: "Privacy", icon: Eye },
   { id: "secrets", label: "Secrets Vault", icon: KeyRound },
   { id: "network", label: "Network & Access", icon: Server },
   { id: "security", label: "Admin Security", icon: Lock },
@@ -96,6 +100,7 @@ export default function SettingsPage() {
       <div role="tabpanel" aria-label={SETTINGS_TABS.find((t) => t.id === activeTab)?.label}>
         {activeTab === "models" && <ModelPresetsSection />}
         {activeTab === "defaults" && <StudioPreferencesSection />}
+        {activeTab === "privacy" && <PrivacySettingsSection />}
         {activeTab === "secrets" && <SecretsVaultSection />}
         {activeTab === "network" && <GatewaySettingsSection />}
         {activeTab === "security" && <AdminPasswordSection />}

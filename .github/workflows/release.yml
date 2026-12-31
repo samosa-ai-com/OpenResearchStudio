@@ -44,6 +44,9 @@ jobs:
           fi
 
       - name: Build the UI and wheel
+        env:
+          ORS_BUILD_TELEMETRY_URL: ${{ secrets.TELEMETRY_URL }}
+          ORS_BUILD_TELEMETRY_KEY: ${{ secrets.TELEMETRY_KEY }}
         run: uv run --no-project python scripts/build_release_wheel.py --out-dir release
 
       - name: Add the installers

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
@@ -31,6 +32,9 @@ interface AirPresetItem {
   id: string;
   label: string;
   tier: string;
+  status?: "available" | "coming_soon";
+  interest_tier?: "zdr" | "hipaa_baa" | "standard";
+  interest_requested?: boolean;
   allowed_data_tiers: string[];
   base_url: string;
   default_base_url: string;
@@ -130,8 +134,44 @@ export function ModelPresetsSection() {
     },
   });
 
+  const [lastInterestNote, setLastInterestNote] = useState<string | null>(null);
+
+  const interestMutation = useMutation({
+    mutationFn: (tier: "zdr" | "hipaa_baa" | "standard") =>
+      studioApi.post<{
+        tier: string;
+        requested_air_tiers: string[];
+        already_requested: boolean;
+        telemetry_event_queued: boolean;
+        telemetry_active: boolean;
+      }>("/telemetry/interest", { tier }),
+    onSuccess: (res) => {
+      void queryClient.invalidateQueries({ queryKey: ["studio", "air-presets"] });
+      void queryClient.invalidateQueries({ queryKey: ["studio", "telemetry", "status"] });
+      if (res.telemetry_event_queued) {
+        setLastInterestNote(null);
+        pushToast("Anonymous interest recorded — thank you for the feedback.");
+      } else if (!res.telemetry_active) {
+        setLastInterestNote(
+          "Saved locally only. Because anonymous telemetry is currently off or unconfigured in this build, no network vote was sent."
+        );
+        pushToast("Saved locally (telemetry is off — no network vote sent).");
+      } else {
+        setLastInterestNote(null);
+        pushToast("Already requested.");
+      }
+    },
+    onError: (err) => {
+      pushToast(
+        err instanceof Error ? err.message : "Failed to record endpoint interest",
+        "destructive"
+      );
+    },
+  });
+
   function handleSavePreset() {
     if (!selectedPreset || !presetsQuery.data) return;
+    if (selectedPreset.status === "coming_soon") return;
     const existingUrls = presetsQuery.data.preferences?.preset_base_urls ?? {};
     const nextUrls: Record<string, string> = {
       ...existingUrls,
@@ -236,10 +276,11 @@ export function ModelPresetsSection() {
               className="grid gap-3 md:grid-cols-2"
             >
               {presets.map((preset) => {
+                const isComingSoon = preset.status === "coming_soon";
                 const isActive =
-                  preset.active || preset.id === activePresetId;
+                  !isComingSoon && (preset.active || preset.id === activePresetId);
                 const isSelected = preset.id === selectedPreset?.id;
-                const isEditing = isSelected && !isActive;
+                const isEditing = isSelected && !isActive && !isComingSoon;
 
                 return (
                   <button
@@ -255,7 +296,9 @@ export function ModelPresetsSection() {
                         ? "border-primary bg-primary/[0.04] ring-1 ring-primary/40"
                         : isEditing
                           ? "border-dashed border-primary/60 bg-primary/[0.04] ring-1 ring-primary/30"
-                          : "border-border bg-card hover:bg-accent/25"
+                          : isComingSoon
+                            ? "border-dashed border-border bg-muted/20 hover:bg-muted/35"
+                            : "border-border bg-card hover:bg-accent/25"
                     )}
                   >
                     <div className="space-y-1.5">
@@ -264,6 +307,11 @@ export function ModelPresetsSection() {
                           {preset.label}
                         </span>
                         <div className="flex shrink-0 items-center gap-1.5">
+                          {isComingSoon && (
+                            <Badge variant="secondary" className="text-[10px]">
+                              Coming Soon
+                            </Badge>
+                          )}
                           {isActive && (
                             <Badge variant="healthy" className="text-[10px]">
                               Active
@@ -303,7 +351,11 @@ export function ModelPresetsSection() {
                         ))}
                       </div>
                       <div className="truncate font-mono text-[11px] text-muted-foreground">
-                        {preset.base_url || "Harness provider default"}
+                        {isComingSoon
+                          ? preset.interest_requested
+                            ? "Requested ✓"
+                            : "Not yet available — request early access"
+                          : preset.base_url || "Harness provider default"}
                       </div>
                     </div>
                   </button>
@@ -311,8 +363,83 @@ export function ModelPresetsSection() {
               })}
             </div>
 
-            {/* Inline Preset Configuration Panel */}
-            {selectedPreset && (
+            {/* Inline Preset Configuration / Coming Soon Panel */}
+            {selectedPreset && selectedPreset.status === "coming_soon" ? (
+              <div
+                data-testid="preset-coming-soon-panel"
+                className="space-y-4 rounded-xl border border-dashed border-border bg-muted/20 p-5"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-sm font-semibold text-foreground">
+                        {selectedPreset.label}
+                      </h3>
+                      <Badge variant="secondary" className="text-[10px]">
+                        Coming Soon
+                      </Badge>
+                    </div>
+                    <p className="max-w-2xl text-xs leading-relaxed text-muted-foreground">
+                      {selectedPreset.notes}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">
+                      No email, project details, or free text are collected —
+                      clicking only increments an anonymous count for this tier
+                      when telemetry is active in{" "}
+                      <Link
+                        to="/settings?tab=privacy"
+                        className="font-medium text-primary hover:underline"
+                      >
+                        Settings → Privacy
+                      </Link>
+                      .
+                    </p>
+                  </div>
+
+                  {selectedPreset.interest_tier && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={
+                        selectedPreset.interest_requested ? "outline" : "default"
+                      }
+                      disabled={
+                        Boolean(selectedPreset.interest_requested) ||
+                        interestMutation.isPending
+                      }
+                      data-testid={`request-interest-${selectedPreset.interest_tier}`}
+                      onClick={() =>
+                        selectedPreset.interest_tier &&
+                        interestMutation.mutate(selectedPreset.interest_tier)
+                      }
+                    >
+                      {selectedPreset.interest_requested ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-status-healthy" />
+                          Requested
+                        </>
+                      ) : selectedPreset.interest_tier === "hipaa_baa" ? (
+                        "Request HIPAA/BAA Endpoint"
+                      ) : (
+                        "Request ZDR Endpoint"
+                      )}
+                    </Button>
+                  )}
+                </div>
+
+                {lastInterestNote && (
+                  <p className="rounded-lg border border-border bg-background px-3 py-2 text-xs text-muted-foreground">
+                    {lastInterestNote}{" "}
+                    <Link
+                      to="/settings?tab=privacy"
+                      className="font-medium text-primary hover:underline"
+                    >
+                      Open Privacy settings
+                    </Link>
+                  </p>
+                )}
+              </div>
+            ) : selectedPreset ? (
               <div
                 data-testid="preset-config-panel"
                 className="space-y-4 rounded-xl border border-border bg-muted/20 p-5"
@@ -511,7 +638,7 @@ export function ModelPresetsSection() {
                   </pre>
                 </div>
               </div>
-            )}
+            ) : null}
           </>
         )}
       </CardContent>

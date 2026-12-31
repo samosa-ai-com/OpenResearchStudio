@@ -18,6 +18,32 @@ VaultBackendChoice = Literal["auto", "keychain", "encrypted_file"]
 LogLevelChoice = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
 
 _TRUTHY_VALUES = frozenset({"1", "true", "yes", "on"})
+_FALSY_VALUES = frozenset({"0", "false", "no", "off"})
+
+
+def _parse_optional_bool(raw: str | None) -> bool | None:
+    if raw is None:
+        return None
+    stripped = raw.strip().lower()
+    if not stripped:
+        return None
+    if stripped in _TRUTHY_VALUES:
+        return True
+    if stripped in _FALSY_VALUES:
+        return False
+    return None
+
+
+def _load_build_telemetry_defaults() -> tuple[str, str]:
+    try:
+        from openresearchstudio.telemetry._build_config import (
+            BUILD_TELEMETRY_KEY,
+            BUILD_TELEMETRY_URL,
+        )
+
+        return str(BUILD_TELEMETRY_URL or "").strip(), str(BUILD_TELEMETRY_KEY or "").strip()
+    except Exception:
+        return "", ""
 
 
 def _parse_bool(raw: str | None, *, default: bool = False) -> bool:
@@ -118,6 +144,10 @@ class EnvConfig(BaseModel):
     log_level: LogLevelChoice = "INFO"
     in_container: bool = False
     no_auth: bool = False
+    telemetry_env_override: bool | None = None
+    telemetry_env_disabled_reason: str | None = None
+    telemetry_url: str = ""
+    telemetry_key: str = ""
 
     @property
     def db_path(self) -> Path:
@@ -184,6 +214,25 @@ class EnvConfig(BaseModel):
             else "INFO"
         )
 
+        build_tel_url, build_tel_key = _load_build_telemetry_defaults()
+        telemetry_url = environ.get("ORS_TELEMETRY_URL", "").strip() or build_tel_url
+        telemetry_key = environ.get("ORS_TELEMETRY_KEY", "").strip() or build_tel_key
+
+        dnt_enabled = _parse_bool(environ.get("DO_NOT_TRACK"))
+        ors_tel_raw = _parse_optional_bool(environ.get("ORS_TELEMETRY"))
+        if dnt_enabled:
+            telemetry_env_override: bool | None = False
+            telemetry_env_disabled_reason: str | None = "DO_NOT_TRACK"
+        elif ors_tel_raw is False:
+            telemetry_env_override = False
+            telemetry_env_disabled_reason = "ORS_TELEMETRY"
+        elif ors_tel_raw is True:
+            telemetry_env_override = True
+            telemetry_env_disabled_reason = None
+        else:
+            telemetry_env_override = None
+            telemetry_env_disabled_reason = None
+
         return cls(
             data_dir=data_dir,
             host=host,
@@ -196,6 +245,10 @@ class EnvConfig(BaseModel):
             log_level=log_level,
             in_container=_is_container_environment(environ),
             no_auth=_parse_bool(environ.get("ORS_NO_AUTH")),
+            telemetry_env_override=telemetry_env_override,
+            telemetry_env_disabled_reason=telemetry_env_disabled_reason,
+            telemetry_url=telemetry_url,
+            telemetry_key=telemetry_key,
         )
 
 

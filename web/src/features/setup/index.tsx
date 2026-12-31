@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, Check } from "lucide-react";
 import { BrandLogo } from "@/components/brand/BrandLogo";
+import { FirstRunPrivacyDialog } from "@/features/shell/FirstRunPrivacyDialog";
 import { LoginGate } from "@/features/shell/LoginGate";
 import { ApiClientError, api } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -231,6 +232,9 @@ export default function SetupPage() {
           </>
         )}
       </div>
+      <FirstRunPrivacyDialog
+        enabled={!loading && Boolean(authStatus?.authenticated)}
+      />
     </div>
   );
 }
