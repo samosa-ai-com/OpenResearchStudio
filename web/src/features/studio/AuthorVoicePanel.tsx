@@ -9,7 +9,7 @@ import { plural } from "@/lib/labels";
 import { pushToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { agentPrompts } from "./agentPrompts";
-import { LoadError, TextButton } from "./hub/shared";
+import { LoadError, TextButton } from "@/components/ui/listParts";
 import { LocalFsBrowserModal } from "./LocalFsBrowserModal";
 import { Field, selectClass } from "./pipeline/Field";
 import { studioApi, type ProjectSummary } from "./studioApi";

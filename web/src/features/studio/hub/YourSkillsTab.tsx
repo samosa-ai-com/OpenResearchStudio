@@ -13,7 +13,7 @@ import { FALLBACK_DOMAIN_PACKS } from "../domainPackDefaults";
 import { Field, selectClass } from "../pipeline/Field";
 import { studioApi, type DomainPackInfo } from "../studioApi";
 import { textareaClass } from "./MemoryForm";
-import { Empty, LoadError } from "./shared";
+import { Empty, LoadError } from "@/components/ui/listParts";
 import { SkillList, SkillListSkeleton } from "./SkillList";
 import type { SkillRow, SkillsResponse } from "./types";
 import { isYours, yourSkillsQuery } from "./yourSkills";

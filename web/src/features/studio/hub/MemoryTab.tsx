@@ -14,7 +14,7 @@ import { studioApi } from "../studioApi";
 import { MEMORY_CATEGORIES } from "./memory";
 import { MemoryForm } from "./MemoryForm";
 import { useDebounced } from "./hooks";
-import { Empty, LoadError, SearchBox, TextButton } from "./shared";
+import { Empty, LoadError, SearchBox, TextButton } from "@/components/ui/listParts";
 import type { MemoryResponse, MemoryRow } from "./types";
 
 /** Up to this many entries are quicker to read through than to filter. */

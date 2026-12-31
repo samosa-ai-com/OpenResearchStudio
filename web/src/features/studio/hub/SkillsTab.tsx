@@ -13,7 +13,7 @@ import { agentPrompts } from "../agentPrompts";
 import { selectClass } from "../pipeline/Field";
 import { studioApi } from "../studioApi";
 import { useDebounced, useFieldName } from "./hooks";
-import { Empty, LoadError, SearchBox, TextButton } from "./shared";
+import { Empty, LoadError, SearchBox, TextButton } from "@/components/ui/listParts";
 import { SkillList, SkillListSkeleton } from "./SkillList";
 import type { SkillCounts, SkillsResponse } from "./types";
 
