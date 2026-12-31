@@ -24,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pushToast } from "@/components/ui/toast";
 import { humanizeAutonomyMode, humanizeGate, humanizeGateStatus, humanizeStage, plural } from "@/lib/labels";
+import { moveAndSelect } from "@/lib/moveFocus";
 import { cn } from "@/lib/utils";
 import { agentPrompts } from "./agentPrompts";
 import { GateReviewPacket } from "./GateReviewPacket";
@@ -1834,11 +1835,12 @@ export default function PipelineGatesPage() {
               content="Tamper-evident SHA-256 directory snapshots recorded on every gate approval, plus rolling quality-control records logged during live data collection."
             />
           </div>
-          <div className="flex items-center gap-1.5" role="tablist" aria-label="Audit telemetry sections">
+          <div className="flex items-center gap-1.5" role="tablist" onKeyDown={moveAndSelect} aria-label="Audit telemetry sections">
             <button
               type="button"
               role="tab"
               aria-selected={telemetryTab === "provenance"}
+              tabIndex={telemetryTab === "provenance" ? 0 : -1}
               onClick={() => setTelemetryTab("provenance")}
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors tabular-nums",
@@ -1854,6 +1856,7 @@ export default function PipelineGatesPage() {
               type="button"
               role="tab"
               aria-selected={telemetryTab === "batches"}
+              tabIndex={telemetryTab === "batches" ? 0 : -1}
               onClick={() => setTelemetryTab("batches")}
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors tabular-nums",

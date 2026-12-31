@@ -9,6 +9,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
 } from "lucide-react";
+import { moveAndSelect } from "@/lib/moveFocus";
 import { cn } from "@/lib/utils";
 import { AdminPasswordSection } from "./AdminPasswordSection";
 import { AppearanceSection } from "./AppearanceSection";
@@ -73,7 +74,7 @@ export default function SettingsPage() {
 
       {/* Desktop Tabs */}
       <div
-        role="tablist"
+        role="tablist" onKeyDown={moveAndSelect}
         aria-label="Settings sections"
         className="flex flex-wrap gap-1 border-b border-border"
       >
@@ -86,6 +87,7 @@ export default function SettingsPage() {
               type="button"
               role="tab"
               aria-selected={active}
+              tabIndex={active ? 0 : -1}
               onClick={() => setActiveTab(tab.id)}
               className={cn(
                 "inline-flex items-center gap-2 whitespace-nowrap border-b-2 px-2.5 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",

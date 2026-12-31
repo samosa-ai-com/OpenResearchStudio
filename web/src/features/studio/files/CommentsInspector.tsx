@@ -198,7 +198,7 @@ export function CommentsInspector({
             aria-label="Comment severity"
             value={severity}
             onChange={(e) => setSeverity(e.target.value)}
-            className="h-6 rounded border border-input bg-background px-1.5 text-xs text-foreground outline-none"
+            className="h-6 rounded border border-input bg-background px-1.5 text-xs text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
             <option value="note">note</option>
             <option value="suggestion">suggestion</option>

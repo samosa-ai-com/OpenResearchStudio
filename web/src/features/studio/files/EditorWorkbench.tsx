@@ -241,7 +241,7 @@ export function EditorWorkbench({
         spellCheck={kind === "markdown" || kind === "text" || kind === "latex"}
         wrap={wordWrap ? "soft" : "off"}
         className={cn(
-          "min-h-full w-full flex-1 resize-none bg-background p-3 font-mono text-xs leading-[1.6] text-foreground outline-none",
+          "min-h-full w-full flex-1 resize-none bg-background p-3 font-mono text-xs leading-[1.6] text-foreground outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring/60",
           !wordWrap && "whitespace-pre overflow-x-auto"
         )}
         style={{ minHeight: `${Math.max(lines.length * 19.2 + 48, 320)}px` }}
@@ -831,7 +831,7 @@ export function EditorWorkbench({
                   type="button"
                   onClick={() => onSelectTab(tabPath)}
                   title={tabPath}
-                  className="flex items-center gap-1.5 focus-visible:outline-none"
+                  className="flex items-center gap-1.5 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <FileNodeIcon kind={classifyFile(tabPath)} />
                   <span className="max-w-[160px] truncate">{getBaseName(tabPath)}</span>

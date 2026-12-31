@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, RefreshCw, SlidersHorizontal } from "lucide-react";
+import { moveAndSelect } from "@/lib/moveFocus";
 import { cn } from "@/lib/utils";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
 import { Button } from "@/components/ui/button";
@@ -221,7 +222,7 @@ export function StudioPreferencesSection() {
               </div>
 
               <div
-                role="radiogroup"
+                role="radiogroup" onKeyDown={moveAndSelect}
                 aria-label="Skill catalog language default"
                 className="grid grid-cols-1 gap-3 md:grid-cols-2"
               >
@@ -229,6 +230,7 @@ export function StudioPreferencesSection() {
                   type="button"
                   role="radio"
                   aria-checked={!includeNonEnglish}
+                  tabIndex={!includeNonEnglish ? 0 : -1}
                   onClick={() => setIncludeNonEnglish(false)}
                   className={cn(
                     "flex flex-col gap-1 rounded-xl border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -261,6 +263,7 @@ export function StudioPreferencesSection() {
                   type="button"
                   role="radio"
                   aria-checked={includeNonEnglish}
+                  tabIndex={includeNonEnglish ? 0 : -1}
                   onClick={() => setIncludeNonEnglish(true)}
                   className={cn(
                     "flex flex-col gap-1 rounded-xl border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",

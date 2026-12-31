@@ -585,6 +585,16 @@ export function AppShell() {
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
+      <a
+        href="#main"
+        onClick={(e) => {
+          e.preventDefault();
+          document.getElementById("main")?.focus();
+        }}
+        className="sr-only rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:px-4 focus:py-2"
+      >
+        Skip to content
+      </a>
       {/* Desktop persistent sidebar */}
       <aside
         className={cn(
@@ -804,11 +814,17 @@ export function AppShell() {
         )}
 
         {isWorkbenchRoute ? (
-          <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <main
+            id="main"
+            tabIndex={-1}
+            className="focus:outline-none flex min-h-0 flex-1 flex-col overflow-hidden">
             <Outlet />
           </main>
         ) : (
-          <main className="flex-1 px-4 py-4 md:px-6 md:py-6">
+          <main
+            id="main"
+            tabIndex={-1}
+            className="focus:outline-none flex-1 px-4 py-4 md:px-6 md:py-6">
             <div
               className={cn(
                 "mx-auto w-full",

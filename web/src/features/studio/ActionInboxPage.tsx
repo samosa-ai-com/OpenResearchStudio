@@ -1041,6 +1041,7 @@ export default function ActionInboxPage() {
           <button
             key={item.id}
             type="button"
+            aria-pressed={tab === item.id}
             onClick={() => setActiveTab(item.id)}
             className={cn(
               "rounded-md px-2.5 py-1.5 font-medium transition-colors",

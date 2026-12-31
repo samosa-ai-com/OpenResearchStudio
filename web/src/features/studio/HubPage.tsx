@@ -32,6 +32,7 @@ import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pushToast } from "@/components/ui/toast";
+import { moveAndSelect } from "@/lib/moveFocus";
 import { cn } from "@/lib/utils";
 import { agentPrompts } from "./agentPrompts";
 import { AuthorVoicePanel } from "./AuthorVoicePanel";
@@ -689,7 +690,7 @@ export default function HubPage() {
 
       {/* Desktop Tabs */}
       <div
-        role="tablist"
+        role="tablist" onKeyDown={moveAndSelect}
         aria-label="Skills and Memory Hub sections"
         className="flex items-center gap-1 overflow-x-auto border-b border-border"
       >
@@ -697,6 +698,7 @@ export default function HubPage() {
           type="button"
           role="tab"
           aria-selected={activeTab === "skills"}
+          tabIndex={activeTab === "skills" ? 0 : -1}
           onClick={() => setActiveTab("skills")}
           className={cn(
             "relative -mb-px inline-flex shrink-0 items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
@@ -718,6 +720,7 @@ export default function HubPage() {
           type="button"
           role="tab"
           aria-selected={activeTab === "memory"}
+          tabIndex={activeTab === "memory" ? 0 : -1}
           onClick={() => setActiveTab("memory")}
           className={cn(
             "relative -mb-px inline-flex shrink-0 items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
@@ -744,6 +747,7 @@ export default function HubPage() {
           type="button"
           role="tab"
           aria-selected={activeTab === "custom"}
+          tabIndex={activeTab === "custom" ? 0 : -1}
           onClick={() => setActiveTab("custom")}
           className={cn(
             "relative -mb-px inline-flex shrink-0 items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
@@ -765,6 +769,7 @@ export default function HubPage() {
           type="button"
           role="tab"
           aria-selected={activeTab === "voice"}
+          tabIndex={activeTab === "voice" ? 0 : -1}
           onClick={() => setActiveTab("voice")}
           className={cn(
             "relative -mb-px inline-flex shrink-0 items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",

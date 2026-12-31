@@ -10,6 +10,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { copyToClipboard } from "@/lib/clipboard";
+import { moveAndSelect } from "@/lib/moveFocus";
 import { cn } from "@/lib/utils";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
 import { Status, Tag } from "@/components/ui/status";
@@ -275,7 +276,7 @@ export function ModelPresetsSection() {
           <>
             {/* 4 Clickable Preset Cards */}
             <div
-              role="radiogroup"
+              role="radiogroup" onKeyDown={moveAndSelect}
               aria-label="Model endpoint presets"
               className="grid grid-cols-1 gap-3 md:grid-cols-2"
             >
@@ -292,6 +293,7 @@ export function ModelPresetsSection() {
                     type="button"
                     role="radio"
                     aria-checked={isSelected}
+                    tabIndex={isSelected || (!selectedPreset && preset === presets[0]) ? 0 : -1}
                     data-testid={`preset-card-${preset.id}`}
                     onClick={() => handleSelectCard(preset)}
                     className={cn(

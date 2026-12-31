@@ -328,7 +328,7 @@ export function FileTreeSidebar({
           }
         }}
         onBlur={() => void submitDraft()}
-        className="h-6 min-w-0 flex-1 rounded-sm border border-primary/60 bg-background px-1.5 text-xs text-foreground outline-none"
+        className="h-6 min-w-0 flex-1 rounded-sm border border-primary/60 bg-background px-1.5 text-xs text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring"
       />
     </div>
   );
@@ -796,6 +796,7 @@ export function FileTreeSidebar({
             <button
               key={pill.id}
               type="button"
+              aria-pressed={artifactFilter === pill.id}
               onClick={() => onArtifactFilterChange(pill.id)}
               className={cn(
                 "rounded-full border px-2 py-0.5 text-xs font-medium tabular-nums transition-colors",

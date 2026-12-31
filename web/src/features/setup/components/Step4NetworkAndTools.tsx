@@ -16,6 +16,7 @@ import type { McpPresetDTO } from "@/features/servers/RecommendedMcpGallery";
 import { studioApi } from "@/features/studio/studioApi";
 import { ApiClientError, api } from "@/lib/api";
 import { plural } from "@/lib/labels";
+import { moveAndSelect } from "@/lib/moveFocus";
 import { cn } from "@/lib/utils";
 import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
@@ -210,7 +211,7 @@ export function Step4NetworkAndTools({
 
       <CardContent className="space-y-5 pt-5">
         <div
-          role="tablist"
+          role="tablist" onKeyDown={moveAndSelect}
           aria-label="Optional settings tabs"
           className="inline-flex rounded-lg border border-border bg-muted p-1"
         >
@@ -218,6 +219,7 @@ export function Step4NetworkAndTools({
             type="button"
             role="tab"
             aria-selected={tab === "network"}
+            tabIndex={tab === "network" ? 0 : -1}
             onClick={() => setTab("network")}
             className={cn(
               "inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
@@ -233,6 +235,7 @@ export function Step4NetworkAndTools({
             type="button"
             role="tab"
             aria-selected={tab === "mcps"}
+            tabIndex={tab === "mcps" ? 0 : -1}
             onClick={() => setTab("mcps")}
             className={cn(
               "inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
@@ -249,7 +252,7 @@ export function Step4NetworkAndTools({
         {tab === "network" ? (
           <form onSubmit={handleSaveNetwork} className="space-y-5" noValidate>
             <div
-              role="radiogroup"
+              role="radiogroup" onKeyDown={moveAndSelect}
               aria-label="Network exposure mode"
               className="grid grid-cols-1 gap-3 sm:grid-cols-2"
             >
@@ -257,6 +260,7 @@ export function Step4NetworkAndTools({
                 type="button"
                 role="radio"
                 aria-checked={mode === "local"}
+                tabIndex={mode === "local" ? 0 : -1}
                 onClick={() => {
                   setMode("local");
                   setValidationError(null);
@@ -287,6 +291,7 @@ export function Step4NetworkAndTools({
                 type="button"
                 role="radio"
                 aria-checked={mode === "lan"}
+                tabIndex={mode === "lan" ? 0 : -1}
                 onClick={() => {
                   setMode("lan");
                   setValidationError(null);

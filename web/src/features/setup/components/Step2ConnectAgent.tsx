@@ -23,6 +23,7 @@ import { agentPrompts } from "@/features/studio/agentPrompts";
 import { ApiClientError, api, type ApiSchemas } from "@/lib/api";
 import { copyToClipboard } from "@/lib/clipboard";
 import { sseStore, type ClientConnectedEvent } from "@/lib/sse";
+import { moveAndSelect } from "@/lib/moveFocus";
 import { cn } from "@/lib/utils";
 import type { AgentDTO } from "../types";
 
@@ -198,7 +199,7 @@ export function Step2ConnectAgent({ onBack, onNext }: Step2ConnectAgentProps) {
           <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Choose Your Harness
           </div>
-          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="AI coding harness">
+          <div className="flex flex-wrap gap-2" role="radiogroup" onKeyDown={moveAndSelect} aria-label="AI coding harness">
             {HARNESS_OPTIONS.map((opt) => {
               const selected = opt.id === activeHarness.id;
               return (
@@ -207,6 +208,7 @@ export function Step2ConnectAgent({ onBack, onNext }: Step2ConnectAgentProps) {
                   type="button"
                   role="radio"
                   aria-checked={selected}
+                  tabIndex={selected ? 0 : -1}
                   onClick={() => setHarness(opt.id)}
                   className={cn(
                     "rounded-md border px-3 py-1.5 text-xs font-medium transition-colors",

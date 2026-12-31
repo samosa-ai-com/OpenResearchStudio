@@ -359,7 +359,7 @@ export function MachinesSidebar({
       ) : (
         <div
           className="space-y-1.5"
-          role="listbox"
+          role="group"
           aria-label="Client device list"
         >
           {machines.map((machine) => {
@@ -368,8 +368,7 @@ export function MachinesSidebar({
               <button
                 key={machine.id}
                 type="button"
-                role="option"
-                aria-selected={isSelected}
+                aria-pressed={isSelected}
                 onClick={() => onSelectMachine(machine.id)}
                 className={cn(
                   "flex w-full flex-col gap-1.5 rounded-lg border p-3 text-left transition-colors",

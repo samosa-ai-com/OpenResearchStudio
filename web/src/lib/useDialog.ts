@@ -179,7 +179,9 @@ export function useDialog<T extends HTMLElement = HTMLDivElement>({
       // Leave focus alone if the person has already moved on, for example by clicking elsewhere.
       const active = document.activeElement;
       const movedOn = active && active !== document.body && !element.contains(active);
-      if (wasTop && !movedOn && opener?.isConnected) opener.focus({ preventScroll: true });
+      if (!wasTop || movedOn) return;
+      const target = opener?.isConnected ? opener : document.getElementById("main");
+      target?.focus({ preventScroll: true });
     };
   }, [open, modal]);
 

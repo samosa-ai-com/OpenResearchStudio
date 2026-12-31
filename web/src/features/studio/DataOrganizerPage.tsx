@@ -38,6 +38,7 @@ import { plural } from "@/lib/labels";
 import { askForText, askToDiscard } from "@/components/ui/ask";
 import { pushToast } from "@/components/ui/toast";
 import { useDialog } from "@/lib/useDialog";
+import { moveAndSelect } from "@/lib/moveFocus";
 import { cn } from "@/lib/utils";
 import { agentPrompts } from "./agentPrompts";
 import { LocalFsBrowserModal } from "./LocalFsBrowserModal";
@@ -498,7 +499,7 @@ export default function DataOrganizerPage() {
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs text-muted-foreground">Upload tier:</span>
             <div
-              role="radiogroup"
+              role="radiogroup" onKeyDown={moveAndSelect}
               aria-label="Default upload privacy tier"
               className="flex flex-wrap items-center gap-1.5"
             >
@@ -510,6 +511,7 @@ export default function DataOrganizerPage() {
                       type="button"
                       role="radio"
                       aria-checked={active}
+                      tabIndex={active ? 0 : -1}
                       onClick={() => setTier(t.value)}
                       className={cn(
                         "inline-flex h-7 items-center rounded-full border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -625,7 +627,7 @@ export default function DataOrganizerPage() {
             {/* 2-Tab Switcher */}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div
-                role="tablist"
+                role="tablist" onKeyDown={moveAndSelect}
                 aria-label="Dataset discovery mode"
                 className="inline-flex rounded-lg border border-border bg-muted p-0.5 text-xs"
               >
@@ -633,6 +635,7 @@ export default function DataOrganizerPage() {
                   type="button"
                   role="tab"
                   aria-selected={discoverTab === "literature"}
+                  tabIndex={discoverTab === "literature" ? 0 : -1}
                   onClick={() => setDiscoverTab("literature")}
                   className={cn(
                     "rounded-md px-3 py-1 font-medium transition-colors",
@@ -647,6 +650,7 @@ export default function DataOrganizerPage() {
                   type="button"
                   role="tab"
                   aria-selected={discoverTab === "repos"}
+                  tabIndex={discoverTab === "repos" ? 0 : -1}
                   onClick={() => setDiscoverTab("repos")}
                   className={cn(
                     "rounded-md px-3 py-1 font-medium transition-colors",
@@ -1675,7 +1679,7 @@ export default function DataOrganizerPage() {
                       content="Privacy tier governs which AI models and MCP tools may access this dataset's contents."
                     />
                   </div>
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3" role="radiogroup" aria-label="Privacy Tier">
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3" role="radiogroup" onKeyDown={moveAndSelect} aria-label="Privacy Tier">
                     {PRIVACY_TIERS.map((t) => {
                       const active = choiceTier === t.value;
                       return (
@@ -1692,6 +1696,7 @@ export default function DataOrganizerPage() {
                             type="button"
                             role="radio"
                             aria-checked={active}
+                            tabIndex={active ? 0 : -1}
                             onClick={() => setChoiceTier(t.value)}
                             className="flex h-full w-full flex-col items-start gap-1 rounded-lg p-3 pr-8 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           >
@@ -1716,11 +1721,12 @@ export default function DataOrganizerPage() {
                 {/* Storage Mode radio cards */}
                 <div className="space-y-2">
                   <div className="text-xs font-medium">Storage Mode</div>
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2" role="radiogroup" aria-label="Storage Mode">
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2" role="radiogroup" onKeyDown={moveAndSelect} aria-label="Storage Mode">
                     <button
                       type="button"
                       role="radio"
                       aria-checked={choiceMode === "link"}
+                      tabIndex={choiceMode === "link" ? 0 : -1}
                       onClick={() => setChoiceMode("link")}
                       className={cn(
                         "flex flex-col items-start gap-1 rounded-lg border p-3.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -1742,6 +1748,7 @@ export default function DataOrganizerPage() {
                       type="button"
                       role="radio"
                       aria-checked={choiceMode === "copy"}
+                      tabIndex={choiceMode === "copy" ? 0 : -1}
                       onClick={() => setChoiceMode("copy")}
                       className={cn(
                         "flex flex-col items-start gap-1 rounded-lg border p-3.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pushToast } from "@/components/ui/toast";
+import { moveAndSelect } from "@/lib/moveFocus";
 import { cn } from "@/lib/utils";
 import { CatalogList } from "./CatalogList";
 import { ToolDetailPanel } from "./ToolDetailPanel";
@@ -452,7 +453,7 @@ export default function ToolsPage() {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div
-          role="tablist"
+          role="tablist" onKeyDown={moveAndSelect}
           aria-label="Capability type"
           className="inline-flex rounded-md border border-border bg-muted/40 p-0.5"
         >
@@ -468,6 +469,7 @@ export default function ToolsPage() {
               role="tab"
               type="button"
               aria-selected={activeTab === tab.id}
+              tabIndex={activeTab === tab.id ? 0 : -1}
               onClick={() => {
                 setActiveTab(tab.id);
                 setSelected(null);

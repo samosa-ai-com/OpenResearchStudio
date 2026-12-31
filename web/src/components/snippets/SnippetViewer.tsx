@@ -24,6 +24,7 @@ import {
 import { api, ApiClientError, type ApiSchemas } from "@/lib/api";
 import { copyToClipboard } from "@/lib/clipboard";
 import { useSseEvent, type ClientConnectedEvent } from "@/lib/sse";
+import { moveAndSelect } from "@/lib/moveFocus";
 import { cn } from "@/lib/utils";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
 import { Status, Tag } from "@/components/ui/status";
@@ -967,7 +968,7 @@ export function SnippetViewer({
           {/* Client Tabs */}
           <div className="space-y-3 pt-1">
             <div
-              role="tablist"
+              role="tablist" onKeyDown={moveAndSelect}
               aria-label="Client config formats"
               className="flex flex-wrap gap-1.5 border-b border-border pb-2"
             >
@@ -979,6 +980,7 @@ export function SnippetViewer({
                     role="tab"
                     type="button"
                     aria-selected={selected}
+                    tabIndex={selected ? 0 : -1}
                     onClick={() => setActiveTab(tab.id)}
                     className={cn(
                       "rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",

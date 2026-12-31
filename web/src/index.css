@@ -225,6 +225,12 @@
     font-family: var(--font-mono);
   }
 
+  /* Whatever has no focus style of its own still shows where the keyboard is. */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+  }
+
   /* A long option never makes a dropdown wider than the space it has. */
   select {
     min-width: 0;

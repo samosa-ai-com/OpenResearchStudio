@@ -18,6 +18,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { api } from "@/lib/api";
+import { moveAndSelect } from "@/lib/moveFocus";
 import { cn } from "@/lib/utils";
 import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
@@ -449,7 +450,7 @@ export default function ClientsPage() {
           />
         )}
 
-        <main className="min-w-0 flex-1 space-y-4">
+        <div className="min-w-0 flex-1 space-y-4">
           {!selectedMachine ? (
             <Card>
               <CardContent className="flex flex-col items-center justify-center gap-2 p-10 text-center">
@@ -478,7 +479,7 @@ export default function ClientsPage() {
 
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <div
-                    role="tablist"
+                    role="tablist" onKeyDown={moveAndSelect}
                     aria-label="Client device view"
                     className="inline-flex items-center rounded-md border border-border bg-muted/40 p-0.5"
                   >
@@ -486,6 +487,7 @@ export default function ClientsPage() {
                       type="button"
                       role="tab"
                       aria-selected={scopeView === "agents"}
+                      tabIndex={scopeView === "agents" ? 0 : -1}
                       onClick={() => setScopeView("agents")}
                       className={cn(
                         "rounded px-2.5 py-1 text-xs font-medium transition-colors",
@@ -500,6 +502,7 @@ export default function ClientsPage() {
                       type="button"
                       role="tab"
                       aria-selected={scopeView === "machine_ceiling"}
+                      tabIndex={scopeView === "machine_ceiling" ? 0 : -1}
                       onClick={() => setScopeView("machine_ceiling")}
                       className={cn(
                         "inline-flex items-center gap-1 rounded px-2.5 py-1 text-xs font-medium transition-colors",
@@ -609,7 +612,7 @@ export default function ClientsPage() {
                   {/* Agent / role selector pills */}
                   <div
                     className="flex flex-wrap gap-2"
-                    role="tablist"
+                    role="tablist" onKeyDown={moveAndSelect}
                     aria-label="Roles on client device"
                   >
                     {machineAgents.map((agent) => {
@@ -622,6 +625,7 @@ export default function ClientsPage() {
                           type="button"
                           role="tab"
                           aria-selected={active}
+                          tabIndex={active || (!selectedAgent && agent === machineAgents[0]) ? 0 : -1}
                           onClick={() => setSelectedAgentId(agent.id)}
                           className={cn(
                             "flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs transition-colors",
@@ -803,7 +807,7 @@ export default function ClientsPage() {
                         </div>
 
                         <div
-                          role="tablist"
+                          role="tablist" onKeyDown={moveAndSelect}
                           aria-label="Agent configuration tabs"
                           className="flex gap-2 pt-1"
                         >
@@ -811,6 +815,7 @@ export default function ClientsPage() {
                             type="button"
                             role="tab"
                             aria-selected={activeTab === "matrix"}
+                            tabIndex={activeTab === "matrix" ? 0 : -1}
                             onClick={() => setActiveTab("matrix")}
                             className={cn(
                               "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
@@ -826,6 +831,7 @@ export default function ClientsPage() {
                             type="button"
                             role="tab"
                             aria-selected={activeTab === "tokens"}
+                            tabIndex={activeTab === "tokens" ? 0 : -1}
                             onClick={() => setActiveTab("tokens")}
                             className={cn(
                               "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
@@ -860,7 +866,7 @@ export default function ClientsPage() {
               )}
             </>
           )}
-        </main>
+        </div>
       </div>
 
       <AgentFormModal

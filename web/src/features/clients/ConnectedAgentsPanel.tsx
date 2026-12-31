@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { useSseEvent } from "@/lib/sse";
+import { moveAndSelect } from "@/lib/moveFocus";
 import { cn } from "@/lib/utils";
 import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
@@ -255,7 +256,7 @@ export function ConnectedAgentsPanel({
 
           <div className="flex flex-wrap items-center gap-2">
             <div
-              role="tablist"
+              role="tablist" onKeyDown={moveAndSelect}
               aria-label="Filter agent connections by status"
               className="inline-flex items-center rounded-md border border-border bg-muted/40 p-0.5"
             >
@@ -263,6 +264,7 @@ export function ConnectedAgentsPanel({
                 type="button"
                 role="tab"
                 aria-selected={statusFilter === "active"}
+                tabIndex={statusFilter === "active" ? 0 : -1}
                 onClick={() => setStatusFilter("active")}
                 className={cn(
                   "rounded px-2.5 py-1 text-xs font-medium transition-colors",
@@ -277,6 +279,7 @@ export function ConnectedAgentsPanel({
                 type="button"
                 role="tab"
                 aria-selected={statusFilter === "all"}
+                tabIndex={statusFilter === "all" ? 0 : -1}
                 onClick={() => setStatusFilter("all")}
                 className={cn(
                   "rounded px-2.5 py-1 text-xs font-medium transition-colors",
@@ -291,6 +294,7 @@ export function ConnectedAgentsPanel({
                 type="button"
                 role="tab"
                 aria-selected={statusFilter === "inactive"}
+                tabIndex={statusFilter === "inactive" ? 0 : -1}
                 onClick={() => setStatusFilter("inactive")}
                 className={cn(
                   "rounded px-2.5 py-1 text-xs font-medium transition-colors",
