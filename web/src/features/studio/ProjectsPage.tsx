@@ -1,137 +1,44 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  AlertCircle,
-  Archive,
-  ArchiveRestore,
-  BookOpen,
-  Compass,
-  Copy,
-  Database,
-  FileText,
-  FolderGit2,
-  GitBranch,
-  MessageSquare,
-  Pencil,
-  Plus,
-  Search,
-  Send,
-  Trash2,
-  X,
-} from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { AlertCircle, Plus, Search, X } from "lucide-react";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
-import { factLinkClass, Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { pushToast } from "@/components/ui/toast";
-import { copyToClipboard } from "@/lib/clipboard";
-import { humanizeAutonomyMode, humanizeGate, humanizeStage, plural } from "@/lib/labels";
+import { STAGE_LABELS } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 import { agentPrompts } from "./agentPrompts";
-import {
-  DEFAULT_ENABLED_FIELD_IDS,
-  DomainPacksPicker,
-} from "./DomainPacksPicker";
+import { FALLBACK_DOMAIN_PACKS } from "./domainPackDefaults";
 import { LiveStatusBanner } from "./LiveStatusBanner";
+import { selectClass } from "./pipeline/Field";
+import { CreateProject } from "./projects/CreateProject";
+import { ChooseFields, ChooseFieldsReminder, GetStarted } from "./projects/GetStarted";
+import { ProjectRow } from "./projects/ProjectRow";
 import { studioApi, type DomainPackInfo, type ProjectSummary } from "./studioApi";
 
-const FALLBACK_DOMAIN_PACKS: DomainPackInfo[] = [
-  { id: "biomedical-engineering", label: "Biomedical Engineering & Clinical AI", short_label: "Biomedical", description: "" },
-  { id: "mathematics", label: "Mathematics & Computational Theory", short_label: "Mathematics", description: "" },
-  { id: "computer-science-ai", label: "Computer Science & AI/ML", short_label: "CS & AI/ML", description: "" },
-  { id: "physics-and-engineering", label: "Physics & Applied Engineering", short_label: "Physics & Eng", description: "" },
-];
+const DISMISSED_KEY = "ors.get_started.dismissed";
 
-const TIER_DESCRIPTIONS: Record<string, string> = {
-  public:
-    "Cloud and local models may read metadata and approved rows. Safe for open-access or synthetic data.",
-  deidentified:
-    "Leak-scanned de-identified data. Safe for Zero Data Retention (ZDR) cloud endpoints and local models.",
-  "restricted-phi":
-    "Hard MCP egress block enforced. Only local models or BAA-covered environments may touch this data.",
-};
-
-const QUICK_ACTIONS = [
-  { key: "data", label: "Data", title: "Data", Icon: Database },
-  { key: "files", label: "Files", title: "Files & Comments", Icon: FileText },
-  { key: "pipeline", label: "Pipeline", title: "Pipeline & Gates", Icon: GitBranch },
-  { key: "literature", label: "Lit", title: "Literature & PDF Library", Icon: BookOpen },
-  { key: "submission", label: "Submit", title: "Journal & Submission", Icon: Send },
-] as const;
-
-const LIFECYCLE_BUCKETS = [
-  { label: "Init", phases: ["init"] },
-  { label: "Lit", phases: ["lit_review", "gap_hypothesis"] },
-  { label: "Protocol", phases: ["study_and_protocol_design", "data_discovery", "live_data_collection"] },
-  { label: "Analysis", phases: ["full_analysis"] },
-  { label: "Journal", phases: ["journal_match"] },
-  { label: "Draft", phases: ["drafting"] },
-  { label: "Review", phases: ["peer_review"] },
-  { label: "Bundle", phases: ["submission_bundle"] },
-] as const;
-
-function getLifecycleIndex(phase: string): number {
-  const idx = LIFECYCLE_BUCKETS.findIndex((b) =>
-    (b.phases as readonly string[]).includes(phase)
-  );
-  return idx >= 0 ? idx : 0;
+function readDismissed(): boolean {
+  try {
+    return window.localStorage.getItem(DISMISSED_KEY) === "true";
+  } catch {
+    return false;
+  }
 }
 
-const PHASE_FILTER_OPTIONS = [
-  { value: "", label: "All phases" },
-  { value: "init", label: "Init" },
-  { value: "lit_review", label: "Lit review" },
-  { value: "gap_hypothesis", label: "Gap / hypothesis" },
-  { value: "study_and_protocol_design", label: "Protocol design" },
-  { value: "data_discovery", label: "Data discovery" },
-  { value: "live_data_collection", label: "Data collection" },
-  { value: "full_analysis", label: "Full analysis" },
-  { value: "journal_match", label: "Journal match" },
-  { value: "drafting", label: "Drafting" },
-  { value: "peer_review", label: "Peer review" },
-  { value: "submission_bundle", label: "Submission bundle" },
-] as const;
-
 export default function ProjectsPage() {
-  const qc = useQueryClient();
-  const [showCreate, setShowCreate] = useState(false);
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [deliverable, setDeliverable] = useState("paper");
-  const [domainPack, setDomainPack] = useState("auto");
-  const [secondaryPacks, setSecondaryPacks] = useState<string[]>([]);
-  const [autonomyMode, setAutonomyMode] = useState<"supervised" | "autopilot_to_submission">("supervised");
-  const [showAllFieldsInCreate, setShowAllFieldsInCreate] = useState(false);
-  const [onboardingSelection, setOnboardingSelection] = useState<string[] | null>(null);
-
-  const [searchQuery, setSearchQuery] = useState("");
-  const [phaseFilter, setPhaseFilter] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [search, setSearch] = useState("");
+  const [phase, setPhase] = useState("");
   const [showArchived, setShowArchived] = useState(false);
+  const [dismissed, setDismissed] = useState(readDismissed);
 
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editName, setEditName] = useState("");
-  const [editDesc, setEditDesc] = useState("");
-
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [deleteFilesToo, setDeleteFilesToo] = useState(false);
-  const [dismissedGetStarted, setDismissedGetStarted] = useState<boolean>(() => {
+  const dismiss = () => {
+    setDismissed(true);
     try {
-      return window.localStorage.getItem("ors.get_started.dismissed") === "true";
+      window.localStorage.setItem(DISMISSED_KEY, "true");
     } catch {
-      return false;
-    }
-  });
-
-  const dismissGetStarted = () => {
-    setDismissedGetStarted(true);
-    try {
-      window.localStorage.setItem("ors.get_started.dismissed", "true");
-    } catch {
-      /* ignore */
+      /* Private browsing: it comes back next time. */
     }
   };
 
@@ -139,197 +46,59 @@ export default function ProjectsPage() {
     queryKey: ["studio", "projects"],
     queryFn: () => studioApi.get<{ projects: ProjectSummary[] }>("/projects"),
   });
-
-  const domainPacksQ = useQuery({
+  const packsQ = useQuery({
     queryKey: ["studio", "domain-packs"],
     queryFn: () =>
-      studioApi.get<{
-        domain_packs: DomainPackInfo[];
-        enabled_domain_packs?: string[];
-        fields_onboarding_completed?: boolean;
-      }>("/domain-packs"),
+      studioApi.get<{ domain_packs: DomainPackInfo[]; enabled_domain_packs?: string[] }>(
+        "/domain-packs"
+      ),
   });
-
   const prefsQ = useQuery({
     queryKey: ["studio", "preferences"],
     queryFn: () =>
       studioApi.get<{
-        preferences?: {
-          enabled_domain_packs?: string[];
-          fields_onboarding_completed?: boolean;
-        };
+        preferences?: { enabled_domain_packs?: string[]; fields_onboarding_completed?: boolean };
       }>("/preferences"),
   });
 
-  const saveFieldsM = useMutation({
-    mutationFn: (ids: string[]) =>
-      studioApi.put("/preferences", {
-        enabled_domain_packs: ids,
-        fields_onboarding_completed: true,
-      }),
-    onSuccess: () => {
-      pushToast("Saved active research fields");
-      setOnboardingSelection(null);
-      void qc.invalidateQueries({ queryKey: ["studio", "domain-packs"] });
-      void qc.invalidateQueries({ queryKey: ["studio", "preferences"] });
-      void qc.invalidateQueries({ queryKey: ["studio", "skills"] });
-      void qc.invalidateQueries({ queryKey: ["studio", "journals"] });
-    },
-    onError: (err: Error) => pushToast(err.message, "destructive"),
-  });
+  const remotePacks = packsQ.data?.domain_packs;
+  const packs = remotePacks && remotePacks.length > 0 ? remotePacks : FALLBACK_DOMAIN_PACKS;
+  const preferences = prefsQ.data?.preferences;
+  const enabledIds =
+    preferences?.enabled_domain_packs ??
+    packsQ.data?.enabled_domain_packs ??
+    packs.filter((pack) => pack.enabled !== false).map((pack) => pack.id);
+  const fieldsMissing = preferences?.fields_onboarding_completed === false;
 
-  const allInstalledPacks = useMemo(() => {
-    const remote = domainPacksQ.data?.domain_packs;
-    return remote && remote.length > 0 ? remote : FALLBACK_DOMAIN_PACKS;
-  }, [domainPacksQ.data?.domain_packs]);
-
-  const enabledPackIds = useMemo(() => {
-    const fromPrefs = prefsQ.data?.preferences?.enabled_domain_packs;
-    const fromApi = domainPacksQ.data?.enabled_domain_packs;
-    const list = fromPrefs ?? fromApi;
-    if (Array.isArray(list)) return list;
-    return allInstalledPacks.filter((p) => p.enabled !== false).map((p) => p.id);
-  }, [prefsQ.data?.preferences?.enabled_domain_packs, domainPacksQ.data?.enabled_domain_packs, allInstalledPacks]);
-
-  const needsFieldsOnboarding =
-    allInstalledPacks.length > 0 &&
-    prefsQ.data?.preferences?.fields_onboarding_completed === false;
-
-  const activeOnboardingSelection = onboardingSelection ?? enabledPackIds;
-
-  const availableDomainPacks = useMemo(() => {
-    const enabledSet = new Set(enabledPackIds);
-    const filtered = showAllFieldsInCreate
-      ? allInstalledPacks
-      : allInstalledPacks.filter((p) => enabledSet.size === 0 || enabledSet.has(p.id));
-    const base = filtered.length > 0 ? filtered : allInstalledPacks;
-    return [
-      ...base,
-      { id: "general", label: "General / Interdisciplinary Research", short_label: "General", description: "" },
-    ];
-  }, [allInstalledPacks, enabledPackIds, showAllFieldsInCreate]);
-
-  const packShortLabel = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const p of allInstalledPacks) m.set(p.id, p.short_label || p.label);
-    m.set("general", "General");
-    return m;
-  }, [allInstalledPacks]);
-
-  const effectiveDomainPack = domainPack || "auto";
-
-  const secondaryPackCandidates = useMemo(
-    () =>
-      availableDomainPacks.filter(
-        (dp) => dp.id !== "general" && dp.id !== effectiveDomainPack
-      ),
-    [availableDomainPacks, effectiveDomainPack]
-  );
-
-  const toggleCreateSecondaryPack = (id: string) => {
-    setSecondaryPacks((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
+  const fieldName = (id: string) => {
+    if (id === "general") return "General";
+    const pack = packs.find((candidate) => candidate.id === id);
+    return pack ? pack.short_label || pack.label : id.replace(/-/g, " ");
   };
 
-  const createM = useMutation({
-    mutationFn: () =>
-      studioApi.post<{ project: ProjectSummary }>("/projects", {
-        name,
-        description,
-        deliverable_type: deliverable,
-        domain_pack: effectiveDomainPack,
-        autonomy_mode: autonomyMode,
-        ...(secondaryPacks.length > 0
-          ? { secondary_domain_packs: secondaryPacks.filter((id) => id !== effectiveDomainPack) }
-          : {}),
-      }),
-    onSuccess: (data) => {
-      pushToast(`Created project ${data.project.name}`);
-      setName("");
-      setDescription("");
-      setDomainPack("auto");
-      setSecondaryPacks([]);
-      setAutonomyMode("supervised");
-      setShowCreate(false);
-      void qc.invalidateQueries({ queryKey: ["studio", "projects"] });
-      void qc.invalidateQueries({ queryKey: ["studio", "live-status"] });
-    },
-    onError: (err: Error) => pushToast(err.message, "destructive"),
-  });
-
-  const updateM = useMutation({
-    mutationFn: ({
-      slug,
-      payload,
-    }: {
-      slug: string;
-      payload: { name?: string; description?: string; workflow_status?: string };
-    }) => studioApi.patch<{ project: ProjectSummary }>(`/projects/${encodeURIComponent(slug)}`, payload),
-    onSuccess: (data) => {
-      pushToast(`Updated ${data.project.name}`);
-      setEditingId(null);
-      void qc.invalidateQueries({ queryKey: ["studio", "projects"] });
-      void qc.invalidateQueries({ queryKey: ["studio", "live-status"] });
-      void qc.invalidateQueries({ queryKey: ["studio", "human-requests"] });
-    },
-    onError: (err: Error) => pushToast(err.message, "destructive"),
-  });
-
-  const deleteM = useMutation({
-    mutationFn: ({ slug, deleteFiles }: { slug: string; deleteFiles: boolean }) =>
-      studioApi.del<{ deleted: string; files_deleted: boolean }>(
-        `/projects/${encodeURIComponent(slug)}?delete_files=${deleteFiles ? "true" : "false"}`
-      ),
-    onSuccess: (res) => {
-      pushToast(
-        res.files_deleted
-          ? "Deleted project and workspace files"
-          : "Removed project from registry (disk files preserved)"
-      );
-      setConfirmDeleteId(null);
-      setDeleteFilesToo(false);
-      void qc.invalidateQueries({ queryKey: ["studio", "projects"] });
-      void qc.invalidateQueries({ queryKey: ["studio", "live-status"] });
-      void qc.invalidateQueries({ queryKey: ["studio", "human-requests"] });
-    },
-    onError: (err: Error) => pushToast(err.message, "destructive"),
-  });
-
   const projects = useMemo(() => projectsQ.data?.projects ?? [], [projectsQ.data?.projects]);
-
-  const archivedCount = useMemo(
-    () => projects.filter((p) => p.workflow_status === "archived").length,
-    [projects]
-  );
-
-  const filteredProjects = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+  const archivedCount = projects.filter((p) => p.workflow_status === "archived").length;
+  const listed = showArchived ? projects.length : projects.length - archivedCount;
+  const filtering = search.trim() !== "" || phase !== "";
+  const visible = useMemo(() => {
+    const q = search.trim().toLowerCase();
     return projects.filter((p) => {
       if (!showArchived && p.workflow_status === "archived") return false;
-      if (phaseFilter && p.current_phase !== phaseFilter) return false;
-      if (!q) return true;
-      return (
-        p.name.toLowerCase().includes(q) ||
-        p.slug.toLowerCase().includes(q) ||
-        (p.description ?? "").toLowerCase().includes(q)
-      );
+      if (phase && p.current_phase !== phase) return false;
+      return !q || `${p.name}\n${p.slug}\n${p.description ?? ""}`.toLowerCase().includes(q);
     });
-  }, [projects, searchQuery, phaseFilter, showArchived]);
+  }, [projects, search, phase, showArchived]);
+
+  const none = projectsQ.isSuccess && projects.length === 0;
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-semibold tracking-tight">Research Projects</h1>
-            <InfoTooltip
-              title="Workspace Scaffold"
-              content="Each project initializes a 12-folder git workspace (data, analysis, figures, manuscript, submission, logs) with Gate 1–5 controls and an auto-synced AGENTS.md / CLAUDE.md contract."
-            />
-          </div>
-          <p className="max-w-2xl text-sm text-muted-foreground">
-            Local-first, MCP-controlled research workspaces. Drive them from Claude Code, Codex, Cursor, OpenCode, or Antigravity with zero embedded chatbot.
+        <div className="min-w-0 flex-1 basis-80 space-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight">Projects</h1>
+          <p className="max-w-3xl text-sm text-muted-foreground">
+            Each project is a folder on this computer. Your agents work in it, and you sign off the
+            important steps.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -338,904 +107,156 @@ export default function ProjectsPage() {
             label="Ask Agent to Create"
             testId="ask-agent-create-project"
           />
-          <Button onClick={() => setShowCreate((v) => !v)} data-testid="new-project-btn">
-            <Plus className="h-4 w-4" />
-            New Project
+          <Button
+            aria-expanded={creating}
+            onClick={() => setCreating((was) => !was)}
+            data-testid="new-project-btn"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            New project
           </Button>
         </div>
       </div>
 
-      <LiveStatusBanner />
-
-      {needsFieldsOnboarding && projects.length > 0 && !dismissedGetStarted ? (
-        <div
-          data-testid="fields-onboarding-card"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/35 bg-primary/[0.04] px-4 py-2.5 text-xs"
-        >
-          <div className="flex flex-wrap items-center gap-2">
-            <Compass className="h-4 w-4 text-primary" aria-hidden="true" />
-            <span className="font-medium text-foreground">
-              Choose your active scientific fields ({allInstalledPacks.length} packs available)
-            </span>
-            <Link to="/setup" className="font-medium text-primary hover:underline">
-              Open Setup Wizard →
-            </Link>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-7 text-xs"
-              disabled={saveFieldsM.isPending}
-              onClick={() => saveFieldsM.mutate([...DEFAULT_ENABLED_FIELD_IDS])}
-              data-testid="keep-default-fields-btn"
-            >
-              Use Defaults
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7"
-              aria-label="Dismiss fields banner"
-              onClick={dismissGetStarted}
-            >
-              <X className="h-3.5 w-3.5" />
-            </Button>
-          </div>
-        </div>
-      ) : needsFieldsOnboarding && projects.length === 0 ? (
-        <Card className="border-primary/40" data-testid="fields-onboarding-card">
-          <CardHeader className="pb-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <CardTitle className="text-base">
-                  Welcome — Choose Your Active Research Fields
-                </CardTitle>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  OpenResearchStudio includes {allInstalledPacks.length} scientific field packs plus always-on General Research. Pick the fields you want activated initially (you can change them anytime in Settings → Studio Defaults).
-                </p>
-              </div>
-              <div className="flex items-center gap-3">
-                <Link
-                  to="/setup"
-                  className="text-xs font-medium text-primary hover:underline"
-                >
-                  Open Setup Wizard
-                </Link>
-                <Link
-                  to="/settings?tab=defaults"
-                  className="text-xs font-medium text-muted-foreground hover:text-foreground hover:underline"
-                >
-                  Open Settings
-                </Link>
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <DomainPacksPicker
-              packs={allInstalledPacks}
-              selected={activeOnboardingSelection}
-              onChange={setOnboardingSelection}
-              disabled={saveFieldsM.isPending}
-            />
-            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={saveFieldsM.isPending}
-                onClick={() => saveFieldsM.mutate([...DEFAULT_ENABLED_FIELD_IDS])}
-                data-testid="keep-default-fields-btn"
-              >
-                Keep Default (BME, Math, CS + General)
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                disabled={saveFieldsM.isPending}
-                onClick={() => saveFieldsM.mutate(activeOnboardingSelection)}
-                data-testid="save-onboarding-fields-btn"
-              >
-                {saveFieldsM.isPending ? "Saving..." : "Save Active Fields"}
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      ) : null}
-
-      {!needsFieldsOnboarding &&
-        !dismissedGetStarted &&
-        !projectsQ.isLoading &&
-        projects.length === 0 && (
-          <Card className="border-primary/30 bg-primary/[0.03]" data-testid="get-started-strip">
-            <CardHeader className="flex-row items-center justify-between space-y-0 pb-3">
-              <div className="flex items-center gap-2">
-                <Compass className="h-4 w-4 text-primary" aria-hidden="true" />
-                <CardTitle className="text-sm font-semibold">
-                  Get Started with OpenResearchStudio
-                </CardTitle>
-              </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="h-7 w-7"
-                aria-label="Dismiss get started guide"
-                onClick={dismissGetStarted}
-              >
-                <X className="h-3.5 w-3.5" />
-              </Button>
-            </CardHeader>
-            <CardContent className="grid grid-cols-1 gap-3 md:grid-cols-3">
-              <div className="space-y-1.5 rounded-lg border border-border bg-card p-3">
-                <div className="text-xs font-semibold">1. Check Fields &amp; Tools</div>
-                <p className="text-xs text-muted-foreground">
-                  Pick your active scientific fields and verify optional PDF/Word/LaTeX tools.
-                </p>
-                <Link
-                  to="/setup"
-                  className="inline-flex text-xs font-medium text-primary hover:underline"
-                >
-                  Open Setup Wizard →
-                </Link>
-              </div>
-              <div className="space-y-1.5 rounded-lg border border-border bg-card p-3">
-                <div className="text-xs font-semibold">2. Connect Your AI Agent</div>
-                <p className="text-xs text-muted-foreground">
-                  Run <code className="rounded bg-muted px-1 font-mono text-xs">ors setup-agent claude-code --verify</code> or copy a prompt.
-                </p>
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      copyToClipboard("ors setup-agent claude-code --verify", {
-                        label: "setup-agent command",
-                      })
-                    }
-                    className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-                  >
-                    <Copy className="h-3 w-3" />
-                    Copy CLI
-                  </button>
-                  <Link
-                    to="/snippets"
-                    className="inline-flex text-xs font-medium text-muted-foreground hover:text-foreground hover:underline"
-                  >
-                    All Harnesses →
-                  </Link>
-                </div>
-              </div>
-              <div className="space-y-1.5 rounded-lg border border-border bg-card p-3">
-                <div className="text-xs font-semibold">3. Start Your First Study</div>
-                <p className="text-xs text-muted-foreground">
-                  Create a 12-folder git workspace with Gate 1–5 controls and synced agent rules.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setShowCreate(true)}
-                  className="inline-flex text-xs font-medium text-primary hover:underline"
-                >
-                  Create Project →
-                </button>
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
-      {showCreate && (
-        <Card className="border-primary/40">
-          <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 space-y-0 pb-4">
-            <div className="flex items-center gap-2">
-              <CardTitle className="text-base">Create Research Project</CardTitle>
-              <InfoTooltip
-                title="Workspace Scaffold"
-                content="Creates a 12-folder git workspace plus an auto-synced AGENTS.md and CLAUDE.md contract documenting active datasets, privacy tiers, and Gate 1–5 rules."
-              />
-            </div>
-            <AgentPromptButton
-              prompt={agentPrompts.createProject()}
-              label="Ask Agent to Create"
-              size="xs"
-              variant="secondary"
-              testId="ask-agent-create-project-form"
-            />
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-              <div className="space-y-1.5">
-                <label htmlFor="project-name-input" className="block text-xs font-medium text-foreground">
-                  Project Name
-                </label>
-                <Input
-                  id="project-name-input"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g., Optimal Permutation Bounds"
-                  data-testid="project-name-input"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-1.5">
-                  <label htmlFor="domain-pack-select" className="block text-xs font-medium text-foreground">
-                    Subject / Domain Pack
-                  </label>
-                  <InfoTooltip
-                    title="Subject Domain Pack"
-                    content="Selects domain-specific MCP skill recommendations, venue/journal starter packs, and reporting checklists. You can switch this anytime in Pipeline & Gates."
-                  />
-                </div>
-                <select
-                  id="domain-pack-select"
-                  data-testid="domain-pack-select"
-                  value={effectiveDomainPack}
-                  onChange={(e) => {
-                    const next = e.target.value;
-                    setDomainPack(next);
-                    setSecondaryPacks((prev) => prev.filter((id) => id !== next));
-                  }}
-                  className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                >
-                  <option value="auto">
-                    Auto-detect from title &amp; brief (Recommended)
-                  </option>
-                  {availableDomainPacks.map((dp) => (
-                    <option key={dp.id} value={dp.id}>
-                      {dp.label}
-                    </option>
-                  ))}
-                </select>
-                {allInstalledPacks.length > availableDomainPacks.length - 1 && (
-                  <button
-                    type="button"
-                    onClick={() => setShowAllFieldsInCreate((v) => !v)}
-                    className="text-xs font-medium text-primary hover:underline"
-                  >
-                    {showAllFieldsInCreate
-                      ? "Show only active fields"
-                      : `Show all ${allInstalledPacks.length} installed fields`}
-                  </button>
-                )}
-              </div>
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-1.5">
-                  <label htmlFor="deliverable-type-select" className="block text-xs font-medium text-foreground">
-                    Deliverable Type
-                  </label>
-                  <InfoTooltip
-                    title="Deliverable Type"
-                    content="Research Paper is active in v1 with full journal matching, reporting checklists, and submission auditors. Thesis, Grant Proposal, and IRB Protocol schemas are pre-wired and ready for future packs."
-                  />
-                </div>
-                <select
-                  id="deliverable-type-select"
-                  value={deliverable}
-                  onChange={(e) => setDeliverable(e.target.value)}
-                  className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                >
-                  <option value="paper">Research Paper (v1 active)</option>
-                  <option value="thesis">Thesis (schema-ready)</option>
-                  <option value="grant">Grant Proposal (schema-ready)</option>
-                  <option value="irb_protocol">IRB Protocol (schema-ready)</option>
-                </select>
-              </div>
-            </div>
-            <div className="space-y-1.5">
-              <label htmlFor="project-desc-input" className="block text-xs font-medium text-foreground">
-                Short Brief
-              </label>
-              <Input
-                id="project-desc-input"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Objective, modality, target cohort, or constraints..."
-                data-testid="project-desc-input"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-medium text-foreground">
-                  Secondary Subjects (optional, interdisciplinary)
-                </span>
-                <InfoTooltip
-                  title="Multi-Subject Blending"
-                  content="Leave blank when using Auto-detect to automatically blend secondary fields detected from your title and brief, or pick specific packs to blend skills, journals, and checklists together."
-                />
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {secondaryPackCandidates.map((dp) => {
-                  const selected = secondaryPacks.includes(dp.id);
-                  return (
-                    <button
-                      key={dp.id}
-                      type="button"
-                      data-testid={`create-secondary-pack-${dp.id}`}
-                      aria-pressed={selected}
-                      onClick={() => toggleCreateSecondaryPack(dp.id)}
-                      className={cn(
-                        "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                        selected
-                          ? "border-primary bg-primary/15 text-primary"
-                          : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
-                      )}
-                    >
-                      {selected ? "✓ " : "+ "}
-                      {dp.short_label || dp.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-            <div className="space-y-1.5">
-              <label htmlFor="autonomy-mode-select" className="block text-xs font-medium text-foreground">
-                Gate Autonomy Policy
-              </label>
-              <select
-                id="autonomy-mode-select"
-                value={autonomyMode}
-                onChange={(e) => setAutonomyMode(e.target.value as "supervised" | "autopilot_to_submission")}
-                className="h-9 w-full rounded-md border border-input bg-background px-3 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              >
-                <option value="supervised">Supervised — Human signs every gate G1–G5 (Default)</option>
-                <option value="autopilot_to_submission">Autopilot to Gate 5 — Auto-verify G1–G4 sequentially; pause at G5</option>
-              </select>
-              <p className="text-xs text-muted-foreground">
-                Gate 5 (Pre-Submission Sign-Off), PHI blocks, retracted citations, locked preregistration, and human tasks are always non-delegable.
-              </p>
-            </div>
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <Button variant="outline" onClick={() => setShowCreate(false)}>
-                Cancel
-              </Button>
-              <Button
-                disabled={!name.trim() || createM.isPending}
-                onClick={() => createM.mutate()}
-                data-testid="create-project-submit"
-              >
-                {createM.isPending ? "Creating..." : "Create Workspace"}
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+      {creating && (
+        <CreateProject packs={packs} enabledIds={enabledIds} onClose={() => setCreating(false)} />
       )}
 
-      {projects.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="relative min-w-[220px] flex-1 max-w-sm">
-            <Search
-              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <Input
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Filter projects by title, slug, or brief..."
-              aria-label="Filter projects"
-              className="h-9 pl-8 pr-7 text-xs"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                aria-label="Clear project search"
-                onClick={() => setSearchQuery("")}
-                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
-          <select
-            aria-label="Filter projects by phase"
-            value={phaseFilter}
-            onChange={(e) => setPhaseFilter(e.target.value)}
-            className="h-9 rounded-md border border-input bg-background px-2.5 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          >
-            {PHASE_FILTER_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-          {archivedCount > 0 && (
-            <Button
-              type="button"
-              size="sm"
-              variant={showArchived ? "secondary" : "outline"}
-              className="h-9 text-xs"
-              onClick={() => setShowArchived((v) => !v)}
-            >
-              <Archive className="h-3.5 w-3.5" />
-              {showArchived ? "Hide archived" : `Show archived (${archivedCount})`}
-            </Button>
-          )}
-          <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-            {filteredProjects.length}/{projects.length} shown
-          </span>
-        </div>
+      {fieldsMissing && none && <ChooseFields packs={packs} enabledIds={enabledIds} />}
+      {fieldsMissing && projects.length > 0 && !dismissed && (
+        <ChooseFieldsReminder onDismiss={dismiss} />
       )}
+      {!fieldsMissing && none && !dismissed && <GetStarted onDismiss={dismiss} />}
+
+      {projects.length > 0 && <LiveStatusBanner />}
 
       {projectsQ.isPending ? (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2" aria-busy="true">
-          {Array.from({ length: 2 }).map((_, idx) => (
-            <Card key={idx}>
-              <CardHeader className="pb-3">
-                <Skeleton className="h-5 w-48" />
-                <Skeleton className="h-3.5 w-32" />
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <Skeleton className="h-4 w-full" />
-                <div className="flex gap-2">
-                  <Skeleton className="h-5 w-20 rounded-full" />
-                  <Skeleton className="h-5 w-24 rounded-full" />
-                </div>
-                <Skeleton className="h-9 w-full" />
-              </CardContent>
-            </Card>
+        <div className="divide-y divide-border border-y border-border" aria-busy="true">
+          {[0, 1, 2].map((idx) => (
+            <div key={idx} className="space-y-2.5 py-5">
+              <Skeleton className="h-5 w-64 max-w-full" />
+              <Skeleton className="h-4 w-full max-w-xl" />
+              <Skeleton className="h-3.5 w-40" />
+            </div>
           ))}
         </div>
       ) : projectsQ.isError ? (
-        <Card className="border-destructive/40">
-          <CardContent className="flex flex-col items-center justify-center gap-3 py-12 text-center">
-            <AlertCircle className="h-8 w-8 text-destructive" aria-hidden="true" />
+        <div className="flex flex-col items-center gap-3 py-16 text-center">
+          <AlertCircle className="h-8 w-8 text-danger" aria-hidden="true" />
+          <div className="space-y-1">
+            <h2 className="text-sm font-semibold">Unable to load projects</h2>
+            <p className="max-w-md text-xs text-muted-foreground">
+              {projectsQ.error instanceof Error
+                ? projectsQ.error.message
+                : "Check that the studio is running, then try again."}
+            </p>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => void projectsQ.refetch()}>
+            Retry
+          </Button>
+        </div>
+      ) : none ? (
+        !creating && (
+          <div className="flex flex-col items-center gap-4 py-14 text-center">
             <div className="space-y-1">
-              <h2 className="text-sm font-semibold">Unable to load projects</h2>
-              <p className="max-w-md text-xs text-muted-foreground">
-                {projectsQ.error instanceof Error
-                  ? projectsQ.error.message
-                  : "Verify the OpenResearchStudio backend is running and retry."}
+              <h2 className="text-base font-semibold">No projects yet</h2>
+              <p className="max-w-md text-sm text-muted-foreground">
+                A new project gets its own folder with places for data, analysis, figures and the
+                manuscript, and rules that your agents follow.
               </p>
             </div>
-            <Button variant="outline" size="sm" onClick={() => void projectsQ.refetch()}>
-              Retry
+            <Button onClick={() => setCreating(true)}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Create your first project
             </Button>
-          </CardContent>
-        </Card>
-      ) : projects.length === 0 ? (
-        <Card className="border-dashed">
-          <CardContent className="flex flex-col items-center justify-center py-16 text-center">
-            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-border bg-muted/50 text-muted-foreground">
-              <FolderGit2 className="h-6 w-6" aria-hidden="true" />
-            </div>
-            <div className="flex items-center gap-1.5">
-              <h2 className="text-base font-semibold">No research projects yet</h2>
-              <InfoTooltip
-                title="Workspace Scaffold"
-                content="Initializing a project scaffolds a 12-folder git workspace, Human-vs-AI task matrix, Gate 1–5 sign-offs, and auto-synced AGENTS.md / CLAUDE.md contracts."
-              />
-            </div>
-            <p className="mt-1.5 max-w-md text-sm text-muted-foreground">
-              Create your first project to scaffold the 12-folder git workspace, Human-vs-AI matrix, Gate 1–5 controls, and auto-synced AGENTS.md contract.
-            </p>
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
-              <Button onClick={() => setShowCreate(true)}>
-                <Plus className="h-4 w-4" /> Create First Project
-              </Button>
-              <AgentPromptButton
-                prompt={agentPrompts.createProject()}
-                label="Ask Agent to Create"
-                testId="ask-agent-create-project-empty"
-              />
-            </div>
-          </CardContent>
-        </Card>
-      ) : filteredProjects.length === 0 ? (
-        <Card className="border-dashed">
-          <CardContent className="flex flex-col items-center justify-center gap-2 py-12 text-center">
-            <p className="text-sm font-medium">No matching projects</p>
-            <p className="text-xs text-muted-foreground">
-              Adjust your search text or phase filter to view other studies.
-            </p>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setSearchQuery("");
-                setPhaseFilter("");
-                setShowArchived(true);
-              }}
-            >
-              Reset filters
-            </Button>
-          </CardContent>
-        </Card>
+          </div>
+        )
       ) : (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-          {filteredProjects.map((p) => {
-            const activeStageIdx = getLifecycleIndex(p.current_phase);
-            const detectedStageIdx = p.phase_drift?.out_of_sync
-              ? Math.max(activeStageIdx, getLifecycleIndex(p.phase_drift.detected_stage))
-              : activeStageIdx;
-            const isArchived = p.workflow_status === "archived";
-            const isEditing = editingId === p.id;
-            const isConfirmDelete = confirmDeleteId === p.id;
-
-            return (
-              <Card
-                key={p.id}
-                className={cn(
-                  "flex flex-col justify-between transition-colors hover:border-primary/50",
-                  isArchived && "bg-muted/35"
-                )}
-              >
-                <CardHeader className="pb-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <CardTitle className="truncate text-base leading-snug">
-                        <Link
-                          to={`/projects/${encodeURIComponent(p.slug)}/files`}
-                          className="transition-colors hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
-                        >
-                          {p.name}
-                        </Link>
-                      </CardTitle>
-                      <div className="mt-1 flex flex-wrap items-center gap-2">
-                        <p className="font-mono text-xs text-muted-foreground">{p.slug}</p>
-                        {p.domain_pack && (
-                          <Tag data-testid={`project-domain-badge-${p.slug}`}>
-                            {packShortLabel.get(p.domain_pack) ?? p.domain_pack.replace(/-/g, " ")}
-                          </Tag>
-                        )}
-                        {(p.secondary_domain_packs ?? []).map((sp) => (
-                          <Tag key={sp} data-testid={`project-secondary-badge-${p.slug}-${sp}`}>
-                            + {packShortLabel.get(sp) ?? sp.replace(/-/g, " ")}
-                          </Tag>
-                        ))}
-                        {isArchived && (
-                          <Tag>
-                            archived
-                          </Tag>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <Tag className="font-medium text-foreground">{humanizeStage(p.current_phase)}</Tag>
-                      <button
-                        type="button"
-                        aria-label={`Edit ${p.name}`}
-                        title="Edit project details"
-                        onClick={() => {
-                          if (isEditing) {
-                            setEditingId(null);
-                          } else {
-                            setConfirmDeleteId(null);
-                            setEditingId(p.id);
-                            setEditName(p.name);
-                            setEditDesc(p.description ?? "");
-                          }
-                        }}
-                        className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={isArchived ? `Restore ${p.name}` : `Archive ${p.name}`}
-                        title={isArchived ? "Restore project" : "Archive project"}
-                        disabled={updateM.isPending}
-                        onClick={() =>
-                          updateM.mutate({
-                            slug: p.slug,
-                            payload: { workflow_status: isArchived ? "active" : "archived" },
-                          })
-                        }
-                        className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        {isArchived ? (
-                          <ArchiveRestore className="h-3.5 w-3.5" aria-hidden="true" />
-                        ) : (
-                          <Archive className="h-3.5 w-3.5" aria-hidden="true" />
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Delete ${p.name}`}
-                        title="Delete project"
-                        onClick={() => {
-                          setEditingId(null);
-                          setDeleteFilesToo(false);
-                          setConfirmDeleteId(isConfirmDelete ? null : p.id);
-                        }}
-                        className="rounded p-1 text-muted-foreground transition-colors hover:bg-danger-fill/10 hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                    </div>
-                  </div>
-                  {!isEditing && p.description && (
-                    <p className="mt-2.5 line-clamp-2 max-w-[65ch] text-sm leading-relaxed text-muted-foreground">
-                      {p.description}
-                    </p>
-                  )}
-                </CardHeader>
-
-                <CardContent className="space-y-4 pt-0">
-                  {isEditing && (
-                    <form
-                      className="space-y-2.5 rounded-lg border border-border bg-muted/30 p-3"
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        if (!editName.trim()) return;
-                        updateM.mutate({
-                          slug: p.slug,
-                          payload: { name: editName.trim(), description: editDesc.trim() },
-                        });
-                      }}
+        <section aria-label="Your projects">
+          <div className="flex flex-wrap items-center gap-2.5 pb-3">
+            {(listed > 1 || filtering) && (
+              <>
+                <div className="relative min-w-52 max-w-sm flex-1">
+                  <Search
+                    className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                  <Input
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Search projects..."
+                    aria-label="Search projects"
+                    className="h-9 pl-8 pr-8 text-xs"
+                  />
+                  {search && (
+                    <button
+                      type="button"
+                      aria-label="Clear project search"
+                      onClick={() => setSearch("")}
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
-                      <div className="space-y-1">
-                        <label
-                          htmlFor={`edit-name-${p.id}`}
-                          className="block text-xs font-medium text-foreground"
-                        >
-                          Project Name
-                        </label>
-                        <Input
-                          id={`edit-name-${p.id}`}
-                          value={editName}
-                          onChange={(e) => setEditName(e.target.value)}
-                          className="h-8 text-xs"
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <label
-                          htmlFor={`edit-desc-${p.id}`}
-                          className="block text-xs font-medium text-foreground"
-                        >
-                          Brief
-                        </label>
-                        <Input
-                          id={`edit-desc-${p.id}`}
-                          value={editDesc}
-                          onChange={(e) => setEditDesc(e.target.value)}
-                          placeholder="Short description..."
-                          className="h-8 text-xs"
-                        />
-                      </div>
-                      <div className="flex items-center justify-end gap-1.5">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          className="h-7 px-2.5 text-xs"
-                          onClick={() => setEditingId(null)}
-                        >
-                          Cancel
-                        </Button>
-                        <Button
-                          type="submit"
-                          size="sm"
-                          className="h-7 px-2.5 text-xs"
-                          disabled={!editName.trim() || updateM.isPending}
-                        >
-                          Save
-                        </Button>
-                      </div>
-                    </form>
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
                   )}
-
-                  {isConfirmDelete && (
-                    <div className="space-y-2.5 rounded-lg border border-danger-fill/40 bg-danger-fill/5 p-3 text-xs">
-                      <p className="font-medium text-foreground">
-                        Remove <span className="font-semibold">{p.name}</span> from the registry?
-                      </p>
-                      <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-                        <input
-                          type="checkbox"
-                          checked={deleteFilesToo}
-                          onChange={(e) => setDeleteFilesToo(e.target.checked)}
-                          className="h-3.5 w-3.5 rounded border-border accent-danger"
-                        />
-                        <span>Also permanently delete workspace folder on disk</span>
-                      </label>
-                      <div className="flex items-center justify-end gap-1.5">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          className="h-7 px-2.5 text-xs"
-                          onClick={() => {
-                            setConfirmDeleteId(null);
-                            setDeleteFilesToo(false);
-                          }}
-                        >
-                          Cancel
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="destructive"
-                          className="h-7 px-2.5 text-xs"
-                          disabled={deleteM.isPending}
-                          onClick={() =>
-                            deleteM.mutate({ slug: p.slug, deleteFiles: deleteFilesToo })
-                          }
-                        >
-                          {deleteM.isPending ? "Removing..." : "Confirm Delete"}
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Compact Visual Lifecycle Progress Strip */}
-                  <div className="@container space-y-1.5" aria-label={`Lifecycle progress for ${p.name}`}>
-                    <div className="grid grid-cols-8 gap-1">
-                      {LIFECYCLE_BUCKETS.map((stage, idx) => {
-                        const done = idx < activeStageIdx;
-                        const current = idx === activeStageIdx;
-                        const driftAhead =
-                          Boolean(p.phase_drift?.out_of_sync) &&
-                          idx > activeStageIdx &&
-                          idx <= detectedStageIdx;
-                        return (
-                          <div
-                            key={stage.label}
-                            title={`${stage.label}${
-                              current
-                                ? " (current)"
-                                : done
-                                  ? " (completed)"
-                                  : driftAhead
-                                    ? " (work detected on disk — phase not yet synced)"
-                                    : ""
-                            }`}
-                            className="space-y-1"
-                          >
-                            <div
-                              className={cn(
-                                "h-1.5 rounded-full transition-colors",
-                                done
-                                  ? "bg-success-fill/80"
-                                  : current
-                                    ? "bg-primary"
-                                    : driftAhead
-                                      ? "bg-warning-fill/70"
-                                      : "bg-muted"
-                              )}
-                            />
-                            <div
-                              className={cn(
-                                // Eight labels need about 460px. Below that the bar and the phase badge carry it.
-                                "hidden truncate text-center text-xs @min-[29rem]:block",
-                                current
-                                  ? "font-semibold text-primary"
-                                  : done
-                                    ? "text-success"
-                                    : driftAhead
-                                      ? "font-medium text-warning"
-                                      : "text-muted-foreground"
-                              )}
-                            >
-                              {stage.label}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-                    {p.autonomy_mode && p.autonomy_mode !== "supervised" && (
-                      <Tag>{humanizeAutonomyMode(p.autonomy_mode)}</Tag>
-                    )}
-                    {p.pending_gate && (
-                      <Link
-                        to={`/projects/${encodeURIComponent(p.slug)}/pipeline?gate=${encodeURIComponent(p.pending_gate)}`}
-                        className={cn(factLinkClass, "text-warning")}
-                      >
-                        <Status tone="warning">{humanizeGate(p.pending_gate, true)} needs your review</Status>
-                      </Link>
-                    )}
-                    {(p.pending_pivots_count ?? 0) > 0 && (
-                      <Link
-                        to={`/projects/${encodeURIComponent(p.slug)}/pipeline`}
-                        className={cn(factLinkClass, "text-warning")}
-                      >
-                        <Status tone="warning">
-                          {plural(p.pending_pivots_count ?? 0, "study pivot")} to decide
-                        </Status>
-                      </Link>
-                    )}
-                    {p.phase_drift?.out_of_sync && !p.phase_drift.acknowledged && (
-                      <span className="inline-flex items-center gap-1">
-                        <Link
-                          to={`/projects/${encodeURIComponent(p.slug)}/pipeline`}
-                          className={cn(factLinkClass, "text-warning")}
-                        >
-                          <Status tone="warning">
-                            {p.phase_drift.bypassed_gates.length > 0
-                              ? "Gates bypassed"
-                              : "Phase behind work"}
-                          </Status>
-                        </Link>
-                        <InfoTooltip
-                          title="Recorded Phase Behind Workspace"
-                          content={
-                            <div className="space-y-1">
-                              <p>{p.phase_drift.summary}</p>
-                              {p.phase_drift.evidence.length > 0 && (
-                                <p className="font-mono text-xs text-muted-foreground">
-                                  Evidence: {p.phase_drift.evidence.join(", ")}
-                                </p>
-                              )}
-                            </div>
-                          }
-                          side="top"
-                        />
-                      </span>
-                    )}
-                    {p.open_comments_count > 0 && (
-                      <Link
-                        to={`/projects/${encodeURIComponent(p.slug)}/files`}
-                        className={cn(factLinkClass, "text-muted-foreground hover:text-foreground")}
-                      >
-                        <Tag className="text-inherit tabular-nums">
-                          <MessageSquare className="h-3 w-3" aria-hidden="true" />
-                          {plural(p.open_comments_count, "open comment")}
-                        </Tag>
-                      </Link>
-                    )}
-                    {p.data_tiers.map((tier) => (
-                      <span key={tier} className="inline-flex items-center gap-1">
-                        <Tag>{tier} data</Tag>
-                        <InfoTooltip
-                          title={`Data Tier: ${tier}`}
-                          content={
-                            TIER_DESCRIPTIONS[tier] ??
-                            "Controls which AI endpoints and MCP tools may access project datasets."
-                          }
-                        />
-                      </span>
-                    ))}
-                    {!p.pending_gate &&
-                      (p.pending_pivots_count ?? 0) === 0 &&
-                      !(p.phase_drift?.out_of_sync && !p.phase_drift.acknowledged) &&
-                      (!p.autonomy_mode || p.autonomy_mode === "supervised") &&
-                      p.data_tiers.length === 0 &&
-                      p.open_comments_count === 0 && (
-                      <span className="text-xs text-muted-foreground">
-                        No datasets linked or pending gates yet.
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border/70 pt-3 text-xs text-muted-foreground tabular-nums">
-                    <span>
-                      Human:{" "}
-                      <strong className="font-medium text-foreground">{p.pending_human_tasks}</strong>
-                    </span>
-                    <span>
-                      Joint:{" "}
-                      <strong className="font-medium text-foreground">{p.pending_joint_tasks ?? 0}</strong>
-                    </span>
-                    <span>
-                      AI:{" "}
-                      <strong className="font-medium text-foreground">{p.pending_ai_tasks}</strong>
-                    </span>
-                    {(p.blocked_tasks_count ?? 0) > 0 && (
-                      <span className="text-danger">
-                        Blocked: <strong>{p.blocked_tasks_count}</strong>
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {QUICK_ACTIONS.map(({ key, label, title, Icon }) => (
-                      <Link
-                        key={key}
-                        to={`/projects/${encodeURIComponent(p.slug)}/${key}`}
-                        title={title}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-muted/40 px-2.5 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        <Icon className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
-                        <span>{label}</span>
-                      </Link>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
+                </div>
+                <select
+                  aria-label="Filter projects by phase"
+                  value={phase}
+                  onChange={(e) => setPhase(e.target.value)}
+                  className={cn(selectClass, "w-auto")}
+                >
+                  <option value="">All phases</option>
+                  {Object.entries(STAGE_LABELS).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
+            {archivedCount > 0 && (
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-foreground">
+                <input
+                  type="checkbox"
+                  checked={showArchived}
+                  onChange={(e) => setShowArchived(e.target.checked)}
+                  className="accent-primary"
+                />
+                Show archived ({archivedCount})
+              </label>
+            )}
+            {filtering && (
+              <span role="status" className="ml-auto text-xs tabular-nums text-muted-foreground">
+                {visible.length} of {listed} shown
+              </span>
+            )}
+          </div>
+          {visible.length > 0 ? (
+            <ul className="divide-y divide-border border-y border-border">
+              {visible.map((project) => (
+                <ProjectRow key={project.id} project={project} fieldName={fieldName} />
+              ))}
+            </ul>
+          ) : (
+            <div className="flex flex-col items-center gap-3 border-y border-border py-14 text-center">
+              <p className="text-sm text-muted-foreground">
+                {filtering ? "No project matches." : "All your projects are archived."}
+              </p>
+              {filtering && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setSearch("");
+                    setPhase("");
+                  }}
+                >
+                  Clear search and filter
+                </Button>
+              )}
+            </div>
+          )}
+        </section>
       )}
     </div>
   );

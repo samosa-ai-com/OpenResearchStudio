@@ -24,10 +24,9 @@ test("all OpenResearchStudio desktop screens & flows work end-to-end with zero c
     await page.getByTestId("first-run-accept-btn").click();
     await expect(firstRunDialog).toBeHidden();
   }
-  await expect(page.getByRole("heading", { name: "Research Projects", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Projects", level: 1 })).toBeVisible();
   await expect(page.getByTestId("ask-agent-create-project")).toBeVisible();
   await page.getByTestId("new-project-btn").click();
-  await expect(page.getByTestId("ask-agent-create-project-form")).toBeVisible();
   await page.getByTestId("project-name-input").fill("Demo Gait Study");
   await page.getByTestId("project-desc-input").fill("Synthetic E2E validation project");
   await page.getByTestId("create-project-submit").click();

@@ -6,15 +6,9 @@ import { Button } from "@/components/ui/button";
 import { pushToast } from "@/components/ui/toast";
 import { humanizeGate, STAGE_LABELS } from "@/lib/labels";
 import { useDialog } from "@/lib/useDialog";
+import { FALLBACK_DOMAIN_PACKS } from "../domainPackDefaults";
 import { studioApi, type DomainPackInfo, type ProjectSummary } from "../studioApi";
 import { Field, selectClass } from "./Field";
-
-const FALLBACK_DOMAIN_PACKS: DomainPackInfo[] = [
-  { id: "biomedical-engineering", label: "Biomedical Engineering & Clinical AI", short_label: "Biomedical", description: "" },
-  { id: "mathematics", label: "Mathematics & Computational Theory", short_label: "Mathematics", description: "" },
-  { id: "computer-science-ai", label: "Computer Science & AI/ML", short_label: "CS & AI/ML", description: "" },
-  { id: "physics-and-engineering", label: "Physics & Applied Engineering", short_label: "Physics & Eng", description: "" },
-];
 
 const DELEGABLE_GATES = ["gate_1_direction", "gate_2_data_prereg", "gate_3_analysis_lock", "gate_4_journal"];
 
