@@ -30,6 +30,10 @@ const SIDEBAR_WIDTH_KEY = "ors.explorer.width";
 const SIDEBAR_OPEN_KEY = "ors.explorer.open";
 const COMMENTS_OPEN_KEY = "ors.comments.open";
 const DEFAULT_SIDEBAR_WIDTH = 292;
+const MIN_SIDEBAR_WIDTH = 250;
+const MAX_SIDEBAR_WIDTH = 460;
+const clampSidebarWidth = (width: number) =>
+  Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, width));
 
 function normalizeRelDir(raw: string): string {
   return raw.trim().replace(/^\/+|\/+$/g, "");
@@ -59,7 +63,7 @@ export default function FilesCommentsPage() {
   const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
     try {
       const saved = Number(window.localStorage.getItem(SIDEBAR_WIDTH_KEY));
-      if (saved >= 250 && saved <= 460) return saved;
+      if (saved >= MIN_SIDEBAR_WIDTH && saved <= MAX_SIDEBAR_WIDTH) return saved;
     } catch {
       /* ignore */
     }
@@ -582,20 +586,26 @@ export default function FilesCommentsPage() {
     const startX = startEvent.clientX;
     const startW = sidebarWidth;
     const onMove = (ev: MouseEvent) => {
-      const clamped = Math.max(250, Math.min(460, startW + (ev.clientX - startX)));
-      setSidebarWidth(clamped);
+      setSidebarWidth(clampSidebarWidth(startW + (ev.clientX - startX)));
     };
     const onUp = () => {
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", onUp);
-      try {
-        window.localStorage.setItem(SIDEBAR_WIDTH_KEY, String(sidebarWidth));
-      } catch {
-        /* ignore */
-      }
     };
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onUp);
+  };
+
+  const resizeWithKeys = (e: React.KeyboardEvent) => {
+    const next = {
+      ArrowLeft: sidebarWidth - 16,
+      ArrowRight: sidebarWidth + 16,
+      Home: MIN_SIDEBAR_WIDTH,
+      End: MAX_SIDEBAR_WIDTH,
+    }[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    setSidebarWidth(clampSidebarWidth(next));
   };
 
   useEffect(() => {
@@ -772,8 +782,13 @@ export default function FilesCommentsPage() {
               role="separator"
               aria-orientation="vertical"
               aria-label="Resize file explorer"
+              aria-valuenow={sidebarWidth}
+              aria-valuemin={MIN_SIDEBAR_WIDTH}
+              aria-valuemax={MAX_SIDEBAR_WIDTH}
+              tabIndex={0}
+              onKeyDown={resizeWithKeys}
               onMouseDown={startResize}
-              className="w-1 shrink-0 cursor-col-resize bg-transparent transition-colors hover:bg-primary/40 active:bg-primary/60"
+              className="w-1 shrink-0 cursor-col-resize bg-transparent transition-colors hover:bg-primary/40 focus-visible:bg-primary focus-visible:outline-none active:bg-primary/60"
             />
           </>
         )}

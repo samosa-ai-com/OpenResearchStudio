@@ -1104,7 +1104,16 @@ export default function DataOrganizerPage() {
                   <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
                     <div className="flex min-w-0 items-center gap-2">
                       <Database className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                      <CardTitle className="truncate text-sm font-semibold">{ds.name}</CardTitle>
+                      <CardTitle className="min-w-0 text-sm font-semibold">
+                        <button
+                          type="button"
+                          aria-pressed={isSelected}
+                          onClick={() => setSelectedDs(ds)}
+                          className="block max-w-full truncate rounded-sm py-0.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                        >
+                          {ds.name}
+                        </button>
+                      </CardTitle>
                     </div>
                     <div
                       className="flex shrink-0 items-center gap-1.5"

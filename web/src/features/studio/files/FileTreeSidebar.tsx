@@ -21,6 +21,7 @@ import {
   FilePlus2,
   FolderInput,
   FolderPlus,
+  MoreHorizontal,
   Pencil,
   RefreshCw,
   Search,
@@ -53,6 +54,7 @@ interface ContextMenuState {
   x: number;
   y: number;
   node: TreeNode;
+  byKeyboard: boolean;
 }
 
 interface FileTreeSidebarProps {
@@ -164,6 +166,22 @@ export function FileTreeSidebar({
     [nodes, expanded]
   );
 
+  // The whole tree is one Tab stop; the arrow keys move between rows.
+  const tabStop =
+    [focusedPath, selectedPath].find((path) => flatNodes.some((n) => n.path === path)) ??
+    flatNodes[0]?.path;
+
+  // Renaming and deleting replace the row for a moment. Go back to it afterwards.
+  const treeRef = useRef<HTMLDivElement | null>(null);
+  const wasEditingRef = useRef(false);
+  const isEditing = Boolean(draft || deleteTarget);
+  useEffect(() => {
+    if (!isEditing && wasEditingRef.current && document.activeElement === document.body) {
+      treeRef.current?.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]')?.focus();
+    }
+    wasEditingRef.current = isEditing;
+  }, [isEditing]);
+
   useEffect(() => {
     if (!contextMenu && !sortMenuOpen) return;
     const onGlobalClick = () => {
@@ -221,6 +239,7 @@ export function FileTreeSidebar({
       } else if (draft.mode === "rename" && draft.targetPath) {
         const nextPath = draft.parentPath ? `${draft.parentPath}/${name}` : name;
         await onMovePath(draft.targetPath, nextPath);
+        setFocusedPath(nextPath);
       }
       setDraft(null);
     } finally {
@@ -238,9 +257,12 @@ export function FileTreeSidebar({
     e.stopPropagation();
     const menuW = 204;
     const menuH = 270;
-    const x = Math.min(e.clientX, window.innerWidth - menuW - 8);
-    const y = Math.min(e.clientY, window.innerHeight - menuH - 8);
-    setContextMenu({ x: Math.max(8, x), y: Math.max(8, y), node });
+    // From the keyboard there is no pointer position, so open next to what has the focus.
+    const byKeyboard = e.detail === 0 && e.button !== 2;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = Math.min(byKeyboard ? rect.left + 24 : e.clientX, window.innerWidth - menuW - 8);
+    const y = Math.min(byKeyboard ? rect.bottom : e.clientY, window.innerHeight - menuH - 8);
+    setContextMenu({ x: Math.max(8, x), y: Math.max(8, y), node, byKeyboard });
   };
 
   const handleMenuKeyDown = (e: KeyboardEvent<HTMLDivElement>, close: () => void) => {
@@ -251,36 +273,36 @@ export function FileTreeSidebar({
     }
   };
 
-  const handleTreeKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (draft || e.target instanceof HTMLInputElement) return;
-    if (flatNodes.length === 0) return;
-    const idx = flatNodes.findIndex((n) => n.path === (focusedPath || selectedPath));
-    const current = idx >= 0 ? flatNodes[idx] : flatNodes[0];
+  const focusRow = (path: string) => {
+    const rows = treeRef.current?.querySelectorAll<HTMLElement>('[role="treeitem"]') ?? [];
+    Array.from(rows)
+      .find((row) => row.dataset.path === path)
+      ?.focus();
+  };
 
-    if (e.key === "ArrowDown") {
+  const handleTreeKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    // The buttons and fields inside a row keep their own keys.
+    if (!(e.target instanceof HTMLElement) || !e.target.matches('[role="treeitem"]')) return;
+    if (moveFocus(e, e.currentTarget, '[role="treeitem"]')) return;
+    const path = e.target.dataset.path;
+    const node = flatNodes.find((n) => n.path === path);
+    if (!node) return;
+    const isOpen = node.type === "folder" && expanded.has(node.path);
+
+    if (e.key === "ArrowRight" && node.type === "folder") {
       e.preventDefault();
-      const next = flatNodes[Math.min(flatNodes.length - 1, Math.max(0, idx + 1))];
-      if (next) setFocusedPath(next.path);
-    } else if (e.key === "ArrowUp") {
+      if (!isOpen) onToggleFolder(node.path);
+      else if (node.children.length > 0) focusRow(node.children[0].path);
+    } else if (e.key === "ArrowLeft") {
       e.preventDefault();
-      const prev = flatNodes[Math.max(0, idx - 1)];
-      if (prev) setFocusedPath(prev.path);
-    } else if (e.key === "ArrowRight" && current.type === "folder") {
-      e.preventDefault();
-      if (!expanded.has(current.path)) onToggleFolder(current.path);
-    } else if (e.key === "ArrowLeft" && current.type === "folder") {
-      e.preventDefault();
-      if (expanded.has(current.path)) onToggleFolder(current.path);
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      if (current.type === "folder") {
-        onToggleFolder(current.path);
-      } else {
-        onSelectFile(current.path);
-      }
+      if (isOpen) onToggleFolder(node.path);
+      else focusRow(getParentDir(node.path));
     } else if (e.key === "F2") {
       e.preventDefault();
-      startRename(current);
+      startRename(node);
+    } else if (e.key === "Delete") {
+      e.preventDefault();
+      setDeleteTarget(node);
     }
   };
 
@@ -401,6 +423,12 @@ export function FileTreeSidebar({
 
           <button
             type="button"
+            role="treeitem"
+            aria-level={node.depth + 1}
+            aria-selected={isSelected || isActiveFolder}
+            tabIndex={node.path === tabStop ? 0 : -1}
+            data-path={node.path}
+            onFocus={() => setFocusedPath(node.path)}
             aria-label={isFolder ? node.name : node.path}
             aria-expanded={isFolder ? isExpanded : undefined}
             title={node.path}
@@ -415,7 +443,7 @@ export function FileTreeSidebar({
               }
             }}
             style={{ paddingLeft: `${indentPx}px` }}
-            className="flex min-w-0 flex-1 items-center gap-1.5 py-0.5 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            className="flex min-w-0 flex-1 items-center gap-1.5 py-0.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
             {isFolder ? (
               <ChevronRight
@@ -439,7 +467,7 @@ export function FileTreeSidebar({
           </button>
 
           {/* Compact right indicators (hide while hovering to make room for quick actions) */}
-          <div className="ml-1 flex shrink-0 items-center gap-1 group-hover:hidden">
+          <div className="ml-1 flex shrink-0 items-center gap-1 group-focus-within:hidden group-hover:hidden">
             {node.staleCommentCount > 0 && (
               <span
                 title={plural(node.staleCommentCount, "stale comment anchor")}
@@ -469,8 +497,8 @@ export function FileTreeSidebar({
             )}
           </div>
 
-          {/* Hover quick actions */}
-          <div className="ml-1 hidden shrink-0 items-center gap-0.5 group-hover:flex">
+          {/* Quick actions, while the row is hovered or has the focus */}
+          <div className="ml-1 hidden shrink-0 items-center gap-0.5 group-focus-within:flex group-hover:flex">
             {isFolder && (
               <>
                 <button
@@ -498,18 +526,6 @@ export function FileTreeSidebar({
                 >
                   <FilePlus2 className="h-3 w-3" aria-hidden="true" />
                 </button>
-                <button
-                  type="button"
-                  title="New folder inside folder"
-                  aria-label={`New folder in ${node.path}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    startNewFolder(node.path);
-                  }}
-                  className="rounded p-0.5 text-muted-foreground hover:bg-background hover:text-foreground"
-                >
-                  <FolderPlus className="h-3 w-3" aria-hidden="true" />
-                </button>
               </>
             )}
             <button
@@ -536,6 +552,16 @@ export function FileTreeSidebar({
             >
               <Trash2 className="h-3 w-3" aria-hidden="true" />
             </button>
+            <button
+              type="button"
+              title="More actions"
+              aria-label={`More actions for ${node.path}`}
+              aria-haspopup="menu"
+              onClick={(e) => openContextMenu(e, node)}
+              className="rounded p-0.5 text-muted-foreground hover:bg-background hover:text-foreground"
+            >
+              <MoreHorizontal className="h-3 w-3" aria-hidden="true" />
+            </button>
           </div>
         </div>
 
@@ -544,6 +570,11 @@ export function FileTreeSidebar({
           <div
             className="flex items-center justify-between gap-2 border-y border-destructive/30 bg-destructive/10 px-2.5 py-1.5 text-xs"
             style={{ paddingLeft: `${indentPx}px` }}
+            onKeyDown={(e) => {
+              if (e.key !== "Escape") return;
+              e.preventDefault();
+              setDeleteTarget(null);
+            }}
           >
             <span className="truncate font-medium text-destructive">
               Delete {isFolder ? "folder" : "file"}?
@@ -551,6 +582,7 @@ export function FileTreeSidebar({
             <div className="flex shrink-0 items-center gap-1">
               <button
                 type="button"
+                autoFocus
                 onClick={() => setDeleteTarget(null)}
                 className="rounded border border-border bg-background px-1.5 py-0.5 text-xs text-foreground hover:bg-muted"
               >
@@ -813,8 +845,9 @@ export function FileTreeSidebar({
 
       {/* Tree list */}
       <div
+        ref={treeRef}
         role="tree"
-        tabIndex={0}
+        aria-label="Files"
         onKeyDown={handleTreeKeyDown}
         onDragOver={(e) => {
           e.preventDefault();
@@ -876,6 +909,7 @@ export function FileTreeSidebar({
                 type="button"
                 role="menuitem"
                 tabIndex={-1}
+                data-autofocus={contextMenu.byKeyboard || undefined}
                 onClick={() => {
                   onSelectFile(contextMenu.node.path);
                   setContextMenu(null);
@@ -890,6 +924,7 @@ export function FileTreeSidebar({
               type="button"
               role="menuitem"
               tabIndex={-1}
+              data-autofocus={contextMenu.byKeyboard || undefined}
               onClick={() =>
                 startNewFile(
                   contextMenu.node.type === "folder"

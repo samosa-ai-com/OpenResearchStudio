@@ -366,9 +366,15 @@ export default function LogsPage() {
                         {row.server_slug ?? "—"}
                       </td>
                       <td className="px-3 py-2.5">
-                        <div className="font-mono font-medium text-foreground">
+                        {/* The row is clickable for the mouse; this is the way in for the keyboard. */}
+                        <button
+                          type="button"
+                          aria-haspopup="dialog"
+                          onClick={() => setSelectedEntry(row)}
+                          className="rounded-sm text-left font-mono font-medium text-foreground hover:underline"
+                        >
                           {row.tool_name ?? row.mcp_method}
-                        </div>
+                        </button>
                         {row.tool_name && (
                           <div className="font-mono text-xs text-muted-foreground">
                             {row.mcp_method}
