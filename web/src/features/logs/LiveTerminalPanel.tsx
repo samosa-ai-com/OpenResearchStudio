@@ -49,15 +49,15 @@ function kindBadgeLabel(kind: TerminalEventKind): string {
 function kindTextClass(kind: TerminalEventKind): string {
   switch (kind) {
     case "stderr":
-      return "text-zinc-300";
+      return "text-terminal-foreground";
     case "health":
-      return "text-amber-300";
+      return "text-warning";
     case "client":
-      return "text-emerald-300";
+      return "text-success";
     case "policy":
-      return "text-sky-300";
+      return "text-info";
     case "resync":
-      return "text-rose-300";
+      return "text-danger";
   }
 }
 
@@ -155,7 +155,7 @@ export function LiveTerminalPanel({ servers }: LiveTerminalPanelProps) {
       className={className}
     >
       {filteredEntries.length === 0 ? (
-        <div className="flex h-full items-center justify-center text-zinc-500">
+        <div className="flex h-full items-center justify-center text-terminal-muted">
           {entries.length === 0
             ? "Waiting for live SSE stderr or lifecycle events…"
             : "No live events match the current stream filters."}
@@ -164,14 +164,14 @@ export function LiveTerminalPanel({ servers }: LiveTerminalPanelProps) {
         <ul className="space-y-1">
           {filteredEntries.map((entry) => (
             <li key={entry.id} className="flex items-start gap-2">
-              <span className="shrink-0 text-zinc-500">
+              <span className="shrink-0 text-terminal-muted">
                 {formatTimeOnly(entry.ts)}
               </span>
-              <span className="w-14 shrink-0 font-semibold text-zinc-400">
+              <span className="w-14 shrink-0 font-semibold text-terminal-muted">
                 [{kindBadgeLabel(entry.kind)}]
               </span>
               {entry.serverSlug && (
-                <span className="shrink-0 text-sky-400">
+                <span className="shrink-0 text-info">
                   {entry.serverSlug}
                 </span>
               )}
@@ -305,7 +305,7 @@ export function LiveTerminalPanel({ servers }: LiveTerminalPanelProps) {
         </div>
 
         {renderStreamEntries(
-          "min-h-[260px] max-h-[65vh] resize-y overflow-y-auto rounded-lg border border-border bg-zinc-950 p-3 font-mono text-xs leading-relaxed text-zinc-200",
+          "dark min-h-[260px] max-h-[65vh] resize-y overflow-y-auto rounded-lg border border-border bg-terminal p-3 font-mono text-xs leading-relaxed text-terminal-foreground",
           true
         )}
       </CardContent>
@@ -340,10 +340,10 @@ export function LiveTerminalPanel({ servers }: LiveTerminalPanelProps) {
             </Button>
           </>
         }
-        bodyClassName="bg-zinc-950 p-4"
+        bodyClassName="bg-terminal p-4"
       >
         {renderStreamEntries(
-          "h-full flex-1 overflow-y-auto font-mono text-xs leading-relaxed text-zinc-200",
+          "dark h-full flex-1 overflow-y-auto font-mono text-xs leading-relaxed text-terminal-foreground",
           false
         )}
       </FullscreenModal>

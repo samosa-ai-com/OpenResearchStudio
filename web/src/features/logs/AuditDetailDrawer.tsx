@@ -170,7 +170,7 @@ export function AuditDetailDrawer({ entry, onClose }: AuditDetailDrawerProps) {
               <pre
                 data-testid="redacted-args-json"
                 className={cn(
-                  "overflow-auto rounded-lg border border-border bg-zinc-950 p-3.5 font-mono text-xs leading-relaxed text-zinc-100",
+                  "overflow-auto rounded-lg border border-border bg-terminal p-3.5 font-mono text-xs leading-relaxed text-terminal-foreground",
                   expanded ? "max-h-[70vh]" : "max-h-96"
                 )}
               >

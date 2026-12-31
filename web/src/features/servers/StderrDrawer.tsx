@@ -236,7 +236,7 @@ export function StderrDrawer({ server, onClose }: StderrDrawerProps) {
 
         <div
           ref={scrollRef}
-          className="flex-1 overflow-y-auto bg-[#0b0d11] p-4 font-mono text-xs leading-relaxed text-[#e2e8f0]"
+          className="dark flex-1 overflow-y-auto bg-terminal p-4 font-mono text-xs leading-relaxed text-terminal-foreground"
         >
           {stderrQuery.isLoading ? (
             <div className="text-muted-foreground">Loading stderr buffer...</div>
@@ -254,7 +254,7 @@ export function StderrDrawer({ server, onClose }: StderrDrawerProps) {
                 key={`${idx}-${line.slice(0, 24)}`}
                 className="whitespace-pre-wrap break-all py-0.5 hover:bg-white/5"
               >
-                <span className="mr-3 select-none text-slate-500">
+                <span className="mr-3 select-none text-terminal-muted">
                   {String(idx + 1).padStart(3, " ")}
                 </span>
                 <span>{line}</span>

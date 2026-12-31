@@ -236,13 +236,13 @@ export function DiagnosticsPanel() {
         {/* KPI pills & severity filter */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 font-medium text-rose-700 dark:text-rose-400">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-danger-fill/30 bg-danger-fill/10 px-2.5 py-1 font-medium text-danger">
               Errors: <strong>{errCount}</strong>
             </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 font-medium text-amber-700 dark:text-amber-400">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-warning-fill/30 bg-warning-fill/10 px-2.5 py-1 font-medium text-warning">
               Warnings: <strong>{warnCount}</strong>
             </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-1 font-medium text-sky-700 dark:text-sky-400">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-info-fill/30 bg-info-fill/10 px-2.5 py-1 font-medium text-info">
               Behavioral Flags: <strong>{behavioralCount}</strong>
             </span>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/60 px-2.5 py-1 font-medium text-foreground">
@@ -391,7 +391,7 @@ export function DiagnosticsPanel() {
                         {inc.source && <span>Source: {inc.source}</span>}
                       </div>
                       {inc.suggested_fix && (
-                        <div className="flex items-start gap-1.5 text-amber-700 dark:text-amber-400">
+                        <div className="flex items-start gap-1.5 text-warning">
                           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                           <span>{inc.suggested_fix}</span>
                         </div>
