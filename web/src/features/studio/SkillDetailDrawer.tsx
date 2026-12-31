@@ -1,15 +1,12 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   AlertTriangle,
   Eye,
   EyeOff,
-  Languages,
   Maximize2,
   Minimize2,
-  ShieldCheck,
-  Sparkles,
   X,
 } from "lucide-react";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
@@ -52,11 +49,11 @@ interface SkillLoadResponse extends SkillDetailMeta {
   content: string;
 }
 
-function formatLanguageLabel(lang?: string): string {
-  const code = (lang ?? "en").trim().toLowerCase();
-  if (!code || code === "en") return "EN";
-  return `${code.toUpperCase()} (Non-English)`;
-}
+const AUDIT_LABELS: Record<string, string> = {
+  verified: "Passed its audit",
+  patched: "Audit warning",
+  quarantined: "Quarantined, agents cannot load it",
+};
 
 function isSafeHref(url: string): boolean {
   try {
@@ -204,7 +201,7 @@ function SafeMarkdown({ content, fullWidth = false }: { content: string; fullWid
           elements.push(
             <h3
               key={headingKey}
-              className="mt-5 mb-2 border-b border-border pb-1.5 text-lg font-semibold tracking-tight text-foreground first:mt-0"
+              className="mt-5 mb-2 border-b border-border pb-1.5 text-xl font-semibold tracking-tight text-foreground first:mt-0"
             >
               {renderInline(text, headingKey)}
             </h3>
@@ -213,7 +210,7 @@ function SafeMarkdown({ content, fullWidth = false }: { content: string; fullWid
           elements.push(
             <h4
               key={headingKey}
-              className="mt-5 mb-1.5 text-base font-semibold tracking-tight text-foreground first:mt-0"
+              className="mt-5 mb-1.5 text-lg font-semibold tracking-tight text-foreground first:mt-0"
             >
               {renderInline(text, headingKey)}
             </h4>
@@ -222,7 +219,7 @@ function SafeMarkdown({ content, fullWidth = false }: { content: string; fullWid
           elements.push(
             <h5
               key={headingKey}
-              className="mt-4 mb-1 text-sm font-semibold text-foreground first:mt-0"
+              className="mt-4 mb-1 text-base font-semibold text-foreground first:mt-0"
             >
               {renderInline(text, headingKey)}
             </h5>
@@ -242,7 +239,7 @@ function SafeMarkdown({ content, fullWidth = false }: { content: string; fullWid
         elements.push(
           <blockquote
             key={`bq-${i}`}
-            className="my-3 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs leading-relaxed text-muted-foreground"
+            className="my-3 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm leading-relaxed text-muted-foreground"
           >
             {renderInline(quoteLines.join(" "), `bq-${i}`)}
           </blockquote>
@@ -260,7 +257,7 @@ function SafeMarkdown({ content, fullWidth = false }: { content: string; fullWid
         elements.push(
           <ul
             key={`ul-${i}`}
-            className="my-2 list-disc space-y-1 pl-5 text-xs leading-relaxed text-foreground/90"
+            className="my-2 list-disc space-y-1 pl-5 text-sm leading-relaxed text-foreground/90"
           >
             {items.map((item, itemIdx) => (
               <li key={itemIdx}>{renderInline(item, `ul-${i}-${itemIdx}`)}</li>
@@ -280,7 +277,7 @@ function SafeMarkdown({ content, fullWidth = false }: { content: string; fullWid
         elements.push(
           <ol
             key={`ol-${i}`}
-            className="my-2 list-decimal space-y-1 pl-5 text-xs leading-relaxed text-foreground/90"
+            className="my-2 list-decimal space-y-1 pl-5 text-sm leading-relaxed text-foreground/90"
           >
             {items.map((item, itemIdx) => (
               <li key={itemIdx}>{renderInline(item, `ol-${i}-${itemIdx}`)}</li>
@@ -307,8 +304,8 @@ function SafeMarkdown({ content, fullWidth = false }: { content: string; fullWid
           key={`p-${i}`}
           className={
             fullWidth
-              ? "my-2 text-xs leading-relaxed text-foreground/90"
-              : "my-2 max-w-[70ch] text-xs leading-relaxed text-foreground/90"
+              ? "my-3 text-sm leading-relaxed text-foreground/90"
+              : "my-3 max-w-[70ch] text-sm leading-relaxed text-foreground/90"
           }
         >
           {renderInline(paraLines.join(" "), `p-${i}`)}
@@ -376,6 +373,17 @@ export function SkillDetailDrawer({
         ? "danger"
         : "warning";
 
+  const facts = [
+    ["Name for agents", skillId],
+    ["Field", meta.domain],
+    ["Kind", meta.category],
+    ["Language", meta.language],
+    ["Source", meta.source_repo],
+    ["License", meta.license],
+    ["How strictly to follow it", meta.rigidity],
+    ["Priority", meta.precedence],
+  ].filter(([, value]) => value !== undefined && value !== "");
+
   return createPortal(
     <div
       ref={dialogRef}
@@ -400,24 +408,18 @@ export function SkillDetailDrawer({
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <Sparkles className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                <h2 className="truncate text-base font-semibold tracking-tight">
+                <h2 className="break-words text-lg font-semibold tracking-tight">
                   {meta.name}
                 </h2>
                 {!meta.enabled && (
-                  <Tag>
-                    Ignored
-                  </Tag>
+                  <Tag>Off</Tag>
                 )}
               </div>
               {meta.description && (
-                <p className="text-xs leading-relaxed text-muted-foreground">
+                <p className="max-w-[70ch] text-sm text-muted-foreground">
                   {meta.description}
                 </p>
               )}
-              <code className="block truncate font-mono text-xs text-muted-foreground">
-                {skillId}
-              </code>
             </div>
 
             <div className="flex shrink-0 items-center gap-1">
@@ -447,36 +449,25 @@ export function SkillDetailDrawer({
             </div>
           </div>
 
-          {/* Metadata badges */}
-          <div className="mt-3 flex flex-wrap items-center gap-1.5">
-            {meta.domain && <Tag>{meta.domain}</Tag>}
-            {meta.category && <Tag>{meta.category}</Tag>}
-            <Tag>
-              <Languages className="h-3 w-3" aria-hidden="true" />
-              {formatLanguageLabel(meta.language)}
-            </Tag>
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
             {meta.audit_status && (
               <Status tone={auditVariant}>
-                {meta.audit_status === "verified" ? (
-                  <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-                ) : (
-                  <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                )}
-                {meta.audit_status}
+                {AUDIT_LABELS[meta.audit_status] ?? meta.audit_status}
               </Status>
             )}
-            {meta.license && <Tag>{meta.license}</Tag>}
-            {meta.source_repo && (
-              <Tag className="font-mono">
-                {meta.source_repo}
-              </Tag>
-            )}
-            {typeof meta.precedence === "number" && (
-              <Tag className="font-mono tabular-nums">
-                precedence {meta.precedence}
-              </Tag>
-            )}
-            {meta.rigidity && <Tag>{meta.rigidity}</Tag>}
+            <details className="text-sm open:w-full">
+              <summary className="w-fit cursor-pointer rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                About this skill
+              </summary>
+              <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-1">
+                {facts.map(([label, value]) => (
+                  <Fragment key={label}>
+                    <dt className="text-muted-foreground">{label}</dt>
+                    <dd className="break-words text-foreground">{value}</dd>
+                  </Fragment>
+                ))}
+              </dl>
+            </details>
           </div>
 
           {onToggleEnabled && (
@@ -491,12 +482,12 @@ export function SkillDetailDrawer({
                 {meta.enabled ? (
                   <>
                     <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{togglingEnabled ? "Updating..." : "Ignore in Catalog"}</span>
+                    <span>{togglingEnabled ? "Updating..." : "Turn off"}</span>
                   </>
                 ) : (
                   <>
                     <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{togglingEnabled ? "Updating..." : "Enable in Catalog"}</span>
+                    <span>{togglingEnabled ? "Updating..." : "Turn on"}</span>
                   </>
                 )}
               </Button>
