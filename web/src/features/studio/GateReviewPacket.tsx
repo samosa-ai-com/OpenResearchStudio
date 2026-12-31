@@ -1,19 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import {
-  AlertCircle,
-  ExternalLink,
-  FileImage,
-  FileText,
-  Globe,
-  Maximize2,
-  Sparkles,
-} from "lucide-react";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
-import { Status, Tag } from "@/components/ui/status";
 import { FullscreenModal } from "@/components/ui/FullscreenModal";
+import { LoadError, TextButton } from "@/components/ui/listParts";
 import { Skeleton } from "@/components/ui/skeleton";
+import { factLinkClass, Tag } from "@/components/ui/status";
 import { plural } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 import { agentPrompts } from "./agentPrompts";
@@ -68,7 +60,100 @@ interface GateReviewPacketProps {
 }
 
 const FIGURES_TAB_ID = "__figures__";
-const factsClass = "flex flex-wrap gap-x-6 gap-y-1 text-sm";
+
+function cleanValue(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  const text = String(value).trim();
+  if (!text) return null;
+  const lower = text.toLowerCase();
+  if (text === "—" || text === "-" || lower === "missing" || lower === "not set") return null;
+  return text;
+}
+
+function factsFor(gateKey: string, snap: Record<string, unknown>): string[] {
+  const facts: string[] = [];
+  if (gateKey === "gate_1_direction") {
+    const total = Number(snap.papers_total ?? 0);
+    const byPurpose = (snap.papers_by_purpose as Record<string, number>) ?? {};
+    const core = Number(byPurpose["core-cited"] ?? 0);
+    const paywall = Number(snap.paywall_open_count ?? 0);
+    const openComments = Number(snap.open_comments ?? 0);
+    if (total > 0) facts.push(`${total} saved ${total === 1 ? "paper" : "papers"}`);
+    if (core > 0) facts.push(`${core} core ${core === 1 ? "paper" : "papers"}`);
+    if (paywall > 0) facts.push(`${paywall} behind a paywall`);
+    if (openComments > 0) {
+      facts.push(`${openComments} open ${openComments === 1 ? "comment" : "comments"}`);
+    }
+    return facts;
+  }
+  if (gateKey === "gate_2_data_prereg") {
+    const datasets = Number(snap.datasets_total ?? 0);
+    if (datasets > 0) facts.push(`${datasets} ${datasets === 1 ? "dataset" : "datasets"}`);
+    const pilot = (snap.pilot_report as Record<string, unknown> | null) ?? null;
+    if (pilot) {
+      const verdict = cleanValue(pilot.recommendation ?? pilot.verdict);
+      const rawScore = cleanValue(pilot.feasibility_score ?? pilot.score);
+      const parts: string[] = [];
+      if (verdict) parts.push(verdict);
+      if (rawScore) {
+        parts.push(/\d\s*(?:of|\/)\s*100/i.test(rawScore) ? rawScore : `${rawScore} of 100`);
+      }
+      if (parts.length > 0) facts.push(`Pilot: ${parts.join(", ")}`);
+    }
+    return facts;
+  }
+  if (gateKey === "gate_3_analysis_lock") {
+    const figures = Number(snap.figures_count ?? 0);
+    const commits = Number(snap.commits_count ?? 0);
+    const batches = Number(snap.batches_count ?? 0);
+    if (figures > 0) facts.push(`${figures} ${figures === 1 ? "figure" : "figures"}`);
+    if (commits > 0) {
+      facts.push(`${commits} saved ${commits === 1 ? "change" : "changes"}`);
+    }
+    if (batches > 0) {
+      facts.push(`${batches} checked ${batches === 1 ? "batch" : "batches"}`);
+    }
+    const metrics = (snap.metrics_preview as Record<string, unknown> | null) ?? null;
+    if (metrics) {
+      const entry = Object.entries(metrics).find(([, value]) => typeof value === "number");
+      if (entry) facts.push(`${entry[0]} ${Number(entry[1]).toFixed(3)}`);
+    }
+    return facts;
+  }
+  if (gateKey === "gate_4_journal") {
+    const journal = cleanValue(snap.target_journal);
+    const standard = cleanValue(snap.reporting_standard);
+    const templates = Number(snap.open_templates_count ?? 0);
+    if (journal) facts.push(`Journal: ${journal}`);
+    if (standard) facts.push(`Standard: ${standard}`);
+    if (templates > 0) {
+      facts.push(`${templates} ${templates === 1 ? "template" : "templates"} to add`);
+    }
+    return facts;
+  }
+  const rounds = Number(snap.review_packets_count ?? 0);
+  if (rounds > 0) facts.push(`${rounds} review ${rounds === 1 ? "round" : "rounds"}`);
+  const verdicts = Array.isArray(snap.review_verdicts)
+    ? (snap.review_verdicts as Array<{ verdict?: string }>)
+        .map((item) => cleanValue(item.verdict))
+        .filter((word): word is string => Boolean(word))
+    : [];
+  if (verdicts.length > 0) facts.push(`Verdicts: ${verdicts.slice(0, 2).join(", ")}`);
+  const openComments = Number(snap.open_comments ?? 0);
+  if (openComments > 0) {
+    facts.push(`${openComments} open ${openComments === 1 ? "comment" : "comments"}`);
+  }
+  const bundles = Number(snap.bundles_count ?? 0);
+  if (bundles > 0) facts.push(`${bundles} exported ${bundles === 1 ? "bundle" : "bundles"}`);
+  return facts;
+}
+
+interface FileTab {
+  id: string;
+  label: string;
+  kind: string;
+  isFigures?: boolean;
+}
 
 export function GateReviewPacket({
   slug,
@@ -91,52 +176,51 @@ export function GateReviewPacket({
     }
   }, [data, onBriefDetected]);
 
-  const tabItems = useMemo(() => {
-    if (!data) return [] as Array<{ id: string; label: string; kind: string; exists: boolean; isBrief?: boolean; isFigures?: boolean }>;
-    const items: Array<{ id: string; label: string; kind: string; exists: boolean; isBrief?: boolean; isFigures?: boolean }> = [];
-    for (const b of data.brief_candidates) {
-      items.push({
-        id: b.path,
-        label: b.name,
-        kind: b.kind,
-        exists: true,
-        isBrief: true,
-      });
+  const existingTabs = useMemo(() => {
+    if (!data) return [] as FileTab[];
+    const items: FileTab[] = [];
+    for (const brief of data.brief_candidates) {
+      items.push({ id: brief.path, label: brief.name, kind: brief.kind });
     }
-    for (const a of data.artifacts) {
-      if (items.some((it) => it.id === a.path)) continue;
-      items.push({
-        id: a.path,
-        label: a.name,
-        kind: a.kind,
-        exists: a.exists,
-      });
+    for (const artifact of data.artifacts) {
+      if (items.some((item) => item.id === artifact.path)) continue;
+      if (artifact.exists) {
+        items.push({ id: artifact.path, label: artifact.name, kind: artifact.kind });
+      }
     }
     if (data.figures.length > 0) {
       items.push({
         id: FIGURES_TAB_ID,
         label: `Figures (${data.figures.length})`,
         kind: "figures",
-        exists: true,
         isFigures: true,
       });
     }
     return items;
   }, [data]);
 
+  const missingNames = useMemo(() => {
+    if (!data) return [] as string[];
+    const known = new Set([
+      ...data.brief_candidates.map((brief) => brief.path),
+      ...data.artifacts.filter((artifact) => artifact.exists).map((artifact) => artifact.path),
+    ]);
+    return data.artifacts
+      .filter((artifact) => !artifact.exists && !known.has(artifact.path))
+      .map((artifact) => artifact.name);
+  }, [data]);
+
   const [selectedTab, setSelectedTab] = useState<string>("");
   const [csvViewMode, setCsvViewMode] = useState<"table" | "chart">("table");
   const [fullscreenOpen, setFullscreenOpen] = useState(false);
   const activeTabId = useMemo(() => {
-    if (selectedTab && tabItems.some((t) => t.id === selectedTab)) return selectedTab;
-    const firstExisting = tabItems.find((t) => t.exists);
-    return firstExisting?.id ?? tabItems[0]?.id ?? "";
-  }, [selectedTab, tabItems]);
+    if (selectedTab && existingTabs.some((tab) => tab.id === selectedTab)) return selectedTab;
+    return existingTabs[0]?.id ?? "";
+  }, [selectedTab, existingTabs]);
 
-  const activeTab = tabItems.find((t) => t.id === activeTabId) ?? null;
+  const activeTab = existingTabs.find((tab) => tab.id === activeTabId) ?? null;
   const shouldFetchFile = Boolean(
     activeTab &&
-      activeTab.exists &&
       !activeTab.isFigures &&
       activeTab.kind !== "image" &&
       activeTab.kind !== "pdf"
@@ -162,97 +246,21 @@ export function GateReviewPacket({
 
   if (packetQ.isError || !data) {
     return (
-      <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">
-        <AlertCircle className="h-4 w-4 shrink-0" />
-        <span>Failed to load review evidence packet.</span>
-      </div>
+      <LoadError what="the evidence" error={packetQ.error} onRetry={() => void packetQ.refetch()} />
     );
   }
 
-  const snap = data.snapshot;
-
-  const renderSnapshotStrip = () => {
-    if (gateKey === "gate_1_direction") {
-      const total = Number(snap.papers_total ?? 0);
-      const byPurpose = (snap.papers_by_purpose as Record<string, number>) ?? {};
-      const pw = Number(snap.paywall_open_count ?? 0);
-      const openComments = Number(snap.open_comments ?? 0);
-      return (
-        <dl className={factsClass}>
-          <Fact label="Saved Papers" value={String(total)} />
-          <Fact label="Core papers" value={String(byPurpose["core-cited"] ?? 0)} />
-          <Fact label="Papers behind a paywall" value={String(pw)} tone={pw > 0 ? "attention" : "default"} />
-          <Fact label="Open Comments" value={String(openComments)} tone={openComments > 0 ? "attention" : "default"} />
-        </dl>
-      );
-    }
-    if (gateKey === "gate_2_data_prereg") {
-      const dsTotal = Number(snap.datasets_total ?? 0);
-      const pilot = (snap.pilot_report as Record<string, unknown> | null) ?? null;
-      const verdict = pilot ? String(pilot.recommendation ?? pilot.verdict ?? "—") : "Missing";
-      const score = pilot ? String(pilot.feasibility_score ?? pilot.score ?? "—") : "—";
-      return (
-        <dl className={factsClass}>
-          <Fact label="Linked Datasets" value={String(dsTotal)} />
-          <Fact label="Pilot Verdict" value={verdict} tone={verdict.toUpperCase() === "GO" ? "good" : "attention"} />
-          <Fact label="Feasibility Score" value={score !== "—" ? `${score}/100` : "—"} />
-        </dl>
-      );
-    }
-    if (gateKey === "gate_3_analysis_lock") {
-      const metrics = (snap.metrics_preview as Record<string, unknown> | null) ?? null;
-      const metricEntries = metrics
-        ? Object.entries(metrics).filter(([, v]) => typeof v === "number").slice(0, 1)
-        : [];
-      return (
-        <dl className={factsClass}>
-          <Fact label="Figures" value={String(Number(snap.figures_count ?? 0))} />
-          <Fact label="Saved changes" value={String(Number(snap.commits_count ?? 0))} />
-          <Fact label="Checked data batches" value={String(Number(snap.batches_count ?? 0))} />
-          <Fact
-            label={metricEntries[0]?.[0] ?? "Metrics file"}
-            value={metricEntries[0] ? String(Number(metricEntries[0][1]).toFixed(3)) : metrics ? "Present" : "Missing"}
-          />
-        </dl>
-      );
-    }
-    if (gateKey === "gate_4_journal") {
-      return (
-        <dl className={factsClass}>
-          <Fact label="Target Journal" value={String(snap.target_journal || "Not set")} />
-          <Fact label="Reporting standard" value={String(snap.reporting_standard || "Not set")} />
-          <Fact label="Templates to add" value={String(Number(snap.open_templates_count ?? 0))} />
-          <Fact
-            label="Journal choice"
-            value={snap.journal_selection_exists ? "Ready" : "Missing"}
-            tone={snap.journal_selection_exists ? "good" : "attention"}
-          />
-        </dl>
-      );
-    }
-    const verdicts = (snap.review_verdicts as Array<{ reviewer_role: string; verdict: string }>) ?? [];
-    return (
-      <dl className={factsClass}>
-        <Fact label="Review Rounds" value={String(Number(snap.review_packets_count ?? 0))} />
-        <Fact
-          label="Verdicts"
-          value={verdicts.length > 0 ? verdicts.map((v) => v.verdict).slice(0, 2).join(", ") : "None"}
-        />
-        <Fact label="Open Comments" value={String(Number(snap.open_comments ?? 0))} />
-        <Fact label="Exported Bundles" value={String(Number(snap.bundles_count ?? 0))} />
-      </dl>
-    );
-  };
+  const facts = factsFor(gateKey, data.snapshot);
+  const hasBrief = data.brief_candidates.length > 0;
 
   const renderPreview = (isFullscreen = false) => {
     if (!activeTab) {
       return (
-        <div className="flex flex-col items-center justify-center gap-2 py-10 text-center text-xs text-muted-foreground">
-          <Sparkles className="h-5 w-5 opacity-60" />
-          <p>No visual brief or artifacts yet for this gate.</p>
+        <div className="flex flex-col items-center justify-center gap-2 py-10 text-center">
+          <p className="text-sm text-muted-foreground">Nothing to look at yet.</p>
           <AgentPromptButton
             prompt={agentPrompts.explainVisually(slug, gateTitle)}
-            label="Ask Agent for Visual Brief"
+            label="Ask for a visual summary"
             size="xs"
           />
         </div>
@@ -280,25 +288,13 @@ export function GateReviewPacket({
                   className="max-h-full max-w-full object-contain"
                 />
               </div>
-              <div className="flex items-center justify-between border-t border-border px-2.5 py-1.5 text-xs">
-                <span className="truncate font-mono text-foreground group-hover:text-primary">
+              <div className="border-t border-border px-2.5 py-1.5 text-xs">
+                <span className="break-words font-mono text-foreground group-hover:text-primary">
                   {fig.name}
                 </span>
-                <ExternalLink className="h-3 w-3 shrink-0 text-muted-foreground" />
               </div>
             </Link>
           ))}
-        </div>
-      );
-    }
-
-    if (!activeTab.exists) {
-      return (
-        <div className="flex flex-col items-center justify-center gap-2 px-6 py-8 text-center text-xs text-muted-foreground">
-          <AlertCircle className="h-5 w-5 text-warning" />
-          <p>
-            Required artifact <code className="rounded bg-muted px-1 py-0.5 font-mono">{activeTab.id}</code> has not been created yet.
-          </p>
         </div>
       );
     }
@@ -333,23 +329,23 @@ export function GateReviewPacket({
             isFullscreen ? "h-full min-h-0 flex-1" : "h-[70vh]"
           )}
         >
-          <div className="flex shrink-0 items-center justify-between border-b border-border bg-muted/25 px-3 py-1.5 text-xs">
-            <span className="text-muted-foreground">PDF Document Preview</span>
-            <div className="flex items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/25 px-3 py-1.5 text-xs">
+            <span className="text-muted-foreground">PDF</span>
+            <div className="flex flex-wrap items-center gap-2">
               <a
                 href={pdfUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-primary hover:underline"
+                className="text-primary hover:underline"
               >
-                <ExternalLink className="h-3 w-3" /> Open in Tab
+                Open in a new tab
               </a>
               <a
                 href={`${pdfUrl}&download=1`}
                 download
-                className="inline-flex items-center gap-1 text-primary hover:underline"
+                className="text-primary hover:underline"
               >
-                Download PDF
+                Download
               </a>
             </div>
           </div>
@@ -375,7 +371,7 @@ export function GateReviewPacket({
 
     if (fileQ.isError || !fileQ.data) {
       return (
-        <div className="p-4 text-xs text-destructive">
+        <div className="p-4 text-sm text-destructive">
           Unable to load preview for {activeTab.id}.
         </div>
       );
@@ -425,26 +421,26 @@ export function GateReviewPacket({
             isFullscreen ? "h-full min-h-0 flex-1" : "max-h-[70vh]"
           )}
         >
-          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-muted/20 px-3 py-1.5 text-xs">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/20 px-3 py-1.5 text-xs">
             <div className="inline-flex rounded-md border border-border bg-muted/40 p-0.5">
-              {(["table", "chart"] as const).map((m) => (
+              {(["table", "chart"] as const).map((mode) => (
                 <button
-                  key={m}
+                  key={mode}
                   type="button"
-                  onClick={() => setCsvViewMode(m)}
+                  onClick={() => setCsvViewMode(mode)}
                   className={cn(
                     "rounded px-2 py-0.5 text-xs font-medium capitalize transition-colors",
-                    csvViewMode === m
+                    csvViewMode === mode
                       ? "bg-background text-foreground shadow-2xs"
                       : "text-muted-foreground hover:text-foreground"
                   )}
                 >
-                  {m}
+                  {mode}
                 </button>
               ))}
             </div>
             <span className="tabular-nums text-xs text-muted-foreground">
-              {plural(parsed.totalRows, "row")} × {plural(parsed.headers.length, "col")}
+              {plural(parsed.totalRows, "row")}, {plural(parsed.headers.length, "column")}
             </span>
           </div>
           {csvViewMode === "chart" ? (
@@ -478,7 +474,7 @@ export function GateReviewPacket({
                       {parsed.headers.map((_, ci) => (
                         <td
                           key={ci}
-                          className="max-w-[260px] truncate whitespace-nowrap border-b border-r border-border px-2.5 py-1 text-foreground/90 tabular-nums"
+                          className="max-w-[260px] break-words border-b border-r border-border px-2.5 py-1 text-foreground/90 tabular-nums"
                           title={row[ci] ?? ""}
                         >
                           {row[ci] ?? ""}
@@ -506,138 +502,99 @@ export function GateReviewPacket({
   };
 
   return (
-    <div
-      className="w-full space-y-3"
-      data-testid={`gate-packet-${gateKey}`}
-    >
-      {/* Live Snapshot Strip */}
-      {renderSnapshotStrip()}
+    <div className="w-full space-y-3" data-testid={`gate-packet-${gateKey}`}>
+      {facts.length > 0 && (
+        <div className="flex flex-wrap gap-x-2 gap-y-1">
+          {facts.map((fact) => (
+            <Tag key={fact}>{fact}</Tag>
+          ))}
+        </div>
+      )}
 
-      {/* Brief / Artifact Switcher Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {tabItems.map((tab) => {
-            const active = tab.id === activeTabId;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setSelectedTab(tab.id)}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
-                  active
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : tab.isBrief
-                      ? "border-hue-pink/40 bg-hue-pink/10 text-hue-pink hover:bg-hue-pink/20"
+      {existingTabs.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {existingTabs.map((tab) => {
+              const active = tab.id === activeTabId;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setSelectedTab(tab.id)}
+                  className={cn(
+                    "inline-flex max-w-full items-center rounded-md border px-2.5 py-1 text-left text-xs font-medium break-words whitespace-normal transition-colors",
+                    active
+                      ? "border-primary bg-primary text-primary-foreground"
                       : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
-                )}
-              >
-                {tab.isBrief ? (
-                  tab.kind === "html" ? (
-                    <Globe className="h-3 w-3 shrink-0" />
-                  ) : (
-                    <Sparkles className="h-3 w-3 shrink-0" />
-                  )
-                ) : tab.isFigures ? (
-                  <FileImage className="h-3 w-3 shrink-0" />
-                ) : (
-                  <FileText className="h-3 w-3 shrink-0" />
-                )}
-                <span className="max-w-[180px] truncate">{tab.label}</span>
-                {tab.isBrief && !active && (
-                  <Tag>Brief</Tag>
-                )}
-                {!tab.exists && <Status tone="warning">missing</Status>}
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="flex shrink-0 items-center gap-1.5">
-          {activeTab && activeTab.exists && (
-            <button
-              type="button"
-              onClick={() => setFullscreenOpen(true)}
-              aria-label="Expand preview fullscreen"
-              title="Expand preview fullscreen"
-              className="inline-flex h-6 items-center gap-1 rounded border border-border bg-background px-2 text-xs font-medium text-foreground hover:bg-muted"
-            >
-              <Maximize2 className="h-3 w-3" aria-hidden="true" />
-              <span className="hidden sm:inline">Fullscreen</span>
-            </button>
-          )}
-          {activeTab && !activeTab.isFigures && activeTab.exists && (
-            <Link
-              to={`/projects/${slug}/files?path=${encodeURIComponent(activeTab.id)}`}
-              className="inline-flex h-6 items-center gap-1 rounded border border-border bg-background px-2 text-xs font-medium text-foreground hover:bg-muted"
-            >
-              Open in Files
-              <ExternalLink className="h-3 w-3" />
-            </Link>
-          )}
-          <AgentPromptButton
-            prompt={agentPrompts.explainVisually(slug, gateTitle)}
-            label="Visual Brief"
-            size="xs"
-            variant="secondary"
-          />
-        </div>
-      </div>
-
-      {/* Inline Preview Canvas */}
-      <div className="overflow-hidden rounded-md border border-border bg-background">
-        {fullscreenOpen ? (
-          <div className="flex items-center justify-center p-8 text-xs text-muted-foreground">
-            Viewing {activeTab?.label ?? "preview"} in fullscreen…
+                  )}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
           </div>
-        ) : (
-          renderPreview(false)
-        )}
-      </div>
+
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            {activeTab && (
+              <TextButton onClick={() => setFullscreenOpen(true)}>Full screen</TextButton>
+            )}
+            {activeTab && !activeTab.isFigures && (
+              <Link
+                to={`/projects/${slug}/files?path=${encodeURIComponent(activeTab.id)}`}
+                className={`${factLinkClass} text-sm`}
+              >
+                Open in Files
+              </Link>
+            )}
+            {!hasBrief && (
+              <AgentPromptButton
+                prompt={agentPrompts.explainVisually(slug, gateTitle)}
+                label="Ask for a visual summary"
+                size="xs"
+              />
+            )}
+          </div>
+        </div>
+      )}
+
+      {missingNames.length > 0 && (
+        <p className="text-sm text-muted-foreground">{`Not there yet: ${missingNames.join(", ")}`}</p>
+      )}
+
+      {existingTabs.length === 0 ? (
+        <div className="rounded-md border border-border bg-background">
+          {renderPreview(false)}
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-md border border-border bg-background">
+          {fullscreenOpen ? (
+            <div className="flex items-center justify-center p-8 text-sm text-muted-foreground">
+              Viewing {activeTab?.label ?? "preview"} in fullscreen…
+            </div>
+          ) : (
+            renderPreview(false)
+          )}
+        </div>
+      )}
 
       <FullscreenModal
         open={fullscreenOpen}
         title={`${gateTitle} — ${activeTab?.label ?? "Preview"}`}
         onClose={() => setFullscreenOpen(false)}
         headerExtra={
-          activeTab && !activeTab.isFigures && activeTab.exists ? (
+          activeTab && !activeTab.isFigures ? (
             <Link
               to={`/projects/${slug}/files?path=${encodeURIComponent(activeTab.id)}`}
-              className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground hover:bg-muted"
+              className={`${factLinkClass} text-sm`}
             >
               Open in Files
-              <ExternalLink className="h-3 w-3" aria-hidden="true" />
             </Link>
           ) : undefined
         }
       >
         {renderPreview(true)}
       </FullscreenModal>
-    </div>
-  );
-}
-
-function Fact({
-  label,
-  value,
-  tone = "default",
-}: {
-  label: string;
-  value: string;
-  tone?: "default" | "good" | "attention";
-}) {
-  return (
-    <div className="flex items-baseline gap-1.5">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd
-        className={cn(
-          "font-semibold tabular-nums",
-          tone === "good" ? "text-success" : tone === "attention" ? "text-warning" : "text-foreground"
-        )}
-      >
-        {value}
-      </dd>
     </div>
   );
 }

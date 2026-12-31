@@ -57,6 +57,7 @@ from openresearchstudio.engine.namespace import (
     parse_namespaced_uri,
     validate_server_slug,
 )
+from openresearchstudio.engine.tool_hints import dump_hints
 from openresearchstudio.engine.transports import UpstreamSpec, build_upstream_provider
 
 DEFAULT_DRAIN_TIMEOUT_S = 10.0
@@ -755,11 +756,7 @@ class UpstreamRegistry:
                             if tool.output_schema is not None
                             else None
                         ),
-                        "annotations_json": (
-                            _json_dumps(tool.annotations.model_dump(exclude_none=True))
-                            if tool.annotations is not None
-                            else None
-                        ),
+                        "annotations_json": dump_hints(tool.annotations),
                         "last_seen_at": now,
                     }
                 )
@@ -791,11 +788,7 @@ class UpstreamRegistry:
                         "title": res.title,
                         "description": res.description,
                         "mime_type": res.mime_type,
-                        "annotations_json": (
-                            _json_dumps(res.annotations.model_dump(exclude_none=True))
-                            if res.annotations is not None
-                            else None
-                        ),
+                        "annotations_json": dump_hints(res.annotations),
                         "last_seen_at": now,
                     }
                 )
@@ -817,11 +810,7 @@ class UpstreamRegistry:
                         "title": tmpl.title,
                         "description": tmpl.description,
                         "mime_type": tmpl.mime_type,
-                        "annotations_json": (
-                            _json_dumps(tmpl.annotations.model_dump(exclude_none=True))
-                            if tmpl.annotations is not None
-                            else None
-                        ),
+                        "annotations_json": dump_hints(tmpl.annotations),
                         "last_seen_at": now,
                     }
                 )

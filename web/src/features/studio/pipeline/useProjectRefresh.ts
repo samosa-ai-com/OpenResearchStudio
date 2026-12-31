@@ -1,11 +1,11 @@
 import { useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
-/** Reloads everything that shows this project after it changed. */
+/** Reloads everything that shows this project after it changed. Done when the new data is there. */
 export function useProjectRefresh(slug: string) {
   const qc = useQueryClient();
   return useCallback(() => {
-    for (const key of [
+    const keys = [
       ["project", slug],
       ["projects"],
       ["tasks", slug],
@@ -14,8 +14,9 @@ export function useProjectRefresh(slug: string) {
       ["journals"],
       ["live-status"],
       ["human-requests"],
-    ]) {
-      void qc.invalidateQueries({ queryKey: ["studio", ...key] });
-    }
+    ];
+    return Promise.all(
+      keys.map((key) => qc.invalidateQueries({ queryKey: ["studio", ...key] })),
+    );
   }, [qc, slug]);
 }

@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Fold } from "@/components/ui/Fold";
 import { pushToast } from "@/components/ui/toast";
 import { humanizeGate, STAGE_LABELS } from "@/lib/labels";
 import { useDialog } from "@/lib/useDialog";
@@ -91,11 +92,24 @@ function WhoSigns({ project, onChanged }: { project: ProjectSummary; onChanged: 
           )}
         </div>
       ))}
-      <p className="text-xs text-muted-foreground">
-        An agent can pass a gate only once its required files exist, and every pass is recorded.
-        Gate 5, patient data leaving the studio, retracted citations, a locked preregistration and
-        tasks for people always need you.
+      <p className="text-sm text-muted-foreground">
+        Gate 5 and anything with patient data always need you.
       </p>
+      <Fold title="What else agents cannot do">
+        <ul className="divide-y divide-border border-y border-border">
+          {[
+            "Pass a gate before its files exist",
+            "Send patient data out of the studio",
+            "Accept a retracted citation",
+            "Change a locked preregistration",
+            "Tick off tasks that are yours",
+          ].map((line) => (
+            <li key={line} className="py-1.5">
+              {line}
+            </li>
+          ))}
+        </ul>
+      </Fold>
       {changed && (
         <Button size="sm" disabled={autonomyM.isPending} onClick={() => autonomyM.mutate()}>
           Save who signs

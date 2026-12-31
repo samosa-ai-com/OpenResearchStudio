@@ -1,30 +1,17 @@
 import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  AlertTriangle,
-  CheckCircle2,
-  FileText,
-  FileUp,
-  FolderSearch,
-  GitCompareArrows,
-  PenTool,
-  Save,
-  ShieldCheck,
-  Sparkles,
-  Trash2,
-} from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
 import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
 import { plural } from "@/lib/labels";
 import { pushToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { agentPrompts } from "./agentPrompts";
+import { LoadError, TextButton } from "@/components/ui/listParts";
 import { LocalFsBrowserModal } from "./LocalFsBrowserModal";
+import { Field, selectClass } from "./pipeline/Field";
 import { studioApi, type ProjectSummary } from "./studioApi";
 
 interface ProseMetrics {
@@ -115,29 +102,41 @@ interface LearnDiffsResponse {
 
 const SECTIONS = ["abstract", "introduction", "methods", "results", "discussion", "general"] as const;
 
-const TIER_META: Record<string, { label: string; badge: string; desc: string }> = {
-  sole_author: {
-    label: "Sole-Author / Thesis / Notes",
-    badge: "1.0×",
-    desc: "Pure single-author signal (thesis, personal notes, solo drafts, rebuttals).",
-  },
-  first_author_sections: {
-    label: "First-Author (My Sections Only)",
-    badge: "0.8×",
-    desc: "Extracts ONLY the sections you wrote — excludes PI & co-author rewrites.",
-  },
-  co_authored_shared: {
-    label: "Co-Authored Shared",
-    badge: "0.35×",
-    desc: "Lower-weight invariant baseline across multi-author papers.",
-  },
-};
+/** Who wrote a text, from the one that says most about a person's style to the one that says least. */
+const AUTHORS = [
+  { tier: "sole_author", label: "I wrote it alone", about: "Counts fully" },
+  { tier: "first_author_sections", label: "I wrote some sections", about: "Only those count" },
+  { tier: "co_authored_shared", label: "We wrote it together", about: "Counts a little" },
+];
+
+const textareaClass =
+  "w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+const summaryClass =
+  "w-fit cursor-pointer rounded-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+const words = (value: number | undefined) => `${Math.round(value ?? 0)} words`;
+const splitTerms = (text: string) =>
+  text
+    .split(",")
+    .map((term) => term.trim())
+    .filter(Boolean);
+
+/** One number of the style agents aim for, and the person's own when it was corrected. */
+function StyleFact({ label, aim, own }: { label: string; aim: string; own?: string }) {
+  return (
+    <div>
+      <dt className="text-sm text-muted-foreground">{label}</dt>
+      <dd className="text-lg font-semibold tabular-nums text-foreground">{aim}</dd>
+      {own && own !== aim && <dd className="text-xs text-muted-foreground">Yours: {own}</dd>}
+    </div>
+  );
+}
 
 export function AuthorVoicePanel() {
   const qc = useQueryClient();
   const fileRef = useRef<HTMLInputElement | null>(null);
 
-  const [inputMode, setInputMode] = useState<"upload" | "browse" | "paste">("upload");
+  const [pasting, setPasting] = useState(false);
   const [sampleTitle, setSampleTitle] = useState("");
   const [sampleText, setSampleText] = useState("");
   const [tier, setTier] = useState<string>("sole_author");
@@ -149,7 +148,7 @@ export function AuthorVoicePanel() {
   const [diffScan, setDiffScan] = useState<LearnDiffsResponse | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [uploadingFiles, setUploadingFiles] = useState(false);
-  const [expandedExemplars, setExpandedExemplars] = useState<Set<string>>(() => new Set());
+  const [adding, setAdding] = useState(false);
 
   const [rulesText, setRulesText] = useState<string | null>(null);
   const [bannedText, setBannedText] = useState<string | null>(null);
@@ -182,7 +181,7 @@ export function AuthorVoicePanel() {
         authored_sections: tier === "first_author_sections" ? selectedSections : [],
       }),
     onSuccess: () => {
-      pushToast("Sample analyzed & lab:my-author-voice skill updated");
+      pushToast("Added. Agents use your updated style now.");
       setSampleTitle("");
       setSampleText("");
       invalidateAll();
@@ -218,8 +217,8 @@ export function AuthorVoicePanel() {
       if (okCount > 0) {
         pushToast(
           files.length === 1
-            ? "Uploaded sample & synced lab:my-author-voice skill"
-            : `Uploaded ${okCount}/${plural(files.length, "writing sample")} & synced skill`
+            ? "Added. Agents use your updated style now."
+            : `Added ${okCount} of ${plural(files.length, "text")}`
         );
         setSampleTitle("");
         invalidateAll();
@@ -238,7 +237,7 @@ export function AuthorVoicePanel() {
         authored_sections: tier === "first_author_sections" ? selectedSections : [],
       }),
     onSuccess: () => {
-      pushToast("Imported workstation sample & synced lab:my-author-voice skill");
+      pushToast("Added. Agents use your updated style now.");
       setSampleTitle("");
       setBrowserOpen(false);
       invalidateAll();
@@ -249,7 +248,7 @@ export function AuthorVoicePanel() {
   const deleteSampleM = useMutation({
     mutationFn: (sampleId: string) => studioApi.del(`/voice-profile/samples/${sampleId}`),
     onSuccess: () => {
-      pushToast("Removed sample & recomputed voice targets");
+      pushToast("Removed the text");
       invalidateAll();
     },
     onError: (e: Error) => pushToast(e.message, "destructive"),
@@ -259,7 +258,7 @@ export function AuthorVoicePanel() {
     mutationFn: (payload: Record<string, unknown>) =>
       studioApi.patch("/voice-profile", payload),
     onSuccess: () => {
-      pushToast("Saved voice rules & synced lab:my-author-voice skill");
+      pushToast("Saved. Agents follow it from now on.");
       setRulesText(null);
       setBannedText(null);
       setLockedText(null);
@@ -278,12 +277,8 @@ export function AuthorVoicePanel() {
     onSuccess: (res, apply) => {
       setDiffScan(res);
       if (apply) {
-        pushToast(`Applied ${plural(res.candidate_rules.length, "learned rule")} to profile`);
+        pushToast(`Added ${plural(res.candidate_rules.length, "rule")}`);
         invalidateAll();
-      } else {
-        pushToast(
-          `Scanned ${plural(res.commits_scanned, "human commit")} · found ${plural(res.candidate_rules.length, "pattern")}`
-        );
       }
     },
     onError: (e: Error) => pushToast(e.message, "destructive"),
@@ -315,180 +310,137 @@ export function AuthorVoicePanel() {
   };
 
   if (profileQ.isPending) {
-    return (
-      <div className="space-y-4">
-        <Skeleton className="h-20 w-full rounded-xl" />
-        <Skeleton className="h-64 w-full rounded-xl" />
-      </div>
-    );
+    return <div className="h-64 animate-pulse rounded-lg bg-muted/30" aria-busy="true" />;
   }
-
   if (profileQ.isError || !profile) {
     return (
-      <Card className="border-destructive/40">
-        <CardContent className="p-6 text-xs text-destructive">
-          Unable to load Author Voice profile.
-        </CardContent>
-      </Card>
+      <LoadError
+        what="your writing style"
+        error={profileQ.error}
+        onRetry={() => void profileQ.refetch()}
+      />
     );
   }
 
-  const effectiveRulesText = rulesText ?? profile.custom_rules.join("\n");
-  const effectiveBannedText = bannedText ?? profile.banned_phrases.join(", ");
-  const effectiveLockedText = lockedText ?? profile.locked_terms.join(", ");
+  const samples = profile.samples;
+  const rules = rulesText ?? profile.custom_rules.join("\n");
+  const banned = bannedText ?? profile.banned_phrases.join(", ");
+  const locked = lockedText ?? profile.locked_terms.join(", ");
+  const rulesChanged = rulesText !== null || bannedText !== null || lockedText !== null;
+  const noSections = tier === "first_author_sections" && selectedSections.length === 0;
+  const hedges = Object.entries(rawMetric.hedging_counts ?? {}).slice(0, 6);
+  const punctuation = rawMetric.punctuation_per_100w;
 
   return (
-    <div className="space-y-5" data-testid="author-voice-panel">
+    <div className="space-y-10" data-testid="author-voice-panel">
       <LocalFsBrowserModal
         open={browserOpen}
         onClose={() => setBrowserOpen(false)}
-        title="Select Writing Sample (.pdf, .tex, .md, .txt)"
+        title="Choose a text you wrote (.pdf, .tex, .md, .txt)"
         onSelect={(item) => {
           if (item.is_dir) {
-            pushToast("Please select a document file (.pdf, .tex, .md, or .txt)", "destructive");
+            pushToast("Please choose a file (.pdf, .tex, .md or .txt)", "destructive");
             return;
           }
           localM.mutate(item.path);
         }}
       />
 
-      {/* Science-First Guardrail Banner */}
-      <div className="flex flex-wrap items-start justify-between gap-4 rounded-xl border border-success-fill/35 bg-success-fill/8 p-4">
-        <div className="min-w-0 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-success" aria-hidden="true" />
-            <h2 className="text-sm font-semibold text-foreground">
-              Science-First Author Voice Profiler
-            </h2>
-            <Status tone={profile.skill_synced ? "success" : "neutral"}>
-              {profile.skill_synced ? `${profile.skill_id} synced` : "Not synced yet"}
-            </Status>
-            <InfoTooltip
-              title="Strict 3-Tier Precedence"
-              content="1) Scientific accuracy, statistics & reporting checklists ALWAYS win. 2) Grammar, clarity & ICMJE AI-use disclosure ALWAYS win. 3) Your voice rhythm, terminology & clean exemplars apply only when 1 & 2 stay intact."
-            />
-          </div>
-          <p className="max-w-3xl text-xs text-muted-foreground">
-            Adopt your natural scholarly voice — <strong>never adopt flaws</strong>. Overclaims, run-on sentences (&gt;45w), repeated words, and extreme readability metrics are automatically filtered out and shown below.
+      <section aria-label="Your texts" className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="max-w-[60ch] text-sm text-muted-foreground">
+            Add texts you wrote, and agents draft in your style. Correct facts and clear sentences
+            always come first.
           </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <AgentPromptButton
+              prompt={agentPrompts.refineAuthorVoice()}
+              label="Refine Voice with Agent"
+              testId="ask-agent-refine-voice"
+            />
+            {samples.length > 0 && (
+              <Button aria-expanded={adding} onClick={() => setAdding((was) => !was)}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Add a text
+              </Button>
+            )}
+          </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
-          <AgentPromptButton
-            prompt={agentPrompts.refineAuthorVoice()}
-            label="Refine Voice with Agent"
-            size="xs"
-            variant="secondary"
-            testId="ask-agent-refine-voice"
-          />
-        </div>
-      </div>
-
-      {/* Add Writing Sample + Registered Samples */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <Card className="lg:col-span-6">
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between gap-2">
-              <CardTitle className="flex items-center gap-2 text-sm">
-                <PenTool className="h-4 w-4 text-primary" aria-hidden="true" />
-                Add Authorship-Weighted Sample
-              </CardTitle>
-              <div className="inline-flex rounded-md border border-border bg-muted/40 p-0.5 text-xs">
-                {(
-                  [
-                    { id: "upload", label: "Upload" },
-                    { id: "browse", label: "Browse" },
-                    { id: "paste", label: "Paste" },
-                  ] as const
-                ).map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => setInputMode(m.id)}
-                    className={cn(
-                      "rounded px-2 py-0.5 font-medium transition-colors",
-                      inputMode === m.id
-                        ? "bg-background text-foreground shadow-2xs"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    {m.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-3 text-xs">
-            <div className="space-y-1">
-              <label htmlFor="voice-sample-title" className="text-xs font-medium text-muted-foreground">
-                Sample label
-              </label>
+        {(adding || samples.length === 0) && (
+          <div className="space-y-5 rounded-lg border border-border bg-card p-4 md:p-5">
+            <h2 className="text-base font-semibold">
+              {samples.length === 0 ? "Add your first text" : "Add a text"}
+            </h2>
+            <fieldset className="space-y-2">
+              <legend className="pb-1 text-xs font-medium text-foreground">Who wrote it?</legend>
+              {AUTHORS.map(({ tier: value, label, about }) => (
+                <label key={value} className="flex w-fit cursor-pointer items-center gap-2.5 text-sm">
+                  <input
+                    type="radio"
+                    name="voice-author"
+                    checked={tier === value}
+                    onChange={() => setTier(value)}
+                    className="accent-primary"
+                  />
+                  <span>
+                    {label} <span className="text-muted-foreground">({about.toLowerCase()})</span>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+            {tier === "first_author_sections" && (
+              <fieldset>
+                <legend className="pb-2 text-xs font-medium text-foreground">
+                  Sections you wrote
+                </legend>
+                <div className="flex flex-wrap gap-x-5 gap-y-1.5">
+                  {SECTIONS.map((sec) => (
+                    <label
+                      key={sec}
+                      className="flex cursor-pointer items-center gap-2 text-sm capitalize"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedSections.includes(sec)}
+                        onChange={() => toggleSection(sec)}
+                        className="accent-primary"
+                      />
+                      {sec}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+            <Field label="Name (optional)" className="md:max-w-md">
               <Input
-                id="voice-sample-title"
-                placeholder="e.g., MSc Thesis Ch. 3 or JBHI 2024 (Methods)"
+                placeholder="e.g., Master's thesis, chapter 3"
                 value={sampleTitle}
                 onChange={(e) => setSampleTitle(e.target.value)}
               />
-            </div>
+            </Field>
 
-            <div className="space-y-1.5">
-              <div className="text-xs font-medium text-muted-foreground">
-                Authorship weight (prevents multi-author contamination)
-              </div>
-              <div className="grid gap-1.5">
-                {Object.entries(TIER_META).map(([key, meta]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setTier(key)}
-                    className={cn(
-                      "flex items-start justify-between gap-2 rounded-lg border p-2.5 text-left transition-colors",
-                      tier === key
-                        ? "border-primary bg-primary/8"
-                        : "border-border bg-background hover:bg-muted/40"
-                    )}
+            {pasting ? (
+              <div className="space-y-3">
+                <textarea
+                  rows={6}
+                  value={sampleText}
+                  onChange={(e) => setSampleText(e.target.value)}
+                  placeholder="Paste the text here"
+                  aria-label="Text you wrote"
+                  className={textareaClass}
+                />
+                <div className="flex items-center gap-4">
+                  <Button
+                    disabled={!sampleText.trim() || addPasteM.isPending || noSections}
+                    onClick={() => addPasteM.mutate()}
                   >
-                    <div className="min-w-0">
-                      <div className="font-semibold text-foreground">{meta.label}</div>
-                      <div className="text-xs text-muted-foreground">{meta.desc}</div>
-                    </div>
-                    <Tag className="shrink-0 font-mono">
-                      {meta.badge}
-                    </Tag>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {tier === "first_author_sections" && (
-              <div className="space-y-1.5 rounded-md border border-border bg-muted/20 p-2.5">
-                <div className="text-xs font-medium text-foreground">
-                  Extract ONLY the sections you personally wrote:
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {SECTIONS.map((sec) => {
-                    const active = selectedSections.includes(sec);
-                    return (
-                      <button
-                        key={sec}
-                        type="button"
-                        onClick={() => toggleSection(sec)}
-                        className={cn(
-                          "rounded-full border px-2.5 py-0.5 text-xs font-medium capitalize transition-colors",
-                          active
-                            ? "border-primary bg-primary text-primary-foreground"
-                            : "border-border bg-background text-muted-foreground hover:text-foreground"
-                        )}
-                      >
-                        {sec}
-                      </button>
-                    );
-                  })}
+                    {addPasteM.isPending ? "Reading..." : "Add text"}
+                  </Button>
+                  <TextButton onClick={() => setPasting(false)}>Choose a file instead</TextButton>
                 </div>
               </div>
-            )}
-
-            {inputMode === "upload" && (
+            ) : (
               <div
                 onDragOver={(e) => {
                   e.preventDefault();
@@ -501,15 +453,13 @@ export function AuthorVoicePanel() {
                 onDrop={(e) => {
                   e.preventDefault();
                   setDragActive(false);
-                  if (tier === "first_author_sections" && selectedSections.length === 0) return;
+                  if (noSections) return;
                   const dropped = Array.from(e.dataTransfer.files);
                   if (dropped.length > 0) void uploadMultipleSamples(dropped);
                 }}
                 className={cn(
-                  "flex flex-col items-center gap-2 rounded-lg border-2 border-dashed p-4 text-center transition-colors",
-                  dragActive
-                    ? "border-primary bg-primary/8"
-                    : "border-border bg-muted/15"
+                  "flex flex-wrap items-center gap-x-5 gap-y-3 rounded-lg border-2 border-dashed p-4 text-sm",
+                  dragActive ? "border-primary bg-primary/10" : "border-border"
                 )}
               >
                 <input
@@ -524,510 +474,284 @@ export function AuthorVoicePanel() {
                     e.target.value = "";
                   }}
                 />
-                <FileUp className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
-                <p className="text-xs text-muted-foreground">
-                  Drag &amp; drop one or more <strong>.pdf</strong>, <strong>.tex</strong>, <strong>.md</strong>, or <strong>.txt</strong> files (PDFs parsed locally via <code>pdftotext</code>).
-                </p>
                 <Button
-                  size="sm"
-                  disabled={uploadingFiles || (tier === "first_author_sections" && selectedSections.length === 0)}
+                  disabled={uploadingFiles || noSections}
                   onClick={() => fileRef.current?.click()}
                 >
-                  <FileUp className="h-3.5 w-3.5" />
-                  {uploadingFiles ? "Analyzing..." : "Choose Files & Profile"}
+                  {uploadingFiles ? "Reading..." : "Choose files"}
                 </Button>
-              </div>
-            )}
-
-            {inputMode === "browse" && (
-              <div className="flex items-center justify-between gap-3 rounded-lg border border-dashed border-border bg-muted/15 p-4">
-                <p className="text-xs text-muted-foreground">
-                  Pick a thesis, draft, or published PDF straight from your workstation.
-                </p>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={localM.isPending || (tier === "first_author_sections" && selectedSections.length === 0)}
+                <span className="text-muted-foreground">
+                  or drop them here (PDF, LaTeX, Markdown, text)
+                </span>
+                <TextButton
+                  disabled={localM.isPending || noSections}
                   onClick={() => setBrowserOpen(true)}
                 >
-                  <FolderSearch className="h-3.5 w-3.5" />
-                  Browse Files
-                </Button>
+                  Browse the studio&apos;s computer
+                </TextButton>
+                <TextButton onClick={() => setPasting(true)}>Paste text</TextButton>
               </div>
             )}
+          </div>
+        )}
 
-            {inputMode === "paste" && (
-              <div className="space-y-2">
-                <textarea
-                  rows={5}
-                  value={sampleText}
-                  onChange={(e) => setSampleText(e.target.value)}
-                  placeholder="Paste prose you wrote (Markdown headings or LaTeX \section{} supported)..."
-                  aria-label="Writing sample text"
-                  className="w-full rounded-md border border-input bg-background p-2.5 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                />
-                <div className="flex justify-end">
-                  <Button
-                    size="sm"
-                    disabled={
-                      !sampleText.trim() ||
-                      addPasteM.isPending ||
-                      (tier === "first_author_sections" && selectedSections.length === 0)
-                    }
-                    onClick={() => addPasteM.mutate()}
-                  >
-                    <Sparkles className="h-3.5 w-3.5" />
-                    {addPasteM.isPending ? "Profiling..." : "Analyze & Add Sample"}
-                  </Button>
-                </div>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Registered Samples */}
-        <Card className="lg:col-span-6">
-          <CardHeader className="pb-3">
-            <CardTitle className="flex items-center justify-between text-sm">
-              <span className="flex items-center gap-2">
-                <FileText className="h-4 w-4 text-primary" aria-hidden="true" />
-                Registered Samples
-              </span>
-              <Tag className="font-mono">
-                {plural(profile.samples.length, "sample")}
-              </Tag>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2 text-xs">
-            {profile.samples.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-border p-8 text-center text-muted-foreground">
-                No samples added yet. Add a thesis excerpt, solo draft, or section-tagged first-author paper on the left.
-              </div>
-            ) : (
-              profile.samples.map((s) => (
-                <div
-                  key={s.id}
-                  className="flex items-start justify-between gap-3 rounded-lg border border-border bg-background p-3"
-                >
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="truncate font-semibold text-foreground">{s.title}</span>
-                      <Tag className="font-mono">
-                        {s.weight}×
-                      </Tag>
-                      <Tag>
-                        {s.authorship_tier.replace(/_/g, " ")}
-                      </Tag>
-                    </div>
-                    <div className="text-xs text-muted-foreground tabular-nums">
-                      {s.word_count} words · Sections: {s.authored_sections.join(", ")} · Source: {s.source_name}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    aria-label={`Remove ${s.title}`}
-                    onClick={() => deleteSampleM.mutate(s.id)}
-                    className="rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
-                </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Quantitative Stylometry + Science-First Filtered Flaws */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <Card className="lg:col-span-7">
-          <CardHeader className="pb-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <CardTitle className="text-sm">Quantitative Stylometry (Clamped Targets)</CardTitle>
-              <div className="flex flex-wrap gap-1">
-                {sectionKeys.map((sk) => (
-                  <button
-                    key={sk}
-                    type="button"
-                    onClick={() => setMetricSection(sk)}
-                    className={cn(
-                      "rounded-full border px-2 py-0.5 text-xs font-medium capitalize transition-colors",
-                      metricSection === sk
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-border bg-background text-muted-foreground hover:text-foreground"
+        {samples.length > 0 && (
+          <ul className="divide-y divide-border border-y border-border">
+            {samples.map((sample) => (
+              <li key={sample.id} className="flex items-center gap-4 py-3">
+                <div className="min-w-0 flex-1">
+                  <h3 className="truncate text-sm font-medium text-foreground">{sample.title}</h3>
+                  <div className="flex flex-wrap items-center gap-x-2">
+                    <Tag>
+                      {AUTHORS.find((a) => a.tier === sample.authorship_tier)?.label ??
+                        sample.authorship_tier.replace(/_/g, " ")}
+                    </Tag>
+                    <Tag className="tabular-nums">{words(sample.word_count)}</Tag>
+                    {sample.authored_sections.length > 0 && (
+                      <Tag>{sample.authored_sections.join(", ")}</Tag>
                     )}
-                  >
-                    {sk}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-4 text-xs">
-            {!rawMetric.sentence_count ? (
-              <p className="py-6 text-center text-muted-foreground">
-                Add at least one writing sample to compute stylometric targets.
-              </p>
-            ) : (
-              <>
-                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                  <MetricTile
-                    label="Median Sentence"
-                    value={`${targetMetric.sentence_len_median ?? 0}w`}
-                    sub={
-                      rawMetric.sentence_len_median !== targetMetric.sentence_len_median
-                        ? `raw ${rawMetric.sentence_len_median}w (clamped)`
-                        : `IQR ${targetMetric.sentence_len_p25}–${targetMetric.sentence_len_p75}w`
-                    }
-                    clamped={rawMetric.sentence_len_median !== targetMetric.sentence_len_median}
-                  />
-                  <MetricTile
-                    label="Burstiness (SD)"
-                    value={`${targetMetric.sentence_len_std ?? 0}w`}
-                    sub={`raw ${rawMetric.sentence_len_std ?? 0}w`}
-                  />
-                  <MetricTile
-                    label="Active 'We' Ratio"
-                    value={`${Math.round((targetMetric.active_we_ratio ?? 0) * 100)}%`}
-                    sub="vs passive verbs"
-                  />
-                  <MetricTile
-                    label="Para Length"
-                    value={`${targetMetric.paragraph_sentences_median ?? 0} sents`}
-                    sub={`${rawMetric.word_count ?? 0} words`}
-                    clamped={rawMetric.paragraph_sentences_median !== targetMetric.paragraph_sentences_median}
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className="rounded-lg border border-border bg-muted/20 p-3">
-                    <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                      Preferred Valid Hedges
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {Object.entries(rawMetric.hedging_counts ?? {}).length === 0 ? (
-                        <span className="text-muted-foreground">None detected yet</span>
-                      ) : (
-                        Object.entries(rawMetric.hedging_counts ?? {}).slice(0, 6).map(([k, v]) => (
-                          <Tag key={k}>
-                            {k} ({v})
-                          </Tag>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                  <div className="rounded-lg border border-border bg-muted/20 p-3">
-                    <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                      Punctuation / 100 Words
-                    </div>
-                    <div className="grid grid-cols-3 gap-1.5 font-mono text-xs tabular-nums">
-                      <span>, {rawMetric.punctuation_per_100w?.commas ?? 0}</span>
-                      <span>; {rawMetric.punctuation_per_100w?.semicolons ?? 0}</span>
-                      <span>: {rawMetric.punctuation_per_100w?.colons ?? 0}</span>
-                      <span>( {rawMetric.punctuation_per_100w?.parentheses ?? 0}</span>
-                      <span>— {rawMetric.punctuation_per_100w?.em_dashes ?? 0}</span>
-                    </div>
                   </div>
                 </div>
-              </>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Science-First Filtered Flaws */}
-        <Card className={cn("lg:col-span-5", profile.filtered_out_flaws.length > 0 && "border-warning-fill/40")}>
-          <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2 text-sm">
-              {profile.filtered_out_flaws.length > 0 ? (
-                <AlertTriangle className="h-4 w-4 text-warning" aria-hidden="true" />
-              ) : (
-                <CheckCircle2 className="h-4 w-4 text-success" aria-hidden="true" />
-              )}
-              Science-First Filtered Flaws
-              <Status tone={profile.filtered_out_flaws.length > 0 ? "warning" : "success"} className="capitalize">
-                {profile.filtered_out_flaws.length}
-              </Status>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="ors-scroll max-h-[260px] space-y-2 overflow-auto text-xs">
-            {profile.filtered_out_flaws.length === 0 ? (
-              <p className="py-4 text-muted-foreground">
-                No overclaims, run-ons, repeated words, or readability clamps triggered.
-              </p>
-            ) : (
-              profile.filtered_out_flaws.map((f, idx) => (
-                <div
-                  key={`${f.kind}-${idx}`}
-                  className="rounded-md border border-warning-fill/30 bg-warning-fill/8 p-2.5"
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Remove ${sample.title}`}
+                  disabled={deleteSampleM.isPending}
+                  onClick={() => deleteSampleM.mutate(sample.id)}
                 >
-                  <div className="flex items-center justify-between gap-2 text-xs font-semibold text-warning">
-                    <span>{f.kind.replace(/_/g, " ")}</span>
-                    <span className="truncate font-normal">{f.scope}</span>
-                  </div>
-                  <p className="mt-1 text-xs text-foreground">{f.message}</p>
-                  {f.snippet && (
-                    <p className="mt-1 truncate font-mono text-xs text-muted-foreground">
-                      “{f.snippet}”
-                    </p>
-                  )}
-                </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
-      </div>
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
-      {/* Learn from My Studio Edits (PRELUDE / CIPHER) */}
-      <Card>
-        <CardHeader className="pb-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <CardTitle className="flex items-center gap-2 text-sm">
-              <GitCompareArrows className="h-4 w-4 text-primary" aria-hidden="true" />
-              Learn Style from My Studio Edits (PRELUDE / CIPHER)
-            </CardTitle>
-            <div className="flex flex-wrap items-center gap-2">
+      {Boolean(rawMetric.sentence_count) && (
+        <section aria-labelledby="voice-style-title" className="space-y-4">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <h2 id="voice-style-title" className="text-base font-semibold">
+              The style agents aim for
+            </h2>
+            {sectionKeys.length > 1 && (
               <select
-                aria-label="Project for edit diff scan"
-                value={learnProject}
-                onChange={(e) => setLearnProject(e.target.value)}
-                className="h-8 rounded-md border border-input bg-background px-2.5 text-xs"
+                aria-label="Style of which section"
+                value={metricSection}
+                onChange={(e) => setMetricSection(e.target.value)}
+                className={cn(selectClass, "w-auto capitalize")}
               >
-                <option value="">All projects</option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.slug}>
-                    {p.name}
+                {sectionKeys.map((key) => (
+                  <option key={key} value={key}>
+                    {key === "overall" ? "All sections" : key}
                   </option>
                 ))}
               </select>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={learnM.isPending}
-                onClick={() => learnM.mutate(false)}
-                data-testid="scan-edit-diffs-btn"
-              >
-                <GitCompareArrows className="h-3.5 w-3.5" />
-                Scan My Edit Diffs
-              </Button>
-              {diffScan && diffScan.candidate_rules.length > 0 &&
-                (diffScan.applied ? (
-                  <Status tone="success">
-                    <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                    Applied
-                  </Status>
-                ) : (
-                  <Button
-                    size="sm"
-                    disabled={learnM.isPending}
-                    onClick={() => learnM.mutate(true)}
-                  >
-                    Apply {plural(diffScan.candidate_rules.length, "Rule")}
-                  </Button>
-                ))}
-            </div>
+            )}
+            {profile.skill_synced && <Status tone="success">Agents use it now</Status>}
           </div>
-        </CardHeader>
-        <CardContent className="space-y-3 text-xs">
-          <p className="text-muted-foreground">
-            Every manual save you make in Studio creates an <code>ORS-Agent-Role: human</code> git commit — 100% pure single-author ground truth with zero co-author noise. Overclaim edits are ignored automatically.
-          </p>
-          {diffScan && (
-            <div className="space-y-2 rounded-lg border border-border bg-muted/20 p-3">
-              <div className="text-xs font-medium text-muted-foreground tabular-nums">
-                Scanned {plural(diffScan.commits_scanned, "human commit")} across {plural(diffScan.files_scanned, "prose file")}.
-              </div>
-              {diffScan.candidate_rules.length === 0 ? (
-                <p className="text-muted-foreground">
-                  No strong repeated style shifts detected yet. Edit a few AI drafts and scan again!
-                </p>
-              ) : (
-                <ul className="space-y-1.5">
-                  {diffScan.candidate_rules.map((r) => (
-                    <li key={r.id} className="flex items-start gap-2 rounded bg-background px-2.5 py-1.5 border border-border">
-                      <Tag className="shrink-0">
-                        {r.kind.replace(/_/g, " ")}
-                      </Tag>
-                      <span className="text-foreground">{r.rule}</span>
+          <dl className="grid grid-cols-2 gap-x-8 gap-y-4 md:grid-cols-4">
+            <StyleFact
+              label="Usual sentence"
+              aim={words(targetMetric.sentence_len_median)}
+              own={words(rawMetric.sentence_len_median)}
+            />
+            <StyleFact
+              label="Sentences vary by"
+              aim={words(targetMetric.sentence_len_std)}
+              own={words(rawMetric.sentence_len_std)}
+            />
+            <StyleFact
+              label="Usual paragraph"
+              aim={`${targetMetric.paragraph_sentences_median ?? 0} sentences`}
+              own={`${rawMetric.paragraph_sentences_median ?? 0} sentences`}
+            />
+            <StyleFact
+              label="Says “we”"
+              aim={`${Math.round((targetMetric.active_we_ratio ?? 0) * 100)}%`}
+            />
+          </dl>
+
+          <div className="space-y-3 text-sm">
+            {profile.filtered_out_flaws.length > 0 && (
+              <details>
+                <summary className={summaryClass}>
+                  {plural(profile.filtered_out_flaws.length, "habit")} agents will not copy
+                </summary>
+                <ul className="mt-2 max-w-[80ch] space-y-3 pl-4">
+                  {profile.filtered_out_flaws.map((flaw, idx) => (
+                    <li key={`${flaw.kind}-${idx}`}>
+                      <p className="text-foreground">{flaw.message}</p>
+                      {flaw.snippet && (
+                        <p className="truncate text-muted-foreground">“{flaw.snippet}”</p>
+                      )}
                     </li>
                   ))}
                 </ul>
-              )}
-              {diffScan.diff_snippets.slice(0, 3).map((sn, i) => (
-                <div key={i} className="space-y-0.5 rounded border border-border bg-background p-2 font-mono text-xs">
-                  <div className="text-xs text-muted-foreground">{sn.project} / {sn.file}</div>
-                  <div className="truncate text-danger">− {sn.before}</div>
-                  <div className="truncate text-success">+ {sn.after}</div>
-                </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Clean Exemplar Bank & Editable Rules */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <Card className="lg:col-span-6">
-          <CardHeader className="pb-3">
-            <CardTitle className="flex items-center justify-between text-sm">
-              <span>Verified Clean Section Exemplars</span>
-              <Status tone="success">{allExemplars.length} clean</Status>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="ors-scroll max-h-[280px] space-y-2.5 overflow-auto text-xs">
-            {allExemplars.length === 0 ? (
-              <p className="py-6 text-center text-muted-foreground">
-                No clean exemplars yet. Paragraphs that pass the Science-First filter appear here.
-              </p>
-            ) : (
-              allExemplars.map((ex) => {
-                const isExpanded = expandedExemplars.has(ex.id);
-                return (
-                  <div key={ex.id} className="space-y-1.5 rounded-lg border border-border bg-background p-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <Tag className="capitalize">{ex.section}</Tag>
-                        <span className="truncate text-xs font-medium text-muted-foreground">
-                          {ex.sample_title} ({ex.weight}×)
-                        </span>
+              </details>
+            )}
+            {allExemplars.length > 0 && (
+              <details>
+                <summary className={summaryClass}>
+                  {plural(allExemplars.length, "paragraph")} of yours used as an example
+                </summary>
+                <ul className="mt-2 max-w-[80ch] space-y-4 pl-4">
+                  {allExemplars.map((ex) => (
+                    <li key={ex.id} className="flex items-start gap-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-foreground">{ex.text}</p>
+                        <div className="flex flex-wrap items-center gap-x-2">
+                          <Tag className="capitalize">{ex.section}</Tag>
+                          <Tag>{ex.sample_title}</Tag>
+                        </div>
                       </div>
-                      <button
-                        type="button"
-                        aria-label={`Disable exemplar ${ex.id}`}
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Do not use this paragraph from ${ex.sample_title}`}
+                        disabled={patchPrefsM.isPending}
                         onClick={() =>
                           patchPrefsM.mutate({
                             disabled_exemplar_ids: [...profile.disabled_exemplar_ids, ex.id],
                           })
                         }
-                        className="rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                       >
-                        <Trash2 className="h-3 w-3" aria-hidden="true" />
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      aria-expanded={isExpanded}
-                      onClick={() =>
-                        setExpandedExemplars((prev) => {
-                          const next = new Set(prev);
-                          if (next.has(ex.id)) next.delete(ex.id);
-                          else next.add(ex.id);
-                          return next;
-                        })
-                      }
-                      className="block w-full text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring rounded"
-                    >
-                      <p className={cn("leading-relaxed text-foreground/90", !isExpanded && "line-clamp-4")}>
-                        {ex.text}
-                      </p>
-                      <span className="mt-1 inline-block text-xs font-medium text-primary hover:underline">
-                        {isExpanded ? "Show less" : "Show full excerpt"}
-                      </span>
-                    </button>
-                  </div>
-                );
-              })
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </details>
             )}
-          </CardContent>
-        </Card>
-
-        <Card className="lg:col-span-6">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm">Editable Voice Rules, Terms &amp; Banned Clichés</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3 text-xs">
-            <div className="space-y-1">
-              <label htmlFor="voice-custom-rules" className="text-xs font-medium text-muted-foreground">
-                Custom rules (one per line)
-              </label>
-              <textarea
-                id="voice-custom-rules"
-                rows={3}
-                value={effectiveRulesText}
-                onChange={(e) => setRulesText(e.target.value)}
-                placeholder="e.g., Prefer 'use' over 'utilize'&#10;State exact sample size N before percentages"
-                className="w-full rounded-md border border-input bg-background p-2 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              />
-            </div>
-            <div className="space-y-1">
-              <label htmlFor="voice-locked-terms" className="text-xs font-medium text-muted-foreground">
-                Locked terminology (comma-separated)
-              </label>
-              <Input
-                id="voice-locked-terms"
-                value={effectiveLockedText}
-                onChange={(e) => setLockedText(e.target.value)}
-                placeholder="subject-grouped CV, AUROC, dysphonia"
-              />
-            </div>
-            <div className="space-y-1">
-              <label htmlFor="voice-banned" className="text-xs font-medium text-muted-foreground">
-                Banned clichés (comma-separated)
-              </label>
-              <Input
-                id="voice-banned"
-                value={effectiveBannedText}
-                onChange={(e) => setBannedText(e.target.value)}
-              />
-            </div>
-            <div className="flex justify-end">
-              <Button
-                size="sm"
-                disabled={patchPrefsM.isPending}
-                onClick={() =>
-                  patchPrefsM.mutate({
-                    custom_rules: effectiveRulesText
-                      .split("\n")
-                      .map((s) => s.trim())
-                      .filter(Boolean),
-                    locked_terms: effectiveLockedText
-                      .split(",")
-                      .map((s) => s.trim())
-                      .filter(Boolean),
-                    banned_phrases: effectiveBannedText
-                      .split(",")
-                      .map((s) => s.trim())
-                      .filter(Boolean),
-                  })
-                }
-              >
-                <Save className="h-3.5 w-3.5" />
-                Save &amp; Sync Skill
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-    </div>
-  );
-}
-
-function MetricTile({
-  label,
-  value,
-  sub,
-  clamped,
-}: {
-  label: string;
-  value: string;
-  sub: string;
-  clamped?: boolean;
-}) {
-  return (
-    <div
-      className={cn(
-        "rounded-lg border p-3",
-        clamped ? "border-warning-fill/40 bg-warning-fill/8" : "border-border bg-card"
+            <details>
+              <summary className={summaryClass}>More numbers</summary>
+              <dl className="mt-2 grid w-fit grid-cols-[auto_auto] gap-x-6 gap-y-1 pl-4">
+                <dt className="text-muted-foreground">Careful words you use</dt>
+                <dd>{hedges.map(([word, n]) => `${word} (${n})`).join(", ") || "None found"}</dd>
+                <dt className="text-muted-foreground">In 100 words</dt>
+                <dd className="tabular-nums">
+                  {punctuation?.commas ?? 0} commas, {punctuation?.semicolons ?? 0} semicolons,{" "}
+                  {punctuation?.colons ?? 0} colons, {punctuation?.parentheses ?? 0} brackets,{" "}
+                  {punctuation?.em_dashes ?? 0} dashes
+                </dd>
+              </dl>
+            </details>
+          </div>
+        </section>
       )}
-    >
-      <div className="truncate text-xs font-medium uppercase tracking-wider text-muted-foreground">
-        {label}
-      </div>
-      <div className="mt-1 font-mono text-lg font-bold tabular-nums text-foreground">
-        {value}
-      </div>
-      <div className={cn("truncate text-xs", clamped ? "text-warning" : "text-muted-foreground")}>
-        {sub}
-      </div>
+
+      <section aria-labelledby="voice-rules-title" className="space-y-4">
+        <h2 id="voice-rules-title" className="text-base font-semibold">
+          Your rules
+        </h2>
+        <div className="grid gap-4 md:grid-cols-2">
+          <Field label="Rules, one per line" className="md:row-span-2">
+            <textarea
+              rows={5}
+              value={rules}
+              onChange={(e) => setRulesText(e.target.value)}
+              placeholder="e.g., Prefer 'use' over 'utilize'"
+              className={textareaClass}
+            />
+          </Field>
+          <Field label="Terms to keep as they are, separated by commas">
+            <Input
+              value={locked}
+              onChange={(e) => setLockedText(e.target.value)}
+              placeholder="e.g., AUROC, dysphonia"
+            />
+          </Field>
+          <Field label="Phrases to avoid, separated by commas">
+            <Input value={banned} onChange={(e) => setBannedText(e.target.value)} />
+          </Field>
+        </div>
+        <Button
+          variant="outline"
+          disabled={!rulesChanged || patchPrefsM.isPending}
+          onClick={() =>
+            patchPrefsM.mutate({
+              custom_rules: rules
+                .split("\n")
+                .map((rule) => rule.trim())
+                .filter(Boolean),
+              locked_terms: splitTerms(locked),
+              banned_phrases: splitTerms(banned),
+            })
+          }
+        >
+          Save rules
+        </Button>
+      </section>
+
+      <section aria-labelledby="voice-learn-title" className="space-y-3">
+        <h2 id="voice-learn-title" className="text-base font-semibold">
+          Learn from your edits
+        </h2>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <select
+            aria-label="Learn from edits in"
+            value={learnProject}
+            onChange={(e) => setLearnProject(e.target.value)}
+            className={cn(selectClass, "w-auto max-w-full")}
+          >
+            <option value="">All projects</option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.slug}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+          <Button
+            variant="outline"
+            disabled={learnM.isPending}
+            onClick={() => learnM.mutate(false)}
+            data-testid="scan-edit-diffs-btn"
+          >
+            {learnM.isPending ? "Looking..." : "Look for patterns"}
+          </Button>
+        </div>
+        {diffScan && diffScan.candidate_rules.length === 0 && (
+          <p className="text-sm text-muted-foreground">
+            No pattern yet in {plural(diffScan.commits_scanned, "edit")}. Correct a few drafts, then
+            look again.
+          </p>
+        )}
+        {diffScan && diffScan.candidate_rules.length > 0 && (
+          <div className="space-y-3">
+            <ul className="max-w-[80ch] divide-y divide-border border-y border-border text-sm">
+              {diffScan.candidate_rules.map((rule) => (
+                <li key={rule.id} className="py-2">
+                  {rule.rule}
+                </li>
+              ))}
+            </ul>
+            {diffScan.diff_snippets.length > 0 && (
+              <details className="text-sm">
+                <summary className={summaryClass}>Show the edits behind this</summary>
+                <ul className="mt-2 max-w-[80ch] space-y-3 pl-4">
+                  {diffScan.diff_snippets.slice(0, 3).map((edit, idx) => (
+                    <li key={idx}>
+                      <p className="text-xs text-muted-foreground">{edit.file}</p>
+                      <p className="text-danger">
+                        <del className="no-underline">− {edit.before}</del>
+                      </p>
+                      <p className="text-success">
+                        <ins className="no-underline">+ {edit.after}</ins>
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+            {diffScan.applied ? (
+              <Status tone="success">Added to your rules</Status>
+            ) : (
+              <Button disabled={learnM.isPending} onClick={() => learnM.mutate(true)}>
+                Add {plural(diffScan.candidate_rules.length, "rule")}
+              </Button>
+            )}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

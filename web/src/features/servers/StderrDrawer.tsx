@@ -17,7 +17,7 @@ import { useSseEvent } from "@/lib/sse";
 import { useDialog } from "@/lib/useDialog";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Tag } from "@/components/ui/status";
+import { plural } from "@/lib/labels";
 import {
   type UpstreamServerDTO,
   type UpstreamServerStderrResponse,
@@ -82,7 +82,7 @@ export function StderrDrawer({ server, onClose }: StderrDrawerProps) {
       tabIndex={-1}
       role="dialog"
       aria-modal="true"
-      aria-label={`Stderr logs for ${server.display_name}`}
+      aria-label={`Log of ${server.display_name}`}
       className="focus:outline-none fixed inset-0 z-40 flex justify-end bg-black/40 backdrop-blur-xs"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -102,15 +102,10 @@ export function StderrDrawer({ server, onClose }: StderrDrawerProps) {
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h2 className="truncate text-sm font-semibold">
-                  Stderr Tail — {server.display_name}
+                  Log of {server.display_name}
                 </h2>
-                <Tag className="font-mono">
-                  {server.slug}
-                </Tag>
               </div>
-              <p className="text-xs text-muted-foreground">
-                Buffered &amp; live SSE stderr output (redacted by gateway)
-              </p>
+              <p className="text-xs text-muted-foreground">Keys are blacked out.</p>
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1">
@@ -119,8 +114,8 @@ export function StderrDrawer({ server, onClose }: StderrDrawerProps) {
               variant="ghost"
               size="icon"
               onClick={() => setExpanded((v) => !v)}
-              aria-label={expanded ? "Restore stderr drawer width" : "Expand stderr drawer fullscreen"}
-              title={expanded ? "Restore width" : "Expand fullscreen"}
+              aria-label={expanded ? "Make the log narrower" : "Show the log full screen"}
+              title={expanded ? "Narrower" : "Full screen"}
             >
               {expanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
             </Button>
@@ -129,7 +124,7 @@ export function StderrDrawer({ server, onClose }: StderrDrawerProps) {
               variant="ghost"
               size="icon"
               onClick={onClose}
-              aria-label="Close stderr drawer"
+              aria-label="Close the log"
             >
               <X className="h-4 w-4" />
             </Button>
@@ -137,17 +132,7 @@ export function StderrDrawer({ server, onClose }: StderrDrawerProps) {
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/30 px-5 py-2.5">
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <span className="font-mono">
-              {allLines.length} line{allLines.length === 1 ? "" : "s"}
-            </span>
-            {stderrQuery.data && (
-              <span>
-                (buffer {stderrQuery.data.total_buffered}/
-                {stderrQuery.data.buffer_capacity})
-              </span>
-            )}
-          </div>
+          <span className="text-xs text-muted-foreground">{plural(allLines.length, "line")}</span>
 
           <div className="flex flex-wrap items-center gap-1.5">
             <label className="mr-1 inline-flex cursor-pointer items-center gap-1.5 text-xs">
@@ -157,7 +142,7 @@ export function StderrDrawer({ server, onClose }: StderrDrawerProps) {
                 onChange={(e) => setAutoScroll(e.target.checked)}
                 className="rounded border-input"
               />
-              <span>Auto-scroll</span>
+              <span>Follow new lines</span>
             </label>
 
             <Button
@@ -216,7 +201,7 @@ export function StderrDrawer({ server, onClose }: StderrDrawerProps) {
               disabled={allLines.length === 0}
               onClick={() => {
                 void copyToClipboard(allLines.join("\n"), {
-                  label: "stderr logs",
+                  label: "Log",
                 });
               }}
               className="h-7 gap-1 px-2 text-xs"
@@ -232,14 +217,14 @@ export function StderrDrawer({ server, onClose }: StderrDrawerProps) {
           className="dark flex-1 overflow-y-auto bg-terminal p-4 font-mono text-xs leading-relaxed text-terminal-foreground"
         >
           {stderrQuery.isLoading ? (
-            <div className="text-muted-foreground">Loading stderr buffer...</div>
+            <div className="text-muted-foreground">Loading...</div>
           ) : stderrQuery.isError ? (
             <div className="text-status-failed">
-              Failed to load stderr buffer for this server.
+              Could not load the log.
             </div>
           ) : allLines.length === 0 ? (
             <div className="text-muted-foreground">
-              No stderr lines captured yet.
+              Nothing written yet.
             </div>
           ) : (
             allLines.map((line, idx) => (

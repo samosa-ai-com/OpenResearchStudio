@@ -408,3 +408,52 @@ async def test_method_and_parameter_justification_safeguards(tmp_path: Path) -> 
         assert "method/parameter provenance" in stats_role["prompt"]
     finally:
         await conn.close()
+
+
+@pytest.mark.asyncio
+async def test_confirmed_patient_data_leaves_the_inbox_but_stays_protected(tmp_path: Path) -> None:
+    cfg = EnvConfig(
+        data_dir=tmp_path,
+        master_key_file=tmp_path / "master.key",
+        env_file=tmp_path / ".env",
+        host="127.0.0.1",
+        port=8790,
+        no_auth=True,
+    )
+    app = create_gateway_app(config=cfg)
+    async with app.router.lifespan_context(app):
+        conn = app.state.db_conn
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8790"
+        ) as ac:
+            up = await ac.post(
+                "/api/v1/studio/datasets/upload",
+                files={"file": ("cohort.csv", b"mrn,ssn,score\n1234567,1,0.8\n2345678,2,0.9\n", "text/csv")},
+                data={"privacy_tier": "deidentified"},
+            )
+            assert up.status_code == 201
+            ds = up.json()["dataset"]
+            findings = [f for f in ds["phi_findings"] if f["severity"] == "high"]
+            assert len(findings) == 2
+
+            async def waiting() -> list[int]:
+                inbox = (await ac.get("/api/v1/studio/human-requests")).json()
+                live = (await ac.get("/api/v1/studio/live-status")).json()
+                rows = inbox["unreviewed_phi_datasets"]
+                assert live["attention"]["unreviewed_high_phi_count"] == len(rows)
+                return [r["unreviewed_high_phi_count"] for r in rows]
+
+            assert await waiting() == [2]
+            for left, finding in zip(([1], []), findings, strict=True):
+                res = await ac.post(
+                    f"/api/v1/studio/datasets/{ds['id']}/phi-findings/{finding['finding_hash']}/decide",
+                    json={"decision": "confirmed_phi", "column": finding["column"]},
+                )
+                assert res.status_code == 200
+                assert await waiting() == left
+
+        # Nothing is waiting for a person any more, but cloud agents still get no rows.
+        cloud = await get_dataset(conn, ds["id"], token_clearance="cloud")
+        assert cloud["privacy_tier"] == "deidentified"
+        assert cloud["schema"]["phi_egress_blocked"] is True
+        assert cloud["schema"]["sample_rows"] == []

@@ -6,12 +6,25 @@ import { cn } from "@/lib/utils";
 import { studioApi } from "../studioApi";
 import type { PivotInboxItem } from "./types";
 
-type DecidablePivot = Pick<PivotInboxItem, "id" | "project_slug" | "title" | "rationale" | "options">;
+type DecidablePivot = Pick<
+  PivotInboxItem,
+  "id" | "project_slug" | "title" | "rationale" | "options"
+> &
+  Partial<Pick<PivotInboxItem, "revision_type" | "impact_class">>;
+
+function approvalNote(pivot: DecidablePivot): string | null {
+  if (pivot.revision_type === "journal_migration") return "Approving it reopens Gate 4.";
+  if (pivot.impact_class === "Class A") return "Approving it reopens Gate 1 and Gate 2.";
+  if (pivot.impact_class === "Class B") return "Approving it reopens Gate 2.";
+  if (pivot.impact_class === "Class C") return "Approving it reopens no gate.";
+  return null;
+}
 
 /** A proposed change to the study: read the reason, pick an option, approve or reject. */
 export function PivotDetail({ pivot, onDone }: { pivot: DecidablePivot; onDone: () => void }) {
   const options = Array.isArray(pivot.options) ? pivot.options : [];
   const [selectedOpt, setSelectedOpt] = useState(options[0]?.label || options[0]?.name || "");
+  const note = approvalNote(pivot);
 
   const decideM = useMutation({
     mutationFn: (decision: "approved" | "rejected") =>
@@ -21,7 +34,7 @@ export function PivotDetail({ pivot, onDone }: { pivot: DecidablePivot; onDone: 
         actor: "human",
       }),
     onSuccess: (_d, decision) => {
-      pushToast(`Pivot "${pivot.title}" ${decision}`);
+      pushToast(decision === "approved" ? "Change approved" : "Change rejected");
       onDone();
     },
     onError: (e: Error) => pushToast(e.message, "destructive"),
@@ -30,15 +43,12 @@ export function PivotDetail({ pivot, onDone }: { pivot: DecidablePivot; onDone: 
   return (
     <div className="space-y-5 text-sm">
       {pivot.rationale && (
-        <section className="space-y-1">
-          <h3 className="font-semibold text-foreground">Why</h3>
-          <p className="whitespace-pre-line text-foreground">{pivot.rationale}</p>
-        </section>
+        <p className="whitespace-pre-line text-foreground">{pivot.rationale}</p>
       )}
 
       {options.length > 0 && (
         <fieldset className="space-y-2">
-          <legend className="mb-2 font-semibold text-foreground">Select option</legend>
+          <legend className="mb-2 font-semibold text-foreground">Choose an option</legend>
           {options.map((opt, idx) => {
             const label = opt.label || opt.name || `Option ${idx + 1}`;
             const more = opt.description || opt.detail || opt.trade_offs;
@@ -60,7 +70,7 @@ export function PivotDetail({ pivot, onDone }: { pivot: DecidablePivot; onDone: 
                 />
                 <span className="min-w-0">
                   <span className="font-medium text-foreground">{label}</span>
-                  {more && <span className="block text-xs text-muted-foreground">{more}</span>}
+                  {more && <span className="block text-sm text-muted-foreground">{more}</span>}
                 </span>
               </label>
             );
@@ -68,24 +78,27 @@ export function PivotDetail({ pivot, onDone }: { pivot: DecidablePivot; onDone: 
         </fieldset>
       )}
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
-        <Button
-          type="button"
-          size="sm"
-          disabled={decideM.isPending}
-          onClick={() => decideM.mutate("approved")}
-        >
-          Approve &amp; Reopen Impacted Gates
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={decideM.isPending}
-          onClick={() => decideM.mutate("rejected")}
-        >
-          Reject Pivot
-        </Button>
+      <div className="space-y-3 border-t border-border pt-4">
+        {note && <p className="text-sm text-muted-foreground">{note}</p>}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            size="sm"
+            disabled={decideM.isPending}
+            onClick={() => decideM.mutate("approved")}
+          >
+            Approve
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={decideM.isPending}
+            onClick={() => decideM.mutate("rejected")}
+          >
+            Reject
+          </Button>
+        </div>
       </div>
     </div>
   );

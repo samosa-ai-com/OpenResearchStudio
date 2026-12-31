@@ -1721,7 +1721,13 @@ async def _list_unreviewed_high_phi_datasets(
         ds_id = str(ds.get("id") or "")
         if not ds_id or ds_id in seen_ids:
             continue
-        cnt = int(ds.get("unreviewed_high_phi_count") or 0)
+        # The dataset's own count also holds confirmed findings, because those keep its rows blocked.
+        # Here only the ones that nobody has decided on matter.
+        cnt = sum(
+            1
+            for f in ds.get("phi_findings") or []
+            if f.get("severity") == "high" and f.get("disposition") == "unreviewed"
+        )
         if cnt <= 0:
             continue
         links = ds.get("projects") or []

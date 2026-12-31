@@ -79,8 +79,8 @@ export function LoginGate({ lanModeEnabled, onSuccess }: LoginGateProps) {
             </CardTitle>
             <CardDescription>
               {lanModeEnabled
-                ? "LAN mode is active. Enter the admin password to manage projects, datasets, tools, and access roles."
-                : "Enter your admin password to unlock OpenResearchStudio."}
+                ? "Other devices can open this studio, so it asks for the password."
+                : "Enter the password to open the studio."}
             </CardDescription>
           </CardHeader>
           <CardContent>

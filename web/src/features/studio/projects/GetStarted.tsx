@@ -5,6 +5,7 @@ import { Copy, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { pushToast } from "@/components/ui/toast";
 import { copyToClipboard } from "@/lib/clipboard";
+import { cn } from "@/lib/utils";
 import { DEFAULT_ENABLED_FIELD_IDS, DomainPacksPicker } from "../DomainPacksPicker";
 import { studioApi, type DomainPackInfo } from "../studioApi";
 
@@ -45,23 +46,15 @@ export function ChooseFields({
     <section
       aria-labelledby="choose-fields-title"
       data-testid="fields-onboarding-card"
-      className="space-y-4 rounded-lg border border-border bg-card p-4 md:p-5"
+      className="space-y-6 rounded-lg border border-border bg-card p-4 md:p-6"
     >
       <div className="space-y-1">
-        <h2 id="choose-fields-title" className="text-base font-semibold">
-          Welcome. Which fields do you work in?
+        <h2 id="choose-fields-title" className="text-lg font-semibold">
+          Which fields do you work in?
         </h2>
-        <p className="max-w-3xl text-sm text-muted-foreground">
-          They decide which skills, journals and checklists you are offered. You can change them at
-          any time in{" "}
-          <Link to="/settings?tab=defaults" className={textLink}>
-            Settings
-          </Link>
-          , or go through everything in the{" "}
-          <Link to="/setup" className={textLink}>
-            setup wizard
-          </Link>
-          .
+        <p className="text-sm text-muted-foreground">
+          This decides which skills, journals and checklists you are offered. You can change it
+          later.
         </p>
       </div>
       <DomainPacksPicker
@@ -70,7 +63,7 @@ export function ChooseFields({
         onChange={setPicked}
         disabled={saveM.isPending}
       />
-      <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
+      <div className="flex flex-wrap items-center gap-2">
         <Button
           disabled={saveM.isPending}
           onClick={() => saveM.mutate(selected)}
@@ -78,14 +71,9 @@ export function ChooseFields({
         >
           {saveM.isPending ? "Saving..." : "Save fields"}
         </Button>
-        <Button
-          variant="ghost"
-          disabled={saveM.isPending}
-          onClick={() => saveM.mutate([...DEFAULT_ENABLED_FIELD_IDS])}
-          data-testid="keep-default-fields-btn"
-        >
-          Use the usual three (Biomedical, Mathematics, CS &amp; AI/ML)
-        </Button>
+        <Link to="/setup" className={cn(textLink, "px-3")}>
+          Full setup
+        </Link>
       </div>
     </section>
   );
@@ -143,10 +131,7 @@ export function GetStarted({ onDismiss }: { onDismiss: () => void }) {
       </div>
       <ol className="grid gap-x-10 gap-y-5 text-sm md:grid-cols-2">
         <li className="space-y-1">
-          <h3 className="font-medium text-foreground">1. Check your fields and tools</h3>
-          <p className="text-muted-foreground">
-            Pick your fields and see which optional PDF, Word and LaTeX tools are installed.
-          </p>
+          <h3 className="font-medium text-foreground">1. Check your tools</h3>
           <Link to="/setup" className={textLink}>
             Open setup wizard
           </Link>

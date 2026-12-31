@@ -8,7 +8,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import SnippetsPage, { SnippetDrawer } from "./index";
+import SnippetsPage from "./index";
 import { AskViewport } from "@/components/ui/ask";
 import * as clipboardLib from "@/lib/clipboard";
 import type { ApiSchemas } from "@/lib/api";
@@ -242,6 +242,14 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
+const WHERE = "Where does the agent run?";
+
+function chooseAddress(text: RegExp) {
+  const where = screen.getByLabelText<HTMLSelectElement>(WHERE);
+  const option = within(where).getByRole<HTMLOptionElement>("option", { name: text });
+  fireEvent.change(where, { target: { value: option.value } });
+}
+
 function renderWithQuery(ui: React.ReactElement) {
   const client = new QueryClient({
     defaultOptions: {
@@ -256,6 +264,7 @@ function renderWithQuery(ui: React.ReactElement) {
 
 function installSnippetsFetchMock(options?: {
   tokens?: Array<Record<string, unknown>>;
+  openToNetwork?: boolean;
 }) {
   const tokenItems = options?.tokens ? [...options.tokens] : [];
   const agentsData = makeAgentsResponse();
@@ -266,6 +275,10 @@ function installSnippetsFetchMock(options?: {
       const urlStr = typeof input === "string" ? input : input.toString();
       const parsed = new URL(urlStr, "http://localhost");
       const method = (init?.method ?? "GET").toUpperCase();
+
+      if (parsed.pathname === "/api/v1/auth/status") {
+        return jsonResponse({ authenticated: true, lan_mode_enabled: options?.openToNetwork });
+      }
 
       if (parsed.pathname === "/api/v1/agents" && method === "GET") {
         return jsonResponse(agentsData);
@@ -416,254 +429,172 @@ function installSnippetsFetchMock(options?: {
     });
 }
 
-describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
+describe("Connect Agent", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
   });
 
-  it("renders all client tabs from mocked snippets API", async () => {
+  it("has a ready text for each agent", async () => {
     installSnippetsFetchMock();
     renderWithQuery(<SnippetsPage />);
 
     await screen.findByRole("tab", { name: "Cursor" });
-    expect(screen.getByRole("tab", { name: "Claude Code CLI" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Claude Desktop" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Codex TOML" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "OpenCode JSON" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "curl Verify" })).toBeInTheDocument();
+    const text = (title: string) => screen.getByLabelText(`${title} config snippet`).textContent;
+    const show = (tab: string) => fireEvent.click(screen.getByRole("tab", { name: tab }));
 
-    const codePre = screen.getByLabelText("Cursor config snippet");
-    expect(codePre.textContent).toContain("http://127.0.0.1:8790/mcp");
-    expect(codePre.textContent).toContain("<YOUR_ORS_TOKEN>");
+    expect(text("Cursor")).toContain("http://127.0.0.1:8790/mcp");
+    expect(text("Cursor")).toContain("<YOUR_ORS_TOKEN>");
+
+    show("Claude Code");
+    expect(text("Claude Code CLI")).toContain(
+      "claude mcp add --transport http openresearchstudio"
+    );
+
+    show("Codex");
+    expect(text("Codex CLI")).toContain("[mcp_servers.openresearchstudio]");
+    expect(text("Codex CLI")).toContain('bearer_token_env_var = "ORS_TOKEN"');
+
+    show("OpenCode");
+    expect(text("OpenCode")).toContain('"type": "remote"');
+    expect(text("OpenCode")).toContain('"enabled": true');
+
+    show("Claude Desktop");
+    expect(text("Claude Desktop (Remote HTTP)")).toContain('"url": "http://127.0.0.1:8790/mcp"');
+    const way = screen.getByLabelText("How it connects");
+    fireEvent.change(way, { target: { value: "stdio_connect" } });
+    const viaOrs = text("Claude Desktop (Stdio via openresearchstudio connect)");
+    expect(viaOrs).toContain('"command": "openresearchstudio"');
+    expect(viaOrs).toContain("ORS_TOKEN");
+    fireEvent.change(way, { target: { value: "stdio_uvx_proxy" } });
+    const viaUvx = text("Claude Desktop (Stdio Fallback via uvx mcp-proxy)");
+    expect(viaUvx).toContain('"command": "uvx"');
+    expect(viaUvx).toContain("mcp-proxy");
   });
 
-  it("changes rendered URL when selecting a gateway address preset or explicit route style", async () => {
+  it("puts the chosen address into the text, and refuses one that cannot work", async () => {
     installSnippetsFetchMock();
     renderWithQuery(<SnippetsPage />);
-
     await screen.findByRole("tab", { name: "Cursor" });
+    const text = () => screen.getByLabelText("Cursor config snippet").textContent;
 
-    const lanPresetBtn = screen
-      .getAllByRole("button", { name: /192\.168\.1\.24:8790/i })[0];
-    fireEvent.click(lanPresetBtn);
+    chooseAddress(/192\.168\.1\.24:8790/);
+    await waitFor(() => expect(text()).toContain("http://192.168.1.24:8790/mcp"));
 
-    await waitFor(() => {
-      const codePre = screen.getByLabelText("Cursor config snippet");
-      expect(codePre.textContent).toContain("http://192.168.1.24:8790/mcp");
-    });
+    fireEvent.click(screen.getByLabelText("Put the device and role in the address"));
+    await waitFor(() =>
+      expect(text()).toContain("http://192.168.1.24:8790/p/macbook-pro/cursor/mcp")
+    );
 
-    const explicitBtn = screen.getByRole("button", {
-      name: /Explicit/i,
-    });
-    fireEvent.click(explicitBtn);
+    const own = screen.getByLabelText("Address of the studio");
+    fireEvent.change(own, { target: { value: "studio.lab" } });
+    fireEvent.click(screen.getByRole("button", { name: "Use" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("must start with http:// or https://");
 
-    await waitFor(() => {
-      const codePre = screen.getByLabelText("Cursor config snippet");
-      expect(codePre.textContent).toContain(
-        "http://192.168.1.24:8790/p/macbook-pro/cursor/mcp"
-      );
-    });
+    fireEvent.change(own, { target: { value: "https://studio.lab/" } });
+    fireEvent.click(screen.getByRole("button", { name: "Use" }));
+    await waitFor(() => expect(text()).toContain("https://studio.lab/p/macbook-pro/cursor/mcp"));
+    expect(screen.getByLabelText(WHERE)).toHaveDisplayValue("At https://studio.lab");
   });
 
-  it("substitutes token only in browser memory and never sends real token in snippets fetch calls", async () => {
+  it("says when other computers cannot reach the studio", async () => {
+    installSnippetsFetchMock({ openToNetwork: false });
+    renderWithQuery(<SnippetsPage />);
+    await screen.findByLabelText(WHERE);
+    expect(screen.queryByText(/Other computers cannot reach/)).not.toBeInTheDocument();
+    chooseAddress(/192\.168\.1\.24:8790/);
+    expect(await screen.findByText(/Other computers cannot reach/)).toBeInTheDocument();
+    chooseAddress(/On this computer/);
+    await waitFor(() =>
+      expect(screen.queryByText(/Other computers cannot reach/)).not.toBeInTheDocument()
+    );
+  });
+
+  it("keeps a token in the browser and copies it only when asked", async () => {
     const fetchSpy = installSnippetsFetchMock();
     const copySpy = vi
       .spyOn(clipboardLib, "copyToClipboard")
       .mockResolvedValue({ ok: true, method: "clipboard" });
-
     renderWithQuery(<SnippetsPage />);
-    await screen.findByLabelText("Client bearer token");
 
-    const secretToken = "ors_abc12345_supersecrettokenvalue";
-    const tokenInput = screen.getByLabelText("Client bearer token");
-    fireEvent.change(tokenInput, { target: { value: secretToken } });
-
-    const codePre = screen.getByLabelText("Cursor config snippet");
-    expect(codePre.textContent).toContain(secretToken);
-    expect(codePre.textContent).not.toContain("<YOUR_ORS_TOKEN>");
-
+    const secret = "ors_remote_secret_123456";
+    fireEvent.change(await screen.findByLabelText("Token (stays in this browser)"), {
+      target: { value: secret },
+    });
+    expect(screen.getByLabelText("Cursor config snippet").textContent).toContain(secret);
     fireEvent.click(screen.getByRole("button", { name: "Copy" }));
-    await waitFor(() => {
-      expect(copySpy).toHaveBeenCalledTimes(1);
-    });
-    expect(copySpy.mock.calls[0][0]).toContain(secretToken);
+    await waitFor(() => expect(copySpy).toHaveBeenCalledTimes(1));
+    expect(copySpy.mock.calls[0][0]).toContain(secret);
 
-    // Trigger another snippets fetch (preset change) and verify token is NEVER in any /snippets URL
-    fireEvent.click(
-      screen.getAllByRole("button", { name: /devbox\.local:8790/i })[0]
+    chooseAddress(/devbox\.local:8790/);
+    await waitFor(() =>
+      expect(screen.getByLabelText("Cursor config snippet").textContent).toContain(
+        "http://devbox.local:8790/mcp"
+      )
     );
-    await waitFor(() => {
-      expect(
-        screen.getByLabelText("Cursor config snippet").textContent
-      ).toContain("http://devbox.local:8790/mcp");
-    });
 
-    for (const call of fetchSpy.mock.calls) {
-      const url = typeof call[0] === "string" ? call[0] : call[0].toString();
-      if (url.includes("/snippets")) {
-        expect(url).not.toContain(secretToken);
-      }
+    fireEvent.click(screen.getByRole("button", { name: "Copy message" }));
+    await waitFor(() => expect(copySpy).toHaveBeenCalledTimes(2));
+    const message = copySpy.mock.calls[1][0];
+    expect(message).not.toContain(secret);
+    for (const part of [
+      "http://devbox.local:8790/mcp",
+      "serverUrl",
+      "httpUrl",
+      "claude mcp add",
+      "config.toml",
+      "studio__read_artifact",
+      "studio__run_project_job",
+      "studio__compile_manuscript",
+    ]) {
+      expect(message).toContain(part);
     }
+
+    fireEvent.click(screen.getByRole("button", { name: "Copy message with token" }));
+    await waitFor(() => expect(copySpy).toHaveBeenCalledTimes(3));
+    expect(copySpy.mock.calls[2][0]).toContain(secret);
+
+    for (const [url] of fetchSpy.mock.calls) expect(String(url)).not.toContain(secret);
   });
 
-  it("switches Claude Desktop template across remote HTTP, openresearchstudio connect, and uvx mcp-proxy", async () => {
-    installSnippetsFetchMock();
-    renderWithQuery(<SnippetsPage />);
-
-    const desktopTab = await screen.findByRole("tab", {
-      name: "Claude Desktop",
-    });
-    fireEvent.click(desktopTab);
-
-    expect(
-      screen.getByLabelText("Claude Desktop (Remote HTTP) config snippet")
-        .textContent
-    ).toContain('"url": "http://127.0.0.1:8790/mcp"');
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "ors connect (stdio)" })
-    );
-    const stdioPre = screen.getByLabelText(
-      "Claude Desktop (Stdio via openresearchstudio connect) config snippet"
-    );
-    expect(stdioPre.textContent).toContain('"command": "openresearchstudio"');
-    expect(stdioPre.textContent).toContain("ORS_TOKEN");
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "uvx mcp-proxy (fallback)" })
-    );
-    const uvxPre = screen.getByLabelText(
-      "Claude Desktop (Stdio Fallback via uvx mcp-proxy) config snippet"
-    );
-    expect(uvxPre.textContent).toContain('"command": "uvx"');
-    expect(uvxPre.textContent).toContain("mcp-proxy");
-  });
-
-  it("runs live handshake verify on curl tab and supports reusable SnippetDrawer", async () => {
-    installSnippetsFetchMock();
-    const onOpenChange = vi.fn();
-
-    renderWithQuery(
-      <SnippetDrawer
-        agentId="agent-1"
-        open={true}
-        onOpenChange={onOpenChange}
-      />
-    );
-
-    const curlTab = await screen.findByRole("tab", { name: "curl Verify" });
-    fireEvent.click(curlTab);
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Verify Handshake" })
-    );
-
-    await screen.findByText("Handshake Passed");
-    expect(screen.getByText("Discovered 8 tools")).toBeInTheDocument();
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Close snippets drawer" })
-    );
-    expect(onOpenChange).toHaveBeenCalledWith(false);
-  });
-
-  it("renders Claude Code CLI, Codex TOML, and OpenCode JSON tabs with expected content", async () => {
-    installSnippetsFetchMock();
-    renderWithQuery(<SnippetsPage />);
-
-    const cliTab = await screen.findByRole("tab", { name: "Claude Code CLI" });
-    fireEvent.click(cliTab);
-    expect(
-      screen.getByLabelText("Claude Code CLI config snippet").textContent
-    ).toContain("claude mcp add --transport http openresearchstudio");
-
-    fireEvent.click(screen.getByRole("tab", { name: "Codex TOML" }));
-    const codexPre = screen.getByLabelText("Codex CLI config snippet");
-    expect(codexPre.textContent).toContain("[mcp_servers.openresearchstudio]");
-    expect(codexPre.textContent).toContain('bearer_token_env_var = "ORS_TOKEN"');
-
-    fireEvent.click(screen.getByRole("tab", { name: "OpenCode JSON" }));
-    const opencodePre = screen.getByLabelText("OpenCode config snippet");
-    expect(opencodePre.textContent).toContain('"type": "remote"');
-    expect(opencodePre.textContent).toContain('"enabled": true');
-  });
-
-  it("renders Step 2 self-setup prompt controls, remote address sync, preview toggle, and 1-paste token copy", async () => {
+  it("creates a token for the chosen time and shows it once", async () => {
     const fetchSpy = installSnippetsFetchMock();
-    const copySpy = vi
-      .spyOn(clipboardLib, "copyToClipboard")
-      .mockResolvedValue({ ok: true, method: "clipboard" });
-
+    const answer = fetchSpy.getMockImplementation()!;
+    fetchSpy.mockImplementation(async (input, init) =>
+      String(input) === "/api/v1/agents/agent-1/tokens" && init?.method === "POST"
+        ? jsonResponse({
+            token: "ors_new_secret",
+            token_record: { label: "my-laptop", token_prefix: "ors_new", expires_at: null },
+            warning: "",
+          })
+        : answer(input, init)
+    );
     renderWithQuery(<SnippetsPage />);
-    await screen.findByTestId("copy-self-setup-prompt");
 
-    // Loopback warning appears when non-loopback candidate exists
-    expect(
-      screen.getByText(/Currently using Localhost/i)
-    ).toBeInTheDocument();
+    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "my-laptop" } });
+    fireEvent.change(screen.getByLabelText("Works for"), { target: { value: "30" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create token" }));
 
-    // Selecting LAN chip in Step 2 updates prompt URL
-    const step2Group = screen.getByRole("group", {
-      name: "Step 2 target address presets",
-    });
-    const lanChip = Array.from(step2Group.querySelectorAll("button")).find((b) =>
-      b.textContent?.includes("192.168.1.24:8790")
+    expect(await screen.findByTestId("generated-token-value")).toHaveTextContent("ors_new_secret");
+    const call = fetchSpy.mock.calls.find(([, init]) => init?.method === "POST");
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ label: "my-laptop", ttl_days: 30 });
+    expect(screen.getByLabelText("Cursor config snippet").textContent).toContain("ors_new_secret");
+
+    fireEvent.click(screen.getByRole("button", { name: "Create another" }));
+    await waitFor(() =>
+      expect(screen.queryByTestId("generated-token-value")).not.toBeInTheDocument()
     );
-    expect(lanChip).toBeDefined();
-    fireEvent.click(lanChip!);
-
-    // Preview toggles exact generated instructions (wait for refetch after URL switch)
-    const previewBtn = await screen.findByRole("button", {
-      name: "Preview instructions",
-    });
-    expect(
-      screen.queryByText(/Currently using Localhost/i)
-    ).not.toBeInTheDocument();
-    fireEvent.click(previewBtn);
-    const preview = await screen.findByTestId("self-setup-prompt-preview");
-    expect(preview.textContent).toContain("http://192.168.1.24:8790/mcp");
-    expect(preview.textContent).toContain("serverUrl");
-    expect(preview.textContent).toContain("httpUrl");
-    expect(preview.textContent).toContain("claude mcp add");
-    expect(preview.textContent).toContain("config.toml");
-    expect(preview.textContent).toContain("studio__read_artifact");
-    expect(preview.textContent).toContain("studio__run_project_job");
-    expect(preview.textContent).toContain("studio__compile_manuscript");
-
-    // Default self-setup prompt stays token-free even after entering a token
-    const secretToken = "ors_remote_secret_123456";
-    fireEvent.change(screen.getByLabelText("Client bearer token"), {
-      target: { value: secretToken },
-    });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Copy Agent Self-Setup Prompt" })
-    );
-    await waitFor(() => {
-      expect(copySpy).toHaveBeenCalledTimes(1);
-    });
-    expect(copySpy.mock.calls[0][0]).not.toContain(secretToken);
-
-    // 1-paste prompt includes token locally and never sends token to /snippets
-    const onePasteBtn = screen.getByRole("button", {
-      name: "Copy Prompt + Token (1-Paste)",
-    });
-    fireEvent.click(onePasteBtn);
-    await waitFor(() => {
-      expect(copySpy).toHaveBeenCalledTimes(2);
-    });
-    expect(copySpy.mock.calls[1][0]).toContain(secretToken);
-    expect(copySpy.mock.calls[1][0]).toContain("http://192.168.1.24:8790/mcp");
-
-    for (const call of fetchSpy.mock.calls) {
-      const url = typeof call[0] === "string" ? call[0] : call[0].toString();
-      if (url.includes("/snippets")) {
-        expect(url).not.toContain(secretToken);
-      }
-    }
   });
 
-  it("renders Configured Agent Connections with Tailscale hint and revokes a single token", async () => {
+  it("tests the connection from here", async () => {
+    installSnippetsFetchMock();
+    renderWithQuery(<SnippetsPage />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Terminal test" }));
+    fireEvent.click(screen.getByRole("button", { name: "Test from here" }));
+    expect(await screen.findByText("It works. Discovered 8 tools")).toBeInTheDocument();
+  });
+
+  it("warns about a token used from another computer, and revokes just that one", async () => {
     const fetchSpy = installSnippetsFetchMock({
       tokens: [
         {
@@ -700,10 +631,10 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
     const panel = await screen.findByTestId("connected-agents-panel");
     expect(await screen.findByText("ors_test1234")).toBeInTheDocument();
     expect(panel.textContent).toContain("Tailscale");
-    expect(panel.textContent).toContain("Remote IP on Local profile");
-    expect(panel.textContent).toContain("13 calls");
+    expect(panel.textContent).toContain("Used from another computer");
 
-    fireEvent.click(screen.getByRole("button", { name: "Revoke token laptop" }));
+    fireEvent.click(screen.getByRole("button", { name: "Actions for token laptop" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Revoke" }));
     const question = await screen.findByRole("alertdialog", { name: 'Revoke token "laptop"?' });
     fireEvent.click(within(question).getByRole("button", { name: "Revoke" }));
 
@@ -716,29 +647,22 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
       expect(revokeCall).toBeTruthy();
     });
 
-    expect(
-      await screen.findByText("No active agent connections")
-    ).toBeInTheDocument();
+    expect(await screen.findByText("None at the moment.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show 1 old connection" }));
+    expect(screen.getByText("revoked")).toBeInTheDocument();
   });
 
-  it("registers a new remote device with scaffold_default_roles=true and switches target agent", async () => {
+  it("adds another computer with the built-in roles, and goes on with it", async () => {
     const fetchSpy = installSnippetsFetchMock();
     renderWithQuery(<SnippetsPage />);
 
-    const regBtn = await screen.findByRole("button", {
-      name: /Register Remote Device/i,
-    });
-    fireEvent.click(regBtn);
-
-    fireEvent.change(screen.getByLabelText("Device Name"), {
-      target: { value: "Lab MacBook" },
-    });
-    fireEvent.change(screen.getByLabelText("Allowed CIDRs (optional)"), {
+    fireEvent.click(await screen.findByRole("button", { name: "Change role or device" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add device" }));
+    fireEvent.change(screen.getByLabelText("Device name"), { target: { value: "Lab MacBook" } });
+    fireEvent.change(screen.getByLabelText("Only allow these network addresses"), {
       target: { value: "100.64.0.0/10" },
     });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Create Remote Device" })
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Add device" }));
 
     await waitFor(() => {
       const postCall = fetchSpy.mock.calls.find(
@@ -756,8 +680,6 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
       });
     });
 
-    expect(await screen.findByLabelText("Target client device")).toHaveValue(
-      "machine-remote-1"
-    );
+    expect(await screen.findByLabelText("Device")).toHaveValue("machine-remote-1");
   });
 });

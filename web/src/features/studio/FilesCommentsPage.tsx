@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileText, PanelLeft, PanelRight, Search } from "lucide-react";
-import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
-import { InfoTooltip } from "@/components/ui/InfoTooltip";
+import { Eye, FileText, MessageSquare, MessageSquarePlus, PanelLeft, Search } from "lucide-react";
+import { ActionsMenu } from "@/components/ui/ActionsMenu";
 import { plural } from "@/lib/labels";
 import { pushToast } from "@/components/ui/toast";
+import { copyToClipboard } from "@/lib/clipboard";
 import { formatShortcut, isPrimaryModEvent } from "@/lib/shortcuts";
 import { useDialog } from "@/lib/useDialog";
 import { useNarrow } from "@/lib/useNarrow";
@@ -242,6 +242,11 @@ export default function FilesCommentsPage() {
     [allCommentsQ.data?.comments]
   );
 
+  useEffect(() => {
+    if (artifactFilter === "briefs" && briefCount === 0) setArtifactFilter("all");
+    else if (artifactFilter === "figures" && figureCount === 0) setArtifactFilter("all");
+  }, [artifactFilter, briefCount, figureCount]);
+
   const knownFolderPaths = useMemo(() => {
     const set = new Set<string>();
     for (const d of directories) {
@@ -467,6 +472,19 @@ export default function FilesCommentsPage() {
     );
   }, []);
 
+  const copyPrompt = useCallback(async (prompt: string) => {
+    let ok = false;
+    try {
+      ok = (await copyToClipboard(prompt, { silent: true })).ok;
+    } catch {
+      ok = false;
+    }
+    pushToast(
+      ok ? "Copied. Paste it into your agent." : "Could not copy",
+      ok ? "default" : "destructive"
+    );
+  }, []);
+
   const handleCreateFile = async (relPath: string) => {
     try {
       await studioApi.put(`/projects/${slug}/file`, { rel_path: relPath, content: "" });
@@ -551,10 +569,11 @@ export default function FilesCommentsPage() {
       }
     }
     if (uploadedCount > 0) {
+      const where = dirPath ? ` to ${dirPath}/` : "";
       pushToast(
         uploadedCount === total
-          ? `Uploaded ${plural(uploadedCount, "file")}${dirPath ? ` to ${dirPath}/` : ""}`
-          : `Uploaded ${uploadedCount}/${plural(total, "file")}${dirPath ? ` to ${dirPath}/` : ""}`
+          ? `Added ${plural(uploadedCount, "file")}${where}`
+          : `Added ${uploadedCount} of ${plural(total, "file")}${where}`
       );
       await qc.invalidateQueries({ queryKey: ["studio", "files", slug] });
       if (lastUploaded) selectFile(lastUploaded);
@@ -595,6 +614,7 @@ export default function FilesCommentsPage() {
       await qc.invalidateQueries({ queryKey: ["studio", "comments", slug] });
     } catch (e) {
       pushToast(e instanceof Error ? e.message : "Failed to post reply", "destructive");
+      throw e;
     }
   };
 
@@ -604,6 +624,7 @@ export default function FilesCommentsPage() {
       await qc.invalidateQueries({ queryKey: ["studio", "comments", slug] });
     } catch (e) {
       pushToast(e instanceof Error ? e.message : "Failed to update comment", "destructive");
+      throw e;
     }
   };
 
@@ -703,10 +724,16 @@ export default function FilesCommentsPage() {
       className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background"
     >
       {/* Slim Workbench Top Bar */}
-      <div className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-4">
+      <div className="relative z-20 flex h-11 shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-4">
         {narrow ? (
           <>
-            <h1 className="sr-only">Files &amp; Comments</h1>
+            <h1
+              data-focus="page"
+              tabIndex={-1}
+              className="sr-only focus:outline-none"
+            >
+              Files &amp; Comments
+            </h1>
             <PaneSwitch
               pane={pane}
               onChange={setPane}
@@ -728,13 +755,13 @@ export default function FilesCommentsPage() {
             >
               <PanelLeft className="h-4 w-4" aria-hidden="true" />
             </button>
-            <h1 className="truncate text-sm font-semibold tracking-tight text-foreground">
+            <h1
+              data-focus="page"
+              tabIndex={-1}
+              className="truncate text-sm font-semibold tracking-tight text-foreground focus:outline-none"
+            >
               Files &amp; Comments
             </h1>
-            <InfoTooltip
-              title="Comments and typing"
-              content="A comment stays with a line of text or a spot on a figure. If the file changes later, the comment is marked, so you can check that it still fits. While you type, agents wait until you have stopped for 8 seconds."
-            />
           </div>
         )}
 
@@ -756,54 +783,31 @@ export default function FilesCommentsPage() {
               {formatShortcut("P")}
             </kbd>
           </button>
-          {!narrow && (
-            <>
-              <AgentPromptButton
-                prompt={agentPrompts.explainVisually(slug ?? "")}
-                label="Visual Brief"
-                variant="secondary"
-                testId="ask-agent-visual-brief"
-              />
-              <AgentPromptButton
-                prompt={agentPrompts.reviewComments(slug ?? "")}
-                label="Review Open Comments"
-                testId="ask-agent-review-comments"
-              />
-              <button
-                type="button"
-                title={commentsOpen ? "Collapse comments rail" : "Expand comments rail"}
-                aria-label={commentsOpen ? "Collapse comments rail" : "Expand comments rail"}
-                onClick={() => setCommentsOpen((o) => !o)}
-                className={cn(
-                  "rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
-                  commentsOpen && "text-foreground"
-                )}
-              >
-                <PanelRight className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </>
-          )}
+          <ActionsMenu
+            label="Ask your agent"
+            text={narrow ? undefined : "Ask your agent"}
+            actions={[
+              {
+                label: "Go through the open comments",
+                Icon: MessageSquare,
+                onSelect: () => void copyPrompt(agentPrompts.reviewComments(slug ?? "")),
+              },
+              {
+                label: "Comment on this file",
+                Icon: MessageSquarePlus,
+                disabled: !selectedPath,
+                onSelect: () =>
+                  void copyPrompt(agentPrompts.addComment(slug ?? "", selectedPath || undefined)),
+              },
+              {
+                label: "Make a visual summary",
+                Icon: Eye,
+                onSelect: () => void copyPrompt(agentPrompts.explainVisually(slug ?? "")),
+              },
+            ]}
+          />
         </div>
       </div>
-
-      {narrow && pane !== "files" && (
-        <div className="flex shrink-0 justify-end border-b border-border bg-card px-3 py-1.5">
-          {pane === "file" ? (
-            <AgentPromptButton
-              prompt={agentPrompts.explainVisually(slug ?? "")}
-              label="Visual Brief"
-              variant="secondary"
-              size="xs"
-            />
-          ) : (
-            <AgentPromptButton
-              prompt={agentPrompts.reviewComments(slug ?? "")}
-              label="Review Open Comments"
-              size="xs"
-            />
-          )}
-        </div>
-      )}
 
       {/* The wrappers take no part in the layout while all three panes fit. */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
@@ -814,8 +818,6 @@ export default function FilesCommentsPage() {
               rootPath={rootPath}
               nodes={filteredTree.nodes}
               allFolderPaths={treeBuilt.folderPaths}
-              visibleFileCount={treeBuilt.visibleFileCount}
-              hiddenCount={treeBuilt.hiddenCount}
               isLoading={filesQ.isPending}
               selectedPath={selectedPath}
               activeFolder={activeFolder}
@@ -939,7 +941,6 @@ export default function FilesCommentsPage() {
           <div {...paneProps("comments")}>
             <CommentsInspector
               key={slug ?? ""}
-              slug={slug ?? ""}
               selectedPath={selectedPath}
               allComments={allComments}
               pendingPin={pendingPin}

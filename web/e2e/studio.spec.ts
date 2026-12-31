@@ -33,7 +33,7 @@ test("all OpenResearchStudio desktop screens & flows work end-to-end with zero c
   await expect(page.getByRole("heading", { name: "Demo Gait Study", exact: true })).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/01-projects.png`, fullPage: true });
 
-  // 2. Data Organizer — unified dropzone, ZERO manual path typing, Workstation File Browser modal
+  // 2. Data Organizer — unified dropzone, ZERO manual path typing, file browser
   await page.goto("/projects/demo-gait-study/data");
   await expect(page.getByRole("heading", { name: /^Data/, level: 1 })).toBeVisible();
   await expect(page.getByText(/Link Large Local Folder/)).toHaveCount(0);
@@ -46,9 +46,9 @@ test("all OpenResearchStudio desktop screens & flows work end-to-end with zero c
   await expect(page.getByText("sample_gait.csv").first()).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/02-data-organizer.png`, fullPage: true });
 
-  // Open Workstation File Browser modal
-  await page.getByRole("button", { name: /Browse Workstation Files/i }).click();
-  await expect(page.getByRole("button", { name: /Select Current Folder/i })).toBeVisible();
+  // Open the file browser
+  await page.getByRole("button", { name: "Already on this computer" }).click();
+  await expect(page.getByRole("button", { name: "Use this folder" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Home", exact: true })).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/02b-workstation-fs-browser.png`, fullPage: true });
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -85,7 +85,7 @@ test("all OpenResearchStudio desktop screens & flows work end-to-end with zero c
   await page.goto("/projects/demo-gait-study/pipeline");
   await expect(page.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible();
   await page.getByRole("main").getByRole("listitem").getByRole("link", { name: /Gate 1 .*Locked/ }).last().click();
-  await page.getByRole("button", { name: "Manual Override…" }).click();
+  await page.getByRole("button", { name: "Decide anyway" }).click();
   await page.getByTestId("approve-gate_1_direction").click();
   await expect(page.getByText("approved").first()).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/04-pipeline-gates.png`, fullPage: true });
@@ -98,8 +98,8 @@ test("all OpenResearchStudio desktop screens & flows work end-to-end with zero c
   // 6. Journal & Submission Readiness
   await page.goto("/projects/demo-gait-study/submission");
   await expect(page.getByRole("heading", { name: "Submission", level: 1 })).toBeVisible();
-  await page.getByRole("button", { name: /Run .*Auditors/ }).click();
-  await expect(page.getByText("citation_verifier").first()).toBeVisible();
+  await page.getByRole("button", { name: "Run the checks" }).click();
+  await expect(page.getByText(/found something|Nothing found/).first()).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/06-submission.png`, fullPage: true });
 
   // 7. Skills & Memory — English-only default, click-to-open SkillDetailDrawer, NO Model Presets here
@@ -113,15 +113,17 @@ test("all OpenResearchStudio desktop screens & flows work end-to-end with zero c
   await page.screenshot({ path: `${SHOTS}/07-hub-skill-drawer.png`, fullPage: true });
   await page.keyboard.press("Escape");
 
-  // Switch Language dropdown to Chinese / Mandarin (zh) and verify Ignored + Translate button
-  await page.getByLabel("Clear skill search").click();
+  // Switch Language dropdown to Chinese / Mandarin (zh) and verify Off + Translate button
+  await page.getByLabel("Clear search").click();
+  await page.getByRole("button", { name: "More filters" }).click();
   await page.getByLabel("Filter by language").selectOption("zh");
   const zhCard = page
-    .locator("article")
+    .getByRole("main")
+    .getByRole("listitem")
     .filter({ hasText: /nsfc-grant-writer|academic-writing-skills-zh-cn/ })
     .first();
   await expect(zhCard).toBeVisible();
-  await expect(zhCard.getByText("Ignored")).toBeVisible();
+  await expect(zhCard.getByText("Off", { exact: true })).toBeVisible();
   await zhCard
     .getByRole("button", { name: /nsfc-grant-writer|academic-writing-skills-zh-cn/ })
     .click();
@@ -131,23 +133,23 @@ test("all OpenResearchStudio desktop screens & flows work end-to-end with zero c
   await page.screenshot({ path: `${SHOTS}/07c-hub-non-english.png`, fullPage: true });
   await page.keyboard.press("Escape");
 
-  // Switch to Second-Brain Memory tab
-  await page.getByRole("tab", { name: /Second-Brain Memory/i }).click();
+  // Switch to the Memory tab
+  await page.getByRole("tab", { name: /^Memory/ }).click();
   await page.screenshot({ path: `${SHOTS}/07b-hub-memory.png`, fullPage: true });
 
-  // 8. Access & Roles — Client Devices + built-in Studio Tools Permission Matrix
+  // 8. Access & Roles — one device, its roles, and what the first of them may use
   await page.goto("/clients");
-  await expect(page.getByText("Client Devices").first()).toBeVisible();
-  await expect(page.getByText(/Built-in OpenResearchStudio Tools/i).first()).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Lead Researcher/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Studio tools" })).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/08-access-roles.png`, fullPage: true });
 
-  // 9. Connect Agent — single-agent default, 1-click Generate Token, self-setup prompt
+  // 9. Connect Agent — single-agent default, a token, and the message that lets it set itself up
   await page.goto("/snippets");
   await expect(page.getByRole("heading", { name: "Connect Agent", level: 1 })).toBeVisible();
   await expect(page.getByTestId("copy-self-setup-prompt")).toBeVisible();
   const snippetsText = await page.locator("body").innerText();
   expect(snippetsText).toContain("OpenResearchStudio");
-  await page.getByRole("button", { name: /Generate Token/i }).click();
+  await page.getByRole("button", { name: "Create token" }).click();
   await expect(page.getByText(/ors_/i).first()).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/08b-connect-agent.png`, fullPage: true });
 
@@ -162,21 +164,17 @@ test("all OpenResearchStudio desktop screens & flows work end-to-end with zero c
   await expect(page.getByRole("heading", { name: "Logs & Audit", level: 1 })).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/09b-logs-audit.png`, fullPage: true });
 
-  // 11. Settings — Desktop tabs + interactive Model Endpoint Presets + Coming Soon AIR cards
+  // 11. Settings
   await page.goto("/settings");
-  await expect(page.getByRole("button", { name: /Model Endpoints & AIR/i }).or(page.getByRole("tab", { name: /Model Endpoints & AIR/i }))).toBeVisible();
-  await page.getByText("Local-Only (Ollama / vLLM / ROCm / CUDA)").first().click();
-  await expect(page.getByText("Editing", { exact: true }).first()).toBeVisible();
-  await expect(page.getByRole("button", { name: /Save & Set Active Preset/i }).first()).toBeVisible();
-  await page.getByText("Samosa AI AIR — Zero Data Retention (ZDR)").first().click();
-  await expect(page.getByTestId("preset-coming-soon-panel")).toBeVisible();
-  await expect(page.getByTestId("request-interest-zdr")).toBeVisible();
-  await page.screenshot({ path: `${SHOTS}/10-settings-presets.png`, fullPage: true });
+  await expect(page.getByRole("radio", { name: "Your own key" })).toBeChecked();
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  await page.getByRole("radio", { name: "A model on this computer" }).check();
+  await expect(page.getByLabel("Address")).toHaveValue("http://127.0.0.1:11434/v1");
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
+  await page.screenshot({ path: `${SHOTS}/10-settings-model.png`, fullPage: true });
 
-  // Switch to Studio Defaults tab
-  await page.getByRole("tab", { name: /Studio Defaults/i }).click();
-  await expect(page.getByText("English Only (Recommended)")).toBeVisible();
-  await page.waitForTimeout(200);
+  await page.getByRole("tab", { name: "Defaults" }).click();
+  await expect(page.getByRole("checkbox", { name: "Show skills in other languages" })).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/10b-settings-defaults.png`, fullPage: true });
 
   expect(errors, `Unexpected console/page errors: ${errors.join("\n")}`).toEqual([]);

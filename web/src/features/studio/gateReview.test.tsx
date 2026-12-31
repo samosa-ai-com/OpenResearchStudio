@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import PipelineGatesPage from "./PipelineGatesPage";
-import type { GateRow, TaskRow } from "./pipeline/types";
+import type { GateRow } from "./pipeline/types";
 
 function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -40,7 +40,7 @@ const PROJECT = {
   root_path: "/tmp/demo",
 };
 
-function renderOverview(gates: GateRow[], tasks: TaskRow[] = [], search = "") {
+function renderOverview(gates: GateRow[], search = "") {
   const sent: Array<{ url: string; method: string; body: unknown }> = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = String(input).replace("/api/v1/studio", "");
@@ -68,7 +68,7 @@ function renderOverview(gates: GateRow[], tasks: TaskRow[] = [], search = "") {
         batches: [],
         revisions: [],
       });
-    if (url.includes("/tasks")) return jsonResponse({ tasks });
+    if (url.includes("/tasks")) return jsonResponse({ tasks: [] });
     if (url.includes("/human-requests")) return jsonResponse({ requests: [] });
     if (url.includes("/provenance")) return jsonResponse({ snapshots: [] });
     if (url.includes("/gate-packet/"))
@@ -142,7 +142,7 @@ describe("Gate review", () => {
   it("never moves the project on when work is sent back", async () => {
     const sent = renderOverview(GATES());
     const review = await screen.findByTestId("gate-review-gate_3_analysis_lock");
-    fireEvent.click(within(review).getByRole("button", { name: "Request Revision" }));
+    fireEvent.click(within(review).getByRole("button", { name: "Ask for changes" }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0].body).toMatchObject({
       decision: "revision_requested",
@@ -151,31 +151,44 @@ describe("Gate review", () => {
   });
 
   it("asks before a locked gate can be signed", async () => {
-    renderOverview(GATES(), [], "?gate=gate_5_submission");
+    renderOverview(GATES(), "?gate=gate_5_submission");
     const review = await screen.findByTestId("gate-review-gate_5_submission");
     expect(within(review).getByText("No agent has asked for this review yet.")).toBeInTheDocument();
     expect(within(review).queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
-    fireEvent.click(within(review).getByRole("button", { name: "Manual Override…" }));
+    fireEvent.click(within(review).getByRole("button", { name: "Decide anyway" }));
     expect(within(review).getByRole("button", { name: "Approve" })).toBeInTheDocument();
   });
 
   it("does not offer to approve a signed gate again", async () => {
-    renderOverview(GATES(), [], "?gate=gate_1_direction");
+    renderOverview(GATES(), "?gate=gate_1_direction");
     const review = await screen.findByTestId("gate-review-gate_1_direction");
     fireEvent.click(within(review).getByRole("button", { name: "Change decision" }));
     expect(within(review).queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
-    expect(within(review).getByRole("button", { name: "Reject" })).toBeInTheDocument();
+    fireEvent.click(within(review).getByRole("button", { name: "More decisions" }));
+    expect(within(review).getByRole("menuitem", { name: "Reject" })).toBeInTheDocument();
+    expect(within(review).queryByRole("menuitem", { name: "Waive" })).not.toBeInTheDocument();
+    fireEvent.click(within(review).getByRole("button", { name: "Cancel" }));
+    expect(within(review).getByRole("button", { name: "Change decision" })).toHaveFocus();
   });
 
-  it("makes only tasks with something to show pressable", async () => {
-    const task = { owner: "human", phase: "init", category: "general", status: "todo" };
-    renderOverview(GATES(), [
-      { ...task, id: "t1", title: "Plain task" },
-      { ...task, id: "t2", title: "Detailed task", description: "Twenty sessions" },
-    ]);
-    fireEvent.click(await screen.findByRole("button", { name: "Detailed task" }));
-    expect(screen.getByText("Twenty sessions")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Plain task" })).not.toBeInTheDocument();
+  it("waives a gate from the list of rare decisions", async () => {
+    const sent = renderOverview(GATES());
+    const review = await screen.findByTestId("gate-review-gate_3_analysis_lock");
+    expect(within(review).queryByText("Waive")).not.toBeInTheDocument();
+    fireEvent.click(within(review).getByRole("button", { name: "More decisions" }));
+    fireEvent.click(within(review).getByRole("menuitem", { name: "Waive" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].body).toMatchObject({ decision: "waived", advance_to_stage: true });
+  });
+
+  it("closes a gate that was only looked at", async () => {
+    renderOverview(GATES(), "?gate=gate_1_direction");
+    const review = await screen.findByTestId("gate-review-gate_1_direction");
+    fireEvent.click(within(review).getByRole("button", { name: "Close" }));
+    // The gate that waits for a decision comes back, and that one cannot be closed.
+    const waiting = await screen.findByTestId("gate-review-gate_3_analysis_lock");
+    expect(within(waiting).queryByRole("button", { name: "Close" })).not.toBeInTheDocument();
+    expect(within(waiting).getByRole("heading", { name: /^Gate 3/ })).toHaveFocus();
   });
 
   it("saves who signs the gates only once something changed", async () => {

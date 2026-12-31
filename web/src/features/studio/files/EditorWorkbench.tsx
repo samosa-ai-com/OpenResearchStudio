@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import {
-  Check,
   ChevronRight,
   Copy,
   Download,
@@ -8,23 +7,22 @@ import {
   Eye,
   EyeOff,
   FileArchive,
-  Lock,
   Maximize2,
   MessageSquare,
   Pin,
-  RotateCcw,
-  Save,
   Search,
-  Upload,
   WrapText,
   X,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import { Tag } from "@/components/ui/status";
+import { ActionsMenu } from "@/components/ui/ActionsMenu";
+import { askToConfirm } from "@/components/ui/ask";
 import { Button } from "@/components/ui/button";
 import { FullscreenModal } from "@/components/ui/FullscreenModal";
+import { TextButton } from "@/components/ui/listParts";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Status, Tag } from "@/components/ui/status";
 import { plural } from "@/lib/labels";
 import { isPrimaryModEvent } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
@@ -32,6 +30,7 @@ import { formatBytes, type CommentItem } from "../studioApi";
 import { FileNodeIcon } from "./FileIcon";
 import { CsvQuickChart, hasVisualJsonShape, JsonQuickVisualizer } from "./DataQuickVisualizer";
 import { HtmlBriefViewer } from "./HtmlBriefViewer";
+import { ModeSwitch } from "./ModeSwitch";
 import { RichMarkdownViewer } from "./RichMarkdownViewer";
 import {
   classifyFile,
@@ -96,6 +95,27 @@ type HtmlViewMode = "preview" | "split" | "code";
 type TableViewMode = "table" | "chart" | "raw";
 type JsonViewMode = "visual" | "formatted" | "raw";
 type ImageBackdrop = "light" | "checker" | "dark";
+
+const MD_MODES: ReadonlyArray<{ value: MdViewMode; label: string }> = [
+  { value: "preview", label: "Preview" },
+  { value: "split", label: "Split" },
+  { value: "edit", label: "Edit" },
+];
+const HTML_MODES: ReadonlyArray<{ value: HtmlViewMode; label: string }> = [
+  { value: "preview", label: "Preview" },
+  { value: "split", label: "Split" },
+  { value: "code", label: "Code" },
+];
+const TABLE_MODES: ReadonlyArray<{ value: TableViewMode; label: string }> = [
+  { value: "table", label: "Table" },
+  { value: "chart", label: "Chart" },
+  { value: "raw", label: "Text" },
+];
+const JSON_MODES: ReadonlyArray<{ value: JsonViewMode; label: string }> = [
+  { value: "visual", label: "Visual" },
+  { value: "formatted", label: "Formatted" },
+  { value: "raw", label: "Text" },
+];
 
 export function EditorWorkbench({
   projectSlug,
@@ -255,86 +275,85 @@ export function EditorWorkbench({
   const renderModeSwitcher = () => (
     <>
       {kind === "markdown" && selectedPath && (
-        <div className="inline-flex rounded-md border border-border bg-muted/40 p-0.5">
-          {(["preview", "split", "edit"] as MdViewMode[]).map((m) => (
-            <button
-              key={m}
-              type="button"
-              onClick={() => setMdMode(m)}
-              className={cn(
-                "rounded px-2 py-0.5 text-xs font-medium capitalize transition-colors",
-                mdMode === m
-                  ? "bg-background text-foreground shadow-2xs"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {m}
-            </button>
-          ))}
-        </div>
+        <ModeSwitch options={MD_MODES} value={mdMode} onChange={setMdMode} />
       )}
-
       {kind === "html" && selectedPath && (
-        <div className="inline-flex rounded-md border border-border bg-muted/40 p-0.5">
-          {(["preview", "split", "code"] as HtmlViewMode[]).map((m) => (
-            <button
-              key={m}
-              type="button"
-              onClick={() => setHtmlMode(m)}
-              className={cn(
-                "rounded px-2 py-0.5 text-xs font-medium capitalize transition-colors",
-                htmlMode === m
-                  ? "bg-background text-foreground shadow-2xs"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {m}
-            </button>
-          ))}
-        </div>
+        <ModeSwitch options={HTML_MODES} value={htmlMode} onChange={setHtmlMode} />
       )}
-
       {kind === "csv" && selectedPath && (
-        <div className="inline-flex rounded-md border border-border bg-muted/40 p-0.5">
-          {(["table", "chart", "raw"] as TableViewMode[]).map((m) => (
-            <button
-              key={m}
-              type="button"
-              onClick={() => setTableMode(m)}
-              className={cn(
-                "rounded px-2 py-0.5 text-xs font-medium capitalize transition-colors",
-                tableMode === m
-                  ? "bg-background text-foreground shadow-2xs"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {m}
-            </button>
-          ))}
-        </div>
+        <ModeSwitch options={TABLE_MODES} value={tableMode} onChange={setTableMode} />
       )}
-
       {kind === "json" && selectedPath && (
-        <div className="inline-flex rounded-md border border-border bg-muted/40 p-0.5">
-          {(["visual", "formatted", "raw"] as JsonViewMode[]).map((m) => (
-            <button
-              key={m}
-              type="button"
-              onClick={() => setJsonMode(m)}
-              className={cn(
-                "rounded px-2 py-0.5 text-xs font-medium capitalize transition-colors",
-                jsonMode === m
-                  ? "bg-background text-foreground shadow-2xs"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {m}
-            </button>
-          ))}
-        </div>
+        <ModeSwitch options={JSON_MODES} value={jsonMode} onChange={setJsonMode} />
       )}
     </>
   );
+
+  const canWrap =
+    isTextEditable &&
+    ((kind === "markdown" && mdMode !== "preview") ||
+      (kind === "html" && htmlMode !== "preview") ||
+      (kind === "csv" && tableMode === "raw") ||
+      (kind === "json" && jsonMode === "raw") ||
+      (kind !== "markdown" && kind !== "html" && kind !== "csv" && kind !== "json"));
+
+  const triggerDownload = () => {
+    if (!selectedPath) return;
+    const link = document.createElement("a");
+    link.href = downloadUrl;
+    link.download = getBaseName(selectedPath);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  };
+
+  const openInVSCode = () => {
+    if (!fullFsPath) return;
+    window.location.href = `vscode://file/${fullFsPath}`;
+  };
+
+  const confirmUndo = async () => {
+    const yes = await askToConfirm({
+      title: "Undo all changes?",
+      confirmLabel: "Undo",
+      danger: true,
+    });
+    if (yes) onDiscard();
+  };
+
+  const fileActions = selectedPath
+    ? [
+        { label: "Full screen", Icon: Maximize2, onSelect: () => setFullscreenOpen(true) },
+        { label: "Download", Icon: Download, onSelect: triggerDownload },
+        { label: "Open in VS Code", Icon: ExternalLink, onSelect: openInVSCode },
+        { label: "Copy the path", Icon: Copy, onSelect: () => onCopyText(fullFsPath, "File path") },
+        ...(canWrap
+          ? [
+              {
+                label: wordWrap ? "Do not wrap long lines" : "Wrap long lines",
+                Icon: WrapText,
+                onSelect: () => setWordWrap((w) => !w),
+              },
+            ]
+          : []),
+      ]
+    : [];
+
+  const renderUndoAndSave = () =>
+    isTextEditable && isDirty ? (
+      <>
+        <TextButton onClick={() => void confirmUndo()}>Undo all changes</TextButton>
+        <Button
+          type="button"
+          size="sm"
+          className="h-7 px-2.5 text-xs"
+          disabled={saving}
+          onClick={onSave}
+        >
+          {saving ? "Saving..." : "Save"}
+        </Button>
+      </>
+    ) : null;
 
   const renderActiveFileCanvas = (isFullscreen: boolean) => {
     if (isImage) {
@@ -390,7 +409,7 @@ export function EditorWorkbench({
                   <ZoomIn className="h-3 w-3" aria-hidden="true" />
                 </button>
               </div>
-              <span className="text-muted-foreground">Click image to pin a comment</span>
+              <span className="text-muted-foreground">Press on the picture to comment on a spot</span>
             </div>
 
             <div className="flex items-center gap-2">
@@ -501,33 +520,11 @@ export function EditorWorkbench({
 
     if (isPdf) {
       return (
-        <div className="flex min-h-0 flex-1 flex-col">
-          <div className="flex items-center justify-between border-b border-border bg-muted/25 px-3 py-1.5 text-xs">
-            <span className="text-muted-foreground">PDF Document Preview</span>
-            <div className="flex items-center gap-2">
-              <a
-                href={rawUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-primary hover:underline"
-              >
-                <ExternalLink className="h-3 w-3" /> Open in Tab
-              </a>
-              <a
-                href={downloadUrl}
-                download
-                className="inline-flex items-center gap-1 text-primary hover:underline"
-              >
-                <Download className="h-3 w-3" /> Download PDF
-              </a>
-            </div>
-          </div>
-          <iframe
-            title={selectedPath}
-            src={rawUrl}
-            className="min-h-0 w-full flex-1 border-0 bg-muted/20"
-          />
-        </div>
+        <iframe
+          title={selectedPath}
+          src={rawUrl}
+          className="min-h-0 w-full flex-1 border-0 bg-muted/20"
+        />
       );
     }
 
@@ -631,35 +628,22 @@ export function EditorWorkbench({
 
     if (isBinary) {
       return (
-        <div className="flex flex-1 flex-col items-center justify-center gap-4 p-8 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-border bg-muted/50">
-            <FileNodeIcon kind={kind} className="h-6 w-6" />
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
+          <h2 className="text-sm font-medium">{getBaseName(selectedPath)}</h2>
+          <div className="flex flex-wrap items-center justify-center gap-x-2">
+            <Tag>{fileKindLabel(kind)}</Tag>
+            {fileData && <Tag className="tabular-nums">{formatBytes(fileData.size)}</Tag>}
           </div>
-          <div className="space-y-1">
-            <h2 className="text-sm font-semibold">{getBaseName(selectedPath)}</h2>
-            <p className="text-xs text-muted-foreground tabular-nums">
-              {fileData?.mime_hint || "Binary file"} · {formatBytes(fileData?.size ?? 0)}
-            </p>
-            <p className="max-w-sm text-xs text-muted-foreground">
-              Binary files are not decoded in the text editor. Download the file or open it in VS Code.
-            </p>
-          </div>
+          <p className="max-w-sm text-sm text-muted-foreground">
+            This file cannot be shown here.
+          </p>
           <div className="flex items-center gap-2">
-            <a
-              href={downloadUrl}
-              download
-              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:opacity-90"
-            >
-              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            <Button type="button" size="sm" onClick={triggerDownload}>
               Download
-            </a>
-            <a
-              href={`vscode://file/${fullFsPath}`}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-medium hover:bg-accent"
-            >
-              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            </Button>
+            <Button type="button" size="sm" variant="outline" onClick={openInVSCode}>
               Open in VS Code
-            </a>
+            </Button>
           </div>
         </div>
       );
@@ -866,7 +850,7 @@ export function EditorWorkbench({
       </div>
 
       {/* Breadcrumb & Mode Toolbar */}
-      <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-border bg-card/50 px-3 in-data-narrow:overflow-x-auto">
+      <div className="relative z-20 flex min-h-9 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-card/50 px-3 py-1">
         <div className="flex min-w-0 items-center gap-1 overflow-hidden text-xs in-data-narrow:hidden">
           {breadcrumbs.length === 0 ? (
             <span className="text-muted-foreground">Select a file from the explorer</span>
@@ -891,96 +875,9 @@ export function EditorWorkbench({
           )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           {renderModeSwitcher()}
-
-          {isTextEditable &&
-            ((kind === "markdown" && mdMode !== "preview") ||
-              (kind === "html" && htmlMode !== "preview") ||
-              (kind === "csv" && tableMode === "raw") ||
-              (kind === "json" && jsonMode === "raw") ||
-              (kind !== "markdown" && kind !== "html" && kind !== "csv" && kind !== "json")) && (
-              <button
-                type="button"
-                title={wordWrap ? "Disable word wrap" : "Enable word wrap"}
-                aria-label="Toggle word wrap"
-                onClick={() => setWordWrap((w) => !w)}
-                className={cn(
-                  "rounded border border-border p-1 transition-colors",
-                  wordWrap ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted"
-                )}
-              >
-                <WrapText className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            )}
-
-          {selectedPath && (
-            <>
-              <button
-                type="button"
-                title="Copy full file path"
-                aria-label="Copy full file path"
-                onClick={() => onCopyText(fullFsPath, "File path")}
-                className="rounded border border-border p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-              <a
-                href={downloadUrl}
-                download
-                title="Download file"
-                aria-label="Download file"
-                className="inline-flex rounded border border-border p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              </a>
-              <a
-                href={`vscode://file/${fullFsPath}`}
-                title="Open in VS Code"
-                aria-label="Open in VS Code"
-                className="inline-flex rounded border border-border p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-              </a>
-            </>
-          )}
-
-          {isTextEditable && isDirty && (
-            <button
-              type="button"
-              title="Discard unsaved changes"
-              aria-label="Discard unsaved changes"
-              onClick={onDiscard}
-              className="inline-flex h-6 items-center gap-1 rounded border border-border px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <RotateCcw className="h-3 w-3" aria-hidden="true" />
-              Discard
-            </button>
-          )}
-
-          {isTextEditable && (
-            <Button
-              size="sm"
-              className="h-6 gap-1 px-2.5 text-xs"
-              disabled={!isDirty || saving}
-              onClick={onSave}
-            >
-              <Save className="h-3 w-3" aria-hidden="true" />
-              {saving ? "Saving..." : isDirty ? "Save*" : "Save"}
-            </Button>
-          )}
-
-          {selectedPath && (
-            <button
-              type="button"
-              title="Expand file preview fullscreen"
-              aria-label="Expand file preview fullscreen"
-              onClick={() => setFullscreenOpen(true)}
-              className="rounded border border-border p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          )}
+          {renderUndoAndSave()}
 
           <button
             type="button"
@@ -988,36 +885,40 @@ export function EditorWorkbench({
             aria-label={commentsOpen ? "Hide comments rail" : "Show comments rail"}
             onClick={onToggleComments}
             className={cn(
-              "inline-flex h-6 items-center gap-1 rounded border border-border px-2 text-xs transition-colors in-data-narrow:hidden",
+              "inline-flex h-7 items-center gap-1 rounded-md border border-border px-2 text-xs transition-colors in-data-narrow:hidden",
               commentsOpen
                 ? "bg-primary/10 text-primary"
                 : "text-muted-foreground hover:bg-muted hover:text-foreground"
             )}
           >
             <MessageSquare className="h-3 w-3" aria-hidden="true" />
-            <span className="tabular-nums">{comments.length}</span>
+            {comments.length > 0 && <span className="tabular-nums">{comments.length}</span>}
           </button>
+
+          {selectedPath && (
+            <ActionsMenu label="More for this file" actions={fileActions} />
+          )}
         </div>
       </div>
 
       {/* Main Viewer / Editor Canvas */}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {!selectedPath ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center text-sm text-muted-foreground">
-            <p className="font-medium text-foreground">
-              {activeFolder ? `Folder selected: ${activeFolder}/` : "No file selected"}
-            </p>
-            <p className="max-w-sm text-xs">
-              Pick a file from the folder tree, create a new note, or upload/drop files directly into a folder.
+          <div
+            className="flex flex-1 flex-col items-center justify-center gap-4 p-8 text-center"
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              if (onUploadFiles && e.dataTransfer.files.length > 0) {
+                void onUploadFiles(e.dataTransfer.files, activeFolder);
+              }
+            }}
+          >
+            <p className="max-w-sm text-sm text-muted-foreground">
+              Pick a file at the left, or drop some here.
             </p>
             {onUploadFiles && (
-              <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                <span className="rounded-md border border-border bg-muted/40 px-2.5 py-1 text-xs">
-                  Uploading into:{" "}
-                  <code className="font-mono font-medium text-foreground">
-                    {activeFolder ? `${activeFolder}/` : "/"}
-                  </code>
-                </span>
+              <>
                 <input
                   ref={emptyUploadRef}
                   type="file"
@@ -1035,10 +936,9 @@ export function EditorWorkbench({
                   size="sm"
                   onClick={() => emptyUploadRef.current?.click()}
                 >
-                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                  Upload Files
+                  Add files
                 </Button>
-              </div>
+              </>
             )}
           </div>
         ) : fullscreenOpen ? (
@@ -1060,30 +960,7 @@ export function EditorWorkbench({
         headerExtra={
           <>
             {renderModeSwitcher()}
-            {isTextEditable && isDirty && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="h-7 px-2 text-xs"
-                onClick={onDiscard}
-              >
-                <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                Discard
-              </Button>
-            )}
-            {isTextEditable && (
-              <Button
-                type="button"
-                size="sm"
-                className="h-7 gap-1 px-2.5 text-xs"
-                disabled={!isDirty || saving}
-                onClick={onSave}
-              >
-                <Save className="h-3 w-3" aria-hidden="true" />
-                {saving ? "Saving..." : isDirty ? "Save*" : "Save"}
-              </Button>
-            )}
+            {renderUndoAndSave()}
           </>
         }
       >
@@ -1091,52 +968,33 @@ export function EditorWorkbench({
       </FullscreenModal>
 
       {/* Slim Bottom Status Bar */}
-      <footer className="flex min-h-[26px] shrink-0 items-center justify-between gap-3 border-t border-border bg-muted/35 px-3 text-xs text-muted-foreground">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3">
-          <span className="whitespace-nowrap font-medium text-foreground/85">{fileKindLabel(kind)}</span>
-          {fileData && (
-            <span className="whitespace-nowrap tabular-nums">{formatBytes(fileData.size)}</span>
-          )}
-          {isTextEditable && (
-            <span className="whitespace-nowrap tabular-nums">
-              {lines.length} ln · {wordCount} words
-            </span>
-          )}
-          {fileData?.truncated && (
-            <Tag className="text-warning">
-              Truncated preview
-            </Tag>
-          )}
-          {isSymlink && (
-            <Tag>
-              symlink
-            </Tag>
-          )}
-        </div>
+      {selectedPath && (
+        <footer className="flex min-h-[26px] shrink-0 items-center justify-between gap-3 border-t border-border bg-muted/35 px-3 py-1 text-xs text-muted-foreground">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <Tag>{fileKindLabel(kind)}</Tag>
+            {fileData && <Tag className="tabular-nums">{formatBytes(fileData.size)}</Tag>}
+            {isTextEditable && kind !== "csv" && kind !== "json" && (
+              <Tag className="tabular-nums">{plural(wordCount, "word")}</Tag>
+            )}
+            {fileData?.truncated && (
+              <Status tone="warning">Only the first part is shown</Status>
+            )}
+            {isSymlink && <Tag>Link to another place</Tag>}
+          </div>
 
-        <div className="flex shrink-0 items-center gap-3">
-          {typingLockActive && (
-            <span className="inline-flex items-center gap-1 font-medium text-warning">
-              <Lock className="h-3 w-3" aria-hidden="true" />
-              8s lock active
-            </span>
-          )}
-          {isTextEditable && (
-            <span className="inline-flex items-center gap-1">
-              {isDirty ? (
-                <span className="font-medium text-warning">
-                  Unsaved
-                </span>
+          <div className="flex shrink-0 items-center gap-3">
+            {typingLockActive && (
+              <span className="text-muted-foreground">Agents wait while you type</span>
+            )}
+            {isTextEditable &&
+              (isDirty ? (
+                <Status tone="warning">Not saved</Status>
               ) : (
-                <>
-                  <Check className="h-3 w-3 text-success" aria-hidden="true" />
-                  Saved
-                </>
-              )}
-            </span>
-          )}
-        </div>
-      </footer>
+                <span className="text-muted-foreground">Saved</span>
+              ))}
+          </div>
+        </footer>
+      )}
     </section>
   );
 }

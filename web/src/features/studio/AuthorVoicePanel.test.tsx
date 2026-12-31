@@ -136,20 +136,22 @@ describe("AuthorVoicePanel", () => {
       </QueryClientProvider>
     );
 
-    expect(await screen.findByText("Science-First Author Voice Profiler")).toBeInTheDocument();
-    expect(screen.getByText(/lab:my-author-voice synced/i)).toBeInTheDocument();
-    expect(screen.getByText(/raw 28w \(clamped\)/i)).toBeInTheDocument();
+    expect(await screen.findByText("Agents use it now")).toBeInTheDocument();
+    expect(screen.getByText("Yours: 28 words")).toBeInTheDocument();
     expect(screen.getByText(/Overclaiming phrase "proves that" excluded/i)).toBeInTheDocument();
     expect(screen.getByText(/We evaluated acoustic features/i)).toBeInTheDocument();
 
-    // Switch to first-author sections + paste excerpt and submit
-    fireEvent.click(screen.getByRole("button", { name: /First-Author \(My Sections Only\)/i }));
-    fireEvent.click(screen.getByRole("button", { name: "Paste" }));
-    fireEvent.change(screen.getByLabelText("Sample label"), { target: { value: "JBHI 2024" } });
-    fireEvent.change(screen.getByLabelText("Writing sample text"), {
+    // The form for another text opens on demand
+    expect(screen.queryByLabelText("Name (optional)")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add a text" }));
+    fireEvent.click(screen.getByRole("radio", { name: /I wrote some sections/ }));
+    expect(screen.getByRole("checkbox", { name: "methods" })).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Paste text" }));
+    fireEvent.change(screen.getByLabelText("Name (optional)"), { target: { value: "JBHI 2024" } });
+    fireEvent.change(screen.getByLabelText("Text you wrote"), {
       target: { value: "# Methods\nWe applied LOSO validation cleanly across all participants." },
     });
-    fireEvent.click(screen.getByRole("button", { name: /Analyze & Add Sample/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Add text" }));
 
     await waitFor(() => {
       expect(

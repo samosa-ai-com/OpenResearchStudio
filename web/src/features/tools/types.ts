@@ -27,14 +27,6 @@ export type AccessRuleBatchReplaceResponse =
   ApiSchemas["AccessRuleBatchReplaceResponse"];
 export type CapabilityType = ApiSchemas["CapabilityType"];
 
-export type CatalogTab = "tools" | "resources" | "prompts";
-export type VisibilityFilter = "all" | "visible" | "hidden";
-
-export type SelectedCatalogItem =
-  | { kind: "tool"; item: ToolCatalogItemDTO }
-  | { kind: "resource"; item: ResourceCatalogItemDTO }
-  | { kind: "prompt"; item: PromptCatalogItemDTO };
-
 export interface JsonSchemaProperty {
   type?: string | string[];
   description?: string;

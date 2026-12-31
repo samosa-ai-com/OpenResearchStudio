@@ -190,7 +190,7 @@ describe("Phase Drift Indicators & Sync Actions", () => {
     expect(banner.textContent).toContain("Gap & Hypotheses");
     expect(banner.textContent).not.toContain("gap_hypothesis");
     const syncBtn = screen.getByRole("button", {
-      name: "Set phase to Gap & Hypotheses",
+      name: "Move the project to Gap & Hypotheses",
     });
     fireEvent.click(syncBtn);
 
@@ -279,7 +279,7 @@ describe("Phase Drift Indicators & Sync Actions", () => {
     expect(banner.textContent).toContain("Gate 1 and Gate 2 are not signed off");
     expect(screen.getByTestId("copy-sync-gates-prompt")).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /Set phase to/i })
+      screen.queryByRole("button", { name: /Move the project/ })
     ).not.toBeInTheDocument();
   });
 });

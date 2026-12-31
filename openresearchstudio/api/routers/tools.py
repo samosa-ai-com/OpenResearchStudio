@@ -39,6 +39,7 @@ from openresearchstudio.db.repositories import (
 )
 from openresearchstudio.engine.audit_middleware import redact_and_truncate_args
 from openresearchstudio.engine.namespace import parse_namespaced_name
+from openresearchstudio.engine.tool_hints import load_hints
 from openresearchstudio.vault.redactor import SecretRedactor
 
 router = APIRouter(tags=["tools"])
@@ -341,7 +342,7 @@ async def list_tools_catalog(
 
         input_schema = _safe_json_dict(tool.input_schema_json, {}) or {}
         output_schema = _safe_json_dict(tool.output_schema_json, None)
-        annotations = _safe_json_dict(tool.annotations_json, None)
+        annotations = load_hints(tool.annotations_json)
         est_tokens = estimate_tool_schema_tokens(
             tool.exposed_name,
             tool.description,
@@ -531,7 +532,7 @@ async def list_resources_catalog(
             title=res.title,
             description=res.description,
             mime_type=res.mime_type,
-            annotations=_safe_json_dict(res.annotations_json, None),
+            annotations=load_hints(res.annotations_json),
             last_seen_at=res.last_seen_at,
             preview=preview_dto,
         )

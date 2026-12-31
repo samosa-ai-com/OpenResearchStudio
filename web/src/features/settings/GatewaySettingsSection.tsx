@@ -1,58 +1,59 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, RotateCw, Server, ShieldAlert } from "lucide-react";
-import { api } from "@/lib/api";
-import { RemovableChip, Status } from "@/components/ui/status";
+import { Copy } from "lucide-react";
+import { askToConfirm } from "@/components/ui/ask";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { InfoTooltip } from "@/components/ui/InfoTooltip";
+import { Fold } from "@/components/ui/Fold";
+import { Input } from "@/components/ui/input";
+import { LoadError } from "@/components/ui/listParts";
 import { Skeleton } from "@/components/ui/skeleton";
+import { RemovableChip, Status, factLinkClass } from "@/components/ui/status";
 import { pushToast } from "@/components/ui/toast";
+import { api } from "@/lib/api";
+import { copyToClipboard } from "@/lib/clipboard";
+import { Field } from "@/features/studio/pipeline/Field";
+import { Choices } from "./Choices";
 import {
   formatErrorMessage,
+  isLocalAddress,
+  pageIsOnOtherHost,
   type SettingsPatchRequest,
   type SettingsResponseDTO,
 } from "./utils";
 
-interface StringListEditorProps {
-  id: string;
-  label: string;
-  placeholder: string;
-  items: string[];
-  onChange: (next: string[]) => void;
-}
-
 function StringListEditor({
   id,
   label,
-  placeholder,
   items,
   onChange,
-}: StringListEditorProps) {
+  disabled,
+}: {
+  id: string;
+  label: string;
+  items: string[];
+  onChange: (next: string[]) => void;
+  disabled: boolean;
+}) {
   const [draft, setDraft] = useState("");
 
   const addItem = () => {
     const trimmed = draft.trim();
-    if (!trimmed) return;
-    if (!items.includes(trimmed)) {
-      onChange([...items, trimmed]);
-    }
+    if (!trimmed || disabled) return;
+    if (!items.includes(trimmed)) onChange([...items, trimmed]);
     setDraft("");
   };
 
   return (
     <div className="space-y-2">
-      <label
-        htmlFor={id}
-        className="text-xs font-medium text-muted-foreground"
-      >
+      <label htmlFor={id} className="block text-xs font-medium text-foreground">
         {label}
       </label>
       <div className="flex gap-2">
-        <input
+        <Input
           id={id}
-          type="text"
           value={draft}
+          disabled={disabled}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
@@ -60,24 +61,28 @@ function StringListEditor({
               addItem();
             }
           }}
-          placeholder={placeholder}
-          className="h-8 flex-1 rounded-md border border-border bg-background px-2.5 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+          className="font-mono"
         />
-        <Button type="button" variant="outline" size="sm" onClick={addItem}>
-          <Plus className="h-3.5 w-3.5" />
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={disabled || !draft.trim()}
+          onClick={addItem}
+        >
           Add
         </Button>
       </div>
-      {items.length === 0 ? (
-        <p className="text-xs text-muted-foreground">None configured.</p>
-      ) : (
+      {items.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {items.map((item) => (
             <RemovableChip
               key={item}
               className="font-mono"
               removeLabel={`Remove ${item}`}
-              onRemove={() => onChange(items.filter((x) => x !== item))}
+              onRemove={() => {
+                if (!disabled) onChange(items.filter((value) => value !== item));
+              }}
             >
               {item}
             </RemovableChip>
@@ -100,7 +105,6 @@ export function GatewaySettingsSection() {
   const [tlsCertPath, setTlsCertPath] = useState("");
   const [tlsKeyPath, setTlsKeyPath] = useState("");
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [savedAt, setSavedAt] = useState<string | null>(null);
 
   const settingsQuery = useQuery({
     queryKey: ["settings"],
@@ -125,26 +129,101 @@ export function GatewaySettingsSection() {
       api.patch<SettingsResponseDTO>("/api/v1/settings", payload),
     onSuccess: (updated) => {
       setSaveError(null);
-      setSavedAt(new Date().toLocaleTimeString());
       queryClient.setQueryData(["settings"], updated);
-      pushToast(
-        updated.network_info.restart_required
-          ? "Settings saved (gateway restart required)"
-          : "Gateway settings saved"
-      );
+      pushToast("Saved");
     },
     onError: (err) => {
-      setSaveError(formatErrorMessage(err, "Failed to save settings."));
+      setSaveError(formatErrorMessage(err, "Could not save the network settings."));
     },
   });
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const parsedPort = Number.parseInt(bindPort, 10);
-    if (!Number.isFinite(parsedPort) || parsedPort < 1 || parsedPort > 65535) {
-      setSaveError("Bind port must be an integer between 1 and 65535.");
+  if (settingsQuery.isLoading) {
+    return (
+      <div className="space-y-3">
+        <Skeleton className="h-5 w-80 max-w-full" />
+        <Skeleton className="h-16 w-full" />
+        <Skeleton className="h-16 w-full" />
+        <Skeleton className="h-10 w-48" />
+      </div>
+    );
+  }
+
+  if (settingsQuery.isError) {
+    return (
+      <LoadError
+        what="the network settings"
+        error={settingsQuery.error}
+        onRetry={() => void settingsQuery.refetch()}
+      />
+    );
+  }
+
+  const data = settingsQuery.data;
+  if (!data) return null;
+
+  const passwordSet = data.network_info.password_set;
+  const restartRequired = data.network_info.restart_required;
+  const scheme = data.network_info.effective_scheme;
+  const remoteUrls = (data.network_info.candidate_urls ?? []).filter(
+    (candidate) => !isLocalAddress(candidate.url)
+  );
+
+  const isDirty =
+    bindHost.trim() !== data.bind_host.trim() ||
+    bindPort.trim() !== String(data.bind_port) ||
+    lanMode !== data.lan_mode_enabled ||
+    JSON.stringify(allowedHosts) !== JSON.stringify(data.allowed_hosts) ||
+    JSON.stringify(allowedOrigins) !== JSON.stringify(data.allowed_origins) ||
+    tlsEnabled !== data.tls_enabled ||
+    tlsCertPath.trim() !== (data.tls_cert_path ?? "") ||
+    tlsKeyPath.trim() !== (data.tls_key_path ?? "");
+
+  const chooseAccess = (next: string) => {
+    if (next === "lan") {
+      setLanMode(true);
+      const host = bindHost.trim().toLowerCase();
+      if (
+        host === "127.0.0.1" ||
+        host === "localhost" ||
+        host === "::1" ||
+        host === "[::1]"
+      ) {
+        setBindHost("0.0.0.0");
+      }
       return;
     }
+    const apply = () => {
+      setLanMode(false);
+      setBindHost("127.0.0.1");
+    };
+    if (pageIsOnOtherHost()) {
+      void askToConfirm({
+        title: "Close the studio for other devices?",
+        body: "You are on another device now, so this page stops working too.",
+        confirmLabel: "Close it",
+        danger: true,
+      }).then((yes) => {
+        if (yes) apply();
+      });
+      return;
+    }
+    apply();
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const portText = bindPort.trim();
+    const parsedPort = Number(portText);
+    if (
+      !/^\d+$/.test(portText) ||
+      !Number.isInteger(parsedPort) ||
+      parsedPort < 1 ||
+      parsedPort > 65535
+    ) {
+      setSaveError("The port must be a number from 1 to 65535.");
+      return;
+    }
+    if (lanMode && !passwordSet) return;
     setSaveError(null);
     patchMutation.mutate({
       bind_host: bindHost.trim(),
@@ -158,217 +237,161 @@ export function GatewaySettingsSection() {
     });
   };
 
-  const restartRequired =
-    settingsQuery.data?.network_info.restart_required ?? false;
-
   return (
-    <Card>
-      <CardHeader className="pb-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-secondary text-foreground">
-              <Server className="h-4 w-4" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <CardTitle className="text-base">
-                  Network, Hosts &amp; TLS Settings
-                </CardTitle>
-                <InfoTooltip
-                  title="Loopback vs LAN / Tailscale Access"
-                  content="Keep Bind Host at 127.0.0.1 for local-only use. Switch to 0.0.0.0 (with Admin Password enabled) when connecting from another device over LAN or Tailscale. Allowed Hosts and Origins protect against DNS rebinding and cross-origin requests."
-                  side="top"
-                />
-                {restartRequired && (
-                  <Status tone="warning">
-                    <RotateCw className="h-3 w-3" />
-                    Restart required
-                  </Status>
-                )}
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Configure gateway bind address, LAN access, host/origin
-                allowlists, and TLS certificates.
-              </p>
-            </div>
-          </div>
+    <div className="space-y-6">
+      {restartRequired && (
+        <Status tone="warning">
+          Restart the studio to use the new settings.
+        </Status>
+      )}
 
-          {settingsQuery.data && (
-            <span className="font-mono text-xs text-muted-foreground">
-              Active:{" "}
-              {settingsQuery.data.network_info.effective_scheme}://
-              {settingsQuery.data.network_info.effective_bind_host}:
-              {settingsQuery.data.network_info.effective_bind_port}
-            </span>
-          )}
-        </div>
-      </CardHeader>
+      <form onSubmit={handleSubmit} className="space-y-6">
+        <Choices
+          legend="Who can open the studio?"
+          options={[
+            { value: "local", name: "Only this computer" },
+            {
+              value: "lan",
+              name: "Other devices in my network too",
+              note: "Also over Tailscale. It needs a password.",
+            },
+          ]}
+          value={lanMode ? "lan" : "local"}
+          onChange={chooseAccess}
+        />
 
-      <CardContent>
-        {settingsQuery.isLoading ? (
-          <div className="space-y-2" aria-label="Loading settings">
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-24 w-full" />
-          </div>
-        ) : settingsQuery.isError ? (
-          <div className="flex items-center justify-between rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-            <div className="flex items-center gap-2">
-              <ShieldAlert className="h-4 w-4 shrink-0" />
-              <span>
-                {formatErrorMessage(
-                  settingsQuery.error,
-                  "Failed to load settings."
-                )}
-              </span>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => void settingsQuery.refetch()}
-            >
-              Retry
-            </Button>
-          </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="space-y-5">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <div className="space-y-1">
-                <label
-                  htmlFor="settings-bind-host"
-                  className="text-xs font-medium text-muted-foreground"
+        {lanMode && (
+          <div className="space-y-3">
+            {!passwordSet && (
+              <p className="text-sm">
+                <Link
+                  to="/settings?tab=security"
+                  className={factLinkClass}
                 >
-                  Bind Host
-                </label>
-                <input
-                  id="settings-bind-host"
-                  type="text"
-                  value={bindHost}
-                  onChange={(e) => setBindHost(e.target.value)}
-                  className="h-9 w-full rounded-md border border-border bg-background px-3 font-mono text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label
-                  htmlFor="settings-bind-port"
-                  className="text-xs font-medium text-muted-foreground"
-                >
-                  Bind Port
-                </label>
-                <input
-                  id="settings-bind-port"
-                  type="number"
-                  min={1}
-                  max={65535}
-                  value={bindPort}
-                  onChange={(e) => setBindPort(e.target.value)}
-                  className="h-9 w-full rounded-md border border-border bg-background px-3 font-mono text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                />
-              </div>
-
-              <div className="flex items-end pb-1">
-                <label className="flex items-center gap-2 text-xs font-medium text-foreground">
-                  <input
-                    type="checkbox"
-                    checked={lanMode}
-                    onChange={(e) => {
-                      const next = e.target.checked;
-                      setLanMode(next);
-                      if (next && bindHost === "127.0.0.1") {
-                        setBindHost("0.0.0.0");
-                      }
-                    }}
-                    className="rounded border-border"
-                  />
-                  LAN Mode Enabled
-                </label>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              <StringListEditor
-                id="allowed-hosts-input"
-                label="Allowed Hosts"
-                placeholder="gateway.local or 192.168.1.10"
-                items={allowedHosts}
-                onChange={setAllowedHosts}
-              />
-              <StringListEditor
-                id="allowed-origins-input"
-                label="Allowed Origins"
-                placeholder="http://192.168.1.10:8790"
-                items={allowedOrigins}
-                onChange={setAllowedOrigins}
-              />
-            </div>
-
-            <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-4">
-              <label className="flex items-center gap-2 text-xs font-medium text-foreground">
-                <input
-                  type="checkbox"
-                  checked={tlsEnabled}
-                  onChange={(e) => setTlsEnabled(e.target.checked)}
-                  className="rounded border-border"
-                />
-                Enable TLS (HTTPS)
-              </label>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <label
-                    htmlFor="settings-tls-cert"
-                    className="text-xs font-medium text-muted-foreground"
-                  >
-                    TLS Certificate Path
-                  </label>
-                  <input
-                    id="settings-tls-cert"
-                    type="text"
-                    value={tlsCertPath}
-                    onChange={(e) => setTlsCertPath(e.target.value)}
-                    placeholder="/etc/ssl/certs/ors.pem"
-                    className="h-9 w-full rounded-md border border-border bg-background px-3 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label
-                    htmlFor="settings-tls-key"
-                    className="text-xs font-medium text-muted-foreground"
-                  >
-                    TLS Private Key Path
-                  </label>
-                  <input
-                    id="settings-tls-key"
-                    type="text"
-                    value={tlsKeyPath}
-                    onChange={(e) => setTlsKeyPath(e.target.value)}
-                    placeholder="/etc/ssl/private/ors.key"
-                    className="h-9 w-full rounded-md border border-border bg-background px-3 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {saveError && (
-              <p role="alert" className="text-xs text-destructive">
-                {saveError}
+                  Set a password first
+                </Link>
               </p>
             )}
-
-            <div className="flex flex-wrap items-center gap-3">
-              <Button type="submit" size="sm" disabled={patchMutation.isPending}>
-                {patchMutation.isPending ? "Saving…" : "Save Settings"}
-              </Button>
-              {savedAt && !patchMutation.isPending && (
-                <span className="text-xs text-muted-foreground">
-                  Saved at {savedAt}
-                </span>
-              )}
+            <div className="space-y-1">
+              <p className="text-sm">From another device, open:</p>
+              <ul className="space-y-1">
+                {remoteUrls.map((candidate) => (
+                  <li
+                    key={candidate.url}
+                    className="flex flex-wrap items-center gap-2"
+                  >
+                    <span className="break-all font-mono text-sm">
+                      {candidate.url}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      aria-label={`Copy ${candidate.url}`}
+                      onClick={() =>
+                        void copyToClipboard(candidate.url, {
+                          label: "the address",
+                        })
+                      }
+                    >
+                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Button>
+                  </li>
+                ))}
+              </ul>
             </div>
-          </form>
+            {scheme === "http" && (
+              <p className="text-sm text-warning">
+                The connection is not encrypted. Use it only in a network you
+                trust.
+              </p>
+            )}
+          </div>
         )}
-      </CardContent>
-    </Card>
+
+        <Fold title="Advanced" hint="port, HTTPS, extra addresses">
+          <div className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Address to listen on">
+                <Input
+                  value={bindHost}
+                  onChange={(e) => setBindHost(e.target.value)}
+                  className="font-mono"
+                />
+              </Field>
+              <Field label="Port">
+                <Input
+                  type="text"
+                  inputMode="numeric"
+                  value={bindPort}
+                  onChange={(e) => setBindPort(e.target.value)}
+                  className="font-mono"
+                />
+              </Field>
+            </div>
+
+            <label className="flex w-fit items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={tlsEnabled}
+                onChange={(e) => setTlsEnabled(e.target.checked)}
+                className="h-4 w-4 accent-primary"
+              />
+              Use HTTPS
+            </label>
+
+            {tlsEnabled && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Certificate file">
+                  <Input
+                    value={tlsCertPath}
+                    onChange={(e) => setTlsCertPath(e.target.value)}
+                    className="font-mono"
+                  />
+                </Field>
+                <Field label="Key file">
+                  <Input
+                    value={tlsKeyPath}
+                    onChange={(e) => setTlsKeyPath(e.target.value)}
+                    className="font-mono"
+                  />
+                </Field>
+              </div>
+            )}
+
+            <StringListEditor
+              id="allowed-hosts-input"
+              label="Other names for this computer"
+              items={allowedHosts}
+              onChange={setAllowedHosts}
+              disabled={patchMutation.isPending}
+            />
+            <StringListEditor
+              id="allowed-origins-input"
+              label="Web pages that may use it"
+              items={allowedOrigins}
+              onChange={setAllowedOrigins}
+              disabled={patchMutation.isPending}
+            />
+          </div>
+        </Fold>
+
+        {saveError && (
+          <p role="alert" className="text-sm text-danger">
+            {saveError}
+          </p>
+        )}
+
+        <Button
+          type="submit"
+          size="sm"
+          disabled={
+            patchMutation.isPending || !isDirty || (lanMode && !passwordSet)
+          }
+        >
+          Save
+        </Button>
+      </form>
+    </div>
   );
 }

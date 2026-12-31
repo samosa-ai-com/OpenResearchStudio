@@ -422,6 +422,7 @@ class MachineDTO(ApiModel):
     display_name: str
     os_hint: OsHint | None
     allowed_cidrs: list[str] | None
+    clearance_tier: Literal["cloud", "zdr", "local-only", "hipaa-baa-verified"] = "cloud"
     enabled: bool
     last_seen_at: str | None
     created_at: str

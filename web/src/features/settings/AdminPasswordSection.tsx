@@ -1,12 +1,15 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Lock, ShieldAlert } from "lucide-react";
-import { api } from "@/lib/api";
-import { Status } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { InfoTooltip } from "@/components/ui/InfoTooltip";
+import { Fold } from "@/components/ui/Fold";
+import { Input } from "@/components/ui/input";
+import { LoadError } from "@/components/ui/listParts";
+import { Skeleton } from "@/components/ui/skeleton";
+import { factLinkClass } from "@/components/ui/status";
 import { pushToast } from "@/components/ui/toast";
+import { api } from "@/lib/api";
+import { Field } from "@/features/studio/pipeline/Field";
 import {
   formatErrorMessage,
   type AdminPasswordClearRequest,
@@ -18,6 +21,13 @@ import {
 
 export function AdminPasswordSection() {
   const queryClient = useQueryClient();
+
+  // The Network tab and the setup steps ask for the same fact under their own names.
+  const refreshAccess = () => {
+    for (const key of ["auth-status", "auth", "settings"]) {
+      void queryClient.invalidateQueries({ queryKey: [key] });
+    }
+  };
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -31,6 +41,7 @@ export function AdminPasswordSection() {
     queryKey: ["auth-status"],
     queryFn: () => api.get<AuthStatusResponse>("/api/v1/auth/status"),
   });
+  const passwordWasSet = authStatusQuery.data?.password_set ?? false;
 
   const setPasswordMutation = useMutation({
     mutationFn: (payload: AdminPasswordSetRequest) =>
@@ -40,11 +51,11 @@ export function AdminPasswordSection() {
       setNewPassword("");
       setConfirmPassword("");
       setSetError(null);
-      void queryClient.invalidateQueries({ queryKey: ["auth-status"] });
-      pushToast("Admin password updated");
+      refreshAccess();
+      pushToast(passwordWasSet ? "Password changed" : "Password set");
     },
     onError: (err) => {
-      setSetError(formatErrorMessage(err, "Failed to update admin password."));
+      setSetError(formatErrorMessage(err, "Could not save the password."));
     },
   });
 
@@ -57,29 +68,53 @@ export function AdminPasswordSection() {
     onSuccess: () => {
       setClearCurrentPassword("");
       setClearError(null);
-      void queryClient.invalidateQueries({ queryKey: ["auth-status"] });
-      pushToast("Admin password cleared");
+      refreshAccess();
+      pushToast("Password removed");
     },
     onError: (err) => {
-      setClearError(formatErrorMessage(err, "Failed to clear admin password."));
+      setClearError(formatErrorMessage(err, "Could not remove the password."));
     },
   });
 
-  const passwordSet = authStatusQuery.data?.password_set ?? false;
-  const lanModeEnabled = authStatusQuery.data?.lan_mode_enabled ?? false;
+  if (authStatusQuery.isLoading) {
+    return (
+      <div className="space-y-3">
+        <Skeleton className="h-5 w-80 max-w-full" />
+        <Skeleton className="h-9 w-64 max-w-full" />
+        <Skeleton className="h-9 w-64 max-w-full" />
+      </div>
+    );
+  }
+
+  if (authStatusQuery.isError) {
+    return (
+      <LoadError
+        what="your password settings"
+        error={authStatusQuery.error}
+        onRetry={() => void authStatusQuery.refetch()}
+      />
+    );
+  }
+
+  const status = authStatusQuery.data;
+  if (!status) return null;
+
+  const passwordSet = status.password_set;
+  const lanModeEnabled = status.lan_mode_enabled;
 
   const handleSetSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (setPasswordMutation.isPending) return;
+    if (passwordSet && !currentPassword) {
+      setSetError("Enter your current password.");
+      return;
+    }
     if (newPassword.length < 8) {
-      setSetError("New password must be at least 8 characters.");
+      setSetError("Use at least 8 characters.");
       return;
     }
     if (newPassword !== confirmPassword) {
-      setSetError("New password and confirmation do not match.");
-      return;
-    }
-    if (passwordSet && !currentPassword) {
-      setSetError("Current password is required to change the password.");
+      setSetError("The two passwords are not the same.");
       return;
     }
     setSetError(null);
@@ -92,10 +127,7 @@ export function AdminPasswordSection() {
 
   const handleClearSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!clearCurrentPassword) {
-      setClearError("Current password is required to clear admin password.");
-      return;
-    }
+    if (!clearCurrentPassword || clearPasswordMutation.isPending) return;
     setClearError(null);
     clearPasswordMutation.mutate({
       current_password: clearCurrentPassword,
@@ -103,182 +135,109 @@ export function AdminPasswordSection() {
   };
 
   return (
-    <Card>
-      <CardHeader className="pb-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-secondary text-foreground">
-              <Lock className="h-4 w-4" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <CardTitle className="text-base">Admin Password</CardTitle>
-                <InfoTooltip
-                  title="Admin Authentication"
-                  content="On localhost (127.0.0.1), the UI can remain unlocked for convenience. Setting an admin password protects the dashboard and APIs from other local or network users, and is mandatory when LAN mode is enabled."
-                  side="top"
-                />
-                <Status tone={passwordSet ? "success" : "neutral"}>
-                  {passwordSet ? "Password Set" : "Loopback Unlocked"}
-                </Status>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Protect the Control Plane UI &amp; Admin API. Mandatory when LAN
-                mode is enabled.
-              </p>
-            </div>
-          </div>
-        </div>
-      </CardHeader>
+    <div className="space-y-6">
+      <p className="text-sm text-muted-foreground">
+        {passwordSet
+          ? "The studio asks for a password."
+          : "No password. Anyone at this computer can open the studio."}
+      </p>
 
-      <CardContent className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <form
-          onSubmit={handleSetSubmit}
-          className="space-y-3 rounded-lg border border-border bg-muted/20 p-4"
-        >
-          <h3 className="text-sm font-medium">
-            {passwordSet ? "Change Admin Password" : "Set Admin Password"}
-          </h3>
-
-          {passwordSet && (
-            <div className="space-y-1">
-              <label
-                htmlFor="admin-current-password"
-                className="text-xs font-medium text-muted-foreground"
-              >
-                Current Password
-              </label>
-              <input
-                id="admin-current-password"
-                type="password"
-                autoComplete="current-password"
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                className="h-9 w-full rounded-md border border-border bg-background px-3 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-              />
-            </div>
-          )}
-
-          <div className="space-y-1">
-            <label
-              htmlFor="admin-new-password"
-              className="text-xs font-medium text-muted-foreground"
-            >
-              New Password (min 8 characters)
-            </label>
-            <input
-              id="admin-new-password"
+      <form onSubmit={handleSetSubmit} className="space-y-3">
+        {passwordSet && (
+          <Field label="Current password" className="max-w-sm">
+            <Input
               type="password"
-              autoComplete="new-password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              className="h-9 w-full rounded-md border border-border bg-background px-3 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+              autoComplete="current-password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
             />
-          </div>
+          </Field>
+        )}
+        <Field label="New password" className="max-w-sm">
+          <Input
+            type="password"
+            autoComplete="new-password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+          />
+        </Field>
+        <Field label="Repeat it" className="max-w-sm">
+          <Input
+            type="password"
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+          />
+        </Field>
 
-          <div className="space-y-1">
-            <label
-              htmlFor="admin-confirm-password"
-              className="text-xs font-medium text-muted-foreground"
-            >
-              Confirm New Password
-            </label>
-            <input
-              id="admin-confirm-password"
-              type="password"
-              autoComplete="new-password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              className="h-9 w-full rounded-md border border-border bg-background px-3 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-            />
-          </div>
-
-          <label className="flex items-center gap-2 text-xs text-muted-foreground">
+        {passwordSet && (
+          <label className="flex w-fit items-center gap-2 text-sm">
             <input
               type="checkbox"
               checked={revokeOtherSessions}
               onChange={(e) => setRevokeOtherSessions(e.target.checked)}
-              className="rounded border-border"
+              className="h-4 w-4 accent-primary"
             />
-            Revoke other active admin sessions
+            Sign out everywhere else
           </label>
+        )}
 
-          {setError && (
-            <div
-              role="alert"
-              className="flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
-            >
-              <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
-              <span>{setError}</span>
-            </div>
-          )}
-
-          <Button
-            type="submit"
-            size="sm"
-            disabled={setPasswordMutation.isPending}
-          >
-            {setPasswordMutation.isPending
-              ? "Updating…"
-              : passwordSet
-                ? "Update Password"
-                : "Set Password"}
-          </Button>
-        </form>
-
-        <form
-          onSubmit={handleClearSubmit}
-          className="space-y-3 rounded-lg border border-border bg-muted/20 p-4"
-        >
-          <h3 className="text-sm font-medium">Clear Admin Password</h3>
-          <p className="text-xs text-muted-foreground">
-            {lanModeEnabled
-              ? "Clearing the password is blocked while LAN mode is enabled."
-              : "Revert to loopback-only unlocked mode on localhost."}
+        {setError && (
+          <p role="alert" className="text-sm text-danger">
+            {setError}
           </p>
+        )}
 
-          <div className="space-y-1">
-            <label
-              htmlFor="admin-clear-password"
-              className="text-xs font-medium text-muted-foreground"
-            >
-              Current Password
-            </label>
-            <input
-              id="admin-clear-password"
-              type="password"
-              autoComplete="current-password"
-              disabled={!passwordSet || lanModeEnabled}
-              value={clearCurrentPassword}
-              onChange={(e) => setClearCurrentPassword(e.target.value)}
-              className="h-9 w-full rounded-md border border-border bg-background px-3 text-xs text-foreground disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-ring"
-            />
-          </div>
+        <Button
+          type="submit"
+          size="sm"
+          disabled={setPasswordMutation.isPending}
+        >
+          {passwordSet ? "Change password" : "Set password"}
+        </Button>
+      </form>
 
-          {clearError && (
-            <div
-              role="alert"
-              className="flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
-            >
-              <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
-              <span>{clearError}</span>
-            </div>
+      {passwordSet && (
+        <Fold title="Remove the password">
+          {lanModeEnabled ? (
+            <p className="text-sm">
+              Other devices can open the studio, so it needs a password. You can
+              change that under{" "}
+              <Link to="/settings?tab=network" className={factLinkClass}>
+                Network
+              </Link>
+              .
+            </p>
+          ) : (
+            <form onSubmit={handleClearSubmit} className="space-y-3">
+              <Field label="Your password" className="max-w-sm">
+                <Input
+                  type="password"
+                  autoComplete="current-password"
+                  value={clearCurrentPassword}
+                  onChange={(e) => setClearCurrentPassword(e.target.value)}
+                />
+              </Field>
+              {clearError && (
+                <p role="alert" className="text-sm text-danger">
+                  {clearError}
+                </p>
+              )}
+              <Button
+                type="submit"
+                variant="outline"
+                size="sm"
+                className="text-danger"
+                disabled={
+                  !clearCurrentPassword || clearPasswordMutation.isPending
+                }
+              >
+                Remove password
+              </Button>
+            </form>
           )}
-
-          <Button
-            type="submit"
-            size="sm"
-            variant="outline"
-            disabled={
-              !passwordSet || lanModeEnabled || clearPasswordMutation.isPending
-            }
-          >
-            {clearPasswordMutation.isPending
-              ? "Clearing…"
-              : "Clear Password"}
-          </Button>
-        </form>
-      </CardContent>
-    </Card>
+        </Fold>
+      )}
+    </div>
   );
 }

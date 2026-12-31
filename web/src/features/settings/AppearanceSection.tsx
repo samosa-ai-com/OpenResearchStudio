@@ -1,6 +1,5 @@
 import { cn } from "@/lib/utils";
 import { useTheme, type DarkPalette, type ThemeMode } from "@/lib/theme";
-import { Card, CardContent } from "@/components/ui/card";
 
 interface Option<T extends string> {
   value: T;
@@ -66,23 +65,21 @@ export function AppearanceSection() {
   const { theme, setTheme, darkPalette, setDarkPalette } = useTheme();
 
   return (
-    <Card>
-      <CardContent className="divide-y divide-border p-5 py-1">
-        <ChoiceRow
-          label="Theme"
-          description="Saved in this browser only."
-          options={THEME_OPTIONS}
-          value={theme}
-          onChange={setTheme}
-        />
-        <ChoiceRow
-          label="Dark colors"
-          description="Graphite is neutral, Slate is blue-gray. Used when the theme is dark."
-          options={PALETTE_OPTIONS}
-          value={darkPalette}
-          onChange={setDarkPalette}
-        />
-      </CardContent>
-    </Card>
+    <div className="divide-y divide-border">
+      <ChoiceRow
+        label="Theme"
+        description="Saved in this browser only."
+        options={THEME_OPTIONS}
+        value={theme}
+        onChange={setTheme}
+      />
+      <ChoiceRow
+        label="Dark colors"
+        description="Graphite is neutral, Slate is blue-gray. Used when the theme is dark."
+        options={PALETTE_OPTIONS}
+        value={darkPalette}
+        onChange={setDarkPalette}
+      />
+    </div>
   );
 }

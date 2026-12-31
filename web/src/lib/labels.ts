@@ -37,7 +37,7 @@ export const GATE_STATUS_LABELS: Record<string, string> = {
   pending: "Needs Review",
   approved: "Approved",
   waived: "Waived",
-  delegated_approved: "Delegated Approved",
+  delegated_approved: "Approved by an agent",
   rejected: "Rejected",
   revision_requested: "Revision Requested",
 };
@@ -49,11 +49,34 @@ export const AUTONOMY_MODE_LABELS: Record<string, string> = {
 };
 
 export const TASK_STATUS_LABELS: Record<string, string> = {
-  pending: "Pending",
-  in_progress: "In Progress",
+  pending: "Not started",
+  in_progress: "In progress",
   blocked: "Blocked",
   done: "Done",
 };
+
+export const PRIVACY_TIER_LABELS: Record<string, string> = {
+  public: "Public",
+  deidentified: "De-identified",
+  "restricted-phi": "Patient data",
+};
+
+export const PRIVACY_TIER_NOTES: Record<string, string> = {
+  public: "Anyone may see it.",
+  deidentified: "No names or other direct identifiers.",
+  "restricted-phi": "Cloud agents cannot see its rows.",
+};
+
+/** How much a change to the study affects it, in plain words. */
+export function describePivotImpact(impactClass: string): {
+  tone: "warning" | "neutral";
+  text: string;
+} {
+  if (impactClass === "Class A") return { tone: "warning", text: "Large change" };
+  if (impactClass === "Class B") return { tone: "warning", text: "Medium change" };
+  if (impactClass === "Class C") return { tone: "neutral", text: "Small change" };
+  return { tone: "warning", text: impactClass };
+}
 
 export function humanizeStage(stage: string | null | undefined): string {
   if (!stage) return "Unknown";

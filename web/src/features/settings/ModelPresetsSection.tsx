@@ -1,69 +1,30 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  AlertCircle,
-  Check,
-  Copy,
-  RefreshCw,
-  RotateCcw,
-  ShieldCheck,
-} from "lucide-react";
-import { copyToClipboard } from "@/lib/clipboard";
-import { moveAndSelect } from "@/lib/moveFocus";
-import { cn } from "@/lib/utils";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
-import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { InfoTooltip } from "@/components/ui/InfoTooltip";
+import { Fold } from "@/components/ui/Fold";
+import { Input } from "@/components/ui/input";
+import { LoadError, TextButton } from "@/components/ui/listParts";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tag, factLinkClass } from "@/components/ui/status";
 import { pushToast } from "@/components/ui/toast";
+import { copyToClipboard } from "@/lib/clipboard";
 import { agentPrompts } from "@/features/studio/agentPrompts";
+import { Field } from "@/features/studio/pipeline/Field";
 import { studioApi } from "@/features/studio/studioApi";
-
-interface StudioPreferences {
-  active_model_preset: string;
-  preset_base_urls: Record<string, string>;
-  include_non_english_skills: boolean;
-  default_domain_pack: string;
-}
-
-interface AirPresetItem {
-  id: string;
-  label: string;
-  tier: string;
-  status?: "available" | "coming_soon";
-  interest_tier?: "zdr" | "hipaa_baa" | "standard";
-  interest_requested?: boolean;
-  allowed_data_tiers: string[];
-  base_url: string;
-  default_base_url: string;
-  active: boolean;
-  notes: string;
-  snippets: {
-    base_url: string;
-    env_export: string;
-    opencode_provider: string;
-  };
-  agent_prompt: string;
-}
-
-interface AirPresetsResponse {
-  active_preset_id: string;
-  presets: AirPresetItem[];
-  snippets: Record<string, string>;
-  preferences: StudioPreferences;
-}
-
-type SnippetFormat = "env" | "opencode";
-
-const TIER_LABELS: Record<string, string> = {
-  byok: "BYOK",
-  "local-only": "Local-Only",
-  zdr: "Zero Data Retention",
-  "hipaa-baa": "HIPAA / BAA",
-};
+import { Choices } from "./Choices";
+import {
+  MODEL_DESCRIPTIONS,
+  MODEL_DISPLAY_NAMES,
+  PLANNED_MODEL_NAMES,
+  dataTierSentence,
+  formatErrorMessage,
+  type ChoiceOption,
+  type InterestResponse,
+  type ModelPresetsResponse,
+  type SnippetFormat,
+} from "./utils";
 
 export function ModelPresetsSection() {
   const queryClient = useQueryClient();
@@ -71,559 +32,319 @@ export function ModelPresetsSection() {
   const [selectedPresetId, setSelectedPresetId] = useState<string | null>(null);
   const [baseUrlInput, setBaseUrlInput] = useState("");
   const [snippetFormat, setSnippetFormat] = useState<SnippetFormat>("env");
-  const [copiedSnippet, setCopiedSnippet] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const presetsQuery = useQuery({
     queryKey: ["studio", "air-presets"],
-    queryFn: () => studioApi.get<AirPresetsResponse>("/hub/air-presets"),
+    queryFn: () => studioApi.get<ModelPresetsResponse>("/hub/air-presets"),
   });
 
-  const presets = useMemo(
-    () => presetsQuery.data?.presets ?? [],
-    [presetsQuery.data?.presets]
-  );
-
-  const activePresetId = presetsQuery.data?.active_preset_id ?? "byok";
+  const data = presetsQuery.data;
+  const allPresets = data?.presets ?? [];
+  const savedPresetId =
+    data?.active_preset_id ?? data?.preferences?.active_model_preset ?? "";
 
   useEffect(() => {
-    if (!presets.length) return;
-    if (
-      !selectedPresetId ||
-      !presets.some((preset) => preset.id === selectedPresetId)
-    ) {
-      const initial =
-        presets.find((preset) => preset.id === activePresetId) ?? presets[0];
-      setSelectedPresetId(initial.id);
-      setBaseUrlInput(initial.base_url ?? "");
-    }
-  }, [presets, activePresetId, selectedPresetId]);
+    if (!data || selectedPresetId !== null) return;
+    const available = data.presets.filter((item) => item.status !== "coming_soon");
+    const initial =
+      available.find((item) => item.id === savedPresetId) ?? available[0];
+    if (!initial) return;
+    setSelectedPresetId(initial.id);
+    setBaseUrlInput(initial.base_url ?? "");
+  }, [data, selectedPresetId, savedPresetId]);
 
-  const selectedPreset = useMemo(
-    () => presets.find((p) => p.id === selectedPresetId) ?? null,
-    [presets, selectedPresetId]
-  );
-
-  function handleSelectCard(preset: AirPresetItem) {
-    setSelectedPresetId(preset.id);
-    setBaseUrlInput(preset.base_url ?? "");
-    setCopiedSnippet(false);
-    setLastInterestNote(null);
-  }
-
-  const savePresetMutation = useMutation({
+  const saveMutation = useMutation({
     mutationFn: (payload: {
       active_model_preset: string;
       preset_base_urls: Record<string, string>;
     }) =>
-      studioApi.put<{ preferences: StudioPreferences }>(
+      studioApi.put<{ preferences: ModelPresetsResponse["preferences"] }>(
         "/preferences",
         payload
       ),
-    onSuccess: (_res, vars) => {
+    onSuccess: () => {
+      setSaveError(null);
       void queryClient.invalidateQueries({ queryKey: ["studio", "air-presets"] });
       void queryClient.invalidateQueries({ queryKey: ["studio", "preferences"] });
       void queryClient.invalidateQueries({ queryKey: ["studio", "air"] });
-      const label =
-        presets.find((p) => p.id === vars.active_model_preset)?.label ??
-        vars.active_model_preset;
-      pushToast(`Active model preset set to ${label}`);
+      pushToast("Saved");
     },
     onError: (err) => {
-      pushToast(
-        err instanceof Error ? err.message : "Failed to save model preset",
-        "destructive"
-      );
+      setSaveError(formatErrorMessage(err, "Could not save the model setting."));
     },
   });
-
-  const [lastInterestNote, setLastInterestNote] = useState<string | null>(null);
 
   const interestMutation = useMutation({
     mutationFn: (tier: "zdr" | "hipaa_baa" | "standard") =>
-      studioApi.post<{
-        tier: string;
-        requested_air_tiers: string[];
-        already_requested: boolean;
-        telemetry_event_queued: boolean;
-        telemetry_active: boolean;
-      }>("/telemetry/interest", { tier }),
+      studioApi.post<InterestResponse>("/telemetry/interest", { tier }),
     onSuccess: (res) => {
       void queryClient.invalidateQueries({ queryKey: ["studio", "air-presets"] });
-      void queryClient.invalidateQueries({ queryKey: ["studio", "telemetry", "status"] });
-      if (res.already_requested) {
-        setLastInterestNote(null);
-        pushToast("Already requested.");
-      } else if (res.telemetry_event_queued) {
-        setLastInterestNote(null);
-        pushToast("Anonymous interest recorded — thank you for the feedback.");
+      void queryClient.invalidateQueries({
+        queryKey: ["studio", "telemetry", "status"],
+      });
+      if (res.telemetry_event_queued) {
+        pushToast("Counted. Thank you.");
       } else if (!res.telemetry_active) {
-        setLastInterestNote(
-          "Saved locally only. Because anonymous telemetry is currently off, paused, or unconfigured in this build, no network vote was sent."
-        );
-        pushToast("Saved locally (telemetry inactive — no network vote sent).");
+        pushToast("Noted on this computer only, because usage data is not shared.");
       } else {
-        setLastInterestNote(null);
-        pushToast("Saved locally.");
+        pushToast("Noted on this computer.");
       }
     },
     onError: (err) => {
       pushToast(
-        err instanceof Error ? err.message : "Failed to record endpoint interest",
+        formatErrorMessage(err, "Could not note your interest."),
         "destructive"
       );
     },
   });
 
-  function handleSavePreset() {
-    if (!selectedPreset || !presetsQuery.data) return;
-    if (selectedPreset.status === "coming_soon") return;
-    const existingUrls = presetsQuery.data.preferences?.preset_base_urls ?? {};
-    const nextUrls: Record<string, string> = {
-      ...existingUrls,
-      [selectedPreset.id]: baseUrlInput.trim(),
-    };
-    savePresetMutation.mutate({
-      active_model_preset: selectedPreset.id,
-      preset_base_urls: nextUrls,
-    });
+  if (presetsQuery.isLoading) {
+    return (
+      <div className="space-y-3">
+        <Skeleton className="h-5 w-96 max-w-full" />
+        <Skeleton className="h-16 w-full" />
+        <Skeleton className="h-16 w-full" />
+        <Skeleton className="h-10 w-64 max-w-full" />
+      </div>
+    );
   }
+
+  if (presetsQuery.isError) {
+    return (
+      <LoadError
+        what="the model settings"
+        error={presetsQuery.error}
+        onRetry={() => void presetsQuery.refetch()}
+      />
+    );
+  }
+
+  if (!data) return null;
+
+  const availablePresets = allPresets.filter((item) => item.status !== "coming_soon");
+  const plannedPresets = allPresets.filter((item) => item.status === "coming_soon");
+  const selectedPreset =
+    availablePresets.find((item) => item.id === selectedPresetId) ?? null;
+
+  if (!selectedPreset) {
+    return <Skeleton className="h-32 w-full" />;
+  }
+
+  const choices: ChoiceOption[] = availablePresets.map((item) => ({
+    value: item.id,
+    name: MODEL_DISPLAY_NAMES[item.id] ?? item.label,
+    note: MODEL_DESCRIPTIONS[item.id] ?? item.notes,
+  }));
+
+  const savedUrl =
+    data.preferences?.preset_base_urls?.[selectedPreset.id] ??
+    selectedPreset.base_url ??
+    "";
+  const isDirty =
+    selectedPreset.id !== savedPresetId ||
+    baseUrlInput.trim() !== savedUrl.trim();
 
   const effectiveUrl = baseUrlInput.trim();
-  const renderedSnippet = useMemo(() => {
-    if (!selectedPreset) return "";
-    if (snippetFormat === "env") {
-      if (effectiveUrl) {
-        return `export OPENAI_BASE_URL="${effectiveUrl}"`;
-      }
-      return "# Set your provider API key directly in your harness (e.g. ANTHROPIC_API_KEY / OPENAI_API_KEY)";
-    }
-    if (effectiveUrl) {
-      return JSON.stringify({ baseURL: effectiveUrl }, null, 2);
-    }
-    return JSON.stringify({ mode: "byok" }, null, 2);
-  }, [selectedPreset, snippetFormat, effectiveUrl]);
+  const snippet =
+    snippetFormat === "env"
+      ? `export OPENAI_BASE_URL="${effectiveUrl}"`
+      : JSON.stringify({ baseURL: effectiveUrl }, null, 2);
 
-  async function handleCopySnippet() {
-    const res = await copyToClipboard(renderedSnippet, {
-      label: "Model preset snippet",
+  const handleSelect = (nextId: string) => {
+    const next = availablePresets.find((item) => item.id === nextId);
+    if (!next) return;
+    setSelectedPresetId(next.id);
+    setBaseUrlInput(next.base_url ?? "");
+    setSaveError(null);
+  };
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isDirty || saveMutation.isPending) return;
+    const existingUrls = data.preferences?.preset_base_urls ?? {};
+    saveMutation.mutate({
+      active_model_preset: selectedPreset.id,
+      preset_base_urls: {
+        ...existingUrls,
+        [selectedPreset.id]: baseUrlInput.trim(),
+      },
     });
-    if (res.ok) {
-      setCopiedSnippet(true);
-      setTimeout(() => setCopiedSnippet(false), 2000);
-    }
-  }
+  };
 
   return (
-    <Card>
-      <CardHeader className="pb-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex items-start gap-2.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-secondary text-foreground">
-              <ShieldCheck className="h-4 w-4" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <CardTitle className="text-base">
-                  Model Endpoints &amp; AIR Presets
-                </CardTitle>
-                <InfoTooltip
-                  title="Zero Lock-In Model Routing"
-                  content="Choose where your AI coding harness sends prompts. Use your own API keys, local Ollama/vLLM for restricted-PHI clinical work, or optional Samosa AI AIR zero-data-retention / HIPAA-BAA endpoints."
-                  side="top"
+    <div className="space-y-6">
+      <p className="text-sm text-muted-foreground">
+        Your agent talks to the model, not the studio. Note here which one it
+        uses.
+      </p>
+
+      <form onSubmit={handleSave} className="space-y-4">
+        <Choices
+          legend="Which model does your agent use?"
+          options={choices}
+          value={selectedPreset.id}
+          onChange={handleSelect}
+        />
+
+        <p className="text-sm">
+          {dataTierSentence(selectedPreset.allowed_data_tiers ?? [])}
+        </p>
+
+        <div className="space-y-2">
+          {selectedPreset.default_base_url ? (
+            <>
+              <Field label="Address" className="max-w-xl">
+                <Input
+                  value={baseUrlInput}
+                  onChange={(e) => setBaseUrlInput(e.target.value)}
+                  className="font-mono"
                 />
-              </div>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                Select a preset to configure its base URL, review allowed data
-                privacy tiers, and copy harness configuration snippets.
-              </p>
-            </div>
-          </div>
+              </Field>
+              {baseUrlInput.trim() !== selectedPreset.default_base_url && (
+                <TextButton
+                  onClick={() => setBaseUrlInput(selectedPreset.default_base_url)}
+                >
+                  Use the usual address
+                </TextButton>
+              )}
+            </>
+          ) : (
+            <Fold
+              key={selectedPreset.id}
+              title="Use another address"
+              open={Boolean(selectedPreset.base_url)}
+            >
+              <Field label="Address" className="max-w-xl">
+                <Input
+                  value={baseUrlInput}
+                  onChange={(e) => setBaseUrlInput(e.target.value)}
+                  className="font-mono"
+                />
+              </Field>
+            </Fold>
+          )}
         </div>
-      </CardHeader>
 
-      <CardContent className="space-y-5">
-        {presetsQuery.isLoading ? (
-          <div className="space-y-3" aria-label="Loading model presets">
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              <Skeleton className="h-28 w-full" />
-              <Skeleton className="h-28 w-full" />
-              <Skeleton className="h-28 w-full" />
-              <Skeleton className="h-28 w-full" />
-            </div>
-            <Skeleton className="h-44 w-full" />
-          </div>
-        ) : presetsQuery.isError ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-            <div className="flex items-center gap-2">
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              <span>
-                {presetsQuery.error instanceof Error
-                  ? presetsQuery.error.message
-                  : "Failed to load model endpoint presets."}
-              </span>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => void presetsQuery.refetch()}
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Retry
-            </Button>
-          </div>
-        ) : (
+        {saveError && (
+          <p role="alert" className="text-sm text-danger">
+            {saveError}
+          </p>
+        )}
+
+        <Button type="submit" size="sm" disabled={!isDirty || saveMutation.isPending}>
+          Save
+        </Button>
+      </form>
+
+      <section className="space-y-2">
+        <h2 className="text-sm font-medium">For your agent</h2>
+        {effectiveUrl ? (
           <>
-            {/* 4 Clickable Preset Cards */}
-            <div
-              role="radiogroup" onKeyDown={moveAndSelect}
-              aria-label="Model endpoint presets"
-              className="grid grid-cols-1 gap-3 md:grid-cols-2"
-            >
-              {presets.map((preset) => {
-                const isComingSoon = preset.status === "coming_soon";
-                const isActive =
-                  !isComingSoon && (preset.active || preset.id === activePresetId);
-                const isSelected = preset.id === selectedPreset?.id;
-                const isEditing = isSelected && !isActive && !isComingSoon;
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                role="group"
+                aria-label="Snippet format"
+                className="inline-flex gap-1"
+              >
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={snippetFormat === "env" ? "secondary" : "ghost"}
+                  aria-pressed={snippetFormat === "env"}
+                  onClick={() => setSnippetFormat("env")}
+                >
+                  Shell
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={snippetFormat === "opencode" ? "secondary" : "ghost"}
+                  aria-pressed={snippetFormat === "opencode"}
+                  onClick={() => setSnippetFormat("opencode")}
+                >
+                  OpenCode
+                </Button>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  void copyToClipboard(snippet, { label: "the model address" })
+                }
+              >
+                Copy
+              </Button>
+            </div>
+            <pre className="overflow-x-auto rounded-md border border-border p-3 font-mono text-xs">
+              {snippet}
+            </pre>
+          </>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Nothing to set here. Put the key in your agent.
+          </p>
+        )}
+        <div>
+          <AgentPromptButton
+            prompt={agentPrompts.configureModelPreset(
+              selectedPreset.label,
+              selectedPreset.tier,
+              effectiveUrl || "(provider default)"
+            )}
+            label="Ask your agent to set it up"
+            testId="ask-agent-configure-preset"
+          />
+        </div>
+      </section>
 
+      {plannedPresets.length > 0 && (
+        <Fold title="Planned" hint="Samosa AI endpoints">
+          <div className="space-y-3">
+            <ul className="divide-y divide-border">
+              {plannedPresets.map((item) => {
+                const name = PLANNED_MODEL_NAMES[item.id] ?? item.label;
                 return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={isSelected}
-                    tabIndex={isSelected || (!selectedPreset && preset === presets[0]) ? 0 : -1}
-                    data-testid={`preset-card-${preset.id}`}
-                    onClick={() => handleSelectCard(preset)}
-                    className={cn(
-                      "flex h-full flex-col justify-between gap-3 rounded-xl border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                      isActive
-                        ? "border-primary bg-primary/[0.04] ring-1 ring-primary/40"
-                        : isEditing
-                          ? "border-dashed border-primary/60 bg-primary/[0.04] ring-1 ring-primary/30"
-                          : isComingSoon
-                            ? "border-dashed border-border bg-muted/20 hover:bg-muted/35"
-                            : "border-border bg-card hover:bg-accent/25"
-                    )}
+                  <li
+                    key={item.id}
+                    className="flex flex-wrap items-center justify-between gap-3 py-3"
                   >
-                    <div className="space-y-1.5">
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <span className="text-sm font-semibold text-foreground">
-                          {preset.label}
-                        </span>
-                        <div className="flex shrink-0 items-center gap-1.5">
-                          {isComingSoon && (
-                            <Tag>
-                              Coming Soon
-                            </Tag>
-                          )}
-                          {isActive && (
-                            <Status tone="success">
-                              Active
-                            </Status>
-                          )}
-                          {isEditing && (
-                            <Tag className="text-primary">
-                              Editing
-                            </Tag>
-                          )}
-                          <Tag>
-                            {TIER_LABELS[preset.tier] ?? preset.tier}
-                          </Tag>
-                        </div>
-                      </div>
-                      <p className="text-xs leading-relaxed text-muted-foreground">
-                        {preset.notes}
+                    <div className="min-w-0 space-y-1">
+                      <p className="text-sm font-medium">{name}</p>
+                      <p className="text-sm text-muted-foreground">
+                        {dataTierSentence(item.allowed_data_tiers ?? [])}
                       </p>
                     </div>
-
-                    <div className="space-y-2">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {preset.allowed_data_tiers.map((tier) => (
-                          <Tag key={tier}>{tier}</Tag>
-                        ))}
-                      </div>
-                      <div className="truncate font-mono text-xs text-muted-foreground">
-                        {isComingSoon
-                          ? preset.interest_requested
-                            ? "Requested ✓"
-                            : "Not available yet"
-                          : preset.base_url || "Harness provider default"}
-                      </div>
-                    </div>
-                  </button>
+                    {item.interest_requested ? (
+                      <Tag>You asked for this</Tag>
+                    ) : (
+                      item.interest_tier && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={interestMutation.isPending}
+                          onClick={() => interestMutation.mutate(item.interest_tier!)}
+                        >
+                          I want this
+                        </Button>
+                      )
+                    )}
+                  </li>
                 );
               })}
-            </div>
-
-            {/* Inline Preset Configuration / Coming Soon Panel */}
-            {selectedPreset && selectedPreset.status === "coming_soon" ? (
-              <div
-                data-testid="preset-coming-soon-panel"
-                className="space-y-4 rounded-xl border border-dashed border-border bg-muted/20 p-5"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-sm font-semibold text-foreground">
-                        {selectedPreset.label}
-                      </h3>
-                      <Tag>
-                        Coming Soon
-                      </Tag>
-                    </div>
-                    <p className="max-w-2xl text-xs leading-relaxed text-muted-foreground">
-                      {selectedPreset.notes}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      No email, project details, or free text are collected —
-                      clicking only increments an anonymous count for this tier
-                      when telemetry is active in{" "}
-                      <Link
-                        to="/settings?tab=privacy"
-                        className="font-medium text-primary hover:underline"
-                      >
-                        Settings → Privacy
-                      </Link>
-                      .
-                    </p>
-                  </div>
-
-                  {selectedPreset.interest_tier && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={
-                        selectedPreset.interest_requested ? "outline" : "default"
-                      }
-                      disabled={
-                        Boolean(selectedPreset.interest_requested) ||
-                        interestMutation.isPending
-                      }
-                      data-testid={`request-interest-${selectedPreset.interest_tier}`}
-                      onClick={() =>
-                        selectedPreset.interest_tier &&
-                        interestMutation.mutate(selectedPreset.interest_tier)
-                      }
-                    >
-                      {selectedPreset.interest_requested ? (
-                        <>
-                          <Check className="h-3.5 w-3.5 text-status-healthy" />
-                          Requested
-                        </>
-                      ) : selectedPreset.interest_tier === "hipaa_baa" ? (
-                        "Request HIPAA/BAA Endpoint"
-                      ) : (
-                        "Request ZDR Endpoint"
-                      )}
-                    </Button>
-                  )}
-                </div>
-
-                {lastInterestNote && (
-                  <p className="rounded-lg border border-border bg-background px-3 py-2 text-xs text-muted-foreground">
-                    {lastInterestNote}{" "}
-                    <Link
-                      to="/settings?tab=privacy"
-                      className="font-medium text-primary hover:underline"
-                    >
-                      Open Privacy settings
-                    </Link>
-                  </p>
-                )}
-              </div>
-            ) : selectedPreset ? (
-              <div
-                data-testid="preset-config-panel"
-                className="space-y-4 rounded-xl border border-border bg-muted/20 p-5"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-3">
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-sm font-semibold text-foreground">
-                        {selectedPreset.label}
-                      </h3>
-                      {selectedPreset.id === activePresetId ? (
-                        <Status tone="success">
-                          Active Preset
-                        </Status>
-                      ) : (
-                        <Tag className="text-primary">
-                          Editing
-                        </Tag>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                      <span className="text-xs text-muted-foreground">
-                        Allowed data tiers:
-                      </span>
-                      {selectedPreset.allowed_data_tiers.map((tier) => (
-                        <Tag key={tier}>{tier}</Tag>
-                      ))}
-                      <InfoTooltip
-                        title="HIPAA & PHI Data Tier Rules"
-                        content={
-                          <div className="space-y-1">
-                            <div>
-                              <strong className="text-popover-foreground">
-                                public:
-                              </strong>{" "}
-                              Safe for any cloud or local model.
-                            </div>
-                            <div>
-                              <strong className="text-popover-foreground">
-                                deidentified:
-                              </strong>{" "}
-                              Allowed on local or zero-data-retention (ZDR)
-                              endpoints.
-                            </div>
-                            <div>
-                              <strong className="text-popover-foreground">
-                                restricted-phi:
-                              </strong>{" "}
-                              Only allowed on local-only workstations or
-                              verified executed HIPAA/BAA endpoints. Never send
-                              PHI to standard cloud APIs.
-                            </div>
-                          </div>
-                        }
-                        side="top"
-                      />
-                    </div>
-                  </div>
-
-                  <AgentPromptButton
-                    prompt={agentPrompts.configureModelPreset(
-                      selectedPreset.label,
-                      selectedPreset.tier,
-                      effectiveUrl || "(provider default)"
-                    )}
-                    label="Ask Agent to Configure"
-                    testId="ask-agent-configure-preset"
-                  />
-                </div>
-
-                {/* Base URL Editor */}
-                <div className="space-y-1.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label
-                      htmlFor="model-preset-base-url"
-                      className="text-xs font-medium text-muted-foreground"
-                    >
-                      Endpoint Base URL
-                    </label>
-                    {selectedPreset.default_base_url &&
-                      baseUrlInput !== selectedPreset.default_base_url && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setBaseUrlInput(selectedPreset.default_base_url)
-                          }
-                          className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-                        >
-                          <RotateCcw className="h-3 w-3" />
-                          Reset to default
-                        </button>
-                      )}
-                  </div>
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                    <input
-                      id="model-preset-base-url"
-                      type="text"
-                      value={baseUrlInput}
-                      onChange={(e) => setBaseUrlInput(e.target.value)}
-                      placeholder={
-                        selectedPreset.default_base_url ||
-                        "Leave blank for direct provider key (e.g. Anthropic / OpenAI)"
-                      }
-                      className="h-9 flex-1 rounded-md border border-input bg-background px-3 font-mono text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    />
-                    <Button
-                      type="button"
-                      size="sm"
-                      disabled={savePresetMutation.isPending}
-                      onClick={handleSavePreset}
-                      className="h-9 shrink-0"
-                    >
-                      {savePresetMutation.isPending
-                        ? "Saving…"
-                        : "Save & Set Active Preset"}
-                    </Button>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    Saved per preset in Studio preferences. API keys remain in
-                    your harness environment or the Secrets Vault — never stored
-                    here.
-                  </p>
-                </div>
-
-                {/* Copyable Harness Env / Config Snippet */}
-                <div className="space-y-2 border-t border-border pt-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div
-                      role="group"
-                      aria-label="Snippet format"
-                      className="inline-flex rounded-md border border-border bg-background p-0.5 text-xs"
-                    >
-                      <button
-                        type="button"
-                        aria-pressed={snippetFormat === "env"}
-                        onClick={() => setSnippetFormat("env")}
-                        className={cn(
-                          "rounded px-2.5 py-1 font-medium transition-colors",
-                          snippetFormat === "env"
-                            ? "bg-muted text-foreground"
-                            : "text-muted-foreground hover:text-foreground"
-                        )}
-                      >
-                        Shell Env Export
-                      </button>
-                      <button
-                        type="button"
-                        aria-pressed={snippetFormat === "opencode"}
-                        onClick={() => setSnippetFormat("opencode")}
-                        className={cn(
-                          "rounded px-2.5 py-1 font-medium transition-colors",
-                          snippetFormat === "opencode"
-                            ? "bg-muted text-foreground"
-                            : "text-muted-foreground hover:text-foreground"
-                        )}
-                      >
-                        OpenCode Provider JSON
-                      </button>
-                    </div>
-
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => void handleCopySnippet()}
-                      className="h-7 gap-1.5 text-xs"
-                    >
-                      {copiedSnippet ? (
-                        <>
-                          <Check className="h-3 w-3 text-status-healthy" />
-                          Copied
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-3 w-3" />
-                          Copy Snippet
-                        </>
-                      )}
-                    </Button>
-                  </div>
-
-                  <pre className="overflow-x-auto rounded-lg border border-border bg-background p-3 font-mono text-xs text-foreground">
-                    {renderedSnippet}
-                  </pre>
-                </div>
-              </div>
-            ) : null}
-          </>
-        )}
-      </CardContent>
-    </Card>
+            </ul>
+            <p className="text-sm text-muted-foreground">
+              Pressing it adds one to an anonymous count, if you share usage
+              data.{" "}
+              <Link to="/settings?tab=privacy" className={factLinkClass}>
+                Privacy
+              </Link>
+            </p>
+          </div>
+        </Fold>
+      )}
+    </div>
   );
 }

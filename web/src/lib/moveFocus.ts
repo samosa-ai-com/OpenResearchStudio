@@ -44,7 +44,7 @@ export function moveFocus(
 /** For role="tablist" and role="radiogroup": the arrow keys move to the next choice and pick it. */
 export function moveAndSelect(event: KeyboardEvent<HTMLElement>) {
   const { target, currentTarget } = event;
-  // Help tips inside the group keep their own keys.
+  // Other controls inside the group keep their own keys.
   if (!(target instanceof Element) || !target.matches('[role="tab"], [role="radio"]')) return;
   const axis = currentTarget.getAttribute("role") === "radiogroup" ? "both" : "horizontal";
   const before = document.activeElement;

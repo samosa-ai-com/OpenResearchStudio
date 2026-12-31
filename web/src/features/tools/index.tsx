@@ -1,611 +1,262 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, Eye, Search, Sparkles, X } from "lucide-react";
-import { api, ApiClientError } from "@/lib/api";
-import { Status } from "@/components/ui/status";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Link } from "react-router-dom";
+import { Empty, LoadError, SearchBox } from "@/components/ui/listParts";
 import { Skeleton } from "@/components/ui/skeleton";
+import { factLinkClass } from "@/components/ui/status";
 import { pushToast } from "@/components/ui/toast";
+import { sortRoles } from "@/features/clients/roles";
+import { selectClass } from "@/features/studio/pipeline/Field";
+import { api } from "@/lib/api";
+import { plural } from "@/lib/labels";
 import { moveAndSelect } from "@/lib/moveFocus";
 import { cn } from "@/lib/utils";
-import { CatalogList } from "./CatalogList";
-import { ToolDetailPanel } from "./ToolDetailPanel";
+import {
+  catalogKey,
+  fetchEntries,
+  fetchTotal,
+  withAccess,
+  type Access,
+  type Entry,
+  type EntryKind,
+  type EntryList,
+} from "./entries";
+import { EntryDrawer } from "./EntryDrawer";
+import { EntryGroups } from "./EntryGroups";
 import type {
   AccessRuleBatchReplaceResponse,
   AccessRuleListResponse,
   AgentListResponse,
-  CapabilityType,
-  CatalogTab,
-  PreviewSummaryDTO,
-  PromptCatalogListResponse,
-  ResourceCatalogListResponse,
-  SelectedCatalogItem,
-  ToolCatalogListResponse,
-  UpstreamServerListResponse,
-  VisibilityFilter,
 } from "./types";
 import { buildUpdatedServerRules, formatTokens } from "./utils";
 
+const KINDS: { kind: EntryKind; label: string; noun: (count: number) => string }[] = [
+  { kind: "tool", label: "Tools", noun: (n) => plural(n, "tool") },
+  { kind: "resource", label: "Files and data", noun: (n) => plural(n, "file") },
+  { kind: "prompt", label: "Ready-made prompts", noun: (n) => plural(n, "prompt") },
+];
+
 export default function ToolsPage() {
   const queryClient = useQueryClient();
+  const [kind, setKind] = useState<EntryKind>("tool");
+  const [searchText, setSearchText] = useState("");
+  const [roleId, setRoleId] = useState<string | null>(null);
+  const [access, setAccess] = useState<Access>("all");
+  const [opened, setOpened] = useState<Entry | null>(null);
 
-  const [activeTab, setActiveTab] = useState<CatalogTab>("tools");
-  const [serverFilter, setServerFilter] = useState<string>("");
-  const [searchQuery, setSearchQuery] = useState<string>("");
-  const [previewAgentId, setPreviewAgentId] = useState<string | null>(null);
-  const [visibilityFilter, setVisibilityFilter] =
-    useState<VisibilityFilter>("all");
-  const [selected, setSelected] = useState<SelectedCatalogItem | null>(null);
-  const [togglingKey, setTogglingKey] = useState<string | null>(null);
-
-  const serversQuery = useQuery({
-    queryKey: ["servers"],
-    queryFn: () => api.get<UpstreamServerListResponse>("/api/v1/servers"),
-  });
-
-  const agentsQuery = useQuery({
+  const agentsQ = useQuery({
     queryKey: ["agents"],
     queryFn: () => api.get<AgentListResponse>("/api/v1/agents"),
   });
+  const agents = sortRoles(agentsQ.data?.items ?? []);
+  const severalDevices = new Set(agents.map((agent) => agent.machine_id)).size > 1;
+  const nameOf = (agent: AgentListResponse["items"][number]) =>
+    severalDevices ? `${agent.display_name} on ${agent.machine_display_name}` : agent.display_name;
+  const agent = agents.find((a) => a.id === roleId);
+  const role = agent ? { id: agent.id, name: nameOf(agent) } : null;
 
-  const rulesQuery = useQuery({
-    queryKey: ["rules", previewAgentId],
-    enabled: Boolean(previewAgentId),
+  const rulesQ = useQuery({
+    queryKey: ["rules", roleId],
+    enabled: roleId !== null,
     queryFn: () =>
       api.get<AccessRuleListResponse>("/api/v1/rules", {
-        query: {
-          scope_type: "agent",
-          scope_id: previewAgentId ?? undefined,
-        },
+        query: { scope_type: "agent", scope_id: roleId ?? undefined },
       }),
   });
 
-  const trimmedSearch = searchQuery.trim();
-
-  const toolsQuery = useQuery({
-    queryKey: [
-      "tools",
-      serverFilter,
-      trimmedSearch,
-      previewAgentId,
-      visibilityFilter,
-    ],
-    enabled: activeTab === "tools",
-    queryFn: () =>
-      api.get<ToolCatalogListResponse>("/api/v1/tools", {
-        query: {
-          server_id: serverFilter || undefined,
-          q: trimmedSearch || undefined,
-          preview_agent_id: previewAgentId || undefined,
-          visibility: previewAgentId ? visibilityFilter : undefined,
-          limit: 200,
-        },
-      }),
+  // Files and prompts are rare. Without any there is nothing to switch between.
+  const totalsQ = useQuery({
+    queryKey: ["catalog-totals"],
+    queryFn: async () => {
+      const totals = await Promise.all(KINDS.map((k) => fetchTotal(k.kind)));
+      return Object.fromEntries(KINDS.map((k, i) => [k.kind, totals[i]]));
+    },
   });
+  const kinds = KINDS.filter((k) => k.kind === "tool" || (totalsQ.data?.[k.kind] ?? 0) > 0);
+  const total = totalsQ.data?.[kind] ?? 0;
 
-  const resourcesQuery = useQuery({
-    queryKey: [
-      "resources",
-      serverFilter,
-      trimmedSearch,
-      previewAgentId,
-      visibilityFilter,
-    ],
-    enabled: activeTab === "resources",
-    queryFn: () =>
-      api.get<ResourceCatalogListResponse>("/api/v1/resources", {
-        query: {
-          server_id: serverFilter || undefined,
-          q: trimmedSearch || undefined,
-          preview_agent_id: previewAgentId || undefined,
-          visibility: previewAgentId ? visibilityFilter : undefined,
-          limit: 200,
-        },
-      }),
+  const search = searchText.trim();
+  const listQ = useQuery({
+    queryKey: [...catalogKey(kind), roleId, access, search],
+    queryFn: () => fetchEntries(kind, { search, roleId, access }),
+    // While typing, keep what is there until the next answer comes.
+    placeholderData: (previous, query) =>
+      query?.queryKey[1] === kind && query.queryKey[2] === roleId ? previous : undefined,
   });
+  const list = listQ.data;
 
-  const promptsQuery = useQuery({
-    queryKey: [
-      "prompts",
-      serverFilter,
-      trimmedSearch,
-      previewAgentId,
-      visibilityFilter,
-    ],
-    enabled: activeTab === "prompts",
-    queryFn: () =>
-      api.get<PromptCatalogListResponse>("/api/v1/prompts", {
-        query: {
-          server_id: serverFilter || undefined,
-          q: trimmedSearch || undefined,
-          preview_agent_id: previewAgentId || undefined,
-          visibility: previewAgentId ? visibilityFilter : undefined,
-          limit: 200,
-        },
+  const allowM = useMutation({
+    mutationFn: ({ entry, allowed }: { entry: Entry; allowed: boolean }) =>
+      api.put<AccessRuleBatchReplaceResponse>(`/api/v1/rules/agent/${roleId}`, {
+        server_id: entry.serverId,
+        expected_policy_version: rulesQ.data?.policy_version ?? list?.summary?.policy_version,
+        rules: buildUpdatedServerRules(
+          rulesQ.data?.items ?? [],
+          entry.serverId,
+          entry.kind,
+          entry.name,
+          allowed
+        ),
       }),
-  });
-
-  const toggleRuleMutation = useMutation({
-    mutationFn: async (vars: {
-      agentId: string;
-      serverId: string;
-      capabilityType: CapabilityType;
-      targetPattern: string;
-      displayName: string;
-      nextAllowed: boolean;
-    }) => {
-      const existingRules = rulesQuery.data?.items ?? [];
-      const updatedServerRules = buildUpdatedServerRules(
-        existingRules,
-        vars.serverId,
-        vars.capabilityType,
-        vars.targetPattern,
-        vars.nextAllowed
+    onMutate: async ({ entry, allowed }) => {
+      const queryKey = [...catalogKey(entry.kind), roleId];
+      await queryClient.cancelQueries({ queryKey });
+      const before = queryClient.getQueriesData<EntryList>({ queryKey });
+      queryClient.setQueriesData<EntryList>(
+        { queryKey },
+        (now) => now && withAccess(now, entry, allowed)
       );
-      const expectedVersion =
-        rulesQuery.data?.policy_version ??
-        activePreviewSummary?.policy_version ??
-        undefined;
-
-      return api.put<AccessRuleBatchReplaceResponse>(
-        `/api/v1/rules/agent/${vars.agentId}`,
-        {
-          server_id: vars.serverId,
-          expected_policy_version: expectedVersion,
-          rules: updatedServerRules,
-        }
-      );
+      return before;
     },
-    onMutate: async (vars) => {
-      const key = `${vars.capabilityType}:${vars.serverId}:${vars.targetPattern}`;
-      setTogglingKey(key);
-
-      await Promise.all([
-        queryClient.cancelQueries({ queryKey: ["tools"] }),
-        queryClient.cancelQueries({ queryKey: ["resources"] }),
-        queryClient.cancelQueries({ queryKey: ["prompts"] }),
-      ]);
-
-      const previousTools = queryClient.getQueriesData<ToolCatalogListResponse>(
-        { queryKey: ["tools"] }
-      );
-      const previousResources =
-        queryClient.getQueriesData<ResourceCatalogListResponse>({
-          queryKey: ["resources"],
-        });
-      const previousPrompts =
-        queryClient.getQueriesData<PromptCatalogListResponse>({
-          queryKey: ["prompts"],
-        });
-
-      if (vars.capabilityType === "tool") {
-        queryClient.setQueriesData<ToolCatalogListResponse>(
-          { queryKey: ["tools"] },
-          (old) => {
-            if (!old) return old;
-            let delta = 0;
-            const items = old.items.map((t) => {
-              if (
-                t.server_id === vars.serverId &&
-                t.original_name === vars.targetPattern &&
-                t.preview
-              ) {
-                const nextVisible =
-                  !t.preview.locked_by_machine_ceiling && vars.nextAllowed;
-                if (t.preview.visible !== nextVisible) {
-                  delta += nextVisible ? 1 : -1;
-                }
-                return {
-                  ...t,
-                  preview: {
-                    ...t.preview,
-                    agent_allowed: vars.nextAllowed,
-                    visible: nextVisible,
-                  },
-                };
-              }
-              return t;
-            });
-            return {
-              ...old,
-              items,
-              preview_summary: old.preview_summary
-                ? {
-                    ...old.preview_summary,
-                    visible_tools_count: Math.max(
-                      0,
-                      old.preview_summary.visible_tools_count + delta
-                    ),
-                  }
-                : old.preview_summary,
-            };
-          }
-        );
-      } else if (vars.capabilityType === "resource") {
-        queryClient.setQueriesData<ResourceCatalogListResponse>(
-          { queryKey: ["resources"] },
-          (old) => {
-            if (!old) return old;
-            return {
-              ...old,
-              items: old.items.map((r) =>
-                r.server_id === vars.serverId &&
-                r.original_uri === vars.targetPattern &&
-                r.preview
-                  ? {
-                      ...r,
-                      preview: {
-                        ...r.preview,
-                        agent_allowed: vars.nextAllowed,
-                        visible:
-                          !r.preview.locked_by_machine_ceiling &&
-                          vars.nextAllowed,
-                      },
-                    }
-                  : r
-              ),
-            };
-          }
-        );
-      } else if (vars.capabilityType === "prompt") {
-        queryClient.setQueriesData<PromptCatalogListResponse>(
-          { queryKey: ["prompts"] },
-          (old) => {
-            if (!old) return old;
-            return {
-              ...old,
-              items: old.items.map((p) =>
-                p.server_id === vars.serverId &&
-                p.original_name === vars.targetPattern &&
-                p.preview
-                  ? {
-                      ...p,
-                      preview: {
-                        ...p.preview,
-                        agent_allowed: vars.nextAllowed,
-                        visible:
-                          !p.preview.locked_by_machine_ceiling &&
-                          vars.nextAllowed,
-                      },
-                    }
-                  : p
-              ),
-            };
-          }
-        );
-      }
-
-      return { previousTools, previousResources, previousPrompts };
+    onSuccess: (_res, { entry, allowed }) =>
+      pushToast(`${role?.name ?? "The role"} may ${allowed ? "now" : "no longer"} use ${entry.name}`),
+    onError: (err, _vars, before) => {
+      for (const [key, data] of before ?? []) queryClient.setQueryData(key, data);
+      pushToast(`Could not save the change. ${err.message}`, "destructive");
     },
-    onError: (err, _vars, context) => {
-      if (context) {
-        for (const [qk, data] of context.previousTools) {
-          queryClient.setQueryData(qk, data);
-        }
-        for (const [qk, data] of context.previousResources) {
-          queryClient.setQueryData(qk, data);
-        }
-        for (const [qk, data] of context.previousPrompts) {
-          queryClient.setQueryData(qk, data);
-        }
-      }
-      const message =
-        err instanceof ApiClientError
-          ? err.message
-          : "Failed to update agent rule";
-      pushToast(message, "destructive");
-    },
-    onSuccess: (_data, vars) => {
-      pushToast(
-        `${vars.nextAllowed ? "Allowed" : "Denied"} ${vars.displayName}`
-      );
-      void queryClient.invalidateQueries({ queryKey: ["tools"] });
-      void queryClient.invalidateQueries({ queryKey: ["resources"] });
-      void queryClient.invalidateQueries({ queryKey: ["prompts"] });
-      void queryClient.invalidateQueries({
-        queryKey: ["rules", vars.agentId],
-      });
-    },
+    // The next change needs the new version of the rules, so wait for them.
     onSettled: () => {
-      setTogglingKey(null);
+      for (const key of ["catalog", "rules-matrix", "agents"]) {
+        void queryClient.invalidateQueries({ queryKey: [key] });
+      }
+      return queryClient.invalidateQueries({ queryKey: ["rules", roleId] });
     },
   });
 
-  const activeQuery =
-    activeTab === "tools"
-      ? toolsQuery
-      : activeTab === "resources"
-        ? resourcesQuery
-        : promptsQuery;
-
-  const activePreviewSummary: PreviewSummaryDTO | null =
-    activeTab === "tools"
-      ? (toolsQuery.data?.preview_summary ?? null)
-      : activeTab === "resources"
-        ? (resourcesQuery.data?.preview_summary ?? null)
-        : (promptsQuery.data?.preview_summary ?? null);
-
-  const selectedAgent = useMemo(
-    () =>
-      agentsQuery.data?.items.find((a) => a.id === previewAgentId) ?? null,
-    [agentsQuery.data?.items, previewAgentId]
-  );
-
-  // Keep selected item refreshed with latest catalog data (e.g. after quick-toggle)
-  const resolvedSelected = useMemo<SelectedCatalogItem | null>(() => {
-    if (!selected) return null;
-    if (selected.kind === "tool") {
-      const updated = toolsQuery.data?.items.find(
-        (t) => t.exposed_name === selected.item.exposed_name
-      );
-      return updated ? { kind: "tool", item: updated } : selected;
-    }
-    if (selected.kind === "resource") {
-      const updated = resourcesQuery.data?.items.find(
-        (r) => r.exposed_uri === selected.item.exposed_uri
-      );
-      return updated ? { kind: "resource", item: updated } : selected;
-    }
-    const updated = promptsQuery.data?.items.find(
-      (p) => p.exposed_name === selected.item.exposed_name
-    );
-    return updated ? { kind: "prompt", item: updated } : selected;
-  }, [
-    selected,
-    toolsQuery.data?.items,
-    resourcesQuery.data?.items,
-    promptsQuery.data?.items,
-  ]);
-
-  const tools = toolsQuery.data?.items ?? [];
-  const resources = resourcesQuery.data?.items ?? [];
-  const prompts = promptsQuery.data?.items ?? [];
-
-  const activeCount =
-    activeTab === "tools"
-      ? tools.length
-      : activeTab === "resources"
-        ? resources.length
-        : prompts.length;
+  const { noun, label } = KINDS.find((k) => k.kind === kind)!;
+  const summary = kind === "tool" ? list?.summary : null;
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            Tools Catalog
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Inspect discovered MCP capabilities, preview per-agent visibility,
-            and test-invoke tools through the gateway.
-          </p>
-        </div>
-
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <label
-            htmlFor="preview-agent-select"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
-          >
-            <Eye className="h-3.5 w-3.5" />
-            Preview as Agent
-          </label>
-          <select
-            id="preview-agent-select"
-            aria-label="Preview as Agent"
-            value={previewAgentId ?? ""}
-            onChange={(e) => {
-              const next = e.target.value || null;
-              setPreviewAgentId(next);
-              if (!next) {
-                setVisibilityFilter("all");
-              }
-            }}
-            className="h-9 rounded-md border border-border bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-          >
-            <option value="">None (Admin View)</option>
-            {(agentsQuery.data?.items ?? []).map((agent) => (
-              <option key={agent.id} value={agent.id}>
-                {agent.machine_display_name} → {agent.display_name}
-              </option>
-            ))}
-          </select>
-        </div>
+    <div className="space-y-6">
+      <div className="space-y-2">
+        <h1 className="text-2xl font-semibold tracking-tight">Tools Catalog</h1>
+        <p className="text-sm text-muted-foreground">
+          The tools that your servers offer. Open one to read about it or try it.
+        </p>
       </div>
 
-      {previewAgentId && (
-        <div
-          data-testid="preview-summary-bar"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-2.5 text-sm"
-        >
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-muted-foreground">Viewing as:</span>
-            <span className="font-medium text-foreground">
-              {activePreviewSummary
-                ? `${activePreviewSummary.machine_display_name} → ${activePreviewSummary.agent_display_name}`
-                : selectedAgent
-                  ? `${selectedAgent.machine_display_name} → ${selectedAgent.display_name}`
-                  : "—"}
-            </span>
-            {activePreviewSummary?.lazy_bm25_recommended && (
-              <Status tone="warning">
-                <Sparkles className="h-3 w-3" />
-                Lazy BM25 recommended
-              </Status>
+      {totalsQ.data && Object.values(totalsQ.data).every((n) => n === 0) ? (
+        <Empty title="No tools yet">
+          <p className="text-sm text-muted-foreground">
+            They appear here once a server in{" "}
+            <Link to="/servers" className={factLinkClass}>
+              Upstream Tools
+            </Link>{" "}
+            has started.
+          </p>
+        </Empty>
+      ) : (
+        <>
+          {kinds.length > 1 && (
+            <div
+              role="tablist"
+              aria-label="What to show"
+              onKeyDown={moveAndSelect}
+              className="flex gap-1 overflow-x-auto border-b border-border"
+            >
+              {kinds.map((k) => (
+                <button
+                  key={k.kind}
+                  type="button"
+                  role="tab"
+                  aria-selected={kind === k.kind}
+                  tabIndex={kind === k.kind ? 0 : -1}
+                  onClick={() => setKind(k.kind)}
+                  className={cn(
+                    "-mb-px shrink-0 border-b-2 px-4 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                    kind === k.kind
+                      ? "border-primary text-foreground"
+                      : "border-transparent text-muted-foreground hover:border-border hover:text-foreground"
+                  )}
+                >
+                  {k.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-3">
+            <SearchBox
+              value={searchText}
+              onChange={setSearchText}
+              label={`Search ${label.toLowerCase()}`}
+            />
+            <select
+              aria-label="Role"
+              value={roleId ?? ""}
+              onChange={(e) => {
+                setRoleId(e.target.value || null);
+                setAccess("all");
+              }}
+              className={cn(selectClass, "w-auto max-w-full")}
+            >
+              <option value="">For all roles</option>
+              {agents.map((a) => (
+                <option key={a.id} value={a.id}>
+                  For {nameOf(a)}
+                </option>
+              ))}
+            </select>
+            {role && (
+              <select
+                aria-label="Allowed or not"
+                value={access}
+                onChange={(e) => setAccess(e.target.value as Access)}
+                className={cn(selectClass, "w-auto")}
+              >
+                <option value="all">Allowed or not</option>
+                <option value="visible">Allowed</option>
+                <option value="hidden">Not allowed</option>
+              </select>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 font-mono text-xs text-muted-foreground">
-            <span>
-              {activePreviewSummary
-                ? `${activePreviewSummary.visible_tools_count} of ${activePreviewSummary.total_tools_count} tools visible`
-                : "— tools visible"}
-            </span>
-            <span>·</span>
-            <span>
-              {activePreviewSummary
-                ? `${formatTokens(activePreviewSummary.estimated_schema_tokens)} schema tokens`
-                : "— schema tokens"}
-            </span>
-          </div>
-        </div>
+          {role && summary && (
+            <p data-testid="preview-summary-bar" className="text-sm text-muted-foreground">
+              {role.name} may use {summary.visible_tools_count} of{" "}
+              {plural(summary.total_tools_count, "tool")}.
+              {summary.estimated_schema_tokens > 0 &&
+                ` Their descriptions fill ${formatTokens(summary.estimated_schema_tokens)} tokens of each chat.`}
+              {summary.lazy_bm25_recommended &&
+                " That is a lot. In Access & Roles you can let this role search for tools instead."}
+            </p>
+          )}
+
+          {listQ.isLoading ? (
+            <Skeleton className="h-64 w-full" />
+          ) : listQ.isError ? (
+            <LoadError
+              what="the catalog"
+              error={listQ.error}
+              onRetry={() => void listQ.refetch()}
+            />
+          ) : !list || list.entries.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              {search ? `Nothing matches "${search}".` : "Nothing to show."}
+            </p>
+          ) : (
+            <>
+              <EntryGroups
+                entries={list.entries}
+                showAll={search !== "" || access !== "all" || total <= 10}
+                noun={noun}
+                // Saving replaces all rules of a server, so the present ones have to be known.
+                busy={allowM.isPending || rulesQ.isFetching || !rulesQ.data}
+                onOpen={setOpened}
+                onAllow={role ? (entry, allowed) => allowM.mutate({ entry, allowed }) : undefined}
+              />
+              {list.total > list.entries.length && (
+                <p className="text-sm text-muted-foreground">
+                  These are the first {list.entries.length} of {list.total}. Search to find the
+                  others.
+                </p>
+              )}
+            </>
+          )}
+        </>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div
-          role="tablist" onKeyDown={moveAndSelect}
-          aria-label="Capability type"
-          className="inline-flex rounded-md border border-border bg-muted/40 p-0.5"
-        >
-          {(
-            [
-              { id: "tools", label: "Tools" },
-              { id: "resources", label: "Resources" },
-              { id: "prompts", label: "Prompts" },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              role="tab"
-              type="button"
-              aria-selected={activeTab === tab.id}
-              tabIndex={activeTab === tab.id ? 0 : -1}
-              onClick={() => {
-                setActiveTab(tab.id);
-                setSelected(null);
-              }}
-              className={cn(
-                "rounded px-3 py-1.5 text-xs font-medium transition-colors",
-                activeTab === tab.id
-                  ? "bg-background text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex min-w-0 flex-1 basis-full flex-wrap items-center gap-2 sm:basis-0 sm:justify-end">
-          <div className="relative min-w-[200px] flex-1 sm:max-w-xs">
-            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-            <input
-              type="search"
-              aria-label="Search catalog"
-              placeholder="Search name or description…"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="h-9 w-full rounded-md border border-border bg-background pl-8 pr-8 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                aria-label="Clear search"
-                onClick={() => setSearchQuery("")}
-                className="absolute right-2 top-2.5 text-muted-foreground hover:text-foreground"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </div>
-
-          <select
-            aria-label="Filter by server"
-            value={serverFilter}
-            onChange={(e) => setServerFilter(e.target.value)}
-            className="h-9 rounded-md border border-border bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-          >
-            <option value="">All servers</option>
-            {(serversQuery.data?.items ?? []).map((srv) => (
-              <option key={srv.id} value={srv.id}>
-                {srv.display_name} ({srv.slug})
-              </option>
-            ))}
-          </select>
-
-          {previewAgentId && (
-            <select
-              aria-label="Filter by visibility"
-              value={visibilityFilter}
-              onChange={(e) =>
-                setVisibilityFilter(e.target.value as VisibilityFilter)
-              }
-              className="h-9 rounded-md border border-border bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-            >
-              <option value="all">All visibility</option>
-              <option value="visible">Visible only</option>
-              <option value="hidden">Hidden only</option>
-            </select>
-          )}
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <div className="lg:col-span-6">
-          {activeQuery.isLoading ? (
-            <Card>
-              <CardContent className="space-y-3 p-4">
-                <Skeleton className="h-5 w-1/3" />
-                <Skeleton className="h-14 w-full" />
-                <Skeleton className="h-14 w-full" />
-                <Skeleton className="h-14 w-full" />
-              </CardContent>
-            </Card>
-          ) : activeQuery.isError ? (
-            <Card>
-              <CardContent className="flex items-center justify-between gap-3 p-4 text-sm text-status-failed">
-                <div className="flex items-center gap-2">
-                  <AlertCircle className="h-4 w-4 shrink-0" />
-                  <span>
-                    {activeQuery.error instanceof Error
-                      ? activeQuery.error.message
-                      : "Failed to load catalog."}
-                  </span>
-                </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => void activeQuery.refetch()}
-                >
-                  Retry
-                </Button>
-              </CardContent>
-            </Card>
-          ) : activeCount === 0 ? (
-            <Card>
-              <CardContent className="p-8 text-center text-sm text-muted-foreground">
-                No {activeTab} match your current filters.
-              </CardContent>
-            </Card>
-          ) : (
-            <CatalogList
-              activeTab={activeTab}
-              tools={tools}
-              resources={resources}
-              prompts={prompts}
-              selected={resolvedSelected}
-              onSelect={setSelected}
-              previewAgentId={previewAgentId}
-              togglingKey={togglingKey}
-              onToggleRule={(params) => {
-                if (!previewAgentId) return;
-                toggleRuleMutation.mutate({
-                  agentId: previewAgentId,
-                  ...params,
-                });
-              }}
-            />
-          )}
-        </div>
-
-        <div className="lg:col-span-6">
-          <ToolDetailPanel
-            selected={resolvedSelected}
-            previewAgentId={previewAgentId}
-          />
-        </div>
-      </div>
+      {opened && <EntryDrawer entry={opened} role={role} onClose={() => setOpened(null)} />}
     </div>
   );
 }

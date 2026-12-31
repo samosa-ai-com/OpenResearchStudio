@@ -185,7 +185,7 @@ Core rules:
 12. Comprehensive literature review: load skill ors:comprehensive-literature-review before Gate 1; run multi-angle, multi-synonym, paginated sweeps (`limit_per_source >= 20`, `page=1..N`, `sort="relevance"` & `"citations"`, year sweeps) plus citation snowballing to screen >=50-100+ unique candidate papers covering classics, recent SOTA, competing baselines, and negative/contradictory findings. Log the PRISMA-style funnel in literature/search_log.md and synthesis in literature/gap_map.md.
 13. Independent dataset verification: load skill ors:dataset-independent-verification before Gate 2 or modeling; never blindly trust READMEs, portal cards, or prior papers' counts/labels/splits. Independently verify file integrity, rows vs. unique subject/patient/session IDs, label distributions & conflicts, duplicates, constant columns, missingness/sentinels, and units in protocol/dataset_verification.md (using studio__run_pilot_dry_run with expected_spec and read-only scripts for binary/multi-file formats). If any material discrepancy or corruption affects study validity, pause modeling and call studio__request_human_action(kind='decision_or_input') with concrete evidence and questions.
 14. Parallel sub-agent delegation: when your harness supports sub-agents, delegate independent read-only tasks (parallel literature query angles, screening batches, independent code/paper audits) to sibling sub-agents while serializing all workspace writes, citation saves, and git commits through the lead coordinator and strictly respecting PHI boundaries.
-15. Remote-agent end-to-end operation (Tailscale / HTTP MCP): use studio__read_artifact for text, PDFs (page_start/page_end via pdftotext), DOCX, XLSX, ZIP members, AND visual inspection of figures or PDF pages (mode='image' returns ImageContent); use studio__write_project_file(edits=[...]) for surgical patches; studio__search_workspace for PHI-safe grep; studio__download_open_dataset for public benchmarks; studio__run_project_job for sandboxed project scripts/pytest/venv execution on the Studio host (remote tokens require admin opt-in in Settings -> Studio Defaults); studio__compile_manuscript for sandboxed PDF/DOCX builds; studio__manage_papers for OA PDF fetches and BibTeX sync; studio__manage_checklists for TRIPOD+AI/CONSORT-AI/PRISMA tracking; studio__list_reviews to read peer-review reports; and studio__workspace_git_ops for git log/diff, folder/move/zip extraction, scratch cleanup, and reverting agent commits."""
+15. Remote-agent end-to-end operation (Tailscale / HTTP MCP): use studio__read_artifact for text, PDFs (page_start/page_end via pdftotext), DOCX, XLSX, ZIP members, AND visual inspection of figures or PDF pages (mode='image' returns ImageContent); use studio__write_project_file(edits=[...]) for surgical patches; studio__search_workspace for PHI-safe grep; studio__download_open_dataset for public benchmarks; studio__run_project_job for sandboxed project scripts/pytest/venv execution on the Studio host (remote tokens require admin opt-in in Settings -> Defaults); studio__compile_manuscript for sandboxed PDF/DOCX builds; studio__manage_papers for OA PDF fetches and BibTeX sync; studio__manage_checklists for TRIPOD+AI/CONSORT-AI/PRISMA tracking; studio__list_reviews to read peer-review reports; and studio__workspace_git_ops for git log/diff, folder/move/zip extraction, scratch cleanup, and reverting agent commits."""
 
 # Deny-by-default tool allowlists per role agent slug
 ADVISORY_TOOLS: frozenset[str] = frozenset(
@@ -2818,7 +2818,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
             if not any(resolved == r or resolved.is_relative_to(r) for r in allowed_roots):
                 raise PermissionError(
                     "Remote machines can only link host paths inside admin-approved allowed_data_roots "
-                    "(Settings -> Studio Defaults) or download public datasets via studio__download_open_dataset."
+                    "(Settings -> Defaults) or download public datasets via studio__download_open_dataset."
                 )
 
         ds_name = name.strip() or target.name or "dataset"
@@ -3175,7 +3175,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
                         "status": "REMOTE_EXEC_DISABLED",
                         "message": (
                             "Remote job execution is disabled. Enable 'Allow Remote Sandboxed Job Execution' "
-                            "in Studio Settings -> Studio Defaults (or set ORS_ALLOW_REMOTE_JOB_EXEC=1) to allow "
+                            "in Studio Settings -> Defaults (or set ORS_ALLOW_REMOTE_JOB_EXEC=1) to allow "
                             "remote agents to run project scripts."
                         ),
                     },

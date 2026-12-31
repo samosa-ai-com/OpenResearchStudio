@@ -75,7 +75,7 @@ describe("ActionInboxPage unified state", () => {
     cleanup();
   });
 
-  it("does NOT display 'Inbox clear' when open requests is 0 but pending gates and pivots exist", async () => {
+  it("does not call the inbox empty when open requests is 0 but pending gates and pivots exist", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
@@ -136,7 +136,7 @@ describe("ActionInboxPage unified state", () => {
       expect(screen.getByRole("link", { name: /Add extra baseline/i })).toBeTruthy();
       expect(screen.getByRole("link", { name: /Gate 4/i })).toBeTruthy();
     });
-    expect(screen.queryByText(/Inbox clear/i)).toBeNull();
+    expect(screen.queryByText("Nothing is waiting for you")).toBeNull();
   });
 
   it("renders alert acknowledge/dismiss/resolve controls, keeps PHI non-dismissible, and restores dismissed alerts", async () => {
@@ -252,14 +252,17 @@ describe("ActionInboxPage unified state", () => {
 
     // PHI findings can only be reviewed, never dismissed.
     fireEvent.click(await screen.findByRole("link", { name: /^Clinical Cohort/ }));
-    expect(screen.getByRole("link", { name: "Review PHI Findings" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Dismiss|Acknowledge/ })).toBeNull();
+    expect(screen.getByRole("link", { name: "Check the findings" })).toHaveAttribute(
+      "href",
+      "/projects/study-a/data?dataset=ds-1"
+    );
+    expect(screen.queryByRole("button", { name: /Hide|Dismiss|Acknowledge/ })).toBeNull();
 
     fireEvent.click(screen.getByRole("link", { name: /^Clarify endpoint/ }));
-    expect(screen.getByRole("button", { name: "Resolve Thread" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Dismiss Alert" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Mark as resolved" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Hide this warning" })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("link", { name: /^Files are ahead/ }));
+    fireEvent.click(screen.getByRole("link", { name: /^The files are further along/ }));
     const ackDrift = screen.getByTestId("ack-drift-study-a");
     fireEvent.click(ackDrift);
     await waitFor(() => {
@@ -273,8 +276,8 @@ describe("ActionInboxPage unified state", () => {
       });
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /Resolved \(1\)/i }));
-    const restoreBtn = await screen.findByRole("button", { name: "Restore Alert" });
+    fireEvent.click(screen.getByRole("button", { name: "Done (1)" }));
+    const restoreBtn = await screen.findByRole("button", { name: "Bring back" });
     fireEvent.click(restoreBtn);
     await waitFor(() => {
       const delCall = fetchSpy.mock.calls.find(

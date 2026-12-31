@@ -183,91 +183,137 @@ describe("Dashboard & AppShell (T-M4-02)", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders KPI strip, sparkline, local files notice, topology, and recent calls from mocked overview", async () => {
-    const fetchMock = vi.fn((input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.includes("/api/v1/auth/status")) {
-        return Promise.resolve(jsonResponse(BASE_AUTH_LOOPBACK));
-      }
-      if (url.includes("/readyz")) {
-        return Promise.resolve(jsonResponse(BASE_READYZ));
-      }
-      if (url.includes("/api/v1/overview")) {
-        return Promise.resolve(jsonResponse(BASE_OVERVIEW));
-      }
-      return Promise.resolve(jsonResponse({}, 404));
-    });
-    vi.stubGlobal("fetch", fetchMock);
-
-    renderWithShell("/");
-
-    expect(await screen.findByText("128")).toBeInTheDocument();
-    expect(screen.getByText("4")).toBeInTheDocument();
-    expect(screen.getByText("Gateway Healthy")).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: /24-hour tool calls/i })).toBeInTheDocument();
-    expect(screen.getByText(/Local servers use the files on the studio’s computer/)).toBeInTheDocument();
-    expect(screen.getByText("MacBook Pro")).toBeInTheDocument();
-    expect(screen.getByText("filesystem__read_file")).toBeInTheDocument();
-  });
-
-  it("renders em dash when a KPI field is absent in overview response", async () => {
-    const partialOverview = {
-      ...BASE_OVERVIEW,
-      kpis: {
-        ...BASE_OVERVIEW.kpis,
-        active_sessions: undefined,
-      },
-    };
+  /** Shows the page with a made-up answer. Returns the calls that change something. */
+  function openStatus(overview: unknown = BASE_OVERVIEW, extra: Record<string, unknown> = {}) {
+    const posts: string[] = [];
     vi.stubGlobal(
       "fetch",
-      vi.fn((input: RequestInfo | URL) => {
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
-        if (url.includes("/api/v1/auth/status")) {
-          return Promise.resolve(jsonResponse(BASE_AUTH_LOOPBACK));
-        }
-        if (url.includes("/readyz")) {
-          return Promise.resolve(jsonResponse(BASE_READYZ));
-        }
-        if (url.includes("/api/v1/overview")) {
-          return Promise.resolve(jsonResponse(partialOverview));
+        if (init?.method === "POST") posts.push(url);
+        for (const [path, body] of Object.entries({
+          "/api/v1/auth/status": BASE_AUTH_LOOPBACK,
+          "/readyz": BASE_READYZ,
+          "/api/v1/overview": overview,
+          ...extra,
+        })) {
+          if (url.includes(path)) return Promise.resolve(jsonResponse(body));
         }
         return Promise.resolve(jsonResponse({}, 404));
       })
     );
-
     renderWithShell("/");
+    return posts;
+  }
+  const section = (name: string) => screen.findByRole("region", { name });
 
-    expect(await screen.findByText("Active Sessions")).toBeInTheDocument();
-    expect(screen.getByText("—")).toBeInTheDocument();
+  it("starts with what needs a person, in plain words", async () => {
+    const posts = openStatus(BASE_OVERVIEW, { "/api/v1/servers/s2/restart": {} });
+    const needs = await section("Needs attention");
+    const rows = within(needs).getAllByRole("listitem");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveTextContent("GitHub MCP is not working");
+    expect(within(rows[0]).getByRole("link", { name: "Open Upstream Tools" })).toHaveAttribute("href", "/servers");
+    fireEvent.click(within(rows[0]).getByRole("button", { name: "Restart GitHub MCP" }));
+    await waitFor(() => expect(posts.some((url) => url.endsWith("/api/v1/servers/s2/restart"))).toBe(true));
   });
 
-  it("renders attention queue items from unhealthy servers", async () => {
-    const overviewWithDerivedUnhealthy = {
+  it("also finds a broken server that the server did not report, but leaves one alone that was switched off", async () => {
+    const { topology } = BASE_OVERVIEW;
+    openStatus({
+      ...BASE_OVERVIEW,
+      attention_queue: [
+        {
+          kind: "lazy_discovery_recommended",
+          severity: "warning",
+          title: "Cursor IDE sees 55 tools",
+          message: "Switching to lazy_bm25 reduces prompt schema overhead.",
+          target_type: "agent",
+          target_id: "a1",
+          action_hint: "enable_lazy_bm25",
+        },
+      ],
+      topology: {
+        ...topology,
+        servers: [
+          { ...topology.servers[0], enabled: false, health_state: "disabled" },
+          { ...topology.servers[1], health_state: "degraded" },
+        ],
+      },
+    });
+    const rows = within(await section("Needs attention")).getAllByRole("listitem");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent("Cursor IDE gets many tools at once");
+    expect(rows[0]).toHaveTextContent('It works better when it searches for them. Choose that in the settings of the role.');
+    expect(within(rows[0]).getByRole("link", { name: "Open Access & Roles" })).toHaveAttribute("href", "/clients");
+    expect(rows[1]).toHaveTextContent("GitHub MCP is unstable");
+    expect(screen.queryByText(/bm25/)).not.toBeInTheDocument();
+  });
+
+  it("says one short thing when all is well", async () => {
+    openStatus({
       ...BASE_OVERVIEW,
       attention_queue: [],
-    };
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((input: RequestInfo | URL) => {
-        const url = String(input);
-        if (url.includes("/api/v1/auth/status")) {
-          return Promise.resolve(jsonResponse(BASE_AUTH_LOOPBACK));
-        }
-        if (url.includes("/readyz")) {
-          return Promise.resolve(jsonResponse(BASE_READYZ));
-        }
-        if (url.includes("/api/v1/overview")) {
-          return Promise.resolve(jsonResponse(overviewWithDerivedUnhealthy));
-        }
-        return Promise.resolve(jsonResponse({}, 404));
-      })
-    );
+      topology: { ...BASE_OVERVIEW.topology, servers: [BASE_OVERVIEW.topology.servers[0]] },
+    });
+    expect(await screen.findByText("Nothing needs you here.")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Needs attention" })).not.toBeInTheDocument();
+  });
 
-    renderWithShell("/");
+  it("sums up a day in words and does not invent missing numbers", async () => {
+    openStatus({ ...BASE_OVERVIEW, kpis: { ...BASE_OVERVIEW.kpis, active_sessions: undefined } });
+    const day = await section("Last 24 hours");
+    expect(day).toHaveTextContent("128 calls, 3 failed, 1 refused");
+    expect(within(day).getByRole("img", { name: "Calls per hour in the last 24 hours" })).toBeInTheDocument();
+    expect(screen.getByText("3 servers on, 2 running")).toBeInTheDocument();
+    expect(screen.queryByText(/open connection/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/undefined|NaN|—/)).not.toBeInTheDocument();
+  });
 
-    expect(await screen.findByText("GitHub MCP (github-mcp)")).toBeInTheDocument();
-    expect(screen.getByText("Upstream server health is failed.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Restart/i })).toBeInTheDocument();
+  it("lists who can use what, without having to hover", async () => {
+    openStatus();
+    const who = (await screen.findByText("Who can use what", { selector: "summary" })).closest("details")!;
+    expect(who).not.toHaveAttribute("open");
+    expect(within(who).getByText("Cursor IDE").closest("li")).toHaveTextContent("Local Filesystem (8 tools)");
+    expect(who).toHaveTextContent("MacBook Pro");
+  });
+
+  it("lists recent calls and marks only the ones that went wrong", async () => {
+    const call = BASE_OVERVIEW.recent_calls[0];
+    openStatus({
+      ...BASE_OVERVIEW,
+      recent_calls: [
+        call,
+        { ...call, id: 102, tool_name: "write_file", status: "denied" },
+        { ...call, id: 103, tool_name: "list_dir", status: "timeout", actor_type: "admin_playground", agent_display_name: null, machine_display_name: null },
+      ],
+    });
+    const rows = within(await section("Recent calls")).getAllByRole("listitem");
+    expect(rows[0]).toHaveTextContent("read_file");
+    expect(rows[0]).toHaveTextContent("Local Filesystem");
+    expect(rows[0]).toHaveTextContent("Cursor IDE on MacBook Pro");
+    expect(rows[0]).not.toHaveTextContent(/\bok\b/i);
+    expect(rows[1]).toHaveTextContent("Refused");
+    expect(rows[2]).toHaveTextContent("Took too long");
+    expect(rows[2]).toHaveTextContent("You, in Tools Catalog");
+    expect(screen.getByRole("link", { name: "All calls" })).toHaveAttribute("href", "/logs");
+  });
+
+  it("shows what the studio's computer has left", async () => {
+    openStatus(BASE_OVERVIEW, {
+      "/api/v1/studio/hub/host-resources": {
+        cpu_cores_logical: 8,
+        ram_free_gb: 12.3,
+        ram_total_gb: 32,
+        gpus: [],
+        disks: [{ path: "/data/ors", free_gb: 100, total_gb: 500 }],
+      },
+    });
+    const computer = await section("The studio's computer");
+    await waitFor(() => expect(computer).toHaveTextContent("8 processors"));
+    expect(computer).toHaveTextContent("12.3 of 32 GB memory free");
+    expect(computer).toHaveTextContent("100 GB disk space free");
+    expect(computer).toHaveTextContent("Servers that read files use the files here, not those on an agent's own computer.");
   });
 
   it("renders Admin Login gate when unauthenticated and surfaces rate-limit error", async () => {
