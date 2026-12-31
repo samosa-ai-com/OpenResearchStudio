@@ -27,6 +27,7 @@ import {
 import { ServerFormDrawer } from "./ServerFormDrawer";
 import { ServersTable } from "./ServersTable";
 import { StderrDrawer } from "./StderrDrawer";
+import { useDialog } from "@/lib/useDialog";
 import {
   extractApiValidationErrors,
   type ServerTestRequestDTO,
@@ -59,6 +60,10 @@ export default function ServersPage() {
   const [testingServer, setTestingServer] = useState<UpstreamServerDTO | null>(
     null
   );
+  const testerDialogRef = useDialog({
+    open: Boolean(testingServer),
+    onClose: () => setTestingServer(null),
+  });
   const [rowTestResult, setRowTestResult] =
     useState<ServerTestResponseDTO | null>(null);
   const [rowTestError, setRowTestError] = useState<string | null>(null);
@@ -578,10 +583,15 @@ export default function ServersPage() {
       {/* Row 4-Stage Live Tester Modal */}
       {testingServer && (
         <div
+          ref={testerDialogRef}
+          tabIndex={-1}
           role="dialog"
           aria-modal="true"
           aria-label={`4-Stage Live Test for ${testingServer.display_name}`}
-          className="fixed inset-0 z-40 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs"
+          className="focus:outline-none fixed inset-0 z-40 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setTestingServer(null);
+          }}
         >
           <div className="w-full max-w-2xl rounded-xl border border-border bg-card p-5 text-card-foreground shadow-2xl">
             <div className="mb-4 flex items-center justify-between">

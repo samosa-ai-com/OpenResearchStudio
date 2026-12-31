@@ -35,7 +35,9 @@ import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { plural } from "@/lib/labels";
+import { askToDiscard } from "@/components/ui/ask";
 import { pushToast } from "@/components/ui/toast";
+import { useDialog } from "@/lib/useDialog";
 import { cn } from "@/lib/utils";
 import { agentPrompts } from "./agentPrompts";
 import { LocalFsBrowserModal } from "./LocalFsBrowserModal";
@@ -194,18 +196,6 @@ export default function DataOrganizerPage() {
     setChoiceProject(slug ?? "");
   }, [slug]);
 
-  useEffect(() => {
-    if (!pendingLocal) return;
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        event.stopPropagation();
-        setPendingLocal(null);
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [pendingLocal]);
-
   const projectsQ = useQuery({
     queryKey: ["studio", "projects"],
     queryFn: () => studioApi.get<{ projects: ProjectSummary[] }>("/projects"),
@@ -264,6 +254,13 @@ export default function DataOrganizerPage() {
       void qc.invalidateQueries({ queryKey: ["studio", "projects"] });
     },
     onError: (e: Error) => pushToast(e.message, "destructive"),
+  });
+
+  const importDialogRef = useDialog({
+    open: Boolean(pendingLocal),
+    onClose: () => setPendingLocal(null),
+    closeOnEscape: !ingestLocalM.isPending,
+    confirmDiscard: askToDiscard,
   });
 
   const moveM = useMutation({
@@ -1591,10 +1588,12 @@ export default function DataOrganizerPage() {
         typeof document !== "undefined" &&
         createPortal(
           <div
+            ref={importDialogRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-label="Configure workstation dataset import"
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
+            className="focus:outline-none fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
             onClick={(e) => {
               if (e.target === e.currentTarget && !ingestLocalM.isPending) {
                 setPendingLocal(null);

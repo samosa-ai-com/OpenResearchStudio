@@ -1,10 +1,11 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { QueryClientContext } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, Lock, ShieldCheck } from "lucide-react";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import { Status } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { pushToast } from "@/components/ui/toast";
+import { useDialog } from "@/lib/useDialog";
 import { studioApi } from "@/features/studio/studioApi";
 
 export interface TelemetrySchemaProp {
@@ -59,7 +60,6 @@ interface FirstRunPrivacyDialogProps {
 
 export function FirstRunPrivacyDialog({ enabled }: FirstRunPrivacyDialogProps) {
   const queryClient = useContext(QueryClientContext);
-  const dialogRef = useRef<HTMLDivElement | null>(null);
   const [status, setStatus] = useState<TelemetryStatusResponse | null>(null);
   const [saving, setSaving] = useState(false);
   const [shareUsage, setShareUsage] = useState(true);
@@ -86,55 +86,8 @@ export function FirstRunPrivacyDialog({ enabled }: FirstRunPrivacyDialogProps) {
 
   const isVisible = Boolean(enabled && status && status.terms_accepted === false);
 
-  useEffect(() => {
-    if (!isVisible) return;
-    const container = dialogRef.current;
-    if (!container) return;
-
-    const previouslyFocused =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-
-    const getFocusable = () =>
-      Array.from(
-        container.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
-        )
-      );
-
-    const initial = getFocusable()[0];
-    if (initial) {
-      initial.focus();
-    } else {
-      container.focus();
-    }
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Tab") return;
-      const focusable = getFocusable();
-      if (focusable.length === 0) {
-        event.preventDefault();
-        return;
-      }
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      } else if (!container.contains(document.activeElement)) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("keydown", handleKeyDown);
-      previouslyFocused?.focus();
-    };
-  }, [isVisible]);
+  // Terms need an answer, so there is nothing for Escape to close.
+  const dialogRef = useDialog({ open: isVisible, onClose: () => {}, closeOnEscape: false });
 
   async function handleAccept(telemetryEnabled: boolean) {
     setSaving(true);
@@ -173,15 +126,15 @@ export function FirstRunPrivacyDialog({ enabled }: FirstRunPrivacyDialogProps) {
 
   return (
     <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="first-run-privacy-title"
       data-testid="first-run-privacy-dialog"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]"
     >
       <div
         ref={dialogRef}
         tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="first-run-privacy-title"
         className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-border bg-card p-6 shadow-2xl focus:outline-none"
       >
         <div className="flex items-start gap-3 border-b border-border pb-4">

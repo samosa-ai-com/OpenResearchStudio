@@ -29,6 +29,7 @@ import {
   X,
 } from "lucide-react";
 import { plural } from "@/lib/labels";
+import { useDialog } from "@/lib/useDialog";
 import { cn } from "@/lib/utils";
 import { formatBytes } from "../studioApi";
 import { FileNodeIcon, FolderNodeIcon } from "./FileIcon";
@@ -138,6 +139,10 @@ export function FileTreeSidebar({
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<TreeNode | null>(null);
   const [moveModalNode, setMoveModalNode] = useState<TreeNode | null>(null);
+  const moveDialogRef = useDialog({
+    open: Boolean(moveModalNode),
+    onClose: () => setMoveModalNode(null),
+  });
   const [moveDestDir, setMoveDestDir] = useState("");
   const [dragOverPath, setDragOverPath] = useState<string | null>(null);
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
@@ -978,11 +983,19 @@ export function FileTreeSidebar({
       {/* Move-to Dialog */}
       {moveModalNode &&
         createPortal(
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setMoveModalNode(null);
+            }}
+          >
             <div
+              ref={moveDialogRef}
+              tabIndex={-1}
               role="dialog"
+              aria-modal="true"
               aria-label={`Move ${moveModalNode.name}`}
-              className="w-full max-w-sm rounded-lg border border-border bg-popover p-4 shadow-xl"
+              className="w-full max-w-sm rounded-lg border border-border bg-popover p-4 shadow-xl focus:outline-none"
             >
               <div className="mb-3 flex items-center justify-between">
                 <h2 className="text-sm font-semibold">Move "{moveModalNode.name}"</h2>
@@ -995,10 +1008,15 @@ export function FileTreeSidebar({
                   <X className="h-4 w-4" />
                 </button>
               </div>
-              <label className="mb-1.5 block text-xs text-muted-foreground">
+              <label
+                htmlFor="move-destination"
+                className="mb-1.5 block text-xs text-muted-foreground"
+              >
                 Destination folder
               </label>
               <select
+                id="move-destination"
+                data-autofocus
                 value={moveDestDir}
                 onChange={(e) => setMoveDestDir(e.target.value)}
                 className="mb-4 h-9 w-full rounded-md border border-input bg-background px-2.5 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"

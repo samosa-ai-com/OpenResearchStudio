@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "react-router-dom";
+import { AskViewport } from "@/components/ui/ask";
 import { ToastViewport } from "@/components/ui/toast";
 import { router } from "@/router";
 
@@ -18,6 +19,7 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
       <ToastViewport />
+      <AskViewport />
     </QueryClientProvider>
   );
 }

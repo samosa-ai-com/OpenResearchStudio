@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Maximize2, Minimize2, ShieldCheck, X } from "lucide-react";
+import { useDialog } from "@/lib/useDialog";
 import { cn } from "@/lib/utils";
 
 export const BRIEF_CSP =
@@ -59,14 +60,7 @@ export function HtmlBriefViewer({
 
   const securedHtml = useMemo(() => buildSandboxedBriefHtml(html), [html]);
 
-  useEffect(() => {
-    if (!expanded) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setExpanded(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [expanded]);
+  const dialogRef = useDialog({ open: expanded, onClose: () => setExpanded(false) });
 
   const frame = (isModal: boolean) => (
     <iframe
@@ -112,10 +106,12 @@ export function HtmlBriefViewer({
         typeof document !== "undefined" &&
         createPortal(
           <div
+            ref={dialogRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-label={`Fullscreen brief: ${title}`}
-            className="fixed inset-0 z-50 flex flex-col bg-background/95 backdrop-blur-xs"
+            className="focus:outline-none fixed inset-0 z-50 flex flex-col bg-background/95 backdrop-blur-xs"
           >
             <div className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-4">
               <div className="flex min-w-0 items-center gap-2">

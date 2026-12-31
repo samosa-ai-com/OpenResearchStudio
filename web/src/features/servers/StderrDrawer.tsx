@@ -14,6 +14,7 @@ import {
 import { api } from "@/lib/api";
 import { copyToClipboard } from "@/lib/clipboard";
 import { useSseEvent } from "@/lib/sse";
+import { useDialog } from "@/lib/useDialog";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Tag } from "@/components/ui/status";
@@ -35,17 +36,7 @@ export function StderrDrawer({ server, onClose }: StderrDrawerProps) {
   const [expanded, setExpanded] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
-    if (!server) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [server, onClose]);
+  const dialogRef = useDialog({ open: Boolean(server), onClose });
 
   const stderrQuery = useQuery({
     queryKey: ["server-stderr", server?.id],
@@ -87,10 +78,12 @@ export function StderrDrawer({ server, onClose }: StderrDrawerProps) {
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={`Stderr logs for ${server.display_name}`}
-      className="fixed inset-0 z-40 flex justify-end bg-black/40 backdrop-blur-xs"
+      className="focus:outline-none fixed inset-0 z-40 flex justify-end bg-black/40 backdrop-blur-xs"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

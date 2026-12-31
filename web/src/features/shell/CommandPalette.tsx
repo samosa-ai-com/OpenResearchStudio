@@ -32,6 +32,7 @@ import { pushToast } from "@/components/ui/toast";
 import { studioApi, type ProjectSummary } from "@/features/studio/studioApi";
 import { ApiClientError, api, type ApiSchemas } from "@/lib/api";
 import { humanizeStage } from "@/lib/labels";
+import { useDialog } from "@/lib/useDialog";
 import { formatShortcut, isPrimaryModEvent } from "@/lib/shortcuts";
 
 type UpstreamServerListResponse = ApiSchemas["UpstreamServerListResponse"];
@@ -59,16 +60,14 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
           event.preventDefault();
           onOpenChange(!open);
         }
-      } else if (event.key === "Escape" && open) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        onOpenChange(false);
       }
     }
 
     window.addEventListener("keydown", handleKeyDown, true);
     return () => window.removeEventListener("keydown", handleKeyDown, true);
   }, [enabled, open, onOpenChange]);
+
+  const dialogRef = useDialog({ open, onClose: () => onOpenChange(false) });
 
   const projectsQuery = useQuery({
     queryKey: ["cmdk", "projects"],
@@ -180,7 +179,9 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 px-4 pt-[14vh] backdrop-blur-[1px]"
+      ref={dialogRef}
+      tabIndex={-1}
+      className="focus:outline-none fixed inset-0 z-50 flex items-start justify-center bg-black/50 px-4 pt-[14vh] backdrop-blur-[1px]"
       role="dialog"
       aria-modal="true"
       aria-label="Command palette"
@@ -194,7 +195,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
           <div className="flex items-center gap-2 border-b border-border px-3">
             <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
             <Command.Input
-              autoFocus
+              data-autofocus
               placeholder="Jump to project, studio page, server, tool, or device..."
               className="h-11 w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
             />

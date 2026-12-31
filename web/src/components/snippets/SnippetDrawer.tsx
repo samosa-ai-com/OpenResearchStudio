@@ -1,6 +1,6 @@
-import { useEffect } from "react";
 import { FileCode2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useDialog } from "@/lib/useDialog";
 import { SnippetViewer } from "./SnippetViewer";
 
 export interface SnippetDrawerProps {
@@ -18,25 +18,18 @@ export function SnippetDrawer({
   initialToken,
   title = "Client Config Snippets",
 }: SnippetDrawerProps) {
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        onOpenChange(false);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onOpenChange]);
+  const dialogRef = useDialog({ open: open && Boolean(agentId), onClose: () => onOpenChange(false) });
 
   if (!open || !agentId) return null;
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="fixed inset-0 z-40 flex justify-end bg-black/40 backdrop-blur-xs"
+      className="focus:outline-none fixed inset-0 z-40 flex justify-end bg-black/40 backdrop-blur-xs"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           onOpenChange(false);
@@ -82,25 +75,18 @@ export function SnippetModal({
   initialToken,
   title = "Client Config Snippets",
 }: SnippetDrawerProps) {
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        onOpenChange(false);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onOpenChange]);
+  const dialogRef = useDialog({ open: open && Boolean(agentId), onClose: () => onOpenChange(false) });
 
   if (!open || !agentId) return null;
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+      className="focus:outline-none fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           onOpenChange(false);

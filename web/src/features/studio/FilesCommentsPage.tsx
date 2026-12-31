@@ -7,6 +7,7 @@ import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { plural } from "@/lib/labels";
 import { pushToast } from "@/components/ui/toast";
 import { formatShortcut, isPrimaryModEvent } from "@/lib/shortcuts";
+import { useDialog } from "@/lib/useDialog";
 import { cn } from "@/lib/utils";
 import { agentPrompts } from "./agentPrompts";
 import { CommentsInspector } from "./files/CommentsInspector";
@@ -119,7 +120,6 @@ export default function FilesCommentsPage() {
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [switcherQuery, setSwitcherQuery] = useState("");
   const [switcherIdx, setSwitcherIdx] = useState(0);
-  const switcherInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     return () => {
@@ -163,21 +163,13 @@ export default function FilesCommentsPage() {
         setSwitcherOpen((open) => !open);
         setSwitcherQuery("");
         setSwitcherIdx(0);
-      } else if (e.key === "Escape" && switcherOpen) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        setSwitcherOpen(false);
       }
     }
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [switcherOpen]);
+  }, []);
 
-  useEffect(() => {
-    if (switcherOpen) {
-      window.setTimeout(() => switcherInputRef.current?.focus(), 0);
-    }
-  }, [switcherOpen]);
+  const switcherRef = useDialog({ open: switcherOpen, onClose: () => setSwitcherOpen(false) });
 
   const filesQ = useQuery({
     queryKey: ["studio", "files", slug],
@@ -880,10 +872,12 @@ export default function FilesCommentsPage() {
       {/* Cmd/Ctrl+P Quick File Switcher Overlay */}
       {switcherOpen && (
         <div
+          ref={switcherRef}
+          tabIndex={-1}
           role="dialog"
           aria-modal="true"
           aria-label="Quick file switcher"
-          className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 px-4 pt-[12vh] backdrop-blur-[1px]"
+          className="focus:outline-none fixed inset-0 z-50 flex items-start justify-center bg-black/50 px-4 pt-[12vh] backdrop-blur-[1px]"
           onClick={() => setSwitcherOpen(false)}
         >
           <div
@@ -893,7 +887,8 @@ export default function FilesCommentsPage() {
             <div className="flex items-center gap-2 border-b border-border px-3">
               <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               <input
-                ref={switcherInputRef}
+                data-autofocus
+                aria-label="File name or path"
                 value={switcherQuery}
                 onChange={(e) => {
                   setSwitcherQuery(e.target.value);
@@ -913,9 +908,6 @@ export default function FilesCommentsPage() {
                       selectFile(picked.path);
                       setSwitcherOpen(false);
                     }
-                  } else if (e.key === "Escape") {
-                    e.preventDefault();
-                    setSwitcherOpen(false);
                   }
                 }}
                 placeholder="Type a filename or path to open..."

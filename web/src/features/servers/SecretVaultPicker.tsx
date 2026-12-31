@@ -5,6 +5,8 @@ import { KeyRound, Plus, Search, ShieldCheck, X, Loader2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { pushToast } from "@/components/ui/toast";
+import { useDialog } from "@/lib/useDialog";
+import { askToDiscard } from "@/components/ui/ask";
 import {
   extractApiValidationErrors,
   type SecretListResponseDTO,
@@ -202,6 +204,8 @@ function CreateSecretModal({ onClose, onCreated }: CreateSecretModalProps) {
     },
   });
 
+  const dialogRef = useDialog({ open: true, onClose, confirmDiscard: askToDiscard });
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     e.stopPropagation();
@@ -224,10 +228,12 @@ function CreateSecretModal({ onClose, onCreated }: CreateSecretModalProps) {
 
   return createPortal(
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label="Create Secret"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+      className="focus:outline-none fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
     >
       <div className="w-full max-w-md rounded-xl border border-border bg-card p-5 text-card-foreground shadow-2xl">
         <div className="mb-4 flex items-start justify-between gap-3">
@@ -264,6 +270,7 @@ function CreateSecretModal({ onClose, onCreated }: CreateSecretModalProps) {
             </label>
             <input
               id="vault-secret-name"
+              data-autofocus
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}

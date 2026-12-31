@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Copy, FileText, Maximize2, Minimize2, X } from "lucide-react";
 import { copyToClipboard } from "@/lib/clipboard";
 import { Status } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
+import { useDialog } from "@/lib/useDialog";
 import { cn } from "@/lib/utils";
 import {
   formatTimestamp,
@@ -19,17 +20,7 @@ interface AuditDetailDrawerProps {
 export function AuditDetailDrawer({ entry, onClose }: AuditDetailDrawerProps) {
   const [expanded, setExpanded] = useState(false);
 
-  useEffect(() => {
-    if (!entry) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [entry, onClose]);
+  const dialogRef = useDialog({ open: Boolean(entry), onClose });
 
   if (!entry) return null;
 
@@ -37,10 +28,12 @@ export function AuditDetailDrawer({ entry, onClose }: AuditDetailDrawerProps) {
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={`Audit entry #${entry.id}`}
-      className="fixed inset-0 z-40 flex justify-end bg-black/40 backdrop-blur-xs"
+      className="focus:outline-none fixed inset-0 z-40 flex justify-end bg-black/40 backdrop-blur-xs"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

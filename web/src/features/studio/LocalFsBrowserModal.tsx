@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -17,6 +17,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { moveFocus } from "@/lib/moveFocus";
+import { useDialog } from "@/lib/useDialog";
 import { cn } from "@/lib/utils";
 import { formatBytes, studioApi } from "./studioApi";
 
@@ -171,17 +173,10 @@ export function LocalFsBrowserModal({
     }
   }, [open, initialPath]);
 
-  useEffect(() => {
-    if (!open) return;
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        event.stopPropagation();
-        onClose();
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [open, onClose]);
+  const dialogRef = useDialog({ open, onClose });
+  const listRef = useRef<HTMLTableSectionElement | null>(null);
+  const refocusRef = useRef(false);
+  const [rowStop, setRowStop] = useState<string | null>(null);
 
   const browseQuery = useQuery({
     queryKey: ["studio", "fs-browse", currentPath, showHidden],
@@ -199,6 +194,15 @@ export function LocalFsBrowserModal({
 
   const data = browseQuery.data;
 
+  // Opening a folder removes the row that had the focus, so carry on from the first row of the new one.
+  useEffect(() => {
+    if (browseQuery.isPending || !refocusRef.current) return;
+    refocusRef.current = false;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const firstRow = listRef.current?.querySelector<HTMLElement>("tr");
+    (firstRow ?? dialogRef.current)?.focus();
+  }, [currentPath, browseQuery.isPending, dialogRef]);
+
   const filteredEntries = useMemo(() => {
     const entries = data?.entries ?? [];
     const q = filterText.trim().toLowerCase();
@@ -207,6 +211,7 @@ export function LocalFsBrowserModal({
   }, [data?.entries, filterText]);
 
   const navigateTo = useCallback((nextPath: string) => {
+    refocusRef.current = true;
     setSelectedEntry(null);
     setFilterText("");
     setCurrentPath(nextPath);
@@ -234,13 +239,19 @@ export function LocalFsBrowserModal({
 
   const breadcrumbs = splitBreadcrumbs(data?.currentPath ?? (currentPath || "/"));
   const roots = data?.roots ?? [];
+  // One Tab stop for the whole list; the arrow keys move between rows.
+  const tabStop = filteredEntries.some((entry) => entry.path === rowStop)
+    ? rowStop
+    : filteredEntries[0]?.path;
 
   return createPortal(
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
+      className="focus:outline-none fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -482,7 +493,11 @@ export function LocalFsBrowserModal({
                   </p>
                 </div>
               ) : (
-                <table className="w-full table-fixed border-collapse text-left text-xs">
+                <table
+                  role="grid"
+                  aria-label="Files and folders"
+                  className="w-full table-fixed border-collapse text-left text-xs"
+                >
                   <thead className="sticky top-0 z-10 border-b border-border bg-card/95 backdrop-blur-xs">
                     <tr className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                       <th className="py-2 pl-4 pr-2">Name</th>
@@ -492,13 +507,14 @@ export function LocalFsBrowserModal({
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-border/60">
+                  <tbody ref={listRef} className="divide-y divide-border/60">
                     {filteredEntries.map((entry) => {
                       const isSelected = selectedEntry?.path === entry.path;
                       return (
                         <tr
                           key={entry.path}
-                          tabIndex={0}
+                          tabIndex={entry.path === tabStop ? 0 : -1}
+                          onFocus={() => setRowStop(entry.path)}
                           aria-selected={isSelected}
                           onClick={() => setSelectedEntry(entry)}
                           onDoubleClick={() => {
@@ -514,6 +530,7 @@ export function LocalFsBrowserModal({
                             }
                           }}
                           onKeyDown={(e) => {
+                            if (moveFocus(e, e.currentTarget.parentElement, "tr")) return;
                             if (e.key === "Enter") {
                               e.preventDefault();
                               if (entry.is_dir) {

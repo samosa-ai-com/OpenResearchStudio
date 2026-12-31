@@ -40,6 +40,7 @@ import { formatShortcut, isPrimaryModEvent } from "@/lib/shortcuts";
 import { sseStore, useSseConnectionState, useSseEvent } from "@/lib/sse";
 import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
+import { useDialog } from "@/lib/useDialog";
 import { studioApi, type ProjectSummary } from "@/features/studio/studioApi";
 import {
   activeProjectState,
@@ -169,6 +170,10 @@ export function AppShell() {
   const sseState = useSseConnectionState();
   const queryClient = useQueryClient();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const mobileNavRef = useDialog({
+    open: mobileNavOpen,
+    onClose: () => setMobileNavOpen(false),
+  });
   const [verifiedPulse, setVerifiedPulse] = useState(false);
   const [desktopNavCollapsed, setDesktopNavCollapsed] = useState<boolean>(() => {
     try {
@@ -210,6 +215,17 @@ export function AppShell() {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [toggleDesktopNav]);
+
+  // The phone menu is hidden on wide screens, so it must not stay open behind the scenes.
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const wide = window.matchMedia("(min-width: 768px)");
+    const close = () => {
+      if (wide.matches) setMobileNavOpen(false);
+    };
+    wide.addEventListener("change", close);
+    return () => wide.removeEventListener("change", close);
+  }, [mobileNavOpen]);
 
   const activeProjectSlug = extractProjectSlug(location.pathname);
   const isWorkbenchRoute = /^\/projects\/[^/]+\/files\/?$/.test(location.pathname);
@@ -586,9 +602,16 @@ export function AppShell() {
             className="fixed inset-0 bg-black/50"
             onClick={() => setMobileNavOpen(false)}
           />
-          <aside className="relative z-50 flex w-64 flex-col border-r border-border bg-sidebar shadow-xl">
+          <div
+            ref={mobileNavRef}
+            tabIndex={-1}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menu"
+            className="relative z-50 flex w-64 flex-col border-r border-border bg-sidebar shadow-xl focus:outline-none"
+          >
             {renderNavContent(false)}
-          </aside>
+          </div>
         </div>
       )}
 

@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { AlertCircle, Bot, X } from "lucide-react";
+import { useDialog } from "@/lib/useDialog";
+import { askToDiscard } from "@/components/ui/ask";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
@@ -65,6 +67,8 @@ export function AgentFormModal({
     setError(null);
   }, [open, editingAgent]);
 
+  const dialogRef = useDialog({ open, onClose, confirmDiscard: askToDiscard });
+
   if (!open) return null;
 
   async function handleSubmit(e: React.FormEvent) {
@@ -106,7 +110,9 @@ export function AgentFormModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+      ref={dialogRef}
+      tabIndex={-1}
+      className="focus:outline-none fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-labelledby="agent-form-title"
@@ -150,6 +156,7 @@ export function AgentFormModal({
             </label>
             <input
               id="agent-display-name"
+              data-autofocus
               type="text"
               value={displayName}
               onChange={(e) => {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -17,6 +17,7 @@ import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { agentPrompts } from "./agentPrompts";
+import { useDialog } from "@/lib/useDialog";
 import { studioApi } from "./studioApi";
 
 export interface SkillDetailMeta {
@@ -331,17 +332,7 @@ export function SkillDetailDrawer({
 }: SkillDetailDrawerProps) {
   const [expanded, setExpanded] = useState(false);
 
-  useEffect(() => {
-    if (!open) return;
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        event.stopPropagation();
-        onClose();
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [open, onClose]);
+  const dialogRef = useDialog({ open: open && Boolean(skillId), onClose });
 
   const detailQuery = useQuery({
     queryKey: ["studio", "skill-detail", skillId],
@@ -387,10 +378,12 @@ export function SkillDetailDrawer({
 
   return createPortal(
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={`Skill details: ${meta.name}`}
-      className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-[1px]"
+      className="focus:outline-none fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-[1px]"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

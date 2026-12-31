@@ -13,6 +13,8 @@ import { api } from "@/lib/api";
 import { Status } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { pushToast } from "@/components/ui/toast";
+import { useDialog } from "@/lib/useDialog";
+import { askToDiscard } from "@/components/ui/ask";
 import { cn } from "@/lib/utils";
 import { LiveTesterPanel } from "./LiveTesterPanel";
 import type { McpPresetDTO } from "./RecommendedMcpGallery";
@@ -73,6 +75,7 @@ export function ServerFormDrawer({
 }: ServerFormDrawerProps) {
   const queryClient = useQueryClient();
   const isEdit = Boolean(editingServer);
+  const dialogRef = useDialog({ open, onClose, confirmDiscard: askToDiscard });
 
   const [transport, setTransport] = useState<UpstreamTransport>("stdio");
   const [displayName, setDisplayName] = useState("");
@@ -379,10 +382,12 @@ export function ServerFormDrawer({
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={isEdit ? `Edit ${editingServer?.display_name}` : "Add Upstream Server"}
-      className="fixed inset-0 z-40 flex justify-end bg-black/45 backdrop-blur-xs"
+      className="focus:outline-none fixed inset-0 z-40 flex justify-end bg-black/45 backdrop-blur-xs"
     >
       <div className="flex h-full w-full max-w-2xl flex-col border-l border-border bg-card text-card-foreground shadow-2xl">
         {/* Header */}
