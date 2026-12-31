@@ -8,7 +8,6 @@ import { factLinkClass, Status, Tag } from "@/components/ui/status";
 import {
   describePhaseDrift,
   humanizeAutonomyMode,
-  humanizeGate,
   humanizeStage,
   plural,
 } from "@/lib/labels";
@@ -17,12 +16,10 @@ import { Field } from "../pipeline/Field";
 import { StageBar } from "../pipeline/StageBar";
 import { studioApi, type ProjectSummary } from "../studioApi";
 import { useProjectChange } from "./useProjectChange";
+import type { ProjectWaiting } from "./waiting";
 
+/** Only data that needs care is worth a word in the list. */
 const DATA_TIERS: Record<string, { label: string; about: string }> = {
-  public: {
-    label: "Public data",
-    about: "Cloud and local models may read it.",
-  },
   deidentified: {
     label: "De-identified data",
     about: "Checked for personal details. Local models and cloud services that keep nothing may read it.",
@@ -32,19 +29,6 @@ const DATA_TIERS: Record<string, { label: string; about: string }> = {
     about: "Agents cannot send it out. Only local models or services under a BAA may read it.",
   },
 };
-
-/** "1 task for you, 2 for agents" */
-function describeTasks(p: ProjectSummary): string {
-  const counts: Array<[number, string]> = [
-    [p.pending_human_tasks, "for you"],
-    [p.pending_joint_tasks ?? 0, "to do together"],
-    [p.pending_ai_tasks, "for agents"],
-  ];
-  return counts
-    .filter(([count]) => count > 0)
-    .map(([count, who], idx) => `${idx === 0 ? plural(count, "task") : count} ${who}`)
-    .join(", ");
-}
 
 function EditProject({ project, onClose }: { project: ProjectSummary; onClose: () => void }) {
   const [name, setName] = useState(project.name);
@@ -138,37 +122,55 @@ function DeleteProject({ project, onClose }: { project: ProjectSummary; onClose:
   );
 }
 
-/** What waits for a person in this project, each leading to the place where it is settled. */
-function NextSteps({ project: p, overview }: { project: ProjectSummary; overview: string }) {
-  const drift = p.phase_drift?.out_of_sync && !p.phase_drift.acknowledged ? p.phase_drift : null;
-  const pivots = p.pending_pivots_count ?? 0;
-  const blocked = p.blocked_tasks_count ?? 0;
-  const tasks = describeTasks(p);
-  const link = cn(factLinkClass, "w-fit text-warning");
-  const waiting = p.pending_gate || pivots > 0 || drift || tasks || blocked > 0;
-
+/** The one thing to do first, and how much more there is after it. */
+export function NextStep({ waiting, slug }: { waiting: ProjectWaiting; slug: string | null }) {
+  const { next, more } = waiting;
   return (
-    <div className="flex flex-col gap-1">
-      {p.pending_gate && (
-        <Link to={`${overview}?gate=${encodeURIComponent(p.pending_gate)}`} className={link}>
-          <Status tone="warning">{humanizeGate(p.pending_gate, true)} needs your review</Status>
-        </Link>
-      )}
-      {pivots > 0 && (
-        <Link to={overview} className={link}>
-          <Status tone="warning">{plural(pivots, "study pivot")} to decide</Status>
-        </Link>
-      )}
+    <div className="min-w-0 space-y-1 text-sm">
+      <Link
+        to={`/inbox?id=${encodeURIComponent(next.id)}`}
+        title={next.title}
+        className={cn(factLinkClass, "font-medium text-foreground")}
+      >
+        <span className="line-clamp-2 break-words">{next.title}</span>
+      </Link>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+        {next.blocking ? (
+          <Status tone="danger">Holding up work</Status>
+        ) : (
+          <Status tone="warning">{next.label}</Status>
+        )}
+        {more > 0 && (
+          <Link
+            to={slug ? `/inbox?project=${encodeURIComponent(slug)}` : "/inbox"}
+            className={factLinkClass}
+          >
+            {more} more
+          </Link>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** What is unusual about where the project stands. Nothing when all is as recorded. */
+function StageNote({ project: p, agent }: { project: ProjectSummary; agent?: string }) {
+  const drift = p.phase_drift?.out_of_sync && !p.phase_drift.acknowledged ? p.phase_drift : null;
+  if (!agent && !drift) return null;
+  return (
+    <div className="flex flex-col gap-0.5">
+      {agent && <Status tone="info">{agent}</Status>}
       {drift && (
-        <Link to={overview} className={link} title={describePhaseDrift(drift)}>
+        <Link
+          to={`/projects/${encodeURIComponent(p.slug)}/pipeline`}
+          className={cn(factLinkClass, "w-fit text-warning")}
+          title={describePhaseDrift(drift)}
+        >
           <Status tone="warning">
             {drift.bypassed_gates.length > 0 ? "Gates bypassed" : "Phase behind work"}
           </Status>
         </Link>
       )}
-      {blocked > 0 && <Status tone="danger">{plural(blocked, "task")} blocked</Status>}
-      {tasks && <span className="text-xs text-muted-foreground">{tasks}</span>}
-      {!waiting && <span className="text-xs text-muted-foreground">Nothing is waiting for you</span>}
     </div>
   );
 }
@@ -176,9 +178,14 @@ function NextSteps({ project: p, overview }: { project: ProjectSummary; overview
 export function ProjectRow({
   project: p,
   fieldName,
+  waiting,
+  agent,
 }: {
   project: ProjectSummary;
   fieldName: (id: string) => string;
+  waiting?: ProjectWaiting;
+  /** What an agent is doing in this project right now. */
+  agent?: string;
 }) {
   const [doing, setDoing] = useState<"edit" | "delete" | null>(null);
   const archived = p.workflow_status === "archived";
@@ -204,18 +211,18 @@ export function ProjectRow({
 
   return (
     <li className="py-5">
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-3 md:grid-cols-[minmax(0,1fr)_16rem_auto] md:gap-x-10">
-        <div className="min-w-0 space-y-1.5">
-          <h2 className="break-words text-lg font-semibold leading-snug">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-3 md:grid-cols-[minmax(0,1fr)_17rem_auto] md:gap-x-8 xl:grid-cols-[minmax(0,1fr)_12rem_17rem_auto]">
+        <div className="min-w-0 space-y-1">
+          <h3 className="break-words text-lg font-semibold leading-snug">
             <Link
               to={`${base}/pipeline`}
               className="rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {p.name}
             </Link>
-          </h2>
+          </h3>
           {p.description && (
-            <p className="line-clamp-2 max-w-[65ch] text-sm text-muted-foreground">
+            <p className="line-clamp-2 text-sm text-muted-foreground" title={p.description}>
               {p.description}
             </p>
           )}
@@ -229,11 +236,13 @@ export function ProjectRow({
                 + {fieldName(id)}
               </Tag>
             ))}
-            {p.data_tiers.map((tier) => (
-              <Tag key={tier} title={DATA_TIERS[tier]?.about}>
-                {DATA_TIERS[tier]?.label ?? `${tier} data`}
-              </Tag>
-            ))}
+            {p.data_tiers
+              .filter((tier) => tier !== "public")
+              .map((tier) => (
+                <Tag key={tier} title={DATA_TIERS[tier]?.about}>
+                  {DATA_TIERS[tier]?.label ?? `${tier} data`}
+                </Tag>
+              ))}
             {p.autonomy_mode && p.autonomy_mode !== "supervised" && (
               <Tag>{humanizeAutonomyMode(p.autonomy_mode)}</Tag>
             )}
@@ -247,15 +256,18 @@ export function ProjectRow({
           </div>
         </div>
 
-        <div className="space-y-2 max-md:col-span-2">
-          <StageBar phase={p.current_phase} drift={p.phase_drift} />
-          <p className="text-sm font-medium text-foreground">{humanizeStage(p.current_phase)}</p>
-          <NextSteps project={p} overview={`${base}/pipeline`} />
+        <div className="space-y-3 max-md:col-span-2 xl:contents">
+          <div className="space-y-1.5 max-md:max-w-64">
+            <StageBar phase={p.current_phase} drift={p.phase_drift} />
+            <p className="text-sm text-foreground">{humanizeStage(p.current_phase)}</p>
+            <StageNote project={p} agent={agent} />
+          </div>
+          {waiting && <NextStep waiting={waiting} slug={p.slug} />}
         </div>
 
         <ActionsMenu
           label={`Actions for ${p.name}`}
-          className="-mt-0.5 max-md:col-start-2 max-md:row-start-1"
+          className="-mt-0.5 row-start-1 max-md:col-start-2 md:col-start-3 xl:col-start-4"
           actions={[
             { label: "Edit", Icon: Pencil, onSelect: () => setDoing("edit") },
             {

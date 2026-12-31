@@ -9,14 +9,18 @@ import { STAGE_LABELS } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 import { agentPrompts } from "./agentPrompts";
 import { FALLBACK_DOMAIN_PACKS } from "./domainPackDefaults";
-import { LiveStatusBanner } from "./LiveStatusBanner";
 import { selectClass } from "./pipeline/Field";
 import { CreateProject } from "./projects/CreateProject";
 import { ChooseFields, ChooseFieldsReminder, GetStarted } from "./projects/GetStarted";
-import { ProjectRow } from "./projects/ProjectRow";
+import { NextStep, ProjectRow } from "./projects/ProjectRow";
+import { RecentActivity } from "./projects/RecentActivity";
+import { useWaitingByProject } from "./projects/waiting";
 import { studioApi, type DomainPackInfo, type ProjectSummary } from "./studioApi";
+import { useLiveStudioStatus } from "./useLiveStudioStatus";
 
 const DISMISSED_KEY = "ors.get_started.dismissed";
+/** Up to this many projects are quicker to look through than to search. */
+const EASY_TO_SCAN = 5;
 
 function readDismissed(): boolean {
   try {
@@ -89,18 +93,38 @@ export default function ProjectsPage() {
     });
   }, [projects, search, phase, showArchived]);
 
+  const { waiting, failed: waitingFailed, retry: retryWaiting } = useWaitingByProject();
+  const { data: live } = useLiveStudioStatus(true);
+  const agentIn = (slug: string) => {
+    const call = live?.in_flight?.find((c) => c.project_slug === slug);
+    if (call) return `${call.agent_display_name}: ${call.action_label}`;
+    const agent = live?.active_agents?.find((a) => a.project_slug === slug);
+    return agent && `${agent.agent_display_name} is active`;
+  };
+
+  const elsewhere = filtering ? undefined : waiting.get(null);
+  const groups = useMemo(() => {
+    const forYou = visible
+      .filter((p) => waiting.has(p.slug))
+      .sort(
+        (a, b) =>
+          Number(waiting.get(b.slug)?.next.blocking) - Number(waiting.get(a.slug)?.next.blocking)
+      );
+    return [
+      { title: "Waiting for you", projects: forYou },
+      {
+        title: forYou.length > 0 || elsewhere ? "Other projects" : "All projects",
+        projects: visible.filter((p) => !waiting.has(p.slug)),
+      },
+    ].filter((group, idx) => group.projects.length > 0 || (idx === 0 && elsewhere));
+  }, [visible, waiting, elsewhere]);
+
   const none = projectsQ.isSuccess && projects.length === 0;
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0 flex-1 basis-80 space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">Projects</h1>
-          <p className="max-w-3xl text-sm text-muted-foreground">
-            Each project is a folder on this computer. Your agents work in it, and you sign off the
-            important steps.
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-2xl font-semibold tracking-tight">Projects</h1>
         <div className="flex flex-wrap items-center gap-2">
           <AgentPromptButton
             prompt={agentPrompts.createProject()}
@@ -108,6 +132,7 @@ export default function ProjectsPage() {
             testId="ask-agent-create-project"
           />
           <Button
+            variant={fieldsMissing && none ? "outline" : "default"}
             aria-expanded={creating}
             onClick={() => setCreating((was) => !was)}
             data-testid="new-project-btn"
@@ -127,8 +152,6 @@ export default function ProjectsPage() {
         <ChooseFieldsReminder onDismiss={dismiss} />
       )}
       {!fieldsMissing && none && !dismissed && <GetStarted onDismiss={dismiss} />}
-
-      {projects.length > 0 && <LiveStatusBanner />}
 
       {projectsQ.isPending ? (
         <div className="divide-y divide-border border-y border-border" aria-busy="true">
@@ -156,13 +179,14 @@ export default function ProjectsPage() {
           </Button>
         </div>
       ) : none ? (
-        !creating && (
+        !creating &&
+        !fieldsMissing && (
           <div className="flex flex-col items-center gap-4 py-14 text-center">
             <div className="space-y-1">
               <h2 className="text-base font-semibold">No projects yet</h2>
               <p className="max-w-md text-sm text-muted-foreground">
-                A new project gets its own folder with places for data, analysis, figures and the
-                manuscript, and rules that your agents follow.
+                Each project is a folder on this computer. Your agents work in it, and you sign off
+                the important steps.
               </p>
             </div>
             <Button onClick={() => setCreating(true)}>
@@ -172,10 +196,9 @@ export default function ProjectsPage() {
           </div>
         )
       ) : (
-        <section aria-label="Your projects">
-          <div className="flex flex-wrap items-center gap-2.5 pb-3">
-            {(listed > 1 || filtering) && (
-              <>
+        <section aria-label="Your projects" className="space-y-8">
+          {(listed > EASY_TO_SCAN || filtering) && (
+            <div className="flex flex-wrap items-center gap-2.5">
                 <div className="relative min-w-52 max-w-sm flex-1">
                   <Search
                     className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
@@ -212,31 +235,43 @@ export default function ProjectsPage() {
                     </option>
                   ))}
                 </select>
-              </>
-            )}
-            {archivedCount > 0 && (
-              <label className="flex cursor-pointer items-center gap-2 text-xs text-foreground">
-                <input
-                  type="checkbox"
-                  checked={showArchived}
-                  onChange={(e) => setShowArchived(e.target.checked)}
-                  className="accent-primary"
-                />
-                Show archived ({archivedCount})
-              </label>
-            )}
             {filtering && (
               <span role="status" className="ml-auto text-xs tabular-nums text-muted-foreground">
                 {visible.length} of {listed} shown
               </span>
             )}
-          </div>
-          {visible.length > 0 ? (
-            <ul className="divide-y divide-border border-y border-border">
-              {visible.map((project) => (
-                <ProjectRow key={project.id} project={project} fieldName={fieldName} />
-              ))}
-            </ul>
+            </div>
+          )}
+          {waitingFailed && (
+            <p role="alert" className="flex flex-wrap items-center gap-3 text-sm text-danger">
+              Could not check what is waiting for you.
+              <Button variant="outline" size="sm" onClick={retryWaiting}>
+                Retry
+              </Button>
+            </p>
+          )}
+          {groups.length > 0 ? (
+            groups.map((group) => (
+              <div key={group.title}>
+                <h2 className="pb-2 text-sm font-medium text-muted-foreground">{group.title}</h2>
+                <ul className="divide-y divide-border border-y border-border">
+                  {group.title === "Waiting for you" && elsewhere && (
+                    <li className="py-4">
+                      <NextStep waiting={elsewhere} slug={null} />
+                    </li>
+                  )}
+                  {group.projects.map((project) => (
+                    <ProjectRow
+                      key={project.id}
+                      project={project}
+                      fieldName={fieldName}
+                      waiting={waiting.get(project.slug)}
+                      agent={agentIn(project.slug)}
+                    />
+                  ))}
+                </ul>
+              </div>
+            ))
           ) : (
             <div className="flex flex-col items-center gap-3 border-y border-border py-14 text-center">
               <p className="text-sm text-muted-foreground">
@@ -256,6 +291,18 @@ export default function ProjectsPage() {
               )}
             </div>
           )}
+          {archivedCount > 0 && (
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-foreground">
+              <input
+                type="checkbox"
+                checked={showArchived}
+                onChange={(e) => setShowArchived(e.target.checked)}
+                className="accent-primary"
+              />
+              Show archived ({archivedCount})
+            </label>
+          )}
+          <RecentActivity items={live?.recent_activity ?? []} />
         </section>
       )}
     </div>

@@ -28,7 +28,32 @@ function makeProject(slug: string, overrides: Partial<ProjectSummary> = {}): Pro
   };
 }
 
-function renderProjects(projects: ProjectSummary[]) {
+const request = (id: string, slug: string | null, overrides = {}) => ({
+  id,
+  title: id,
+  kind: "decision_or_input",
+  priority: "normal",
+  status: "open",
+  requested_by: "agent",
+  created_at: "2026-12-30T07:00:00Z",
+  project_slug: slug,
+  project_name: slug,
+  ...overrides,
+});
+
+const nothingWaits = {
+  requests: [] as unknown[],
+  counts: {},
+  pending_gates: [] as unknown[],
+  open_human_tasks: [] as unknown[],
+  open_paywall_items: [],
+  open_template_items: [],
+};
+
+function renderProjects(
+  projects: ProjectSummary[],
+  { inbox = {}, live = {} }: { inbox?: Partial<typeof nothingWaits> | null; live?: object } = {}
+) {
   const sent: Array<{ url: string; method: string; body: unknown }> = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = String(input).replace("/api/v1/studio", "");
@@ -38,6 +63,10 @@ function renderProjects(projects: ProjectSummary[]) {
       sent.push({ url, method, body: init?.body ? JSON.parse(String(init.body)) : null });
       body = method === "DELETE" ? { deleted: "x", files_deleted: false } : { project: projects[0] };
     } else if (url === "/projects") body = { projects };
+    else if (url.startsWith("/human-requests")) {
+      if (inbox === null) return new Response("{}", { status: 500 });
+      body = { ...nothingWaits, ...inbox };
+    }
     else if (url.includes("/live-status"))
       body = {
         state: "idle",
@@ -53,6 +82,7 @@ function renderProjects(projects: ProjectSummary[]) {
           open_comments: 0,
           proposed_memories: 0,
         },
+        ...live,
       };
     return new Response(JSON.stringify(body), {
       status: 200,
@@ -83,26 +113,66 @@ describe("Projects page", () => {
     vi.restoreAllMocks();
   });
 
-  it("leads to the overview, and to the gate that waits", async () => {
-    renderProjects([
-      makeProject("sleep", {
-        pending_gate: "gate_3_analysis_lock",
-        pending_human_tasks: 1,
-        pending_ai_tasks: 2,
-      }),
-      makeProject("quiet"),
-    ]);
+  it("leads to the overview, and to what waits first", async () => {
+    renderProjects([makeProject("quiet"), makeProject("gait"), makeProject("sleep")], {
+      inbox: {
+        requests: [request("Pick a threshold", "gait"), request("Pick a device", "sleep")],
+        pending_gates: [
+          { gate_key: "gate_3_analysis_lock", project_slug: "sleep", project_name: "sleep" },
+        ],
+      },
+    });
+    const gate = await screen.findByRole("link", { name: /Gate 3/ });
+    expect(gate).toHaveAttribute("href", "/inbox?id=gate%3Asleep%3Agate_3_analysis_lock");
     const row = await rowOf("sleep");
+    expect(row).toContainElement(gate);
     expect(within(row).getByRole("link", { name: "sleep" })).toHaveAttribute(
       "href",
       "/projects/sleep/pipeline"
     );
-    expect(within(row).getByRole("link", { name: "Gate 3 needs your review" })).toHaveAttribute(
+    expect(within(row).getByText("Holding up work")).toBeInTheDocument();
+    expect(within(row).getByRole("link", { name: "1 more" })).toHaveAttribute(
       "href",
-      "/projects/sleep/pipeline?gate=gate_3_analysis_lock"
+      "/inbox?project=sleep"
     );
-    expect(within(row).getByText("1 task for you, 2 for agents")).toBeInTheDocument();
-    expect(within(await rowOf("quiet")).getByText("Nothing is waiting for you")).toBeInTheDocument();
+    // What holds up work comes first, and what needs nobody comes last.
+    expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual([
+      "Projects",
+      "Waiting for you",
+      "sleep",
+      "gait",
+      "Other projects",
+      "quiet",
+    ]);
+  });
+
+  it("shows a request that belongs to no project", async () => {
+    renderProjects([makeProject("quiet")], { inbox: { requests: [request("Add a key", null)] } });
+    expect(await screen.findByRole("link", { name: "Add a key" })).toHaveAttribute(
+      "href",
+      "/inbox?id=Add%20a%20key"
+    );
+  });
+
+  it("does not claim that nothing waits when it could not check", async () => {
+    renderProjects([makeProject("quiet")], { inbox: null });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not check");
+    expect(await rowOf("quiet")).toBeInTheDocument();
+  });
+
+  it("shows agent activity only where and when there is some", async () => {
+    renderProjects([makeProject("sleep"), makeProject("quiet")], {
+      live: {
+        in_flight: [
+          { project_slug: "sleep", agent_display_name: "Claude Code", action_label: "Reading files" },
+        ],
+      },
+    });
+    expect(
+      within(await rowOf("sleep")).getByText("Claude Code: Reading files")
+    ).toBeInTheDocument();
+    expect(within(await rowOf("quiet")).queryByText(/Claude Code/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Recent agent activity")).not.toBeInTheDocument();
   });
 
   it("keeps the folder unless its deletion was asked for", async () => {
@@ -156,15 +226,22 @@ describe("Projects page", () => {
     renderProjects([
       makeProject("sleep"),
       makeProject("gait"),
+      ...["a", "b", "c", "d"].map((slug) => makeProject(slug)),
       makeProject("old", { workflow_status: "archived" }),
     ]);
     await rowOf("sleep");
     expect(screen.queryByRole("link", { name: "old" })).not.toBeInTheDocument();
     expect(screen.queryByText(/ shown$/)).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Search projects"), { target: { value: "gait" } });
-    expect(screen.getByText("1 of 2 shown")).toBeInTheDocument();
+    expect(screen.getByText("1 of 6 shown")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Search projects"), { target: { value: "" } });
     fireEvent.click(screen.getByRole("checkbox", { name: "Show archived (1)" }));
     expect(screen.getByRole("link", { name: "old" })).toBeInTheDocument();
+  });
+
+  it("offers no search for a handful of projects", async () => {
+    renderProjects([makeProject("sleep"), makeProject("gait")]);
+    await rowOf("sleep");
+    expect(screen.queryByLabelText("Search projects")).not.toBeInTheDocument();
   });
 });
