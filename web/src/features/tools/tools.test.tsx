@@ -7,10 +7,13 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { AskViewport } from "@/components/ui/ask";
 import { ToastViewport } from "@/components/ui/toast";
 import type { ApiSchemas } from "@/lib/api";
 import ToolsPage from "./index";
+import { formStateToArguments, buildInitialFormState, parseSchemaFields } from "./utils";
 
 type ToolCatalogItemDTO = ApiSchemas["ToolCatalogItemDTO"];
 type ToolCatalogListResponse = ApiSchemas["ToolCatalogListResponse"];
@@ -35,7 +38,8 @@ function renderWithQuery(ui: React.ReactElement) {
   });
   return render(
     <QueryClientProvider client={client}>
-      {ui}
+      <MemoryRouter>{ui}</MemoryRouter>
+      <AskViewport />
       <ToastViewport />
     </QueryClientProvider>
   );
@@ -147,13 +151,13 @@ function makeTool(overrides: Partial<ToolCatalogItemDTO> = {}): ToolCatalogItemD
   };
 }
 
-describe("ToolsPage (Screen 5)", () => {
+describe("Tools Catalog", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
   });
 
-  it("renders grouped tools, filters by server and search, and switches Resources/Prompts tabs", async () => {
+  it("groups tools by server, searches them, and shows files and prompts when there are any", async () => {
     const githubTool = makeTool();
     const longAliasedTool = makeTool({
       server_id: "srv-linear",
@@ -268,52 +272,32 @@ describe("ToolsPage (Screen 5)", () => {
 
     renderWithQuery(<ToolsPage />);
 
-    await waitFor(() => {
-      expect(screen.getByText("github__create_issue")).toBeInTheDocument();
-    });
-    expect(
-      screen.getByText("linear__very_long_linear_operation_na_1a2b3c")
-    ).toBeInTheDocument();
-    expect(screen.getByText(">64-char aliased")).toBeInTheDocument();
-    expect(screen.getByText("destructiveHint")).toBeInTheDocument();
+    expect(await screen.findByText("create_issue")).toBeInTheDocument();
+    expect(screen.getByText("GitHub MCP")).toBeInTheDocument();
+    expect(screen.getByText("Linear MCP")).toBeInTheDocument();
+    expect(screen.getAllByText("Can delete or overwrite")).toHaveLength(1);
 
-    // Filter by server
-    fireEvent.change(screen.getByLabelText("Filter by server"), {
-      target: { value: "srv-github" },
-    });
-    await screen.findByText("github__create_issue");
-    expect(
-      screen.queryByText("linear__very_long_linear_operation_na_1a2b3c")
-    ).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Search tools"), { target: { value: "linear" } });
+    await waitFor(() => expect(screen.queryByText("create_issue")).not.toBeInTheDocument());
 
-    // Reset server filter and search
-    fireEvent.change(screen.getByLabelText("Filter by server"), {
-      target: { value: "" },
-    });
-    fireEvent.change(screen.getByLabelText("Search catalog"), {
-      target: { value: "linear" },
-    });
-    await screen.findByText("linear__very_long_linear_operation_na_1a2b3c");
-    expect(
-      screen.queryByText("github__create_issue")
-    ).not.toBeInTheDocument();
+    // The name was too long for some agents: say what they see instead
+    fireEvent.click(screen.getByRole("button", { name: /very_long_linear/ }));
+    const drawer = within(screen.getByRole("dialog"));
+    expect(drawer.getByText("linear__very_long_linear_operation_na_1a2b3c")).toBeInTheDocument();
+    expect(drawer.getByText(longAliasedTool.full_namespaced_name)).toBeInTheDocument();
+    fireEvent.click(drawer.getByRole("button", { name: "Close" }));
 
-    // Switch to Resources tab
-    fireEvent.click(screen.getByRole("tab", { name: "Resources" }));
-    await waitFor(() => {
-      expect(screen.getByText("repo://github/readme")).toBeInTheDocument();
-    });
-
-    // Switch to Prompts tab
-    fireEvent.click(screen.getByRole("tab", { name: "Prompts" }));
-    await waitFor(() => {
-      expect(screen.getByText("github__review_pr")).toBeInTheDocument();
-    });
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Files and data" }));
+    expect(await screen.findByText("repo://readme")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Ready-made prompts" }));
+    fireEvent.click(await screen.findByRole("button", { name: /review_pr/ }));
+    expect(screen.getByText("pr_number")).toBeInTheDocument();
 
     expect(fetchMock).toHaveBeenCalled();
   });
 
-  it("switches Preview as Agent, updates visible set & token estimate, and shows em-dash when summary absent", async () => {
+  it("says what one role may use, and nothing when that is not known", async () => {
     const visibleTool = makeTool({
       preview: {
         visible: true,
@@ -411,34 +395,24 @@ describe("ToolsPage (Screen 5)", () => {
 
     renderWithQuery(<ToolsPage />);
 
-    await waitFor(() => {
-      expect(screen.getByText("github__create_issue")).toBeInTheDocument();
-    });
+    expect(await screen.findByText("create_issue")).toBeInTheDocument();
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Preview as Agent"), {
-      target: { value: "agent-cursor" },
-    });
+    fireEvent.change(screen.getByLabelText("Role"), { target: { value: "agent-cursor" } });
+    expect(await screen.findByTestId("preview-summary-bar")).toHaveTextContent(
+      "Cursor may use 1 of 2 tools. Their descriptions fill about 3.2k tokens of each chat."
+    );
+    expect(screen.getByRole("checkbox", { name: "Allow create_issue" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Allow delete_repo" })).not.toBeChecked();
 
-    const summaryBar = await screen.findByTestId("preview-summary-bar");
-    expect(
-      await within(summaryBar).findByText("1 of 2 tools visible")
-    ).toBeInTheDocument();
-    expect(within(summaryBar).getByText("MacBook Pro → Cursor")).toBeInTheDocument();
-    expect(within(summaryBar).getByText("~3.2k schema tokens")).toBeInTheDocument();
-
-    // Switch to second agent where preview_summary is null -> honest em-dash
     returnNullSummary = true;
-    fireEvent.change(screen.getByLabelText("Preview as Agent"), {
-      target: { value: "agent-codex" },
-    });
-
-    await waitFor(() => {
-      expect(within(summaryBar).getByText("— tools visible")).toBeInTheDocument();
-    });
-    expect(within(summaryBar).getByText("— schema tokens")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Role"), { target: { value: "agent-codex" } });
+    await screen.findByRole("checkbox", { name: "Allow create_issue" });
+    expect(screen.queryByTestId("preview-summary-bar")).not.toBeInTheDocument();
   });
 
-  it("submits typed schema form args, supports Raw JSON toggle, and renders error envelope", async () => {
+  it("runs a tool from the form or from JSON, and explains an error", async () => {
     const tool = makeTool({
       annotations: { readOnlyHint: true },
     });
@@ -498,12 +472,12 @@ describe("ToolsPage (Screen 5)", () => {
 
     renderWithQuery(<ToolsPage />);
 
-    const row = await screen.findByText("github__create_issue");
-    fireEvent.click(row);
+    fireEvent.click(await screen.findByRole("button", { name: /create_issue/ }));
 
-    // Detail panel shows readOnlyHint badge and inputSchema summary
-    expect(screen.getByText("inputSchema Summary")).toBeInTheDocument();
-    expect(screen.getAllByText("readOnlyHint").length).toBeGreaterThanOrEqual(1);
+    // What is missing is said before anything runs
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Fill in repo.");
+    expect(invokePayloads).toHaveLength(0);
 
     // Fill typed schema form fields
     fireEvent.change(screen.getByLabelText(/repo/), {
@@ -520,12 +494,14 @@ describe("ToolsPage (Screen 5)", () => {
       target: { value: '{"env":"prod"}' },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /Run Tool/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
 
     await waitFor(() => {
-      expect(screen.getByText("142 ms")).toBeInTheDocument();
+      expect(screen.getByText("It worked")).toBeInTheDocument();
     });
-    expect(screen.getByText("audit #1084")).toBeInTheDocument();
+    expect(screen.getByText("142 ms, log entry 1084")).toBeInTheDocument();
+    // Sent as text and as data, shown once
+    expect(screen.getAllByText(/"issue_number": 42/)).toHaveLength(1);
     expect(invokePayloads[0]).toEqual({
       exposed_name: "github__create_issue",
       arguments: {
@@ -539,20 +515,21 @@ describe("ToolsPage (Screen 5)", () => {
     });
 
     // Switch to Raw JSON mode and trigger an error envelope
-    fireEvent.click(screen.getByRole("button", { name: /Raw JSON/i }));
-    const rawTextarea = screen.getByLabelText("Arguments (JSON)");
+    fireEvent.click(screen.getByRole("button", { name: "Write the input as JSON" }));
+    const rawTextarea = screen.getByLabelText("Input as JSON");
     fireEvent.change(rawTextarea, {
       target: { value: '{"repo":"acme/raw","count":1}' },
     });
 
     shouldFailInvoke = true;
-    fireEvent.click(screen.getByRole("button", { name: /Run Tool/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
 
     await waitFor(() => {
-      expect(screen.getByText("SERVER_DISABLED")).toBeInTheDocument();
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Could not run it. Upstream server is disabled"
+      );
     });
-    expect(screen.getByText("HTTP 409")).toBeInTheDocument();
-    expect(screen.getByText("Upstream server is disabled")).toBeInTheDocument();
+    expect(screen.getByText(/SERVER_DISABLED \(HTTP 409\)/)).toBeInTheDocument();
     expect(invokePayloads[1]).toEqual({
       exposed_name: "github__create_issue",
       arguments: { repo: "acme/raw", count: 1 },
@@ -560,7 +537,7 @@ describe("ToolsPage (Screen 5)", () => {
     });
   });
 
-  it("calls PUT /api/v1/rules/agent/{id} on Allow/Deny quick-toggle and rolls back with toast on error", async () => {
+  it("changes what a role may use, and takes it back when saving fails", async () => {
     const tool = makeTool({
       preview: {
         visible: true,
@@ -655,20 +632,12 @@ describe("ToolsPage (Screen 5)", () => {
 
     renderWithQuery(<ToolsPage />);
 
-    await waitFor(() => {
-      expect(screen.getByText("github__create_issue")).toBeInTheDocument();
-    });
+    await screen.findByText("create_issue");
+    fireEvent.change(screen.getByLabelText("Role"), { target: { value: "agent-cursor" } });
+    const box = () => screen.getByRole("checkbox", { name: "Allow create_issue" });
+    await waitFor(() => expect(box()).toBeEnabled());
 
-    fireEvent.change(screen.getByLabelText("Preview as Agent"), {
-      target: { value: "agent-cursor" },
-    });
-
-    const toggleBtn = await screen.findByRole("button", {
-      name: "Deny github__create_issue",
-    });
-
-    // First toggle succeeds
-    fireEvent.click(toggleBtn);
+    fireEvent.click(box());
     await waitFor(() => {
       expect(putBodies).toHaveLength(1);
     });
@@ -690,23 +659,64 @@ describe("ToolsPage (Screen 5)", () => {
         },
       ],
     });
-    await waitFor(() => {
-      expect(screen.getByText("Denied github__create_issue")).toBeInTheDocument();
-    });
+    expect(await screen.findByText("Cursor may no longer use create_issue")).toBeInTheDocument();
 
-    // Second toggle fails -> rollback + destructive toast
     failPut = true;
-    const toggleBtn2 = await screen.findByRole("button", {
-      name: "Deny github__create_issue",
-    });
-    fireEvent.click(toggleBtn2);
-
-    await waitFor(() => {
-      expect(screen.getByText("Policy version conflict")).toBeInTheDocument();
-    });
-    // Rolled back to Allow state
+    await waitFor(() => expect(box()).toBeEnabled());
+    fireEvent.click(box());
     expect(
-      screen.getByRole("button", { name: "Deny github__create_issue" })
+      await screen.findByText("Could not save the change. Policy version conflict")
     ).toBeInTheDocument();
+    expect(box()).toBeChecked();
+  });
+
+  it("asks before it runs a tool that can delete things", async () => {
+    const invoked = vi.fn();
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith("/api/v1/tools/invoke")) {
+        invoked();
+        return jsonResponse({ status: "ok", is_error: false, duration_ms: 1, audit_id: 1 });
+      }
+      if (url.startsWith("/api/v1/tools")) {
+        return jsonResponse({
+          items: [
+            makeTool({
+              original_name: "delete_repo",
+              input_schema: {},
+              annotations: { destructiveHint: true },
+            }),
+          ],
+          total: 1,
+        });
+      }
+      return jsonResponse({ items: [], total: 0 });
+    });
+    renderWithQuery(<ToolsPage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /delete_repo/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    const question = await screen.findByText("Run delete_repo?");
+    expect(invoked).not.toHaveBeenCalled();
+    fireEvent.click(
+      within(question.closest<HTMLElement>("[role=alertdialog],[role=dialog]")!).getByRole(
+        "button",
+        { name: "Run it" }
+      )
+    );
+    expect(await screen.findByText("It worked")).toBeInTheDocument();
+    expect(invoked).toHaveBeenCalledTimes(1);
+  });
+
+  it("says so when a setting that is on by default is switched off", () => {
+    const fields = parseSchemaFields({
+      properties: { recursive: { type: "boolean", default: true }, dry: { type: "boolean" } },
+    });
+    const form = buildInitialFormState(fields);
+    expect(formStateToArguments(fields, form)).toEqual({ ok: true, args: { recursive: true } });
+    expect(formStateToArguments(fields, { ...form, recursive: false })).toEqual({
+      ok: true,
+      args: { recursive: false },
+    });
   });
 });

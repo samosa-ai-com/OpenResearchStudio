@@ -3,14 +3,7 @@ import type {
   AccessRuleInputDTO,
   CapabilityType,
   JsonSchemaProperty,
-  ToolCatalogItemDTO,
 } from "./types";
-
-export interface AnnotationBadgeSpec {
-  key: string;
-  label: string;
-  variant: "danger" | "success" | "warning" | "neutral";
-}
 
 export function formatTokens(tokens: number | null | undefined): string {
   if (tokens === null || tokens === undefined || Number.isNaN(tokens)) {
@@ -18,73 +11,40 @@ export function formatTokens(tokens: number | null | undefined): string {
   }
   if (tokens >= 1000) {
     const k = (tokens / 1000).toFixed(1).replace(/\.0$/, "");
-    return `~${k}k`;
+    return `about ${k}k`;
   }
-  return `~${tokens}`;
+  return `about ${tokens}`;
 }
 
-export function isToolOver64(tool: ToolCatalogItemDTO): boolean {
-  return Boolean(tool.is_aliased || tool.full_namespaced_name.length > 64);
-}
+const HINT_WORDS: Record<string, string> = {
+  destructiveHint: "Can delete or overwrite",
+  readOnlyHint: "Only reads",
+  idempotentHint: "Safe to run twice",
+  openWorldHint: "Reaches the internet or other services",
+};
 
-export function getAnnotationBadges(
-  annotations: Record<string, unknown> | null | undefined
-): AnnotationBadgeSpec[] {
-  if (!annotations || typeof annotations !== "object") return [];
-
-  const badges: AnnotationBadgeSpec[] = [];
-  if (annotations.destructiveHint === true) {
-    badges.push({
-      key: "destructiveHint",
-      label: "destructiveHint",
-      variant: "danger",
-    });
-  }
-  if (annotations.readOnlyHint === true) {
-    badges.push({
-      key: "readOnlyHint",
-      label: "readOnlyHint",
-      variant: "success",
-    });
-  }
-  if (annotations.idempotentHint === true) {
-    badges.push({
-      key: "idempotentHint",
-      label: "idempotentHint",
-      variant: "neutral",
-    });
-  }
-  if (annotations.openWorldHint === true) {
-    badges.push({
-      key: "openWorldHint",
-      label: "openWorldHint",
-      variant: "warning",
-    });
-  }
-
-  for (const [key, val] of Object.entries(annotations)) {
-    if (
-      key === "destructiveHint" ||
-      key === "readOnlyHint" ||
-      key === "idempotentHint" ||
-      key === "openWorldHint"
-    ) {
-      continue;
-    }
-    if (val === true) {
-      badges.push({ key, label: key, variant: "neutral" });
-    } else if (typeof val === "string" || typeof val === "number") {
-      badges.push({ key, label: `${key}: ${val}`, variant: "neutral" });
-    }
-  }
-
-  return badges;
+/** What a server says about its own tool. Nobody checks these claims. */
+export function getHints(annotations: Record<string, unknown> | null | undefined): {
+  destructive: boolean;
+  known: string[];
+  other: string[];
+} {
+  const hints = Object.entries(annotations ?? {});
+  return {
+    destructive: annotations?.destructiveHint === true,
+    known: hints.filter(([key, value]) => HINT_WORDS[key] && value === true).map(([key]) => HINT_WORDS[key]),
+    other: hints
+      .filter(([key, value]) => !HINT_WORDS[key] && value !== null && value !== false)
+      .map(([key, value]) => (value === true ? key : `${key}: ${String(value)}`)),
+  };
 }
 
 export interface SchemaFieldSpec {
   name: string;
   kind: "string" | "number" | "integer" | "boolean" | "enum" | "json";
   required: boolean;
+  /** Written as JSON with square brackets. */
+  isList: boolean;
   description?: string;
   enumValues?: string[];
   defaultValue?: unknown;
@@ -138,6 +98,7 @@ export function parseSchemaFields(
         name,
         kind,
         required: requiredSet.has(name),
+        isList: primaryType === "array",
         description:
           typeof safeProp.description === "string"
             ? safeProp.description
@@ -184,7 +145,8 @@ export function formStateToArguments(
 
     if (field.kind === "boolean") {
       if (typeof raw === "boolean") {
-        if (raw || field.required) {
+        // Left out means the default, so switching a default off has to be said.
+        if (raw || field.required || field.defaultValue === true) {
           args[field.name] = raw;
         }
       }
@@ -198,7 +160,7 @@ export function formStateToArguments(
       if (field.required) {
         return {
           ok: false,
-          error: `Field "${field.name}" is required.`,
+          error: `Fill in ${field.name}.`,
         };
       }
       continue;
@@ -209,13 +171,13 @@ export function formStateToArguments(
       if (Number.isNaN(num)) {
         return {
           ok: false,
-          error: `Field "${field.name}" must be a valid number.`,
+          error: `${field.name} has to be a number.`,
         };
       }
       if (field.kind === "integer" && !Number.isInteger(num)) {
         return {
           ok: false,
-          error: `Field "${field.name}" must be an integer.`,
+          error: `${field.name} has to be a whole number.`,
         };
       }
       args[field.name] = num;
@@ -225,7 +187,7 @@ export function formStateToArguments(
       } catch {
         return {
           ok: false,
-          error: `Field "${field.name}" contains invalid JSON.`,
+          error: `${field.name} is not valid JSON.`,
         };
       }
     } else {
