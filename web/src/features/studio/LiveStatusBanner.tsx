@@ -73,14 +73,11 @@ export function LiveStatusBanner() {
         )}
       </div>
 
-      {/* Recent MCP activity */}
       <div className="border-t border-border pt-3 lg:col-span-6 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0">
         <div className="mb-1.5 flex items-center justify-between text-xs">
-          <span className="font-semibold uppercase tracking-wider text-muted-foreground">
-            Recent MCP Activity
-          </span>
+          <h2 className="text-sm font-semibold text-foreground">Recent activity</h2>
           <Link to="/logs" className="font-medium text-primary hover:underline">
-            Full Audit →
+            Full log
           </Link>
         </div>
         {data.recent_activity.length === 0 ? (
