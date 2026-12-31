@@ -11,6 +11,7 @@ export interface MenuAction {
   onSelect: () => void;
   danger?: boolean;
   disabled?: boolean;
+  testId?: string;
 }
 
 /** The "…" button at the end of a row, for things that are done now and then. With `text`, a named button. */
@@ -19,6 +20,7 @@ export function ActionsMenu({
   text,
   actions,
   className,
+  up = false,
 }: {
   /** Names the button, for example "Actions for Sleep Study". */
   label: string;
@@ -26,6 +28,8 @@ export function ActionsMenu({
   text?: string;
   actions: MenuAction[];
   className?: string;
+  /** Open above the button, for a bar at the lower edge of the screen. */
+  up?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -76,17 +80,19 @@ export function ActionsMenu({
             }
           }}
           className={cn(
-            "absolute top-full z-30 mt-1 rounded-md border border-border bg-popover p-1 shadow-lg focus:outline-none",
+            "absolute z-30 rounded-md border border-border bg-popover p-1 shadow-lg focus:outline-none",
+            up ? "bottom-full mb-1" : "top-full mt-1",
             text ? "left-0 w-64 md:left-auto md:right-0" : "right-0 w-max min-w-44 max-w-64"
           )}
         >
-          {actions.map(({ label: name, Icon, onSelect, danger, disabled }, idx) => (
+          {actions.map(({ label: name, Icon, onSelect, danger, disabled, testId }, idx) => (
             <button
               key={name}
               type="button"
               role="menuitem"
               tabIndex={-1}
               data-autofocus={idx === 0 || undefined}
+              data-testid={testId}
               disabled={disabled}
               onClick={() => {
                 setOpen(false);
