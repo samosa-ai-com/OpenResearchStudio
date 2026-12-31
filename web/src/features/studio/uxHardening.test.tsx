@@ -133,8 +133,8 @@ describe("ActionInboxPage unified state", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/Add extra baseline/i)).toBeTruthy();
-      expect(screen.getByText(/Gate 4/i)).toBeTruthy();
+      expect(screen.getByRole("link", { name: /Add extra baseline/i })).toBeTruthy();
+      expect(screen.getByRole("link", { name: /Gate 4/i })).toBeTruthy();
     });
     expect(screen.queryByText(/Inbox clear/i)).toBeNull();
   });
@@ -250,11 +250,17 @@ describe("ActionInboxPage unified state", () => {
       ["/inbox"],
     );
 
-    const ackDrift = await screen.findByTestId("ack-drift-study-a");
+    // PHI findings can only be reviewed, never dismissed.
+    fireEvent.click(await screen.findByRole("link", { name: /^Clinical Cohort/ }));
+    expect(screen.getByRole("link", { name: "Review PHI Findings" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Dismiss|Acknowledge/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole("link", { name: /^Clarify endpoint/ }));
     expect(screen.getByRole("button", { name: "Resolve Thread" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Dismiss Alert" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: /Review PHI Findings/i })).toBeTruthy();
 
+    fireEvent.click(screen.getByRole("link", { name: /^Files are ahead/ }));
+    const ackDrift = screen.getByTestId("ack-drift-study-a");
     fireEvent.click(ackDrift);
     await waitFor(() => {
       const ackCall = fetchSpy.mock.calls.find(

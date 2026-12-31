@@ -39,7 +39,7 @@ export interface PivotInboxItem {
   impact_class: string;
   title: string;
   rationale: string;
-  options: Array<{ label?: string; name?: string; description?: string; trade_offs?: string }>;
+  options: Array<{ label?: string; name?: string; description?: string; detail?: string; trade_offs?: string }>;
   created_at: string;
 }
 

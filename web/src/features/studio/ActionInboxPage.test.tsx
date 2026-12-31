@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter } from "react-router-dom";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, useLocation } from "react-router-dom";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ActionInboxPage from "./ActionInboxPage";
 
@@ -11,6 +11,11 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
+function Address() {
+  const { pathname, search } = useLocation();
+  return <output data-testid="address">{pathname + search}</output>;
+}
+
 function renderInbox(initialUrl = "/inbox") {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -19,10 +24,169 @@ function renderInbox(initialUrl = "/inbox") {
     <MemoryRouter initialEntries={[initialUrl]}>
       <QueryClientProvider client={client}>
         <ActionInboxPage />
+        <Address />
       </QueryClientProvider>
     </MemoryRouter>
   );
 }
+
+const inboxPayload = {
+  open_pivots: [
+    {
+      id: "pv-1",
+      project_id: "p1",
+      project_slug: "study-a",
+      project_name: "Study A",
+      revision_type: "pivot",
+      impact_class: "Class B",
+      title: "Add a second baseline",
+      rationale: "",
+      options: [{ label: "Add it" }],
+      created_at: "2026-12-28T12:00:00Z",
+    },
+  ],
+  counts: { open: 3, fulfilled: 1, dismissed: 0, blocking: 1 },
+  pending_gates: [
+    {
+      gate_key: "gate_3_analysis_lock",
+      status: "pending",
+      title: "Gate 3",
+      summary: "Ready to lock.",
+      project_slug: "study-a",
+      project_name: "Study A",
+    },
+  ],
+  open_paywall_items: [],
+  open_template_items: [],
+  requests: [
+    {
+      id: "req-ds",
+      project_id: "p1",
+      project_slug: "study-a",
+      project_name: "Study A",
+      kind: "dataset_download",
+      title: "Download PhysioNet Gait Data",
+      reason: "Cloudflare CAPTCHA blocked automated fetch.",
+      instructions: "Download gaitpdb zip from portal.",
+      target_url: "https://physionet.org/content/gaitpdb/1.0.0/",
+      expected_artifact: "gaitpdb.zip",
+      destination_hint: "",
+      privacy_tier: "public",
+      priority: "blocking",
+      status: "open",
+      requested_by: "lead-researcher",
+      response_text: "",
+      response_artifact: "",
+      response_meta: {},
+      created_at: "2026-12-28T12:00:00Z",
+      updated_at: "2026-12-28T12:00:00Z",
+      resolved_at: null,
+      action_url: "http://localhost:8790/inbox?id=req-ds",
+    },
+    {
+      id: "req-sec",
+      project_id: null,
+      project_slug: null,
+      project_name: null,
+      kind: "credential_or_secret",
+      title: "Add Kaggle API Token",
+      reason: "Remote MCP requires authentication.",
+      instructions: "",
+      target_url: "",
+      expected_artifact: "kaggle_api_token",
+      destination_hint: "",
+      privacy_tier: "public",
+      priority: "high",
+      status: "open",
+      requested_by: "lead-researcher",
+      response_text: "",
+      response_artifact: "",
+      response_meta: {},
+      created_at: "2026-12-28T12:01:00Z",
+      updated_at: "2026-12-28T12:01:00Z",
+      resolved_at: null,
+      action_url: "http://localhost:8790/inbox?id=req-sec",
+    },
+    {
+      id: "req-dec",
+      project_id: "p1",
+      project_slug: "study-a",
+      project_name: "Study A",
+      kind: "decision_or_input",
+      title: "Choose primary CV split",
+      reason: "Multiple valid choices exist.",
+      instructions: "",
+      target_url: "",
+      expected_artifact: "",
+      destination_hint: "",
+      privacy_tier: "public",
+      priority: "normal",
+      status: "open",
+      requested_by: "lead-researcher",
+      response_text: "",
+      response_artifact: "",
+      response_meta: {},
+      created_at: "2026-12-28T12:02:00Z",
+      updated_at: "2026-12-28T12:02:00Z",
+      resolved_at: null,
+      action_url: "http://localhost:8790/inbox?id=req-dec",
+    },
+    {
+      id: "req-done",
+      project_id: "p1",
+      project_slug: "study-a",
+      project_name: "Study A",
+      kind: "paper_or_pdf",
+      title: "Paywalled Methods PDF",
+      reason: "Journal paywall.",
+      instructions: "",
+      target_url: "",
+      expected_artifact: "",
+      destination_hint: "",
+      privacy_tier: "public",
+      priority: "normal",
+      status: "fulfilled",
+      requested_by: "lead-researcher",
+      response_text: "Uploaded methods.pdf",
+      response_artifact: "literature/pdfs/methods.pdf",
+      response_meta: {},
+      created_at: "2026-12-28T10:00:00Z",
+      updated_at: "2026-12-28T11:00:00Z",
+      resolved_at: "2026-12-28T11:00:00Z",
+      action_url: "http://localhost:8790/inbox?id=req-done",
+    },
+  ],
+};
+
+/** A server that remembers what was answered. */
+function serveInbox() {
+  const state = structuredClone(inboxPayload);
+  return vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = String(input);
+    if (url.startsWith("/api/v1/studio/projects")) {
+      return jsonResponse({
+        projects: [
+          { id: "p1", slug: "study-a", name: "Study A" },
+          { id: "p2", slug: "study-b", name: "Study B" },
+        ],
+      });
+    }
+    const answered = /\/human-requests\/([^/]+)\//.exec(url);
+    if (answered && init?.method === "POST") {
+      for (const req of state.requests) if (req.id === answered[1]) req.status = "fulfilled";
+      return jsonResponse({ request: { id: answered[1], status: "fulfilled" } });
+    }
+    if (url.includes("project_id=study-b")) {
+      return jsonResponse({ ...state, requests: [], pending_gates: [], open_pivots: [] });
+    }
+    if (url.startsWith("/api/v1/studio/human-requests")) return jsonResponse(state);
+    return jsonResponse({}, 404);
+  });
+}
+
+const row = (name: RegExp) =>
+  within(screen.getByRole("navigation", { name: "Waiting for you" })).getByRole("link", { name });
+const heading = (name: string) => screen.findByRole("heading", { level: 2, name });
 
 describe("ActionInboxPage", () => {
   afterEach(() => {
@@ -30,163 +194,123 @@ describe("ActionInboxPage", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders open requests, fulfills secret & decision requests, and shows resume prompt", async () => {
-    const inboxPayload = {
-      counts: { open: 3, fulfilled: 1, dismissed: 0, blocking: 1 },
-      pending_gates: [],
-      open_paywall_items: [],
-      open_template_items: [],
-      requests: [
-        {
-          id: "req-ds",
-          project_id: "p1",
-          project_slug: "study-a",
-          project_name: "Study A",
-          kind: "dataset_download",
-          title: "Download PhysioNet Gait Data",
-          reason: "Cloudflare CAPTCHA blocked automated fetch.",
-          instructions: "Download gaitpdb zip from portal.",
-          target_url: "https://physionet.org/content/gaitpdb/1.0.0/",
-          expected_artifact: "gaitpdb.zip",
-          destination_hint: "",
-          privacy_tier: "public",
-          priority: "blocking",
-          status: "open",
-          requested_by: "lead-researcher",
-          response_text: "",
-          response_artifact: "",
-          response_meta: {},
-          created_at: "2026-12-28T12:00:00Z",
-          updated_at: "2026-12-28T12:00:00Z",
-          resolved_at: null,
-          action_url: "http://localhost:8790/inbox?id=req-ds",
-        },
-        {
-          id: "req-sec",
-          project_id: null,
-          project_slug: null,
-          project_name: null,
-          kind: "credential_or_secret",
-          title: "Add Kaggle API Token",
-          reason: "Remote MCP requires authentication.",
-          instructions: "",
-          target_url: "",
-          expected_artifact: "kaggle_api_token",
-          destination_hint: "",
-          privacy_tier: "public",
-          priority: "high",
-          status: "open",
-          requested_by: "lead-researcher",
-          response_text: "",
-          response_artifact: "",
-          response_meta: {},
-          created_at: "2026-12-28T12:01:00Z",
-          updated_at: "2026-12-28T12:01:00Z",
-          resolved_at: null,
-          action_url: "http://localhost:8790/inbox?id=req-sec",
-        },
-        {
-          id: "req-dec",
-          project_id: "p1",
-          project_slug: "study-a",
-          project_name: "Study A",
-          kind: "decision_or_input",
-          title: "Choose primary CV split",
-          reason: "Multiple valid choices exist.",
-          instructions: "",
-          target_url: "",
-          expected_artifact: "",
-          destination_hint: "",
-          privacy_tier: "public",
-          priority: "normal",
-          status: "open",
-          requested_by: "lead-researcher",
-          response_text: "",
-          response_artifact: "",
-          response_meta: {},
-          created_at: "2026-12-28T12:02:00Z",
-          updated_at: "2026-12-28T12:02:00Z",
-          resolved_at: null,
-          action_url: "http://localhost:8790/inbox?id=req-dec",
-        },
-        {
-          id: "req-done",
-          project_id: "p1",
-          project_slug: "study-a",
-          project_name: "Study A",
-          kind: "paper_or_pdf",
-          title: "Paywalled Methods PDF",
-          reason: "Journal paywall.",
-          instructions: "",
-          target_url: "",
-          expected_artifact: "",
-          destination_hint: "",
-          privacy_tier: "public",
-          priority: "normal",
-          status: "fulfilled",
-          requested_by: "lead-researcher",
-          response_text: "Uploaded methods.pdf",
-          response_artifact: "literature/pdfs/methods.pdf",
-          response_meta: {},
-          created_at: "2026-12-28T10:00:00Z",
-          updated_at: "2026-12-28T11:00:00Z",
-          resolved_at: "2026-12-28T11:00:00Z",
-          action_url: "http://localhost:8790/inbox?id=req-done",
-        },
-      ],
-    };
-
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-      const url = String(input);
-      if (url.startsWith("/api/v1/studio/projects")) {
-        return jsonResponse({ projects: [{ id: "p1", slug: "study-a", name: "Study A" }] });
-      }
-      if (url.includes("/fulfill-secret") && init?.method === "POST") {
-        return jsonResponse({ request: { id: "req-sec", status: "fulfilled" } });
-      }
-      if (url.includes("/respond") && init?.method === "POST") {
-        return jsonResponse({ request: { id: "req-dec", status: "fulfilled" } });
-      }
-      if (url.startsWith("/api/v1/studio/human-requests")) {
-        return jsonResponse(inboxPayload);
-      }
-      return jsonResponse({}, 404);
-    });
-
+  it("answers requests one after the other and lists them as resolved", async () => {
+    const fetchMock = serveInbox();
     renderInbox("/inbox?id=req-ds");
 
-    expect(await screen.findByText("Download PhysioNet Gait Data")).toBeInTheDocument();
+    await heading("Download PhysioNet Gait Data");
     expect(screen.getByText(/Cloudflare CAPTCHA blocked/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Open Target Portal/i })).toHaveAttribute(
       "href",
       "https://physionet.org/content/gaitpdb/1.0.0/"
     );
 
-    // Fulfill secret
-    fireEvent.change(screen.getByLabelText("Secret value"), {
-      target: { value: "tok_abc123" },
-    });
+    fireEvent.click(row(/Add Kaggle API Token/));
+    expect(await heading("Add Kaggle API Token")).toHaveFocus();
+    fireEvent.change(screen.getByLabelText("Secret value"), { target: { value: "tok_abc123" } });
     fireEvent.click(screen.getByRole("button", { name: /Save Encrypted to Vault/i }));
-    await waitFor(() => {
-      expect(
-        fetchMock.mock.calls.some(([u]) => String(u).includes("/req-sec/fulfill-secret"))
-      ).toBe(true);
-    });
 
-    // Submit decision response
+    // The next item opens by itself, and focus goes with it.
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "Choose primary CV split" })).toHaveFocus()
+    );
+    expect(fetchMock.mock.calls.some(([u]) => String(u).includes("/req-sec/fulfill-secret"))).toBe(
+      true
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("link", { name: /Add Kaggle API Token/ })).toBeNull()
+    );
+
     fireEvent.change(screen.getByLabelText("Response or confirmation"), {
       target: { value: "Use Leave-One-Subject-Out CV." },
     });
     fireEvent.click(screen.getByRole("button", { name: /Submit & Fulfill/i }));
-    await waitFor(() => {
-      expect(
-        fetchMock.mock.calls.some(([u]) => String(u).includes("/req-dec/respond"))
-      ).toBe(true);
-    });
+    await heading("Add a second baseline");
+    expect(fetchMock.mock.calls.some(([u]) => String(u).includes("/req-dec/respond"))).toBe(true);
 
-    // Switch to Resolved tab and confirm Resume Prompt button
-    fireEvent.click(screen.getByRole("button", { name: /Resolved \(1\)/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /Resolved \(3\)/i }));
     expect(await screen.findByText("Paywalled Methods PDF")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Copy Resume Prompt" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Copy Resume Prompt" })).toHaveLength(3);
+  });
+
+  it("puts what holds up work first and opens the first item", async () => {
+    serveInbox();
+    renderInbox();
+    await heading("Download PhysioNet Gait Data");
+    const nav = screen.getByRole("navigation", { name: "Waiting for you" });
+    expect(within(nav).getAllByRole("heading").map((h) => h.textContent)).toEqual([
+      "Holding up work (2)",
+      "When you have time (3)",
+    ]);
+    expect(within(nav).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual([
+      "/inbox?id=req-ds",
+      "/inbox?id=gate%3Astudy-a%3Agate_3_analysis_lock",
+      "/inbox?id=req-sec",
+      "/inbox?id=req-dec",
+      "/inbox?id=pivot%3Apv-1",
+    ]);
+    expect(row(/Download PhysioNet/)).toHaveAttribute("aria-current", "true");
+  });
+
+  it("keeps an unfinished answer while another item is open", async () => {
+    serveInbox();
+    renderInbox("/inbox?id=req-dec");
+    fireEvent.change(await screen.findByLabelText("Response or confirmation"), {
+      target: { value: "Half an ans" },
+    });
+    fireEvent.click(row(/Add Kaggle API Token/));
+    expect(await screen.findByLabelText("Secret value")).toBeVisible();
+    expect(screen.getByLabelText("Response or confirmation")).not.toBeVisible();
+    fireEvent.click(row(/Choose primary CV split/));
+    expect(screen.getByLabelText("Response or confirmation")).toBeVisible();
+    expect(screen.getByLabelText("Response or confirmation")).toHaveValue("Half an ans");
+  });
+
+  it("narrows the list from ?tab= and from the filter", async () => {
+    serveInbox();
+    renderInbox("/inbox?tab=pivots");
+    await heading("Add a second baseline");
+    expect(screen.queryByRole("link", { name: /Choose primary CV split/ })).toBeNull();
+    const filter = screen.getByLabelText("Filter by kind");
+    expect(filter).toHaveValue("pivots");
+    fireEvent.change(filter, { target: { value: "gates" } });
+    expect(screen.getByTestId("address")).toHaveTextContent("/inbox?tab=gates");
+    expect(row(/Gate 3/)).toHaveAttribute("aria-current", "true");
+    fireEvent.change(filter, { target: { value: "alerts" } });
+    fireEvent.click(screen.getByRole("link", { name: "Show all kinds" }));
+    expect(row(/Choose primary CV split/)).toBeInTheDocument();
+  });
+
+  it("leads a link to an answered request to the answer, and says when an item is gone", async () => {
+    serveInbox();
+    renderInbox("/inbox?id=req-done");
+    expect(await screen.findByText("Uploaded methods.pdf")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Resolved/ })).toHaveAttribute("aria-pressed", "true");
+    cleanup();
+
+    renderInbox("/inbox?id=no-such-item");
+    expect(await screen.findByText(/no longer waiting for you/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("link", { name: "Open the next item" }));
+    await heading("Download PhysioNet Gait Data");
+  });
+
+  it("does not call the inbox clear when only the chosen project has nothing", async () => {
+    serveInbox();
+    renderInbox();
+    await heading("Download PhysioNet Gait Data");
+    fireEvent.change(screen.getByLabelText("Filter by project"), { target: { value: "study-b" } });
+    await heading("Nothing is waiting in this project");
+    expect(screen.queryByText(/Inbox clear/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show all projects" }));
+    await heading("Download PhysioNet Gait Data");
+  });
+
+  it("goes back to the row it came from", async () => {
+    serveInbox();
+    renderInbox("/inbox?id=req-dec");
+    await heading("Choose primary CV split");
+    fireEvent.click(screen.getByRole("link", { name: "All items" }));
+    expect(screen.getByTestId("address")).toHaveTextContent(/^\/inbox$/);
+    expect(row(/Choose primary CV split/)).toHaveFocus();
   });
 });
