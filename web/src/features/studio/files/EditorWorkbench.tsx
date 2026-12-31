@@ -667,7 +667,7 @@ export function EditorWorkbench({
 
     if (kind === "markdown" && mdMode === "preview") {
       return (
-        <div className="ors-scroll min-h-0 flex-1 overflow-auto bg-background px-8 py-7">
+        <div className="ors-scroll min-h-0 flex-1 overflow-auto bg-background px-8 py-7 in-data-narrow:px-4 in-data-narrow:py-5">
           <RichMarkdownViewer
             content={editorText}
             projectSlug={projectSlug}
@@ -679,7 +679,7 @@ export function EditorWorkbench({
 
     if (kind === "markdown" && mdMode === "split") {
       return (
-        <div className="grid min-h-0 flex-1 grid-cols-2 divide-x divide-border overflow-hidden">
+        <div className="grid min-h-0 flex-1 grid-cols-2 divide-x divide-border overflow-hidden in-data-narrow:grid-cols-1 in-data-narrow:grid-rows-2 in-data-narrow:divide-x-0 in-data-narrow:divide-y">
           {renderLineNumberedEditor()}
           <div className="ors-scroll min-h-0 overflow-auto bg-background px-6 py-5">
             <RichMarkdownViewer
@@ -704,7 +704,7 @@ export function EditorWorkbench({
 
     if (kind === "html" && htmlMode === "split") {
       return (
-        <div className="grid min-h-0 flex-1 grid-cols-2 divide-x divide-border overflow-hidden">
+        <div className="grid min-h-0 flex-1 grid-cols-2 divide-x divide-border overflow-hidden in-data-narrow:grid-cols-1 in-data-narrow:grid-rows-2 in-data-narrow:divide-x-0 in-data-narrow:divide-y">
           {renderLineNumberedEditor()}
           <HtmlBriefViewer
             html={editorText}
@@ -798,7 +798,12 @@ export function EditorWorkbench({
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
       {/* Open Tabs Strip */}
-      <div className="ors-scroll flex h-9 shrink-0 items-center overflow-x-auto border-b border-border bg-muted/35">
+      <div
+        className={cn(
+          "ors-scroll flex h-9 shrink-0 items-center overflow-x-auto border-b border-border bg-muted/35",
+          openTabs.length < 2 && "in-data-narrow:hidden"
+        )}
+      >
         {openTabs.length === 0 ? (
           <div className="px-3 text-xs text-muted-foreground">No files open</div>
         ) : (
@@ -861,8 +866,8 @@ export function EditorWorkbench({
       </div>
 
       {/* Breadcrumb & Mode Toolbar */}
-      <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-border bg-card/50 px-3">
-        <div className="flex min-w-0 items-center gap-1 overflow-hidden text-xs">
+      <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-border bg-card/50 px-3 in-data-narrow:overflow-x-auto">
+        <div className="flex min-w-0 items-center gap-1 overflow-hidden text-xs in-data-narrow:hidden">
           {breadcrumbs.length === 0 ? (
             <span className="text-muted-foreground">Select a file from the explorer</span>
           ) : (
@@ -983,7 +988,7 @@ export function EditorWorkbench({
             aria-label={commentsOpen ? "Hide comments rail" : "Show comments rail"}
             onClick={onToggleComments}
             className={cn(
-              "inline-flex h-6 items-center gap-1 rounded border border-border px-2 text-xs transition-colors",
+              "inline-flex h-6 items-center gap-1 rounded border border-border px-2 text-xs transition-colors in-data-narrow:hidden",
               commentsOpen
                 ? "bg-primary/10 text-primary"
                 : "text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -1003,7 +1008,7 @@ export function EditorWorkbench({
               {activeFolder ? `Folder selected: ${activeFolder}/` : "No file selected"}
             </p>
             <p className="max-w-sm text-xs">
-              Pick a file from the folder tree on the left, create a new note, or upload/drop files directly into a folder.
+              Pick a file from the folder tree, create a new note, or upload/drop files directly into a folder.
             </p>
             {onUploadFiles && (
               <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
