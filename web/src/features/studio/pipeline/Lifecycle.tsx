@@ -3,7 +3,7 @@ import { Check } from "lucide-react";
 import { humanizeGate, humanizeGateStatus } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 import type { PhaseDriftSummary } from "../studioApi";
-import { LIFECYCLE_STAGES, stageProgress, type StageState } from "./lifecycle";
+import { LIFECYCLE_STAGES, stageProgress, type StageState } from "./stages";
 import { StageBar } from "./StageBar";
 
 const DOT: Record<StageState, string> = {

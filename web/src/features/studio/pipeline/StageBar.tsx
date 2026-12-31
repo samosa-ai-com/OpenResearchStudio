@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 import type { PhaseDriftSummary } from "../studioApi";
-import { LIFECYCLE_STAGES, stageProgress, type StageState } from "./lifecycle";
+import { LIFECYCLE_STAGES, stageProgress, type StageState } from "./stages";
 
 const BAR: Record<StageState, string> = {
   done: "bg-success-fill/80",
