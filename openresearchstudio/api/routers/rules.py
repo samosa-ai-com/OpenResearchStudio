@@ -49,6 +49,7 @@ from openresearchstudio.db.repositories import (
     utc_now_iso,
 )
 from openresearchstudio.engine.namespace import format_namespaced_tool_name
+from openresearchstudio.engine.tool_hints import load_hints
 
 router = APIRouter(prefix="/rules", tags=["rules"])
 
@@ -286,7 +287,7 @@ async def get_permission_matrix(
                 )
             if eff_allowed:
                 allowed_tool_count += 1
-            ann = _safe_json_loads(row["annotations_json"], {}) or {}
+            ann = load_hints(row["annotations_json"]) or {}
             tool_items.append(
                 MatrixCapabilityItemDTO(
                     original_name=orig,
