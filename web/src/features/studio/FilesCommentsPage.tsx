@@ -696,7 +696,7 @@ export default function FilesCommentsPage() {
           >
             <Search className="h-3.5 w-3.5" aria-hidden="true" />
             <span className="hidden sm:inline">Quick Open</span>
-            <kbd className="rounded border border-border bg-muted px-1 py-0 text-[10px] font-medium">
+            <kbd className="rounded border border-border bg-muted px-1 py-0 text-xs font-medium">
               {formatShortcut("P")}
             </kbd>
           </button>
@@ -920,7 +920,7 @@ export default function FilesCommentsPage() {
                 placeholder="Type a filename or path to open..."
                 className="h-11 w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
               />
-              <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+              <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
                 ESC
               </kbd>
             </div>

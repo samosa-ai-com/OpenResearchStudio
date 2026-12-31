@@ -458,7 +458,7 @@ export default function LiteraturePage() {
                 value={bibText}
                 onChange={(e) => setBibText(e.target.value)}
                 placeholder="Paste BibTeX (@article{...}) or RIS (TY  - JOUR ...) entries here..."
-                className="w-full rounded border border-input bg-background p-2 font-mono text-[11px]"
+                className="w-full rounded border border-input bg-background p-2 font-mono text-xs"
               />
               <div className="flex gap-2">
                 <Button size="sm" disabled={!bibText.trim() || importBibM.isPending} onClick={() => importBibM.mutate()}>
@@ -491,12 +491,12 @@ export default function LiteraturePage() {
                       <div className="truncate font-medium text-foreground" title={r.title}>
                         {r.title}
                       </div>
-                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                         <span>
                           {r.venue} {r.year ? `(${r.year})` : ""}
                         </span>
                         {r.source_db && (
-                          <Badge variant="outline" className="px-1.5 py-0 text-[9.5px]">
+                          <Badge variant="outline" className="px-1.5 py-0 text-xs">
                             {r.source_db}
                           </Badge>
                         )}
@@ -538,7 +538,7 @@ export default function LiteraturePage() {
                                 [key]: e.target.value,
                               }))
                             }
-                            className="h-7 rounded-md border border-input bg-background px-1.5 text-[11px] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                            className="h-7 rounded-md border border-input bg-background px-1.5 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                           >
                             <option value="core-cited">core-cited</option>
                             <option value="protocol-advisory">protocol-advisory</option>
@@ -547,7 +547,7 @@ export default function LiteraturePage() {
                           <Button
                             size="sm"
                             variant="outline"
-                            className="h-7 gap-1 px-2 text-[11px]"
+                            className="h-7 gap-1 px-2 text-xs"
                             disabled={savingKey === key}
                             onClick={() => savePaperM.mutate(r)}
                           >
@@ -567,7 +567,7 @@ export default function LiteraturePage() {
                           <Button
                             size="sm"
                             variant="secondary"
-                            className="h-7 gap-1 px-2 text-[11px]"
+                            className="h-7 gap-1 px-2 text-xs"
                             disabled={queueingKey === key}
                             onClick={() => queuePaywallM.mutate(r)}
                           >
@@ -620,7 +620,7 @@ export default function LiteraturePage() {
             <div className="grid gap-4 md:grid-cols-2">
               {/* Purpose stacked bar */}
               <div className="space-y-2">
-                <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                   Purpose Breakdown
                 </div>
                 <div className="flex h-3 w-full overflow-hidden rounded-full bg-muted">
@@ -649,7 +649,7 @@ export default function LiteraturePage() {
                     </>
                   )}
                 </div>
-                <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground tabular-nums">
+                <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground tabular-nums">
                   <span className="inline-flex items-center gap-1">
                     <span className="h-2 w-2 rounded-full bg-hue-blue" />
                     core-cited: {landscape.purposeCounts["core-cited"]}
@@ -663,7 +663,7 @@ export default function LiteraturePage() {
                     background: {landscape.purposeCounts.background}
                   </span>
                   {landscape.paywallOpen > 0 && (
-                    <Badge variant="degraded" className="px-1.5 py-0 text-[10px]">
+                    <Badge variant="degraded" className="px-1.5 py-0 text-xs">
                       {landscape.paywallOpen} paywalled queued
                     </Badge>
                   )}
@@ -672,15 +672,15 @@ export default function LiteraturePage() {
 
               {/* Publication Year SVG Mini Bar Chart */}
               <div className="space-y-1.5">
-                <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                   Publication Year Distribution
                 </div>
                 {landscape.years.length === 0 ? (
                   <p className="text-xs text-muted-foreground">No year metadata yet.</p>
                 ) : (
                   <svg
-                    viewBox="0 0 320 68"
-                    className="h-[68px] w-full text-foreground"
+                    viewBox="0 0 320 84"
+                    className="h-[84px] w-full text-foreground"
                     role="img"
                     aria-label="Publication year distribution"
                   >
@@ -689,7 +689,7 @@ export default function LiteraturePage() {
                       const barW = Math.max(8, Math.min(28, slot * 0.65));
                       const h = Math.max(4, (y.count / landscape.maxYearCount) * 40);
                       const x = 10 + idx * slot + (slot - barW) / 2;
-                      const topY = 48 - h;
+                      const topY = 62 - h;
                       const showLabel =
                         landscape.years.length <= 8 ||
                         idx === 0 ||
@@ -710,9 +710,9 @@ export default function LiteraturePage() {
                           </rect>
                           <text
                             x={x + barW / 2}
-                            y={topY - 2}
+                            y={topY - 5}
                             textAnchor="middle"
-                            fontSize="8"
+                            fontSize="13"
                             fill="currentColor"
                             fillOpacity={0.65}
                           >
@@ -721,9 +721,9 @@ export default function LiteraturePage() {
                           {showLabel && (
                             <text
                               x={x + barW / 2}
-                              y={62}
+                              y={79}
                               textAnchor="middle"
-                              fontSize="8.5"
+                              fontSize="13"
                               fill="currentColor"
                               fillOpacity={0.65}
                             >
@@ -822,7 +822,7 @@ export default function LiteraturePage() {
                             type="button"
                             size="sm"
                             variant="outline"
-                            className="h-6 px-2 text-[10px]"
+                            className="h-6 px-2 text-xs"
                             disabled={fetchOaPdfM.isPending}
                             onClick={() => fetchOaPdfM.mutate(p.id)}
                           >
@@ -830,7 +830,7 @@ export default function LiteraturePage() {
                           </Button>
                         )}
                         {p.is_retracted && (
-                          <Badge variant="failed" className="text-[10px]">
+                          <Badge variant="failed" className="text-xs">
                             <AlertTriangle className="h-3 w-3" aria-hidden="true" />
                             Retracted
                           </Badge>
@@ -842,7 +842,7 @@ export default function LiteraturePage() {
                           onChange={(e) =>
                             patchPaperPurposeM.mutate({ paperId: p.id, purpose: e.target.value })
                           }
-                          className="h-6 rounded border border-input bg-background px-1.5 text-[10.5px] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                          className="h-6 rounded border border-input bg-background px-1.5 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                         >
                           <option value="core-cited">core-cited</option>
                           <option value="protocol-advisory">protocol-advisory</option>
@@ -862,20 +862,20 @@ export default function LiteraturePage() {
                     </div>
 
                     {isExpanded && hasAbstract && (
-                      <p className="rounded border border-border/70 bg-muted/25 p-2.5 text-[11px] leading-relaxed text-muted-foreground">
+                      <p className="rounded border border-border/70 bg-muted/25 p-2.5 text-xs leading-relaxed text-muted-foreground">
                         {p.abstract}
                       </p>
                     )}
 
                     {isConfirmUnlink && (
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-danger-fill/40 bg-danger-fill/5 px-2.5 py-1.5 text-[11px]">
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-danger-fill/40 bg-danger-fill/5 px-2.5 py-1.5 text-xs">
                         <span className="text-foreground">Unlink paper from this project?</span>
                         <div className="flex items-center gap-1.5">
                           <Button
                             type="button"
                             size="sm"
                             variant="outline"
-                            className="h-6 px-2 text-[11px]"
+                            className="h-6 px-2 text-xs"
                             onClick={() => setConfirmUnlinkId(null)}
                           >
                             Cancel
@@ -884,7 +884,7 @@ export default function LiteraturePage() {
                             type="button"
                             size="sm"
                             variant="destructive"
-                            className="h-6 px-2 text-[11px]"
+                            className="h-6 px-2 text-xs"
                             disabled={unlinkPaperM.isPending}
                             onClick={() => unlinkPaperM.mutate(p.id)}
                           >
@@ -894,7 +894,7 @@ export default function LiteraturePage() {
                       </div>
                     )}
 
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                       <span>
                         {p.venue} {p.year ? `(${p.year})` : ""}
                       </span>
@@ -912,7 +912,7 @@ export default function LiteraturePage() {
                       {p.symlink_path && (
                         <Link
                           to={`/projects/${slug}/files?path=${encodeURIComponent(p.symlink_path)}`}
-                          className="inline-flex items-center rounded-full border border-success-fill/40 bg-success-fill/15 px-1.5 py-0 text-[10px] font-medium text-success hover:bg-success-fill/25"
+                          className="inline-flex items-center rounded-full border border-success-fill/40 bg-success-fill/15 px-1.5 py-0 text-xs font-medium text-success hover:bg-success-fill/25"
                         >
                           PDF linked
                         </Link>
@@ -1055,7 +1055,7 @@ export default function LiteraturePage() {
                             href={item.publisher_url || `https://doi.org/${item.doi}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="ml-2 font-mono text-[11px] text-primary hover:underline"
+                            className="ml-2 font-mono text-xs text-primary hover:underline"
                           >
                             {item.doi}
                           </a>
@@ -1064,7 +1064,7 @@ export default function LiteraturePage() {
                       <div className="flex shrink-0 items-center gap-1.5">
                         <Badge
                           variant={item.status === "opened" ? "degraded" : "outline"}
-                          className="text-[10px]"
+                          className="text-xs"
                         >
                           {item.status}
                         </Badge>
@@ -1072,7 +1072,7 @@ export default function LiteraturePage() {
                           type="button"
                           size="sm"
                           variant="outline"
-                          className="h-6 gap-1 px-2 text-[10.5px]"
+                          className="h-6 gap-1 px-2 text-xs"
                           disabled={resolvePaywallM.isPending}
                           onClick={() => resolvePaywallM.mutate({ queueId: item.id, status: "resolved" })}
                         >
@@ -1100,7 +1100,7 @@ export default function LiteraturePage() {
                       type="button"
                       aria-expanded={showResolvedPaywall}
                       onClick={() => setShowResolvedPaywall((v) => !v)}
-                      className="flex w-full items-center gap-1.5 rounded-md px-1 py-1 text-left text-[11px] font-medium text-muted-foreground hover:text-foreground"
+                      className="flex w-full items-center gap-1.5 rounded-md px-1 py-1 text-left text-xs font-medium text-muted-foreground hover:text-foreground"
                     >
                       {showResolvedPaywall ? (
                         <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1118,12 +1118,12 @@ export default function LiteraturePage() {
                           >
                             <div className="min-w-0 flex-1 truncate">
                               <span>{item.title}</span>
-                              {item.doi && <span className="ml-2 font-mono text-[10.5px]">{item.doi}</span>}
+                              {item.doi && <span className="ml-2 font-mono text-xs">{item.doi}</span>}
                             </div>
                             <div className="flex shrink-0 items-center gap-1.5">
                               <Badge
                                 variant={item.status === "resolved" ? "healthy" : "secondary"}
-                                className="text-[10px]"
+                                className="text-xs"
                               >
                                 {item.status}
                               </Badge>

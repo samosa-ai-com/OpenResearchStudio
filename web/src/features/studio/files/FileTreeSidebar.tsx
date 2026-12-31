@@ -354,7 +354,7 @@ export function FileTreeSidebar({
           }}
           onContextMenu={(e) => openContextMenu(e, node)}
           className={cn(
-            "group relative flex h-[27px] items-center pr-1.5 text-[12.5px] transition-colors",
+            "group relative flex h-[27px] items-center pr-1.5 text-xs transition-colors",
             isSelected
               ? "bg-primary/12 text-foreground font-medium"
               : isActiveFolder
@@ -426,7 +426,7 @@ export function FileTreeSidebar({
             {node.staleCommentCount > 0 && (
               <span
                 title={`${node.staleCommentCount} stale comment anchor(s)`}
-                className="inline-flex h-4 items-center gap-0.5 rounded bg-warning-fill/15 px-1 text-[10px] font-medium tabular-nums text-warning"
+                className="inline-flex h-5 items-center gap-0.5 rounded bg-warning-fill/15 px-1 text-xs font-medium tabular-nums text-warning"
               >
                 <AlertTriangle className="h-2.5 w-2.5" aria-hidden="true" />
                 {node.staleCommentCount}
@@ -435,18 +435,18 @@ export function FileTreeSidebar({
             {node.openCommentCount > 0 && (
               <span
                 title={`${node.openCommentCount} open comment(s)`}
-                className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-primary/15 px-1 text-[10px] font-semibold tabular-nums text-primary"
+                className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary/15 px-1 text-xs font-semibold tabular-nums text-primary"
               >
                 {node.openCommentCount}
               </span>
             )}
             {isFolder && node.fileCount > 0 && node.openCommentCount === 0 && (
-              <span className="text-[10px] tabular-nums text-muted-foreground">
+              <span className="text-xs tabular-nums text-muted-foreground">
                 {node.fileCount}
               </span>
             )}
             {!isFolder && node.openCommentCount === 0 && node.staleCommentCount === 0 && (
-              <span className="text-[10px] tabular-nums text-muted-foreground">
+              <span className="text-xs tabular-nums text-muted-foreground">
                 {formatBytes(node.entry.size)}
               </span>
             )}
@@ -525,7 +525,7 @@ export function FileTreeSidebar({
         {/* Inline delete confirmation */}
         {deleteTarget?.path === node.path && (
           <div
-            className="flex items-center justify-between gap-2 border-y border-destructive/30 bg-destructive/10 px-2.5 py-1.5 text-[11px]"
+            className="flex items-center justify-between gap-2 border-y border-destructive/30 bg-destructive/10 px-2.5 py-1.5 text-xs"
             style={{ paddingLeft: `${indentPx}px` }}
           >
             <span className="truncate font-medium text-destructive">
@@ -535,7 +535,7 @@ export function FileTreeSidebar({
               <button
                 type="button"
                 onClick={() => setDeleteTarget(null)}
-                className="rounded border border-border bg-background px-1.5 py-0.5 text-[10px] text-foreground hover:bg-muted"
+                className="rounded border border-border bg-background px-1.5 py-0.5 text-xs text-foreground hover:bg-muted"
               >
                 Cancel
               </button>
@@ -546,7 +546,7 @@ export function FileTreeSidebar({
                   setDeleteTarget(null);
                   await onDeletePath(target.path, target.type === "folder");
                 }}
-                className="rounded bg-destructive px-1.5 py-0.5 text-[10px] font-medium text-destructive-foreground hover:opacity-90"
+                className="rounded bg-destructive px-1.5 py-0.5 text-xs font-medium text-destructive-foreground hover:opacity-90"
               >
                 Delete
               </button>
@@ -563,7 +563,7 @@ export function FileTreeSidebar({
             {node.children.length === 0 &&
             !(draft && draft.parentPath === node.path) ? (
               <div
-                className="py-1 text-[11px] italic text-muted-foreground"
+                className="py-1 text-xs italic text-muted-foreground"
                 style={{ paddingLeft: `${indentPx + 24}px` }}
               >
                 Empty folder
@@ -599,10 +599,10 @@ export function FileTreeSidebar({
       {/* Explorer toolbar */}
       <div className="flex h-9 shrink-0 items-center justify-between gap-1.5 border-b border-border px-2.5">
         <div className="flex min-w-0 items-center gap-1.5">
-          <span className="text-[11px] font-semibold tracking-wider text-muted-foreground">
+          <span className="text-xs font-semibold tracking-wider text-muted-foreground">
             FILES
           </span>
-          <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-muted-foreground">
+          <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
             {visibleFileCount}
           </span>
         </div>
@@ -741,7 +741,7 @@ export function FileTreeSidebar({
             </button>
           )}
         </div>
-        <div className="flex items-center justify-between gap-1.5 rounded border border-border/80 bg-muted/35 px-2 py-1 text-[10.5px]">
+        <div className="flex items-center justify-between gap-1.5 rounded border border-border/80 bg-muted/35 px-2 py-1 text-xs">
           <span className="min-w-0 truncate text-muted-foreground" title={targetDirForToolbar ? `${targetDirForToolbar}/` : "/"}>
             Uploading into:{" "}
             <code className="font-mono font-medium text-foreground">
@@ -751,7 +751,7 @@ export function FileTreeSidebar({
           <button
             type="button"
             onClick={() => triggerUpload(targetDirForToolbar)}
-            className="inline-flex shrink-0 items-center gap-1 rounded border border-border bg-background px-1.5 py-0.5 text-[10px] font-medium text-foreground hover:bg-accent"
+            className="inline-flex shrink-0 items-center gap-1 rounded border border-border bg-background px-1.5 py-0.5 text-xs font-medium text-foreground hover:bg-accent"
           >
             <Upload className="h-2.5 w-2.5" aria-hidden="true" />
             Upload
@@ -770,7 +770,7 @@ export function FileTreeSidebar({
               type="button"
               onClick={() => onArtifactFilterChange(pill.id)}
               className={cn(
-                "rounded-full border px-2 py-0.5 text-[10.5px] font-medium tabular-nums transition-colors",
+                "rounded-full border px-2 py-0.5 text-xs font-medium tabular-nums transition-colors",
                 artifactFilter === pill.id
                   ? "border-primary bg-primary text-primary-foreground"
                   : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"

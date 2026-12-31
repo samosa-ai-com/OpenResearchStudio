@@ -624,7 +624,7 @@ export default function SubmissionPage() {
                       <div className="truncate text-xs font-semibold text-foreground">
                         {AUDITOR_LABELS[name] ?? name}
                       </div>
-                      <div className="truncate font-mono text-[10px] text-muted-foreground">
+                      <div className="truncate font-mono text-xs text-muted-foreground">
                         {name}
                       </div>
                     </div>
@@ -640,7 +640,7 @@ export default function SubmissionPage() {
                       />
                     )}
                   </div>
-                  <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground tabular-nums">
+                  <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground tabular-nums">
                     <span>
                       {res.findings.length} finding(s)
                       {metric !== `${res.findings.length} finding(s)` ? ` · ${metric}` : ""}
@@ -691,36 +691,36 @@ export default function SubmissionPage() {
                                   ? "failed"
                                   : "degraded"
                               }
-                              className="px-1.5 py-0 text-[10px]"
+                              className="px-1.5 py-0 text-xs"
                             >
                               {f.severity}
                             </Badge>
                           )}
                           {f.kind && (
-                            <span className="font-mono text-[11px] font-medium text-foreground">
+                            <span className="font-mono text-xs font-medium text-foreground">
                               {f.kind}
                             </span>
                           )}
                           {f.citation_key && (
-                            <Badge variant="outline" className="font-mono text-[10px]">
+                            <Badge variant="outline" className="font-mono text-xs">
                               {f.citation_key}
                             </Badge>
                           )}
                           {(f.file || f.line !== undefined) && (
-                            <span className="font-mono text-[10.5px] text-muted-foreground tabular-nums">
+                            <span className="font-mono text-xs text-muted-foreground tabular-nums">
                               {f.file ?? ""}
                               {f.line !== undefined ? `:${f.line}` : ""}
                             </span>
                           )}
                         </div>
                         {(f.expected !== undefined || f.actual !== undefined || f.reported !== undefined) && (
-                          <div className="mt-1 font-mono text-[11px] text-muted-foreground">
+                          <div className="mt-1 font-mono text-xs text-muted-foreground">
                             expected: <span className="text-foreground">{String(f.expected ?? "—")}</span> · reported:{" "}
                             <span className="text-danger">{String(f.reported ?? f.actual ?? "—")}</span>
                           </div>
                         )}
                         {(f.excerpt || f.source || f.label) && (
-                          <div className="mt-1 font-mono text-[10.5px] text-muted-foreground">
+                          <div className="mt-1 font-mono text-xs text-muted-foreground">
                             {f.label ? `${f.label} · ` : ""}
                             {f.source ? `source: ${f.source} · ` : ""}
                             {f.excerpt ? `excerpt: ${f.excerpt}` : ""}
@@ -735,7 +735,7 @@ export default function SubmissionPage() {
                             <Button
                               size="sm"
                               variant="ghost"
-                              className="h-6 px-2 text-[10px]"
+                              className="h-6 px-2 text-xs"
                               onClick={() => {
                                 const rat = window.prompt("1-line rationale for dismissing/waiving this finding:");
                                 if (rat && rat.trim()) {
@@ -757,16 +757,16 @@ export default function SubmissionPage() {
                 )}
                 {expandedAuditEntry.data.waived_findings && expandedAuditEntry.data.waived_findings.length > 0 && (
                   <div className="mt-3 space-y-1.5 border-t border-border/60 pt-3">
-                    <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                       Waived / Dismissed Findings ({expandedAuditEntry.data.waived_findings.length})
                     </div>
                     {expandedAuditEntry.data.waived_findings.map((wf, wIdx) => (
                       <div
                         key={`waived-${wIdx}`}
-                        className="rounded-md border border-border/70 bg-muted/30 p-2 text-[11px] text-muted-foreground"
+                        className="rounded-md border border-border/70 bg-muted/30 p-2 text-xs text-muted-foreground"
                       >
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <Badge variant="secondary" className="px-1.5 py-0 text-[9.5px]">
+                          <Badge variant="secondary" className="px-1.5 py-0 text-xs">
                             waived
                           </Badge>
                           {wf.kind && <span className="font-mono">{wf.kind}</span>}
@@ -831,34 +831,34 @@ export default function SubmissionPage() {
         <CardContent className="space-y-3 text-xs">
           <div className="grid gap-2 sm:grid-cols-4">
             <div className="rounded-md border border-border bg-background p-2.5">
-              <div className="text-[10px] uppercase text-muted-foreground">Manifest Token Budget</div>
+              <div className="text-xs uppercase text-muted-foreground">Manifest Token Budget</div>
               <div className="mt-0.5 font-mono text-sm font-semibold tabular-nums">
                 {aiTwinQ.data ? `${aiTwinQ.data.manifest_tokens_est} / 1,625 tok` : "—"}
               </div>
-              <div className="text-[10px] text-muted-foreground tabular-nums">
+              <div className="text-xs text-muted-foreground tabular-nums">
                 {aiTwinQ.data ? `${aiTwinQ.data.manifest_chars} / ${aiTwinQ.data.budget_chars} chars` : ""}
               </div>
             </div>
             <div className="rounded-md border border-border bg-background p-2.5">
-              <div className="text-[10px] uppercase text-muted-foreground">Indexed Claims</div>
+              <div className="text-xs uppercase text-muted-foreground">Indexed Claims</div>
               <div className="mt-0.5 font-mono text-sm font-semibold tabular-nums">
                 {aiTwinQ.data?.claims_count ?? 0}
               </div>
             </div>
             <div className="rounded-md border border-border bg-background p-2.5">
-              <div className="text-[10px] uppercase text-muted-foreground">Repro DAG Steps</div>
+              <div className="text-xs uppercase text-muted-foreground">Repro DAG Steps</div>
               <div className="mt-0.5 font-mono text-sm font-semibold tabular-nums">
                 {aiTwinQ.data?.repro_recipe?.step_count ?? 0}
               </div>
             </div>
             <div className="rounded-md border border-border bg-background p-2.5">
-              <div className="text-[10px] uppercase text-muted-foreground">Ed25519 Signing Key</div>
+              <div className="text-xs uppercase text-muted-foreground">Ed25519 Signing Key</div>
               <div className="mt-0.5 font-mono text-xs font-semibold">
                 {aiTwinQ.data?.signing_key_fingerprint ?? "—"}
               </div>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-4 text-[11px] text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
             <label className="flex items-center gap-1.5">
               <input type="checkbox" checked={includeAiPub} onChange={(e) => setIncludeAiPub(e.target.checked)} />
               Include AI Publication (RO-Crate + Croissant + JSON-LD + CITATION.cff + Ed25519)
@@ -869,7 +869,7 @@ export default function SubmissionPage() {
             </label>
           </div>
           {verifyResult && (
-            <div className="rounded border border-border bg-muted/30 p-2 font-mono text-[11px]">
+            <div className="rounded border border-border bg-muted/30 p-2 font-mono text-xs">
               Bundle verify ({String(verifyResult.bundle)}):{" "}
               <strong className={verifyResult.ok ? "text-success" : "text-danger"}>
                 {verifyResult.ok ? "VERIFIED" : "FAILED"}
@@ -973,7 +973,7 @@ export default function SubmissionPage() {
                           {j.short_name} — {j.publisher}
                         </span>
                         {j.domain_pack && (
-                          <Badge variant="outline" className="px-1.5 py-0 text-[10px] font-normal">
+                          <Badge variant="outline" className="px-1.5 py-0 text-xs font-normal">
                             {packShortLabels.get(j.domain_pack) ?? j.domain_pack}
                           </Badge>
                         )}
@@ -989,13 +989,13 @@ export default function SubmissionPage() {
                           </a>
                         )}
                       </div>
-                      <div className="text-[11px] text-muted-foreground">
+                      <div className="text-xs text-muted-foreground">
                         {j.formats.join(", ")} · Abstract ≤{j.abstract_max_words}w · Checklists:{" "}
                         {j.checklists.join(", ")}
                       </div>
                     </div>
                     {isSelected ? (
-                      <Badge variant="healthy" className="gap-1 px-2 py-0.5 text-[11px]">
+                      <Badge variant="healthy" className="gap-1 px-2 py-0.5 text-xs">
                         <Check className="h-3 w-3" aria-hidden="true" />
                         Selected
                       </Badge>
@@ -1024,7 +1024,7 @@ export default function SubmissionPage() {
                 <FileArchive className="h-4 w-4 text-primary" aria-hidden="true" />
                 <CardTitle className="text-base">Exported Submission Bundles</CardTitle>
               </div>
-              <Badge variant="secondary" className="tabular-nums text-[11px]">
+              <Badge variant="secondary" className="tabular-nums text-xs">
                 {bundles.length}
               </Badge>
             </CardHeader>
@@ -1042,17 +1042,17 @@ export default function SubmissionPage() {
                     className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-background px-3 py-2 text-xs"
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="truncate font-mono text-[11px] font-medium text-foreground" title={b.filename}>
+                      <div className="truncate font-mono text-xs font-medium text-foreground" title={b.filename}>
                         {b.filename}
                       </div>
-                      <div className="text-[10.5px] text-muted-foreground tabular-nums">
+                      <div className="text-xs text-muted-foreground tabular-nums">
                         {formatBytes(b.size_bytes)} · {formatShortTimestamp(b.modified_at)}
                       </div>
                     </div>
                     <a
                       href={b.download_url}
                       download
-                      className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-border bg-background px-2.5 text-[11px] font-medium transition-colors hover:bg-accent"
+                      className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-border bg-background px-2.5 text-xs font-medium transition-colors hover:bg-accent"
                     >
                       <Download className="h-3 w-3" aria-hidden="true" />
                       Download ZIP
@@ -1151,14 +1151,14 @@ export default function SubmissionPage() {
                         <div className="mt-1 flex flex-wrap items-center gap-2">
                           <Badge
                             variant={isUploaded ? "healthy" : "outline"}
-                            className="text-[10px]"
+                            className="text-xs"
                           >
                             {t.status}
                           </Badge>
                           {isUploaded && (
                             <Link
                               to={`/projects/${encodeURIComponent(slug ?? "")}/files?dir=manuscript%2Ftemplate`}
-                              className="inline-flex items-center gap-0.5 text-[10.5px] font-medium text-primary hover:underline"
+                              className="inline-flex items-center gap-0.5 text-xs font-medium text-primary hover:underline"
                             >
                               Open template files
                               <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
@@ -1181,7 +1181,7 @@ export default function SubmissionPage() {
                           />
                           <span
                             className={cn(
-                              "inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-[11px] font-medium transition-colors",
+                              "inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs font-medium transition-colors",
                               isUploaded
                                 ? "border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground"
                                 : "border-border bg-background text-foreground hover:bg-accent"
@@ -1194,7 +1194,7 @@ export default function SubmissionPage() {
                         <Button
                           size="sm"
                           variant="ghost"
-                          className="h-7 px-2 text-[11px] text-danger"
+                          className="h-7 px-2 text-xs text-danger"
                           onClick={() => deleteTemplateM.mutate(t.id)}
                         >
                           Delete
@@ -1278,7 +1278,7 @@ export default function SubmissionPage() {
                       {!isOpen && (
                         <div className="flex flex-wrap gap-1.5 px-3 pb-3">
                           {p.roles.map((r) => (
-                            <Badge key={r.title} variant="outline" className="text-[10px]">
+                            <Badge key={r.title} variant="outline" className="text-xs">
                               {r.title}
                             </Badge>
                           ))}
@@ -1303,7 +1303,7 @@ export default function SubmissionPage() {
                           <div className="space-y-4 border-t border-border/70 p-3">
                             <div className="space-y-2">
                               <div className="flex items-center justify-between gap-2">
-                                <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                                <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                                   Reviewer Personas ({p.roles.length})
                                   {allSubmitted && " · All submitted"}
                                 </div>
@@ -1316,7 +1316,7 @@ export default function SubmissionPage() {
                                         [p.id]: !personasExpanded,
                                       }))
                                     }
-                                    className="text-[11px] font-medium text-primary hover:underline"
+                                    className="text-xs font-medium text-primary hover:underline"
                                   >
                                     {personasExpanded ? "Hide personas" : "Show personas"}
                                   </button>
@@ -1334,13 +1334,13 @@ export default function SubmissionPage() {
                                         <span className="font-semibold text-foreground">{r.title}</span>
                                         {matchedReport ? (
                                           <div className="flex items-center gap-1.5">
-                                            <Badge variant="healthy" className="px-1.5 py-0 text-[10px]">
+                                            <Badge variant="healthy" className="px-1.5 py-0 text-xs">
                                               Submitted
                                             </Badge>
                                             <Badge
                                               variant="outline"
                                               className={cn(
-                                                "text-[10px] capitalize",
+                                                "text-xs capitalize",
                                                 verdictClass(matchedReport.verdict)
                                               )}
                                             >
@@ -1352,7 +1352,7 @@ export default function SubmissionPage() {
                                             type="button"
                                             size="sm"
                                             variant="outline"
-                                            className="h-6 gap-1 px-2 text-[10.5px]"
+                                            className="h-6 gap-1 px-2 text-xs"
                                             onClick={() => {
                                               void navigator.clipboard.writeText(r.prompt).then(
                                                 () => pushToast(`Copied prompt for ${r.title}`),
@@ -1366,7 +1366,7 @@ export default function SubmissionPage() {
                                         )}
                                       </div>
                                       {r.focus && (
-                                        <p className="text-[11px] leading-relaxed text-muted-foreground">
+                                        <p className="text-xs leading-relaxed text-muted-foreground">
                                           {r.focus}
                                         </p>
                                       )}
@@ -1376,11 +1376,11 @@ export default function SubmissionPage() {
                             </div>
 
                             <div className="space-y-2">
-                              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                                 Submitted Reports ({p.reports.length})
                               </div>
                               {p.reports.length === 0 ? (
-                                <p className="rounded-md border border-dashed border-border p-3 text-center text-[11px] text-muted-foreground">
+                                <p className="rounded-md border border-dashed border-border p-3 text-center text-xs text-muted-foreground">
                                   No reviewer reports submitted yet for Round {p.round_num}. Copy a persona prompt above to run an independent read-only review.
                                 </p>
                               ) : (
@@ -1390,13 +1390,13 @@ export default function SubmissionPage() {
                                     className="space-y-2 rounded-md border border-border bg-card p-3"
                                   >
                                     <div className="flex flex-wrap items-center justify-between gap-2">
-                                      <span className="font-mono text-[11px] font-semibold text-foreground">
+                                      <span className="font-mono text-xs font-semibold text-foreground">
                                         {rep.reviewer_role}
                                       </span>
                                       <Badge
                                         variant="outline"
                                         className={cn(
-                                          "text-[10px] capitalize",
+                                          "text-xs capitalize",
                                           verdictClass(rep.verdict)
                                         )}
                                       >
@@ -1404,7 +1404,7 @@ export default function SubmissionPage() {
                                       </Badge>
                                     </div>
                                     {rep.summary && (
-                                      <p className="text-[11px] leading-relaxed text-muted-foreground">
+                                      <p className="text-xs leading-relaxed text-muted-foreground">
                                         {rep.summary}
                                       </p>
                                     )}
@@ -1413,7 +1413,7 @@ export default function SubmissionPage() {
                                         {rep.findings.map((f, fIdx) => (
                                           <div
                                             key={fIdx}
-                                            className="rounded border border-border/60 bg-background px-2.5 py-1.5 text-[11px]"
+                                            className="rounded border border-border/60 bg-background px-2.5 py-1.5 text-xs"
                                           >
                                             <div className="flex flex-wrap items-center gap-1.5">
                                               {f.severity && (
@@ -1425,13 +1425,13 @@ export default function SubmissionPage() {
                                                       ? "failed"
                                                       : "degraded"
                                                   }
-                                                  className="px-1.5 py-0 text-[9.5px]"
+                                                  className="px-1.5 py-0 text-xs"
                                                 >
                                                   {f.severity}
                                                 </Badge>
                                               )}
                                               {f.section && (
-                                                <span className="font-mono text-[10.5px] text-muted-foreground">
+                                                <span className="font-mono text-xs text-muted-foreground">
                                                   {f.section}
                                                 </span>
                                               )}
@@ -1474,7 +1474,7 @@ export default function SubmissionPage() {
               Reporting Checklists ({checklists.length})
             </CardTitle>
             {checklistsQ.data && (
-              <Badge variant="secondary" className="tabular-nums text-[11px]">
+              <Badge variant="secondary" className="tabular-nums text-xs">
                 {checklistsQ.data.completed_count}/{checklistsQ.data.total_count} saved
               </Badge>
             )}
@@ -1519,7 +1519,7 @@ export default function SubmissionPage() {
                     {isRecommended && (
                       <span
                         className={cn(
-                          "rounded px-1 py-0 text-[9.5px] font-semibold",
+                          "rounded px-1 py-0 text-xs font-semibold",
                           isActive
                             ? "bg-primary-foreground/10 text-primary-foreground"
                             : "bg-primary/12 text-primary"
@@ -1530,7 +1530,7 @@ export default function SubmissionPage() {
                     )}
                     <span
                       className={cn(
-                        "rounded px-1 text-[10px] tabular-nums",
+                        "rounded px-1 text-xs tabular-nums",
                         isActive
                           ? "bg-primary-foreground/10 text-primary-foreground"
                           : complete
@@ -1562,12 +1562,12 @@ export default function SubmissionPage() {
                     <div className="flex items-center gap-2 font-semibold text-foreground">
                       <span>{cl.title}</span>
                       {cl.id === recommendedId && (
-                        <Badge variant="outline" className="text-[10px] text-primary">
+                        <Badge variant="outline" className="text-xs text-primary">
                           Recommended for {reportingStandard}
                         </Badge>
                       )}
                     </div>
-                    <span className="text-[11px] text-muted-foreground tabular-nums">
+                    <span className="text-xs text-muted-foreground tabular-nums">
                       {cl.completed_count}/{cl.total_count}
                     </span>
                   </div>
@@ -1607,7 +1607,7 @@ export default function SubmissionPage() {
                               });
                             }
                           }}
-                          className="h-6 w-full rounded border border-border bg-background px-2 text-[10.5px] text-muted-foreground focus:text-foreground focus:outline-none"
+                          className="h-6 w-full rounded border border-border bg-background px-2 text-xs text-muted-foreground focus:text-foreground focus:outline-none"
                         />
                       </div>
                     ))}

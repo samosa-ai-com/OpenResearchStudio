@@ -305,7 +305,7 @@ export function PrivacySettingsSection() {
                   ) : (
                     <pre
                       data-testid="privacy-recent-payloads"
-                      className="max-h-72 overflow-auto rounded-lg border border-border bg-background p-3 font-mono text-[11px] leading-relaxed text-foreground"
+                      className="max-h-72 overflow-auto rounded-lg border border-border bg-background p-3 font-mono text-xs leading-relaxed text-foreground"
                     >
                       {JSON.stringify(statusQuery.data.recent_payloads, null, 2)}
                     </pre>
@@ -347,7 +347,7 @@ export function PrivacySettingsSection() {
                           <td className="py-2 pr-4 align-top font-mono font-medium text-foreground">
                             {ev.event}
                           </td>
-                          <td className="py-2 font-mono text-[11px] text-muted-foreground">
+                          <td className="py-2 font-mono text-xs text-muted-foreground">
                             {ev.props
                               .map((p) =>
                                 p.kind === "words"

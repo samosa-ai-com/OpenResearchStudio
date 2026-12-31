@@ -123,7 +123,7 @@ export function LiveStatusBanner() {
                   <span>{activeProj.name}</span>
                   <ArrowRight className="h-3 w-3" aria-hidden="true" />
                 </Link>
-                <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
+                <Badge variant="outline" className="px-1.5 py-0 text-xs">
                   {humanizeStage(activeProj.current_phase)}
                 </Badge>
               </>
@@ -138,7 +138,7 @@ export function LiveStatusBanner() {
             <Link
               key={req.id}
               to={`/inbox?id=${encodeURIComponent(req.id)}`}
-              className="inline-flex max-w-[260px] items-center gap-1 rounded-full border border-warning-fill/40 bg-warning-fill/15 px-2.5 py-0.5 text-[11px] font-medium text-warning hover:bg-warning-fill/25"
+              className="inline-flex max-w-[260px] items-center gap-1 rounded-full border border-warning-fill/40 bg-warning-fill/15 px-2.5 py-0.5 text-xs font-medium text-warning hover:bg-warning-fill/25"
             >
               <Inbox className="h-3 w-3 shrink-0" aria-hidden="true" />
               <span className="truncate">{req.title}</span>
@@ -147,7 +147,7 @@ export function LiveStatusBanner() {
           {(data.attention.open_paywall_count ?? 0) > 0 && (
             <Link
               to="/inbox?tab=media"
-              className="inline-flex items-center gap-1 rounded-full border border-info-fill/40 bg-info-fill/10 px-2.5 py-0.5 text-[11px] font-medium text-info hover:bg-info-fill/20 tabular-nums"
+              className="inline-flex items-center gap-1 rounded-full border border-info-fill/40 bg-info-fill/10 px-2.5 py-0.5 text-xs font-medium text-info hover:bg-info-fill/20 tabular-nums"
             >
               <span>{data.attention.open_paywall_count} paywalled PDF(s)</span>
             </Link>
@@ -155,7 +155,7 @@ export function LiveStatusBanner() {
           {(data.attention.open_templates_count ?? 0) > 0 && (
             <Link
               to="/inbox?tab=media"
-              className="inline-flex items-center gap-1 rounded-full border border-success-fill/40 bg-success-fill/10 px-2.5 py-0.5 text-[11px] font-medium text-success hover:bg-success-fill/20 tabular-nums"
+              className="inline-flex items-center gap-1 rounded-full border border-success-fill/40 bg-success-fill/10 px-2.5 py-0.5 text-xs font-medium text-success hover:bg-success-fill/20 tabular-nums"
             >
               <span>{data.attention.open_templates_count} template(s)</span>
             </Link>
@@ -163,7 +163,7 @@ export function LiveStatusBanner() {
           {pendingPivotsCnt > 0 && (
             <Link
               to="/inbox?tab=pivots"
-              className="inline-flex items-center gap-1 rounded-full border border-hue-orange/40 bg-hue-orange/10 px-2.5 py-0.5 text-[11px] font-medium text-hue-orange hover:bg-hue-orange/20 tabular-nums"
+              className="inline-flex items-center gap-1 rounded-full border border-hue-orange/40 bg-hue-orange/10 px-2.5 py-0.5 text-xs font-medium text-hue-orange hover:bg-hue-orange/20 tabular-nums"
             >
               <span>{pendingPivotsCnt} pivot(s)</span>
             </Link>
@@ -172,7 +172,7 @@ export function LiveStatusBanner() {
             <Link
               key={`${g.project_id}-${g.gate_key}`}
               to={`/projects/${encodeURIComponent(g.project_slug)}/pipeline?gate=${encodeURIComponent(g.gate_key)}`}
-              className="inline-flex items-center gap-1 rounded-full border border-warning-fill/40 bg-warning-fill/10 px-2.5 py-0.5 text-[11px] font-medium text-warning hover:bg-warning-fill/20"
+              className="inline-flex items-center gap-1 rounded-full border border-warning-fill/40 bg-warning-fill/10 px-2.5 py-0.5 text-xs font-medium text-warning hover:bg-warning-fill/20"
             >
               <ShieldAlert className="h-3 w-3" aria-hidden="true" />
               <span>{humanizeGate(g.gate_key, true)} pending</span>
@@ -181,7 +181,7 @@ export function LiveStatusBanner() {
           {pendingGatesCnt > data.attention.pending_gates.length && (
             <Link
               to="/inbox?tab=gates"
-              className="inline-flex items-center gap-1 rounded-full border border-warning-fill/40 bg-warning-fill/10 px-2.5 py-0.5 text-[11px] font-medium text-warning hover:bg-warning-fill/20 tabular-nums"
+              className="inline-flex items-center gap-1 rounded-full border border-warning-fill/40 bg-warning-fill/10 px-2.5 py-0.5 text-xs font-medium text-warning hover:bg-warning-fill/20 tabular-nums"
             >
               <ShieldAlert className="h-3 w-3" aria-hidden="true" />
               <span>{pendingGatesCnt} gate(s) awaiting action</span>
@@ -190,7 +190,7 @@ export function LiveStatusBanner() {
           {pendingHumanTasksCnt > 0 && (
             <Link
               to="/inbox?tab=tasks"
-              className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2.5 py-0.5 text-[11px] font-medium text-foreground hover:bg-accent tabular-nums"
+              className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2.5 py-0.5 text-xs font-medium text-foreground hover:bg-accent tabular-nums"
             >
               <span>{pendingHumanTasksCnt} task(s) for you</span>
             </Link>
@@ -198,7 +198,7 @@ export function LiveStatusBanner() {
           {alertsCnt > 0 && (
             <Link
               to="/inbox?tab=alerts"
-              className="inline-flex items-center gap-1 rounded-full border border-warning-fill/40 bg-warning-fill/10 px-2.5 py-0.5 text-[11px] font-medium text-warning hover:bg-warning-fill/20 tabular-nums"
+              className="inline-flex items-center gap-1 rounded-full border border-warning-fill/40 bg-warning-fill/10 px-2.5 py-0.5 text-xs font-medium text-warning hover:bg-warning-fill/20 tabular-nums"
             >
               <AlertTriangle className="h-3 w-3" aria-hidden="true" />
               <span>{alertsCnt} alert(s)</span>
@@ -207,7 +207,7 @@ export function LiveStatusBanner() {
           {data.attention.open_comments > 0 && (
             <Link
               to={commentsHref}
-              className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2.5 py-0.5 text-[11px] font-medium text-foreground hover:bg-accent tabular-nums"
+              className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2.5 py-0.5 text-xs font-medium text-foreground hover:bg-accent tabular-nums"
             >
               <MessageSquare className="h-3 w-3 text-primary" aria-hidden="true" />
               <span>{data.attention.open_comments} open comment(s)</span>
@@ -216,7 +216,7 @@ export function LiveStatusBanner() {
           {data.attention.proposed_memories > 0 && (
             <Link
               to="/hub?tab=memory"
-              className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2.5 py-0.5 text-[11px] font-medium text-foreground hover:bg-accent tabular-nums"
+              className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2.5 py-0.5 text-xs font-medium text-foreground hover:bg-accent tabular-nums"
             >
               <Brain className="h-3 w-3 text-primary" aria-hidden="true" />
               <span>{data.attention.proposed_memories} proposed memory</span>
@@ -227,7 +227,7 @@ export function LiveStatusBanner() {
 
       {/* Right: Compact Recent MCP Activity Feed */}
       <div className="border-t border-border pt-3 lg:col-span-6 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0">
-        <div className="mb-1.5 flex items-center justify-between text-[11px]">
+        <div className="mb-1.5 flex items-center justify-between text-xs">
           <span className="font-semibold uppercase tracking-wider text-muted-foreground">
             Recent MCP Activity
           </span>
@@ -265,11 +265,11 @@ export function LiveStatusBanner() {
                     />
                   )}
                   <span className="truncate font-medium text-foreground">{item.action_label}</span>
-                  <span className="hidden shrink-0 truncate text-[11px] text-muted-foreground sm:inline">
+                  <span className="hidden shrink-0 truncate text-xs text-muted-foreground sm:inline">
                     · {item.agent_display_name}
                   </span>
                 </div>
-                <span className="shrink-0 text-[10.5px] text-muted-foreground tabular-nums">
+                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                   {formatElapsedMs(item.duration_ms)} · {formatRelativeTime(item.ts)}
                 </span>
               </Link>

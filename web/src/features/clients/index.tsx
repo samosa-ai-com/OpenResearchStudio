@@ -473,7 +473,7 @@ export default function ClientsPage() {
                   </code>
                   <Badge
                     variant={selectedMachine.enabled ? "healthy" : "failed"}
-                    className="px-2 py-0 text-[11px]"
+                    className="px-2 py-0 text-xs"
                   >
                     {selectedMachine.enabled ? "Active" : "Killed"}
                   </Badge>
@@ -645,7 +645,7 @@ export default function ClientsPage() {
                           {isPrimary && (
                             <Badge
                               variant="healthy"
-                              className="px-1.5 py-0 text-[10px]"
+                              className="px-1.5 py-0 text-xs"
                             >
                               Primary (All-in-One)
                             </Badge>
@@ -653,7 +653,7 @@ export default function ClientsPage() {
                           {isScoped && (
                             <Badge
                               variant="secondary"
-                              className="px-1.5 py-0 text-[10px]"
+                              className="px-1.5 py-0 text-xs"
                             >
                               Optional Scoped Role
                             </Badge>
@@ -807,7 +807,7 @@ export default function ClientsPage() {
                               <Badge
                                 key={toolName}
                                 variant="secondary"
-                                className="font-mono text-[11px]"
+                                className="font-mono text-xs"
                               >
                                 {toolName}
                               </Badge>

@@ -598,7 +598,7 @@ export default function PipelineGatesPage() {
                   <Badge
                     key={ev}
                     variant="outline"
-                    className="border-warning-fill/40 bg-background/60 px-2 py-0 font-mono text-[10.5px] text-warning"
+                    className="border-warning-fill/40 bg-background/60 px-2 py-0 font-mono text-xs text-warning"
                   >
                     {ev}
                   </Badge>
@@ -657,7 +657,7 @@ export default function PipelineGatesPage() {
       {phaseDrift?.out_of_sync && phaseDrift.acknowledged && (
         <div
           data-testid="phase-drift-acknowledged-bar"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-3.5 py-2 text-[11.5px] text-muted-foreground"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-3.5 py-2 text-xs text-muted-foreground"
         >
           <span className="flex items-center gap-1.5">
             <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success" aria-hidden="true" />
@@ -667,7 +667,7 @@ export default function PipelineGatesPage() {
             type="button"
             size="sm"
             variant="ghost"
-            className="h-6 px-2 text-[11px]"
+            className="h-6 px-2 text-xs"
             disabled={restoreDriftM.isPending}
             onClick={() => restoreDriftM.mutate(d.project.id)}
           >
@@ -718,7 +718,7 @@ export default function PipelineGatesPage() {
                     >
                       <div
                         className={cn(
-                          "flex h-6 w-6 items-center justify-center rounded-full border text-[10.5px] font-semibold tabular-nums transition-colors",
+                          "flex h-6 w-6 items-center justify-center rounded-full border text-xs font-semibold tabular-nums transition-colors",
                           done
                             ? "border-success-fill/60 bg-success-fill/15 text-success"
                             : current
@@ -732,7 +732,7 @@ export default function PipelineGatesPage() {
                       </div>
                       <span
                         className={cn(
-                          "truncate text-[10.5px] leading-tight",
+                          "truncate text-xs leading-tight",
                           current
                             ? "font-semibold text-foreground"
                             : done
@@ -749,7 +749,7 @@ export default function PipelineGatesPage() {
                       <div
                         title={`${stage.gateAfter}: ${gateStatus}`}
                         className={cn(
-                          "mb-4 flex shrink-0 items-center rounded border px-1 py-0.5 font-mono text-[9px] font-semibold",
+                          "mb-4 flex shrink-0 items-center rounded border px-1 py-0.5 font-mono text-xs font-semibold",
                           gateStatus === "approved" || gateStatus === "delegated_approved"
                             ? "border-success-fill/40 bg-success-fill/10 text-success"
                             : gateStatus === "waived"
@@ -864,7 +864,7 @@ export default function PipelineGatesPage() {
                           updateProjectSettingsM.mutate({ secondary_domain_packs: nextSec })
                         }
                         className={cn(
-                          "rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+                          "rounded-full border px-2 py-0.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
                           isOn
                             ? "border-primary bg-primary/15 text-primary"
                             : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -924,7 +924,7 @@ export default function PipelineGatesPage() {
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
                   <span className="font-semibold text-foreground">Gate Autonomy Policy</span>
-                  <Badge variant="outline" className="text-[10px]">
+                  <Badge variant="outline" className="text-xs">
                     {humanizeAutonomyMode(d.project.autonomy_mode)}
                   </Badge>
                 </div>
@@ -974,7 +974,7 @@ export default function PipelineGatesPage() {
                     const activeList = customDelegatedGates ?? d.project.delegated_gates ?? [];
                     const checked = activeList.includes(gk);
                     return (
-                      <label key={gk} className="inline-flex cursor-pointer items-center gap-1 rounded border border-border bg-background px-2 py-1 text-[11px]">
+                      <label key={gk} className="inline-flex cursor-pointer items-center gap-1 rounded border border-border bg-background px-2 py-1 text-xs">
                         <input
                           type="checkbox"
                           checked={checked}
@@ -1008,7 +1008,7 @@ export default function PipelineGatesPage() {
                   )}
                 </div>
               </div>
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 Delegated gates are recorded sequentially as <span className="font-mono">delegated_approved</span> with provenance snapshots once required artifacts exist. Non-delegable rails: <strong>Gate 5</strong>, PHI egress, retracted citations, locked preregistration, and human-owned tasks.
               </p>
             </div>
@@ -1076,7 +1076,7 @@ export default function PipelineGatesPage() {
                         {hasBrief && (
                           <Badge
                             variant="outline"
-                            className="border-hue-pink/40 bg-hue-pink/10 text-[10px] text-hue-pink"
+                            className="border-hue-pink/40 bg-hue-pink/10 text-xs text-hue-pink"
                           >
                             Brief Attached
                           </Badge>
@@ -1090,7 +1090,7 @@ export default function PipelineGatesPage() {
                         {g.summary ? ` · ${g.summary}` : ""}
                       </p>
                       {((g.required_artifacts?.length ?? 0) > 0 || (g.missing_checks?.length ?? 0) > 0) && (
-                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[10.5px]">
+                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-xs">
                           {(g.required_artifacts ?? []).map((art) => (
                             <span
                               key={art}
@@ -1100,14 +1100,14 @@ export default function PipelineGatesPage() {
                             </span>
                           ))}
                           {(g.missing_checks?.length ?? 0) > 0 && (
-                            <Badge variant="degraded" className="text-[10px]">
+                            <Badge variant="degraded" className="text-xs">
                               {g.missing_checks!.length} missing check(s)
                             </Badge>
                           )}
                         </div>
                       )}
                       {isSettled && (g.decided_by || g.reviewer_note || g.attestation_id) && (
-                        <div className="space-y-0.5 text-[11px]">
+                        <div className="space-y-0.5 text-xs">
                           {g.decided_by && (
                             <p className="text-muted-foreground">
                               Decided by: <span className="font-medium text-foreground">{g.decided_by}</span>
@@ -1131,7 +1131,7 @@ export default function PipelineGatesPage() {
                         </div>
                       )}
                       {!isSettled && g.attestation_id && (
-                        <p className="font-mono text-[11px] text-muted-foreground">
+                        <p className="font-mono text-xs text-muted-foreground">
                           Attestation: {g.attestation_id.slice(0, 12)}…
                         </p>
                       )}
@@ -1390,7 +1390,7 @@ export default function PipelineGatesPage() {
                         type="button"
                         onClick={() => setTaskOwnerFilter(owner)}
                         className={cn(
-                          "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors tabular-nums",
+                          "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors tabular-nums",
                           active
                             ? "border-primary bg-primary text-primary-foreground"
                             : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -1413,7 +1413,7 @@ export default function PipelineGatesPage() {
                     aria-label="Filter tasks by status"
                     value={taskStatusFilter}
                     onChange={(e) => setTaskStatusFilter(e.target.value)}
-                    className="h-7 rounded-md border border-input bg-background px-2 text-[11px]"
+                    className="h-7 rounded-md border border-input bg-background px-2 text-xs"
                   >
                     <option value="all">All statuses</option>
                     <option value="pending">Pending</option>
@@ -1425,14 +1425,14 @@ export default function PipelineGatesPage() {
                     aria-label="Filter tasks by phase"
                     value={taskPhaseFilter}
                     onChange={(e) => setTaskPhaseFilter(e.target.value)}
-                    className="h-7 rounded-md border border-input bg-background px-2 text-[11px]"
+                    className="h-7 rounded-md border border-input bg-background px-2 text-xs"
                   >
                     <option value="all">All phases</option>
                     {["init", "lit_review", "gap_hypothesis", "study_and_protocol_design", "data_discovery", "live_data_collection", "full_analysis", "journal_match", "drafting", "peer_review", "submission_bundle"].map((ph) => (
                       <option key={ph} value={ph}>{humanizeStage(ph)}</option>
                     ))}
                   </select>
-                  <label className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-muted-foreground">
+                  <label className="inline-flex cursor-pointer items-center gap-1 text-xs text-muted-foreground">
                     <input
                       type="checkbox"
                       checked={hideDoneTasks}
@@ -1479,10 +1479,10 @@ export default function PipelineGatesPage() {
                             >
                               {t.title}
                             </span>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px]">
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs">
                               <Badge
                                 variant={t.owner === "human" ? "default" : t.owner === "joint" ? "degraded" : "outline"}
-                                className="px-1.5 py-0 text-[9.5px] capitalize"
+                                className="px-1.5 py-0 text-xs capitalize"
                               >
                                 {t.owner}
                               </Badge>
@@ -1503,7 +1503,7 @@ export default function PipelineGatesPage() {
                             value={t.status}
                             onChange={(e) => toggleTaskM.mutate({ id: t.id, status: e.target.value })}
                             className={cn(
-                              "h-7 rounded-md border px-2 text-[11px] font-medium",
+                              "h-7 rounded-md border px-2 text-xs font-medium",
                               t.status === "blocked"
                                 ? "border-danger-fill/50 bg-danger-fill/10 text-danger"
                                 : t.status === "in_progress"
@@ -1531,7 +1531,7 @@ export default function PipelineGatesPage() {
                         </div>
                       </div>
                       {isExp && hasDetails && (
-                        <div className="mt-2 space-y-1.5 border-t border-border/60 pt-2 text-[11px] text-muted-foreground">
+                        <div className="mt-2 space-y-1.5 border-t border-border/60 pt-2 text-xs text-muted-foreground">
                           {t.description && <p className="whitespace-pre-line">{t.description}</p>}
                           {(t.checklist ?? []).map((item, idx) => (
                             <div key={idx} className="flex items-center gap-1.5">
@@ -1611,7 +1611,7 @@ export default function PipelineGatesPage() {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-foreground">{r.title}</span>
-                      <Badge variant="outline" className="shrink-0 text-[10px]">
+                      <Badge variant="outline" className="shrink-0 text-xs">
                         {r.impact_class} · {r.status}
                       </Badge>
                     </div>
@@ -1631,7 +1631,7 @@ export default function PipelineGatesPage() {
                                   type="button"
                                   onClick={() => setPivotChoiceById((prev) => ({ ...prev, [r.id]: label }))}
                                   className={cn(
-                                    "rounded border px-2 py-0.5 text-[11px] font-medium",
+                                    "rounded border px-2 py-0.5 text-xs font-medium",
                                     chosen ? "border-primary bg-primary/10 text-primary" : "border-border bg-muted/40 text-muted-foreground"
                                   )}
                                 >
@@ -1687,18 +1687,18 @@ export default function PipelineGatesPage() {
                 <div key={run.id} className="rounded border border-border bg-background p-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold text-foreground">{run.run_label}</span>
-                    <span className="font-mono text-[10px] text-muted-foreground">{run.git_commit_sha?.slice(0, 8) || "no-git"}</span>
+                    <span className="font-mono text-xs text-muted-foreground">{run.git_commit_sha?.slice(0, 8) || "no-git"}</span>
                   </div>
                   <Link
                     to={`/projects/${encodeURIComponent(slug ?? "")}/files?path=${encodeURIComponent(run.script_path)}`}
-                    className="mt-0.5 block font-mono text-[10px] text-primary hover:underline"
+                    className="mt-0.5 block font-mono text-xs text-primary hover:underline"
                   >
                     {run.script_path}
                   </Link>
                   {run.metrics && Object.keys(run.metrics).length > 0 && (
                     <div className="mt-1 flex flex-wrap gap-1">
                       {Object.entries(run.metrics).slice(0, 4).map(([k, v]) => (
-                        <Badge key={k} variant="secondary" className="font-mono text-[10px]">
+                        <Badge key={k} variant="secondary" className="font-mono text-xs">
                           {k}={String(v)}
                         </Badge>
                       ))}
@@ -1722,9 +1722,9 @@ export default function PipelineGatesPage() {
                     >
                       {fig.figure_label || fig.rel_path}
                     </Link>
-                    <span className="font-mono text-[10px] text-muted-foreground">{fig.sha256?.slice(0, 8)}</span>
+                    <span className="font-mono text-xs text-muted-foreground">{fig.sha256?.slice(0, 8)}</span>
                   </div>
-                  {fig.caption && <p className="mt-0.5 text-[11px] text-muted-foreground line-clamp-2">{fig.caption}</p>}
+                  {fig.caption && <p className="mt-0.5 text-xs text-muted-foreground line-clamp-2">{fig.caption}</p>}
                 </div>
               ))}
             </CardContent>
@@ -1743,7 +1743,7 @@ export default function PipelineGatesPage() {
               content="Every write made through Studio MCP is committed with its agent role and project phase tag. Click a commit to inspect changed files, or Revert to create a clean git revert without erasing audit history."
             />
           </div>
-          <Badge variant="secondary" className="tabular-nums text-[11px]">
+          <Badge variant="secondary" className="tabular-nums text-xs">
             {d.commits.length} commit(s)
           </Badge>
         </CardHeader>
@@ -1774,7 +1774,7 @@ export default function PipelineGatesPage() {
                       ) : (
                         <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
                       )}
-                      <code className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-primary">
+                      <code className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-primary">
                         {c.short_sha}
                       </code>
                       <span className="truncate font-medium text-foreground">{c.subject}</span>
@@ -1785,7 +1785,7 @@ export default function PipelineGatesPage() {
 
                     {isConfirming ? (
                       <div className="flex shrink-0 items-center gap-1.5">
-                        <span className="text-[11px] text-muted-foreground">
+                        <span className="text-xs text-muted-foreground">
                           Confirm revert of <code className="font-mono text-foreground">{c.short_sha}</code>?
                         </span>
                         <Button
@@ -1823,13 +1823,13 @@ export default function PipelineGatesPage() {
                   {isExpanded && (
                     <div className="border-t border-border/70 bg-muted/25 px-4 py-3">
                       {loadingCommitSha === c.sha ? (
-                        <p className="text-[11px] text-muted-foreground">Loading commit stat...</p>
+                        <p className="text-xs text-muted-foreground">Loading commit stat...</p>
                       ) : detail ? (
-                        <pre className="overflow-x-auto whitespace-pre-wrap font-mono text-[11px] leading-relaxed text-muted-foreground">
+                        <pre className="overflow-x-auto whitespace-pre-wrap font-mono text-xs leading-relaxed text-muted-foreground">
                           {detail.stat}
                         </pre>
                       ) : (
-                        <p className="text-[11px] text-muted-foreground">No diff stat available.</p>
+                        <p className="text-xs text-muted-foreground">No diff stat available.</p>
                       )}
                     </div>
                   )}
@@ -1897,16 +1897,16 @@ export default function PipelineGatesPage() {
                 >
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant="outline" className="font-mono text-[10px]">
+                      <Badge variant="outline" className="font-mono text-xs">
                         {s.trigger}
                       </Badge>
-                      <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+                      <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">
                         {s.root_hash.slice(0, 16)}…
                       </code>
                     </div>
-                    {s.note && <p className="text-[11px] text-muted-foreground">{s.note}</p>}
+                    {s.note && <p className="text-xs text-muted-foreground">{s.note}</p>}
                   </div>
-                  <div className="shrink-0 text-right text-[11px] text-muted-foreground tabular-nums">
+                  <div className="shrink-0 text-right text-xs text-muted-foreground tabular-nums">
                     <div>
                       {s.file_count} files · {s.dir_count} dirs
                     </div>
@@ -1928,7 +1928,7 @@ export default function PipelineGatesPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-semibold text-foreground">{b.batch_label}</span>
                   <div className="flex items-center gap-2 tabular-nums">
-                    <span className="text-[11px] text-muted-foreground">
+                    <span className="text-xs text-muted-foreground">
                       {b.record_count} records
                     </span>
                     <Badge
@@ -1939,21 +1939,21 @@ export default function PipelineGatesPage() {
                             ? "failed"
                             : "degraded"
                       }
-                      className="text-[10px] uppercase"
+                      className="text-xs uppercase"
                     >
                       {b.qc_status}
                     </Badge>
                   </div>
                 </div>
                 {b.anomalies.length > 0 && (
-                  <ul className="list-disc space-y-0.5 pl-4 text-[11px] text-warning">
+                  <ul className="list-disc space-y-0.5 pl-4 text-xs text-warning">
                     {b.anomalies.map((a, idx) => (
                       <li key={idx}>{a}</li>
                     ))}
                   </ul>
                 )}
                 {b.advice_markdown && (
-                  <p className="text-[11px] text-muted-foreground">{b.advice_markdown}</p>
+                  <p className="text-xs text-muted-foreground">{b.advice_markdown}</p>
                 )}
               </div>
             ))

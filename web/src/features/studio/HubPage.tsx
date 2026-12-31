@@ -249,7 +249,7 @@ function AuditBadge({ status, notes }: { status: string; notes?: string }) {
     return (
       <span
         title={notes || "Verified by skill audit"}
-        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-success-fill/30 bg-success-fill/10 px-2 py-0.5 text-[11px] font-medium text-success"
+        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-success-fill/30 bg-success-fill/10 px-2 py-0.5 text-xs font-medium text-success"
       >
         <ShieldCheck className="h-3 w-3" aria-hidden="true" />
         verified
@@ -260,7 +260,7 @@ function AuditBadge({ status, notes }: { status: string; notes?: string }) {
     return (
       <span
         title={notes || "Audited with warning / patch"}
-        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-warning-fill/30 bg-warning-fill/10 px-2 py-0.5 text-[11px] font-medium text-warning"
+        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-warning-fill/30 bg-warning-fill/10 px-2 py-0.5 text-xs font-medium text-warning"
       >
         <AlertTriangle className="h-3 w-3" aria-hidden="true" />
         warn
@@ -271,7 +271,7 @@ function AuditBadge({ status, notes }: { status: string; notes?: string }) {
     return (
       <span
         title={notes || "Quarantined — blocked from loading"}
-        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-danger-fill/30 bg-danger-fill/10 px-2 py-0.5 text-[11px] font-medium text-danger"
+        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-danger-fill/30 bg-danger-fill/10 px-2 py-0.5 text-xs font-medium text-danger"
       >
         <AlertTriangle className="h-3 w-3" aria-hidden="true" />
         quarantined
@@ -279,7 +279,7 @@ function AuditBadge({ status, notes }: { status: string; notes?: string }) {
     );
   }
   return (
-    <Badge variant="outline" className="shrink-0 px-2 py-0.5 text-[11px]">
+    <Badge variant="outline" className="shrink-0 px-2 py-0.5 text-xs">
       {status}
     </Badge>
   );
@@ -288,20 +288,20 @@ function AuditBadge({ status, notes }: { status: string; notes?: string }) {
 function MemoryStatusBadge({ status }: { status: string }) {
   if (status === "active") {
     return (
-      <span className="inline-flex items-center rounded-full border border-success-fill/30 bg-success-fill/10 px-2 py-0.5 text-[11px] font-medium text-success">
+      <span className="inline-flex items-center rounded-full border border-success-fill/30 bg-success-fill/10 px-2 py-0.5 text-xs font-medium text-success">
         Active
       </span>
     );
   }
   if (status === "proposed") {
     return (
-      <span className="inline-flex items-center rounded-full border border-warning-fill/30 bg-warning-fill/10 px-2 py-0.5 text-[11px] font-medium text-warning">
+      <span className="inline-flex items-center rounded-full border border-warning-fill/30 bg-warning-fill/10 px-2 py-0.5 text-xs font-medium text-warning">
         Proposed
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center rounded-full border border-border bg-muted/60 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+    <span className="inline-flex items-center rounded-full border border-border bg-muted/60 px-2 py-0.5 text-xs font-medium text-muted-foreground">
       Archived
     </span>
   );
@@ -746,7 +746,7 @@ export default function HubPage() {
           <span>Skills Catalog</span>
           <span
             className={cn(
-              "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums",
+              "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium tabular-nums",
               activeTab === "skills"
                 ? "bg-primary/12 text-primary"
                 : "bg-muted text-muted-foreground"
@@ -772,7 +772,7 @@ export default function HubPage() {
           <span>Second-Brain Memory</span>
           <span
             className={cn(
-              "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums",
+              "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium tabular-nums",
               activeTab === "memory"
                 ? "bg-primary/12 text-primary"
                 : "bg-muted text-muted-foreground"
@@ -783,7 +783,7 @@ export default function HubPage() {
           {memCounts.proposed > 0 && (
             <span
               title={`${memCounts.proposed} proposed awaiting approval`}
-              className="inline-flex items-center rounded-full border border-warning-fill/30 bg-warning-fill/10 px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-warning"
+              className="inline-flex items-center rounded-full border border-warning-fill/30 bg-warning-fill/10 px-1.5 py-0.5 text-xs font-medium tabular-nums text-warning"
             >
               {memCounts.proposed} pending
             </span>
@@ -806,7 +806,7 @@ export default function HubPage() {
           <span>Custom Lab Skills</span>
           <span
             className={cn(
-              "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums",
+              "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium tabular-nums",
               activeTab === "custom"
                 ? "bg-primary/12 text-primary"
                 : "bg-muted text-muted-foreground"
@@ -1080,7 +1080,7 @@ export default function HubPage() {
               </label>
               <div className="flex items-center gap-2 tabular-nums">
                 {skillsQ.isFetching && !skillsQ.isPending && (
-                  <span className="text-[11px] text-primary">Refreshing…</span>
+                  <span className="text-xs text-primary">Refreshing…</span>
                 )}
                 <span>
                   Showing {rangeStart}–{rangeEnd} of {totalSkills}
@@ -1181,7 +1181,7 @@ export default function HubPage() {
                             onClick={(e) => e.stopPropagation()}
                             title="Check to keep active in MCP catalog; uncheck to ignore"
                             className={cn(
-                              "inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors",
+                              "inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium transition-colors",
                               skill.enabled
                                 ? "border-success-fill/30 bg-success-fill/10 text-success hover:bg-success-fill/15"
                                 : "border-border bg-muted text-muted-foreground hover:text-foreground"
@@ -1218,7 +1218,7 @@ export default function HubPage() {
                           >
                             {skill.name}
                           </button>
-                          <span className="block truncate font-mono text-[11px] text-muted-foreground">
+                          <span className="block truncate font-mono text-xs text-muted-foreground">
                             {skill.domain} · {skill.phase}
                           </span>
                         </div>
@@ -1233,7 +1233,7 @@ export default function HubPage() {
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span
                           className={cn(
-                            "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium",
+                            "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium",
                             langInfo.isNonEnglish
                               ? "border-warning-fill/30 bg-warning-fill/10 text-warning"
                               : "border-border bg-muted/40 text-muted-foreground"
@@ -1245,7 +1245,7 @@ export default function HubPage() {
                           {langInfo.label}
                         </span>
                         {skill.category && (
-                          <Badge variant="secondary" className="px-2 py-0.5 text-[11px] font-normal">
+                          <Badge variant="secondary" className="px-2 py-0.5 text-xs font-normal">
                             {skill.category}
                           </Badge>
                         )}
@@ -1253,7 +1253,7 @@ export default function HubPage() {
                     </div>
 
                     {/* Footer */}
-                    <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-2.5 text-[11px] text-muted-foreground">
+                    <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-2.5 text-xs text-muted-foreground">
                       <span className="min-w-0 truncate">
                         {skill.origin} · {skill.license}
                       </span>
@@ -1329,7 +1329,7 @@ export default function HubPage() {
               <Brain className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
               <p className="max-w-[75ch] text-xs leading-relaxed text-muted-foreground">
                 Both lessons recorded automatically by AI agents over MCP (
-                <code className="rounded border border-border bg-muted px-1 py-0.5 font-mono text-[11px] text-foreground">
+                <code className="rounded border border-border bg-muted px-1 py-0.5 font-mono text-xs text-foreground">
                   studio__memory_record
                 </code>
                 ) and entries you add manually appear here. Lab-wide memories run a PHI firewall
@@ -1730,7 +1730,7 @@ export default function HubPage() {
                         <h3 className="text-sm font-semibold leading-snug text-foreground">
                           {m.title}
                         </h3>
-                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs">
                           <span
                             className={cn(
                               "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-medium",
@@ -1746,10 +1746,10 @@ export default function HubPage() {
                             )}
                             {isAgent ? `AI Agent · ${m.created_by}` : "You"}
                           </span>
-                          <Badge variant="outline" className="px-2 py-0.5 text-[11px] font-normal">
+                          <Badge variant="outline" className="px-2 py-0.5 text-xs font-normal">
                             {m.scope === "lab" ? "Lab-wide" : "Project"}
                           </Badge>
-                          <Badge variant="secondary" className="px-2 py-0.5 text-[11px] font-normal">
+                          <Badge variant="secondary" className="px-2 py-0.5 text-xs font-normal">
                             {formatCategoryLabel(m.category)}
                           </Badge>
                           <MemoryStatusBadge status={m.status} />
@@ -1828,7 +1828,7 @@ export default function HubPage() {
                         <button
                           type="button"
                           onClick={() => toggleExpandMemory(m.id)}
-                          className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           {isExpanded ? (
                             <>
@@ -1847,26 +1847,26 @@ export default function HubPage() {
 
                     {/* Applies when */}
                     {m.applies_when && (
-                      <div className="rounded-md border border-border/70 bg-muted/40 px-2.5 py-1.5 text-[11px] text-muted-foreground">
+                      <div className="rounded-md border border-border/70 bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground">
                         <span className="font-medium text-foreground">Applies when:</span>{" "}
                         {m.applies_when}
                       </div>
                     )}
 
                     {/* Footer: tags + timestamp */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2 text-[11px] text-muted-foreground">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2 text-xs text-muted-foreground">
                       <div className="flex flex-wrap items-center gap-1">
                         {m.tags && m.tags.length > 0 ? (
                           m.tags.map((tag) => (
                             <span
                               key={tag}
-                              className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-[10px] text-muted-foreground"
+                              className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-xs text-muted-foreground"
                             >
                               #{tag}
                             </span>
                           ))
                         ) : (
-                          <span className="text-[10px] text-muted-foreground">No tags</span>
+                          <span className="text-xs text-muted-foreground">No tags</span>
                         )}
                       </div>
                       <time
@@ -2017,7 +2017,7 @@ export default function HubPage() {
                 <h2 className="text-base font-semibold tracking-tight text-foreground">
                   Your Lab Skills
                 </h2>
-                <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
+                <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
                   {customSkills.length}
                 </span>
               </div>
@@ -2109,7 +2109,7 @@ export default function HubPage() {
                               {skill.name}
                             </button>
                             {!skill.enabled && (
-                              <span className="inline-flex items-center rounded-full border border-border bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                              <span className="inline-flex items-center rounded-full border border-border bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
                                 Ignored
                               </span>
                             )}
@@ -2118,24 +2118,24 @@ export default function HubPage() {
                           <p className="line-clamp-2 text-xs text-muted-foreground">
                             {skill.description || "No description provided."}
                           </p>
-                          <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px] text-muted-foreground">
-                            <Badge variant="secondary" className="px-2 py-0.5 text-[10px] font-normal">
+                          <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-xs text-muted-foreground">
+                            <Badge variant="secondary" className="px-2 py-0.5 text-xs font-normal">
                               {skill.domain}
                             </Badge>
-                            <Badge variant="outline" className="px-2 py-0.5 text-[10px] font-normal">
+                            <Badge variant="outline" className="px-2 py-0.5 text-xs font-normal">
                               phase: {skill.phase}
                             </Badge>
-                            <span className="font-mono text-[10px] tabular-nums">
+                            <span className="font-mono text-xs tabular-nums">
                               precedence {skill.precedence}
                             </span>
-                            <span className="font-mono text-[10px]">· {skill.id}</span>
+                            <span className="font-mono text-xs">· {skill.id}</span>
                           </div>
                         </div>
                       </div>
                       <Button
                         size="sm"
                         variant="ghost"
-                        className="h-7 shrink-0 px-2 text-[11px] text-danger"
+                        className="h-7 shrink-0 px-2 text-xs text-danger"
                         onClick={(e) => {
                           e.stopPropagation();
                           if (window.confirm(`Delete custom skill "${skill.name}"?`)) {

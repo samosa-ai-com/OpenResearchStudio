@@ -359,7 +359,7 @@ export function AuthorVoicePanel() {
             <h2 className="text-sm font-semibold text-foreground">
               Science-First Author Voice Profiler
             </h2>
-            <Badge variant={profile.skill_synced ? "healthy" : "outline"} className="text-[10px]">
+            <Badge variant={profile.skill_synced ? "healthy" : "outline"} className="text-xs">
               {profile.skill_synced ? `${profile.skill_id} synced` : "Not synced yet"}
             </Badge>
             <InfoTooltip
@@ -392,7 +392,7 @@ export function AuthorVoicePanel() {
                 <PenTool className="h-4 w-4 text-primary" aria-hidden="true" />
                 Add Authorship-Weighted Sample
               </CardTitle>
-              <div className="inline-flex rounded-md border border-border bg-muted/40 p-0.5 text-[11px]">
+              <div className="inline-flex rounded-md border border-border bg-muted/40 p-0.5 text-xs">
                 {(
                   [
                     { id: "upload", label: "Upload" },
@@ -419,7 +419,7 @@ export function AuthorVoicePanel() {
           </CardHeader>
           <CardContent className="space-y-3 text-xs">
             <div className="space-y-1">
-              <label htmlFor="voice-sample-title" className="text-[11px] font-medium text-muted-foreground">
+              <label htmlFor="voice-sample-title" className="text-xs font-medium text-muted-foreground">
                 Sample label
               </label>
               <Input
@@ -431,7 +431,7 @@ export function AuthorVoicePanel() {
             </div>
 
             <div className="space-y-1.5">
-              <div className="text-[11px] font-medium text-muted-foreground">
+              <div className="text-xs font-medium text-muted-foreground">
                 Authorship weight (prevents multi-author contamination)
               </div>
               <div className="grid gap-1.5">
@@ -449,9 +449,9 @@ export function AuthorVoicePanel() {
                   >
                     <div className="min-w-0">
                       <div className="font-semibold text-foreground">{meta.label}</div>
-                      <div className="text-[11px] text-muted-foreground">{meta.desc}</div>
+                      <div className="text-xs text-muted-foreground">{meta.desc}</div>
                     </div>
-                    <Badge variant={tier === key ? "default" : "outline"} className="shrink-0 font-mono text-[10px]">
+                    <Badge variant={tier === key ? "default" : "outline"} className="shrink-0 font-mono text-xs">
                       {meta.badge}
                     </Badge>
                   </button>
@@ -461,7 +461,7 @@ export function AuthorVoicePanel() {
 
             {tier === "first_author_sections" && (
               <div className="space-y-1.5 rounded-md border border-border bg-muted/20 p-2.5">
-                <div className="text-[11px] font-medium text-foreground">
+                <div className="text-xs font-medium text-foreground">
                   Extract ONLY the sections you personally wrote:
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -473,7 +473,7 @@ export function AuthorVoicePanel() {
                         type="button"
                         onClick={() => toggleSection(sec)}
                         className={cn(
-                          "rounded-full border px-2.5 py-0.5 text-[11px] font-medium capitalize transition-colors",
+                          "rounded-full border px-2.5 py-0.5 text-xs font-medium capitalize transition-colors",
                           active
                             ? "border-primary bg-primary text-primary-foreground"
                             : "border-border bg-background text-muted-foreground hover:text-foreground"
@@ -524,7 +524,7 @@ export function AuthorVoicePanel() {
                   }}
                 />
                 <FileUp className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   Drag &amp; drop one or more <strong>.pdf</strong>, <strong>.tex</strong>, <strong>.md</strong>, or <strong>.txt</strong> files (PDFs parsed locally via <code>pdftotext</code>).
                 </p>
                 <Button
@@ -540,7 +540,7 @@ export function AuthorVoicePanel() {
 
             {inputMode === "browse" && (
               <div className="flex items-center justify-between gap-3 rounded-lg border border-dashed border-border bg-muted/15 p-4">
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   Pick a thesis, draft, or published PDF straight from your workstation.
                 </p>
                 <Button
@@ -592,7 +592,7 @@ export function AuthorVoicePanel() {
                 <FileText className="h-4 w-4 text-primary" aria-hidden="true" />
                 Registered Samples
               </span>
-              <Badge variant="outline" className="font-mono text-[10px]">
+              <Badge variant="outline" className="font-mono text-xs">
                 {profile.samples.length} sample(s)
               </Badge>
             </CardTitle>
@@ -611,14 +611,14 @@ export function AuthorVoicePanel() {
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="truncate font-semibold text-foreground">{s.title}</span>
-                      <Badge variant="secondary" className="font-mono text-[10px]">
+                      <Badge variant="secondary" className="font-mono text-xs">
                         {s.weight}×
                       </Badge>
-                      <Badge variant="outline" className="text-[10px]">
+                      <Badge variant="outline" className="text-xs">
                         {s.authorship_tier.replace(/_/g, " ")}
                       </Badge>
                     </div>
-                    <div className="text-[11px] text-muted-foreground tabular-nums">
+                    <div className="text-xs text-muted-foreground tabular-nums">
                       {s.word_count} words · Sections: {s.authored_sections.join(", ")} · Source: {s.source_name}
                     </div>
                   </div>
@@ -650,7 +650,7 @@ export function AuthorVoicePanel() {
                     type="button"
                     onClick={() => setMetricSection(sk)}
                     className={cn(
-                      "rounded-full border px-2 py-0.5 text-[10.5px] font-medium capitalize transition-colors",
+                      "rounded-full border px-2 py-0.5 text-xs font-medium capitalize transition-colors",
                       metricSection === sk
                         ? "border-primary bg-primary text-primary-foreground"
                         : "border-border bg-background text-muted-foreground hover:text-foreground"
@@ -700,7 +700,7 @@ export function AuthorVoicePanel() {
 
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="rounded-lg border border-border bg-muted/20 p-3">
-                    <div className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                       Preferred Valid Hedges
                     </div>
                     <div className="flex flex-wrap gap-1.5">
@@ -708,7 +708,7 @@ export function AuthorVoicePanel() {
                         <span className="text-muted-foreground">None detected yet</span>
                       ) : (
                         Object.entries(rawMetric.hedging_counts ?? {}).slice(0, 6).map(([k, v]) => (
-                          <Badge key={k} variant="outline" className="text-[10.5px]">
+                          <Badge key={k} variant="outline" className="text-xs">
                             {k} ({v})
                           </Badge>
                         ))
@@ -716,10 +716,10 @@ export function AuthorVoicePanel() {
                     </div>
                   </div>
                   <div className="rounded-lg border border-border bg-muted/20 p-3">
-                    <div className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                       Punctuation / 100 Words
                     </div>
-                    <div className="grid grid-cols-3 gap-1.5 font-mono text-[11px] tabular-nums">
+                    <div className="grid grid-cols-3 gap-1.5 font-mono text-xs tabular-nums">
                       <span>, {rawMetric.punctuation_per_100w?.commas ?? 0}</span>
                       <span>; {rawMetric.punctuation_per_100w?.semicolons ?? 0}</span>
                       <span>: {rawMetric.punctuation_per_100w?.colons ?? 0}</span>
@@ -743,7 +743,7 @@ export function AuthorVoicePanel() {
                 <CheckCircle2 className="h-4 w-4 text-success" aria-hidden="true" />
               )}
               Science-First Filtered Flaws
-              <Badge variant={profile.filtered_out_flaws.length > 0 ? "degraded" : "healthy"} className="text-[10px]">
+              <Badge variant={profile.filtered_out_flaws.length > 0 ? "degraded" : "healthy"} className="text-xs">
                 {profile.filtered_out_flaws.length}
               </Badge>
             </CardTitle>
@@ -759,13 +759,13 @@ export function AuthorVoicePanel() {
                   key={`${f.kind}-${idx}`}
                   className="rounded-md border border-warning-fill/30 bg-warning-fill/8 p-2.5"
                 >
-                  <div className="flex items-center justify-between gap-2 text-[10.5px] font-semibold text-warning">
+                  <div className="flex items-center justify-between gap-2 text-xs font-semibold text-warning">
                     <span>{f.kind.replace(/_/g, " ")}</span>
                     <span className="truncate font-normal">{f.scope}</span>
                   </div>
-                  <p className="mt-1 text-[11px] text-foreground">{f.message}</p>
+                  <p className="mt-1 text-xs text-foreground">{f.message}</p>
                   {f.snippet && (
-                    <p className="mt-1 truncate font-mono text-[10px] text-muted-foreground">
+                    <p className="mt-1 truncate font-mono text-xs text-muted-foreground">
                       “{f.snippet}”
                     </p>
                   )}
@@ -810,7 +810,7 @@ export function AuthorVoicePanel() {
               </Button>
               {diffScan && diffScan.candidate_rules.length > 0 &&
                 (diffScan.applied ? (
-                  <Badge variant="healthy" className="gap-1 text-[11px]">
+                  <Badge variant="healthy" className="gap-1 text-xs">
                     <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                     Applied
                   </Badge>
@@ -832,7 +832,7 @@ export function AuthorVoicePanel() {
           </p>
           {diffScan && (
             <div className="space-y-2 rounded-lg border border-border bg-muted/20 p-3">
-              <div className="text-[11px] font-medium text-muted-foreground tabular-nums">
+              <div className="text-xs font-medium text-muted-foreground tabular-nums">
                 Scanned {diffScan.commits_scanned} human commit(s) across {diffScan.files_scanned} prose file(s).
               </div>
               {diffScan.candidate_rules.length === 0 ? (
@@ -843,7 +843,7 @@ export function AuthorVoicePanel() {
                 <ul className="space-y-1.5">
                   {diffScan.candidate_rules.map((r) => (
                     <li key={r.id} className="flex items-start gap-2 rounded bg-background px-2.5 py-1.5 border border-border">
-                      <Badge variant="outline" className="shrink-0 text-[9.5px]">
+                      <Badge variant="outline" className="shrink-0 text-xs">
                         {r.kind.replace(/_/g, " ")}
                       </Badge>
                       <span className="text-foreground">{r.rule}</span>
@@ -852,8 +852,8 @@ export function AuthorVoicePanel() {
                 </ul>
               )}
               {diffScan.diff_snippets.slice(0, 3).map((sn, i) => (
-                <div key={i} className="space-y-0.5 rounded border border-border bg-background p-2 font-mono text-[10.5px]">
-                  <div className="text-[10px] text-muted-foreground">{sn.project} / {sn.file}</div>
+                <div key={i} className="space-y-0.5 rounded border border-border bg-background p-2 font-mono text-xs">
+                  <div className="text-xs text-muted-foreground">{sn.project} / {sn.file}</div>
                   <div className="truncate text-danger">− {sn.before}</div>
                   <div className="truncate text-success">+ {sn.after}</div>
                 </div>
@@ -869,7 +869,7 @@ export function AuthorVoicePanel() {
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center justify-between text-sm">
               <span>Verified Clean Section Exemplars</span>
-              <Badge variant="healthy" className="text-[10px]">{allExemplars.length} clean</Badge>
+              <Badge variant="healthy" className="text-xs">{allExemplars.length} clean</Badge>
             </CardTitle>
           </CardHeader>
           <CardContent className="ors-scroll max-h-[280px] space-y-2.5 overflow-auto text-xs">
@@ -884,8 +884,8 @@ export function AuthorVoicePanel() {
                   <div key={ex.id} className="space-y-1.5 rounded-lg border border-border bg-background p-3">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <Badge variant="outline" className="capitalize text-[10px]">{ex.section}</Badge>
-                        <span className="truncate text-[11px] font-medium text-muted-foreground">
+                        <Badge variant="outline" className="capitalize text-xs">{ex.section}</Badge>
+                        <span className="truncate text-xs font-medium text-muted-foreground">
                           {ex.sample_title} ({ex.weight}×)
                         </span>
                       </div>
@@ -918,7 +918,7 @@ export function AuthorVoicePanel() {
                       <p className={cn("leading-relaxed text-foreground/90", !isExpanded && "line-clamp-4")}>
                         {ex.text}
                       </p>
-                      <span className="mt-1 inline-block text-[10.5px] font-medium text-primary hover:underline">
+                      <span className="mt-1 inline-block text-xs font-medium text-primary hover:underline">
                         {isExpanded ? "Show less" : "Show full excerpt"}
                       </span>
                     </button>
@@ -935,7 +935,7 @@ export function AuthorVoicePanel() {
           </CardHeader>
           <CardContent className="space-y-3 text-xs">
             <div className="space-y-1">
-              <label htmlFor="voice-custom-rules" className="text-[11px] font-medium text-muted-foreground">
+              <label htmlFor="voice-custom-rules" className="text-xs font-medium text-muted-foreground">
                 Custom rules (one per line)
               </label>
               <textarea
@@ -948,7 +948,7 @@ export function AuthorVoicePanel() {
               />
             </div>
             <div className="space-y-1">
-              <label htmlFor="voice-locked-terms" className="text-[11px] font-medium text-muted-foreground">
+              <label htmlFor="voice-locked-terms" className="text-xs font-medium text-muted-foreground">
                 Locked terminology (comma-separated)
               </label>
               <Input
@@ -959,7 +959,7 @@ export function AuthorVoicePanel() {
               />
             </div>
             <div className="space-y-1">
-              <label htmlFor="voice-banned" className="text-[11px] font-medium text-muted-foreground">
+              <label htmlFor="voice-banned" className="text-xs font-medium text-muted-foreground">
                 Banned clichés (comma-separated)
               </label>
               <Input
@@ -1018,13 +1018,13 @@ function MetricTile({
         clamped ? "border-warning-fill/40 bg-warning-fill/8" : "border-border bg-card"
       )}
     >
-      <div className="truncate text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+      <div className="truncate text-xs font-medium uppercase tracking-wider text-muted-foreground">
         {label}
       </div>
       <div className="mt-1 font-mono text-lg font-bold tabular-nums text-foreground">
         {value}
       </div>
-      <div className={cn("truncate text-[10.5px]", clamped ? "text-warning" : "text-muted-foreground")}>
+      <div className={cn("truncate text-xs", clamped ? "text-warning" : "text-muted-foreground")}>
         {sub}
       </div>
     </div>

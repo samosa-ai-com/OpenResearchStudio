@@ -239,7 +239,7 @@ export function SecretsVaultSection() {
                   <div className="space-y-0.5">
                     <div className="flex flex-wrap items-center gap-2 font-medium">
                       <span>{vaultHealth.banner_title}</span>
-                      <Badge variant="outline" className="font-mono text-[11px]">
+                      <Badge variant="outline" className="font-mono text-xs">
                         backend: {vaultHealth.active_backend}
                       </Badge>
                     </div>
@@ -330,7 +330,7 @@ export function SecretsVaultSection() {
                           {secret.masked_indicator || "••••••••"}
                         </td>
                         <td className="whitespace-nowrap px-3 py-2.5">
-                          <Badge variant="outline" className="font-mono text-[11px]">
+                          <Badge variant="outline" className="font-mono text-xs">
                             {secret.backend}
                           </Badge>
                         </td>
@@ -343,7 +343,7 @@ export function SecretsVaultSection() {
                                 <Badge
                                   key={`${ref.server_id}-${ref.field}-${ref.key}`}
                                   variant="secondary"
-                                  className="font-mono text-[11px]"
+                                  className="font-mono text-xs"
                                   title={`${ref.server_display_name} (${ref.field}:${ref.key})`}
                                 >
                                   {ref.server_slug}
@@ -510,7 +510,7 @@ export function SecretsVaultSection() {
                   <Badge
                     key={`${name}-${idx}`}
                     variant="outline"
-                    className="font-mono text-[11px]"
+                    className="font-mono text-xs"
                   >
                     {name}
                   </Badge>

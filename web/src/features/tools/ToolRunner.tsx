@@ -149,7 +149,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
           <h3 className="text-sm font-semibold text-foreground">
             Try It Runner
           </h3>
-          <Badge variant="outline" className="font-mono text-[11px]">
+          <Badge variant="outline" className="font-mono text-xs">
             admin-playground
           </Badge>
         </div>
@@ -211,7 +211,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
                           <span className="ml-0.5 text-status-failed">*</span>
                         )}
                       </label>
-                      <span className="font-mono text-[11px] text-muted-foreground">
+                      <span className="font-mono text-xs text-muted-foreground">
                         {field.kind}
                       </span>
                     </div>
@@ -371,7 +371,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
           </div>
           <p className="text-foreground">{invokeError.message}</p>
           {Object.keys(invokeError.details).length > 0 && (
-            <pre className="overflow-x-auto rounded bg-background/80 p-2 font-mono text-[11px] text-muted-foreground">
+            <pre className="overflow-x-auto rounded bg-background/80 p-2 font-mono text-xs text-muted-foreground">
               {JSON.stringify(invokeError.details, null, 2)}
             </pre>
           )}
@@ -414,7 +414,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
 
           {invokeResult.structured_content && (
             <div className="space-y-1">
-              <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+              <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                 Structured Content
               </span>
               <pre className="max-h-60 overflow-auto rounded border border-border bg-background p-2.5 font-mono text-xs text-foreground">
@@ -425,7 +425,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
 
           {invokeResult.content && invokeResult.content.length > 0 && (
             <div className="space-y-1">
-              <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+              <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                 Output Content
               </span>
               <div className="space-y-1.5">

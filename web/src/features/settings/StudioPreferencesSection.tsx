@@ -344,7 +344,7 @@ export function StudioPreferencesSection() {
                   <option value={domainPack}>{domainPack}</option>
                 )}
               </select>
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 Individual projects can override their domain pack during
                 creation.
               </p>
@@ -376,12 +376,12 @@ export function StudioPreferencesSection() {
                   </span>
                   <span className="block text-xs text-muted-foreground">
                     Lets remote lead-researcher agents run shell-free project
-                    scripts (<code className="text-[11px]">src/</code>,{" "}
-                    <code className="text-[11px]">tests/</code>,{" "}
-                    <code className="text-[11px]">scripts/</code>),{" "}
-                    <code className="text-[11px]">pytest</code>, and{" "}
-                    <code className="text-[11px]">.venv</code> setup via{" "}
-                    <code className="text-[11px]">studio__run_project_job</code>
+                    scripts (<code className="text-xs">src/</code>,{" "}
+                    <code className="text-xs">tests/</code>,{" "}
+                    <code className="text-xs">scripts/</code>),{" "}
+                    <code className="text-xs">pytest</code>, and{" "}
+                    <code className="text-xs">.venv</code> setup via{" "}
+                    <code className="text-xs">studio__run_project_job</code>
                     . Still respects PHI clearance and secret scrubbing.
                   </span>
                 </span>
@@ -402,10 +402,10 @@ export function StudioPreferencesSection() {
                   placeholder="/mnt/data/public-benchmarks"
                   className="w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   One absolute host directory per line. Leave blank to restrict
                   remote agents to public dataset downloads via{" "}
-                  <code className="text-[11px]">
+                  <code className="text-xs">
                     studio__download_open_dataset
                   </code>
                   .

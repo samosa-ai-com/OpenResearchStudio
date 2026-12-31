@@ -226,7 +226,7 @@ export function AgentFormModal({
                   <div className="font-semibold">
                     {mode === "direct" ? "Direct" : "Lazy BM25"}
                   </div>
-                  <div className="text-[11px] text-muted-foreground">
+                  <div className="text-xs text-muted-foreground">
                     {mode === "direct"
                       ? "Expose all allowed schemas"
                       : "On-demand tool search"}

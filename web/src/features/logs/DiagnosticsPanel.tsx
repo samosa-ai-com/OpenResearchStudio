@@ -171,7 +171,7 @@ export function DiagnosticsPanel() {
               />
             </div>
             {data?.diagnostics_dir && (
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+              <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                 <span>Saved automatically at:</span>
                 <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-foreground">
                   {data.diagnostics_dir}
@@ -359,14 +359,14 @@ export function DiagnosticsPanel() {
                       ) : (
                         <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                       )}
-                      <Badge variant={severityVariant(inc.severity)} className="text-[10px] uppercase">
+                      <Badge variant={severityVariant(inc.severity)} className="text-xs uppercase">
                         {inc.severity}
                       </Badge>
-                      <Badge variant="outline" className="font-mono text-[10px]">
+                      <Badge variant="outline" className="font-mono text-xs">
                         {inc.category}
                       </Badge>
                       {inc.project_slug && (
-                        <Badge variant="secondary" className="font-mono text-[10px]">
+                        <Badge variant="secondary" className="font-mono text-xs">
                           {inc.project_slug}
                         </Badge>
                       )}
@@ -374,13 +374,13 @@ export function DiagnosticsPanel() {
                         {inc.title}
                       </span>
                     </div>
-                    <div className="flex shrink-0 items-center gap-2 font-mono text-[11px] text-muted-foreground">
+                    <div className="flex shrink-0 items-center gap-2 font-mono text-xs text-muted-foreground">
                       {inc.tool_name && <span>{inc.tool_name}</span>}
                       <span>{formatTimestamp(inc.ts)}</span>
                     </div>
                   </button>
                   {isOpen && (
-                    <div className="space-y-1.5 border-t border-border/60 bg-muted/20 px-9 py-2.5 text-[11px]">
+                    <div className="space-y-1.5 border-t border-border/60 bg-muted/20 px-9 py-2.5 text-xs">
                       <p className="text-foreground">{inc.message}</p>
                       <div className="flex flex-wrap gap-3 font-mono text-muted-foreground">
                         {inc.error_code && <span>Code: {inc.error_code}</span>}
@@ -397,7 +397,7 @@ export function DiagnosticsPanel() {
                         </div>
                       )}
                       {inc.redacted_args && (
-                        <pre className="max-h-28 overflow-auto rounded border border-border bg-background p-2 font-mono text-[10px] text-muted-foreground">
+                        <pre className="max-h-28 overflow-auto rounded border border-border bg-background p-2 font-mono text-xs text-muted-foreground">
                           {inc.redacted_args}
                         </pre>
                       )}

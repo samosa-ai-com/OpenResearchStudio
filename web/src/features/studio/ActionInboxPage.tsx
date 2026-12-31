@@ -352,22 +352,22 @@ function OpenRequestCard({
       <CardHeader className="space-y-2 pb-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <Badge variant={priorityBadgeVariant(req.priority)} className="text-[10px] uppercase">
+            <Badge variant={priorityBadgeVariant(req.priority)} className="text-xs uppercase">
               {req.priority}
             </Badge>
-            <Badge variant="outline" className="gap-1 text-[10.5px]">
+            <Badge variant="outline" className="gap-1 text-xs">
               <KindIcon className="h-3 w-3" aria-hidden="true" />
               {meta.label}
             </Badge>
             {req.project_slug && (
               <Link
                 to={`/projects/${encodeURIComponent(req.project_slug)}/${projectTabForKind}`}
-                className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-[10.5px] font-medium text-foreground hover:text-primary hover:underline"
+                className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-xs font-medium text-foreground hover:text-primary hover:underline"
               >
                 {req.project_name || req.project_slug}
               </Link>
             )}
-            <span className="text-[11px] text-muted-foreground">
+            <span className="text-xs text-muted-foreground">
               by <span className="font-mono">{req.requested_by}</span> · {formatRelativeTime(req.created_at)}
             </span>
           </div>
@@ -404,7 +404,7 @@ function OpenRequestCard({
         )}
 
         {(req.expected_artifact || req.destination_hint) && (
-          <div className="flex flex-wrap gap-3 text-[11px] text-muted-foreground">
+          <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
             {req.expected_artifact && (
               <span>
                 Expected: <code className="rounded bg-muted px-1 py-0.5 font-mono text-foreground">{req.expected_artifact}</code>
@@ -432,7 +432,7 @@ function OpenRequestCard({
         <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-3.5">
           {req.kind === "gate_autonomy_grant" ? (
             <div className="space-y-2.5">
-              <div className="flex items-start gap-2 rounded-md border border-primary/30 bg-primary/5 p-2.5 text-[11px] text-foreground">
+              <div className="flex items-start gap-2 rounded-md border border-primary/30 bg-primary/5 p-2.5 text-xs text-foreground">
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
                 <div>
                   <p className="font-medium">
@@ -480,7 +480,7 @@ function OpenRequestCard({
                 if (secretName.trim() && secretValue) secretM.mutate();
               }}
             >
-              <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+              <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 <Lock className="h-3.5 w-3.5 text-success" aria-hidden="true" />
                 <span>
                   Stored encrypted in Studio&apos;s Vault. Raw secret values are never persisted in Action Inbox logs or chat transcripts.
@@ -520,14 +520,14 @@ function OpenRequestCard({
             <>
               {(req.kind === "dataset_download" || req.kind === "file_upload") && (
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] text-muted-foreground">Privacy tier:</span>
+                  <span className="text-xs text-muted-foreground">Privacy tier:</span>
                   {(["public", "deidentified", "restricted-phi"] as const).map((t) => (
                     <button
                       key={t}
                       type="button"
                       onClick={() => setTier(t)}
                       className={cn(
-                        "rounded-full border px-2.5 py-0.5 text-[10.5px] font-medium transition-colors",
+                        "rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors",
                         tier === t
                           ? TIER_STYLES[t]
                           : "border-border bg-background text-muted-foreground hover:bg-muted"
@@ -614,7 +614,7 @@ function OpenRequestCard({
                         : "border-border bg-background/60"
                     )}
                   >
-                    <div className="text-[11px] text-muted-foreground">
+                    <div className="text-xs text-muted-foreground">
                       {uploadM.isPending
                         ? `Uploading ${pendingUploadCount} file(s)...`
                         : dropActive
@@ -652,7 +652,7 @@ function OpenRequestCard({
                   </div>
 
                   {pickedLocal && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-primary/40 bg-primary/5 p-2.5 text-[11px]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-primary/40 bg-primary/5 p-2.5 text-xs">
                       <div className="min-w-0">
                         Selected: <code className="font-mono text-foreground">{pickedLocal.path}</code>
                       </div>
@@ -661,7 +661,7 @@ function OpenRequestCard({
                           aria-label="Storage mode"
                           value={localMode}
                           onChange={(e) => setLocalMode(e.target.value as "link" | "copy")}
-                          className="h-7 rounded border border-input bg-background px-2 text-[11px]"
+                          className="h-7 rounded border border-input bg-background px-2 text-xs"
                         >
                           <option value="link">Link Zero-Copy</option>
                           <option value="copy">Import Managed Copy</option>
@@ -737,7 +737,7 @@ function OpenRequestCard({
               </Button>
             </div>
           )}
-          <span className="text-[10.5px] text-muted-foreground">
+          <span className="text-xs text-muted-foreground">
             Or reply directly in your agent chat if faster
           </span>
         </div>
@@ -785,20 +785,20 @@ function PivotDecisionCard({
     <Card className="border-warning-fill/40">
       <CardHeader className="space-y-1.5 pb-2">
         <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="degraded" className="text-[10px]">
+          <Badge variant="degraded" className="text-xs">
             {pivot.impact_class}
           </Badge>
-          <Badge variant="outline" className="gap-1 text-[10.5px]">
+          <Badge variant="outline" className="gap-1 text-xs">
             <GitBranch className="h-3 w-3" aria-hidden="true" />
             Study Pivot Proposal
           </Badge>
           <Link
             to={`/projects/${encodeURIComponent(pivot.project_slug)}/pipeline`}
-            className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-[10.5px] font-medium hover:text-primary hover:underline"
+            className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-xs font-medium hover:text-primary hover:underline"
           >
             {pivot.project_name}
           </Link>
-          <span className="text-[11px] text-muted-foreground">
+          <span className="text-xs text-muted-foreground">
             {formatRelativeTime(pivot.created_at)}
           </span>
         </div>
@@ -808,7 +808,7 @@ function PivotDecisionCard({
         {pivot.rationale && <p className="text-muted-foreground">{pivot.rationale}</p>}
         {Array.isArray(pivot.options) && pivot.options.length > 0 && (
           <div className="space-y-1.5">
-            <div className="text-[11px] font-medium text-foreground">Select option:</div>
+            <div className="text-xs font-medium text-foreground">Select option:</div>
             <div className="flex flex-wrap gap-1.5">
               {pivot.options.map((opt, idx) => {
                 const label = opt.label || opt.name || `Option ${idx + 1}`;
@@ -818,7 +818,7 @@ function PivotDecisionCard({
                     type="button"
                     onClick={() => setSelectedOpt(label)}
                     className={cn(
-                      "rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                      "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
                       selectedOpt === label
                         ? "border-primary bg-primary/10 text-primary"
                         : "border-border bg-background text-muted-foreground hover:bg-muted",
@@ -1047,7 +1047,7 @@ export default function ActionInboxPage() {
             >
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <div className="text-[11px] text-muted-foreground">{label}</div>
+                  <div className="text-xs text-muted-foreground">{label}</div>
                   <div className="text-xl font-semibold tabular-nums">{val}</div>
                 </div>
                 <Icon className={cn("h-4 w-4 shrink-0", tone)} aria-hidden="true" />
@@ -1151,16 +1151,16 @@ export default function ActionInboxPage() {
                       <div className="flex flex-wrap items-center gap-1.5">
                         <Badge
                           variant={tk.owner === "human" ? "default" : tk.owner === "joint" ? "degraded" : "outline"}
-                          className="text-[10px] capitalize"
+                          className="text-xs capitalize"
                         >
                           {tk.owner}
                         </Badge>
                         {tk.status === "blocked" && (
-                          <Badge variant="failed" className="text-[10px]">Blocked</Badge>
+                          <Badge variant="failed" className="text-xs">Blocked</Badge>
                         )}
                         <span className="font-medium text-foreground">{tk.title}</span>
                       </div>
-                      <div className="text-[11px] text-muted-foreground">
+                      <div className="text-xs text-muted-foreground">
                         <Link
                           to={`/projects/${encodeURIComponent(tk.project_slug)}/pipeline`}
                           className="hover:text-primary hover:underline"
@@ -1177,7 +1177,7 @@ export default function ActionInboxPage() {
                       value={tk.status}
                       disabled={taskStatusM.isPending && taskStatusM.variables?.id === tk.id}
                       onChange={(e) => taskStatusM.mutate({ id: tk.id, status: e.target.value })}
-                      className="h-7 rounded-md border border-input bg-background px-2 text-[11px] disabled:opacity-60"
+                      className="h-7 rounded-md border border-input bg-background px-2 text-xs disabled:opacity-60"
                     >
                       <option value="pending">Pending</option>
                       <option value="in_progress">In Progress</option>
@@ -1205,12 +1205,12 @@ export default function ActionInboxPage() {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-medium text-foreground">{humanizeGate(g.gate_key)}</span>
-                      <Badge variant="degraded" className="text-[10px]">
+                      <Badge variant="degraded" className="text-xs">
                         {humanizeGateStatus(g.status ?? "pending")}
                       </Badge>
                     </div>
-                    <div className="mt-0.5 text-[11px] text-muted-foreground">{g.project_name}</div>
-                    {g.summary && <p className="mt-1 line-clamp-2 text-[11px] text-muted-foreground">{g.summary}</p>}
+                    <div className="mt-0.5 text-xs text-muted-foreground">{g.project_name}</div>
+                    {g.summary && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{g.summary}</p>}
                   </Link>
                 ))}
               </CardContent>
@@ -1237,11 +1237,11 @@ export default function ActionInboxPage() {
                           className="block rounded border border-border p-2 hover:bg-muted/50"
                         >
                           <div className="truncate font-medium text-foreground">{pw.title}</div>
-                          <div className="text-[11px] text-muted-foreground">{pw.project_name}</div>
+                          <div className="text-xs text-muted-foreground">{pw.project_name}</div>
                         </Link>
                       ))}
                       {(data.counts.open_paywall ?? data.open_paywall_items.length) > 10 && (
-                        <p className="text-[11px] text-muted-foreground">
+                        <p className="text-xs text-muted-foreground">
                           Showing 10 of {data.counts.open_paywall ?? data.open_paywall_items.length}.
                         </p>
                       )}
@@ -1264,11 +1264,11 @@ export default function ActionInboxPage() {
                           className="block rounded border border-border p-2 hover:bg-muted/50"
                         >
                           <div className="font-medium text-foreground">{tp.journal_name}</div>
-                          <div className="text-[11px] text-muted-foreground">{tp.project_name}</div>
+                          <div className="text-xs text-muted-foreground">{tp.project_name}</div>
                         </Link>
                       ))}
                       {(data.counts.open_templates ?? data.open_template_items.length) > 10 && (
-                        <p className="text-[11px] text-muted-foreground">
+                        <p className="text-xs text-muted-foreground">
                           Showing 10 of {data.counts.open_templates ?? data.open_template_items.length}.
                         </p>
                       )}
@@ -1299,12 +1299,12 @@ export default function ActionInboxPage() {
                           >
                             {pd.project_name}
                           </Link>
-                          <p className="mt-0.5 text-[11px] text-muted-foreground">{pd.summary}</p>
+                          <p className="mt-0.5 text-xs text-muted-foreground">{pd.summary}</p>
                         </div>
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <Link
                             to={`/projects/${encodeURIComponent(pd.project_slug)}/pipeline`}
-                            className="text-[11px] font-medium text-primary hover:underline"
+                            className="text-xs font-medium text-primary hover:underline"
                           >
                             Open Pipeline →
                           </Link>
@@ -1312,7 +1312,7 @@ export default function ActionInboxPage() {
                             type="button"
                             variant="outline"
                             size="sm"
-                            className="h-7 px-2.5 text-[11px]"
+                            className="h-7 px-2.5 text-xs"
                             data-testid={`ack-drift-${pd.project_slug}`}
                             disabled={
                               ackAlertM.isPending &&
@@ -1350,18 +1350,18 @@ export default function ActionInboxPage() {
                       >
                         <div>
                           <div className="font-medium text-foreground">{ds.name}</div>
-                          <div className="text-[11px] text-muted-foreground">
+                          <div className="text-xs text-muted-foreground">
                             {ds.unreviewed_high_phi_count} unreviewed high-PHI finding(s)
                             {ds.project_name ? ` · ${ds.project_name}` : ""}
                           </div>
-                          <p className="mt-1 text-[10.5px] text-muted-foreground">
+                          <p className="mt-1 text-xs text-muted-foreground">
                             Confirm or redact findings in Data Organizer to clear this safety alert.
                           </p>
                         </div>
                         <div className="flex justify-end">
                           <Link
                             to={ds.project_slug ? `/projects/${encodeURIComponent(ds.project_slug)}/data` : "/data"}
-                            className="inline-flex h-7 items-center rounded-md border border-destructive/40 bg-background px-2.5 text-[11px] font-medium text-destructive hover:bg-destructive/10"
+                            className="inline-flex h-7 items-center rounded-md border border-destructive/40 bg-background px-2.5 text-xs font-medium text-destructive hover:bg-destructive/10"
                           >
                             Review PHI Findings →
                           </Link>
@@ -1387,20 +1387,20 @@ export default function ActionInboxPage() {
                           <div className="flex items-center justify-between gap-2">
                             <Link
                               to={`/projects/${encodeURIComponent(cm.project_slug)}/files?path=${encodeURIComponent(cm.artifact_path)}`}
-                              className="truncate font-mono text-[11px] text-primary hover:underline"
+                              className="truncate font-mono text-xs text-primary hover:underline"
                             >
                               {cm.artifact_path}
                             </Link>
-                            <Badge variant={cm.severity === "blocker" ? "failed" : "degraded"} className="text-[9.5px]">
+                            <Badge variant={cm.severity === "blocker" ? "failed" : "degraded"} className="text-xs">
                               {cm.severity}
                             </Badge>
                           </div>
-                          <p className="mt-0.5 line-clamp-2 text-[11px] text-muted-foreground">{cm.body}</p>
+                          <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{cm.body}</p>
                         </div>
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <Link
                             to={`/projects/${encodeURIComponent(cm.project_slug)}/files?path=${encodeURIComponent(cm.artifact_path)}`}
-                            className="text-[11px] font-medium text-primary hover:underline"
+                            className="text-xs font-medium text-primary hover:underline"
                           >
                             Open File →
                           </Link>
@@ -1409,7 +1409,7 @@ export default function ActionInboxPage() {
                               type="button"
                               variant="outline"
                               size="sm"
-                              className="h-7 px-2.5 text-[11px]"
+                              className="h-7 px-2.5 text-xs"
                               disabled={
                                 (resolveCommentM.isPending && resolveCommentM.variables === cm.id) ||
                                 (ackAlertM.isPending &&
@@ -1424,7 +1424,7 @@ export default function ActionInboxPage() {
                               type="button"
                               variant="ghost"
                               size="sm"
-                              className="h-7 px-2 text-[11px] text-muted-foreground"
+                              className="h-7 px-2 text-xs text-muted-foreground"
                               disabled={
                                 (resolveCommentM.isPending && resolveCommentM.variables === cm.id) ||
                                 (ackAlertM.isPending &&
@@ -1462,14 +1462,14 @@ export default function ActionInboxPage() {
                       >
                         <div>
                           <div className="font-medium text-foreground">{bq.batch_label}</div>
-                          <div className="text-[11px] text-muted-foreground">
+                          <div className="text-xs text-muted-foreground">
                             {bq.project_name} · {bq.anomalies.length} anomaly(ies)
                           </div>
                         </div>
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <Link
                             to={`/projects/${encodeURIComponent(bq.project_slug)}/data`}
-                            className="text-[11px] font-medium text-primary hover:underline"
+                            className="text-xs font-medium text-primary hover:underline"
                           >
                             Inspect in Data →
                           </Link>
@@ -1477,7 +1477,7 @@ export default function ActionInboxPage() {
                             type="button"
                             variant="outline"
                             size="sm"
-                            className="h-7 px-2.5 text-[11px]"
+                            className="h-7 px-2.5 text-xs"
                             disabled={
                               ackAlertM.isPending &&
                               ackAlertM.variables?.alert_kind === "failed_batch" &&
@@ -1533,7 +1533,7 @@ export default function ActionInboxPage() {
                       <CardContent className="flex flex-wrap items-start justify-between gap-3 p-4 text-xs">
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <Badge variant="secondary" className="text-[10px] uppercase">
+                            <Badge variant="secondary" className="text-xs uppercase">
                               {al.alert_kind.replace(/_/g, " ")}
                             </Badge>
                             <span className="font-semibold text-foreground">{al.title}</span>
@@ -1543,7 +1543,7 @@ export default function ActionInboxPage() {
                           </div>
                           {al.summary && <p className="text-muted-foreground">{al.summary}</p>}
                           {al.acknowledged_at && (
-                            <p className="text-[11px] text-muted-foreground">
+                            <p className="text-xs text-muted-foreground">
                               Acknowledged {formatRelativeTime(al.acknowledged_at)}
                               {al.note ? ` · ${al.note}` : ""}
                             </p>
@@ -1553,7 +1553,7 @@ export default function ActionInboxPage() {
                           type="button"
                           variant="outline"
                           size="sm"
-                          className="h-7 px-2.5 text-[11px]"
+                          className="h-7 px-2.5 text-xs"
                           disabled={
                             restoreAlertM.isPending &&
                             restoreAlertM.variables?.alert_kind === al.alert_kind &&
@@ -1594,7 +1594,7 @@ export default function ActionInboxPage() {
                           <div className="flex flex-wrap items-center gap-2">
                             <Badge
                               variant={req.status === "fulfilled" ? "healthy" : "secondary"}
-                              className="text-[10px] uppercase"
+                              className="text-xs uppercase"
                             >
                               {req.status}
                             </Badge>
@@ -1607,7 +1607,7 @@ export default function ActionInboxPage() {
                             <p className="text-muted-foreground">{req.response_text}</p>
                           )}
                           {req.response_artifact && (
-                            <div className="font-mono text-[11px] text-foreground">
+                            <div className="font-mono text-xs text-foreground">
                               Artifact:{" "}
                               {req.project_slug &&
                               !req.response_artifact.startsWith("/") &&

@@ -119,12 +119,12 @@ export function SecretVaultPicker({
                           {secret.name}
                         </div>
                         {secret.description && (
-                          <div className="truncate text-[11px] text-muted-foreground">
+                          <div className="truncate text-xs text-muted-foreground">
                             {secret.description}
                           </div>
                         )}
                       </div>
-                      <span className="ml-2 shrink-0 rounded bg-secondary px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                      <span className="ml-2 shrink-0 rounded bg-secondary px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
                         {secret.backend}
                       </span>
                     </button>

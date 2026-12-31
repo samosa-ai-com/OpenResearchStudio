@@ -198,11 +198,11 @@ export function LiveTerminalPanel({ servers }: LiveTerminalPanelProps) {
                 <CardTitle className="text-base">
                   Live SSE Stream (Stderr &amp; Lifecycle)
                 </CardTitle>
-                <Badge variant={sseBadgeVariant} className="font-mono text-[11px]">
+                <Badge variant={sseBadgeVariant} className="font-mono text-xs">
                   SSE: {sseState}
                 </Badge>
                 {paused && (
-                  <Badge variant="degraded" className="text-[11px]">
+                  <Badge variant="degraded" className="text-xs">
                     Paused
                   </Badge>
                 )}
@@ -316,7 +316,7 @@ export function LiveTerminalPanel({ servers }: LiveTerminalPanelProps) {
         onClose={() => setFullscreen(false)}
         headerExtra={
           <>
-            <Badge variant={sseBadgeVariant} className="font-mono text-[11px]">
+            <Badge variant={sseBadgeVariant} className="font-mono text-xs">
               SSE: {sseState}
             </Badge>
             <Button

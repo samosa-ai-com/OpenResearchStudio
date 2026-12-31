@@ -514,7 +514,7 @@ export default function DataOrganizerPage() {
                       aria-checked={active}
                       onClick={() => setTier(t.value)}
                       className={cn(
-                        "inline-flex h-7 items-center rounded-full border px-2.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        "inline-flex h-7 items-center rounded-full border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                         active
                           ? TIER_STYLES[t.value]
                           : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -707,7 +707,7 @@ export default function DataOrganizerPage() {
                 </form>
 
                 {minedData && (
-                  <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground tabular-nums">
+                  <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground tabular-nums">
                     <span>
                       Analyzed <strong className="text-foreground">{minedData.papers_analyzed}</strong> paper(s)
                       {minedData.saved_papers_scanned > 0
@@ -724,7 +724,7 @@ export default function DataOrganizerPage() {
                 )}
 
                 {minedData && minedData.errors.length > 0 && (
-                  <div className="flex flex-wrap gap-2 text-[11px] text-warning">
+                  <div className="flex flex-wrap gap-2 text-xs text-warning">
                     {minedData.errors.map((err, idx) => (
                       <span
                         key={`${err.source}-${idx}`}
@@ -771,19 +771,19 @@ export default function DataOrganizerPage() {
                                 ) : (
                                   <span className="font-semibold text-foreground">{ds.name}</span>
                                 )}
-                                <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
+                                <Badge variant="outline" className="px-1.5 py-0 text-xs">
                                   {ds.registry}
                                 </Badge>
-                                <Badge variant={accessMeta.variant} className="px-1.5 py-0 text-[10px]">
+                                <Badge variant={accessMeta.variant} className="px-1.5 py-0 text-xs">
                                   {accessMeta.label}
                                 </Badge>
                                 {ds.modality && ds.modality !== "unknown" && (
-                                  <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+                                  <Badge variant="secondary" className="px-1.5 py-0 text-xs">
                                     {ds.modality}
                                   </Badge>
                                 )}
                               </div>
-                              <p className="text-[11px] leading-relaxed text-muted-foreground">
+                              <p className="text-xs leading-relaxed text-muted-foreground">
                                 {ds.comparison_note}
                               </p>
                               <button
@@ -814,7 +814,7 @@ export default function DataOrganizerPage() {
                               {ds.papers.map((p, idx) => (
                                 <div
                                   key={`${p.doi ?? p.title}-${idx}`}
-                                  className="space-y-1 rounded border border-border/60 bg-muted/20 p-2 text-[11px]"
+                                  className="space-y-1 rounded border border-border/60 bg-muted/20 p-2 text-xs"
                                 >
                                   <div className="flex flex-wrap items-center gap-1.5">
                                     {p.publisher_url ? (
@@ -831,12 +831,12 @@ export default function DataOrganizerPage() {
                                     )}
                                     {p.year && <span className="text-muted-foreground">({p.year})</span>}
                                     {p.from_saved_library && (
-                                      <Badge variant="outline" className="px-1 py-0 text-[9.5px]">
+                                      <Badge variant="outline" className="px-1 py-0 text-xs">
                                         Saved library
                                       </Badge>
                                     )}
                                     {p.code_url_detected && (
-                                      <Badge variant="healthy" className="px-1 py-0 text-[9.5px]">
+                                      <Badge variant="healthy" className="px-1 py-0 text-xs">
                                         Code linked
                                       </Badge>
                                     )}
@@ -857,7 +857,7 @@ export default function DataOrganizerPage() {
                                           href={cu}
                                           target="_blank"
                                           rel="noopener noreferrer"
-                                          className="font-mono text-[10px] text-primary hover:underline"
+                                          className="font-mono text-xs text-primary hover:underline"
                                         >
                                           {cu}
                                         </a>
@@ -904,7 +904,7 @@ export default function DataOrganizerPage() {
                 </form>
 
                 {discoverErrors.length > 0 && (
-                  <div className="flex flex-wrap gap-2 text-[11px] text-warning">
+                  <div className="flex flex-wrap gap-2 text-xs text-warning">
                     {discoverErrors.map((err) => (
                       <span
                         key={err.source}
@@ -935,7 +935,7 @@ export default function DataOrganizerPage() {
                         >
                           <div className="min-w-0 flex-1 space-y-0.5">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <Badge variant="outline" className="px-1.5 py-0 text-[10px] uppercase">
+                              <Badge variant="outline" className="px-1.5 py-0 text-xs uppercase">
                                 {cand.source}
                               </Badge>
                               <a
@@ -948,7 +948,7 @@ export default function DataOrganizerPage() {
                                 <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
                               </a>
                             </div>
-                            <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground tabular-nums">
+                            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground tabular-nums">
                               {cand.license && <span>License: {cand.license}</span>}
                               {typeof cand.downloads === "number" && (
                                 <span>{cand.downloads.toLocaleString()} downloads</span>
@@ -1136,7 +1136,7 @@ export default function DataOrganizerPage() {
                           });
                         }}
                         className={cn(
-                          "h-6 rounded-full border px-2 text-[11px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          "h-6 rounded-full border px-2 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                           TIER_STYLES[ds.privacy_tier] ?? ""
                         )}
                       >
@@ -1154,7 +1154,7 @@ export default function DataOrganizerPage() {
                       <strong className="font-medium text-foreground">{ds.file_count}</strong>{" "}
                       file(s) · {formatBytes(ds.size_bytes)}
                     </span>
-                    <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+                    <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">
                       SHA-256: {ds.sha256_root.slice(0, 12)}…
                     </code>
                   </div>
@@ -1167,7 +1167,7 @@ export default function DataOrganizerPage() {
                           aria-expanded={phiExpanded}
                           onClick={() => setExpandedPhiId(phiExpanded ? null : ds.id)}
                           className={cn(
-                            "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors",
+                            "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors",
                             (ds.unreviewed_high_phi_count ?? 0) > 0
                               ? "border-danger-fill/40 bg-danger-fill/10 text-danger hover:bg-danger-fill/20"
                               : "border-success-fill/40 bg-success-fill/10 text-success"
@@ -1189,13 +1189,13 @@ export default function DataOrganizerPage() {
                         <button
                           type="button"
                           onClick={() => rescanDsM.mutate(ds.id)}
-                          className="text-[10.5px] text-muted-foreground underline hover:text-foreground"
+                          className="text-xs text-muted-foreground underline hover:text-foreground"
                         >
                           Re-scan
                         </button>
                       </div>
                       {phiExpanded && (
-                        <div className="space-y-2 rounded-md border border-danger-fill/30 bg-danger-fill/5 p-2.5 text-[11px]">
+                        <div className="space-y-2 rounded-md border border-danger-fill/30 bg-danger-fill/5 p-2.5 text-xs">
                           {ds.phi_findings.map((f, idx) => {
                             const fKey = f.finding_hash ?? `${ds.id}-${idx}`;
                             const isUnreviewed = !f.disposition || f.disposition === "unreviewed";
@@ -1226,7 +1226,7 @@ export default function DataOrganizerPage() {
                                             ? "healthy"
                                             : "failed"
                                       }
-                                      className="px-1.5 py-0 text-[9.5px]"
+                                      className="px-1.5 py-0 text-xs"
                                     >
                                       {f.disposition ?? f.severity}
                                     </Badge>
@@ -1239,7 +1239,7 @@ export default function DataOrganizerPage() {
                                             [f.finding_hash!]: true,
                                           }))
                                         }
-                                        className="rounded px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-muted hover:text-foreground"
+                                        className="rounded px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
                                       >
                                         Change
                                       </button>
@@ -1251,7 +1251,7 @@ export default function DataOrganizerPage() {
                                     <Button
                                       size="sm"
                                       variant="outline"
-                                      className="h-6 px-2 text-[10px]"
+                                      className="h-6 px-2 text-xs"
                                       onClick={() =>
                                         decidePhiM.mutate({
                                           datasetId: ds.id,
@@ -1266,7 +1266,7 @@ export default function DataOrganizerPage() {
                                     <Button
                                       size="sm"
                                       variant="ghost"
-                                      className="h-6 px-2 text-[10px] text-danger"
+                                      className="h-6 px-2 text-xs text-danger"
                                       onClick={() =>
                                         decidePhiM.mutate({
                                           datasetId: ds.id,
@@ -1288,7 +1288,7 @@ export default function DataOrganizerPage() {
                                             [f.finding_hash!]: false,
                                           }))
                                         }
-                                        className="px-1 text-[10px] text-muted-foreground hover:text-foreground"
+                                        className="px-1 text-xs text-muted-foreground hover:text-foreground"
                                       >
                                         Cancel
                                       </button>
@@ -1303,14 +1303,14 @@ export default function DataOrganizerPage() {
                     </div>
                   )}
                   <div className="flex flex-wrap items-center gap-1.5 pt-1" onClick={(e) => e.stopPropagation()}>
-                    <span className="text-[11px] text-muted-foreground">Projects:</span>
+                    <span className="text-xs text-muted-foreground">Projects:</span>
                     {ds.projects.length === 0 ? (
-                      <span className="text-[11px] italic text-muted-foreground">Unassigned</span>
+                      <span className="text-xs italic text-muted-foreground">Unassigned</span>
                     ) : (
                       ds.projects.map((p) => {
                         const pObj = projectNameById.get(p.project_id);
                         return (
-                          <Badge key={p.project_id} variant="outline" className="gap-1 text-[10px]">
+                          <Badge key={p.project_id} variant="outline" className="gap-1 text-xs">
                             {pObj?.name ?? p.project_id.slice(0, 8)}
                             <button
                               type="button"
@@ -1334,7 +1334,7 @@ export default function DataOrganizerPage() {
                             e.target.value = "";
                           }
                         }}
-                        className="h-6 rounded border border-dashed border-border bg-background px-1.5 text-[10px] text-muted-foreground"
+                        className="h-6 rounded border border-dashed border-border bg-background px-1.5 text-xs text-muted-foreground"
                       >
                         <option value="">+ Share with project…</option>
                         {projects
@@ -1350,7 +1350,7 @@ export default function DataOrganizerPage() {
 
                   {pilot && (
                     <div
-                      className="space-y-2 rounded-md border border-border bg-muted/25 p-3 text-[11px]"
+                      className="space-y-2 rounded-md border border-border bg-muted/25 p-3 text-xs"
                       onClick={(e) => e.stopPropagation()}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1369,7 +1369,7 @@ export default function DataOrganizerPage() {
                                   ? "degraded"
                                   : "failed"
                             }
-                            className="px-1.5 py-0 text-[10px] uppercase"
+                            className="px-1.5 py-0 text-xs uppercase"
                           >
                             {pilot.recommendation}
                           </Badge>
@@ -1398,7 +1398,7 @@ export default function DataOrganizerPage() {
 
                   {isConfirmUnregister && (
                     <div
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-danger-fill/40 bg-danger-fill/5 px-3 py-2 text-[11px]"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-danger-fill/40 bg-danger-fill/5 px-3 py-2 text-xs"
                       onClick={(e) => e.stopPropagation()}
                     >
                       <span className="text-foreground">
@@ -1409,7 +1409,7 @@ export default function DataOrganizerPage() {
                           type="button"
                           size="sm"
                           variant="outline"
-                          className="h-6 px-2 text-[11px]"
+                          className="h-6 px-2 text-xs"
                           onClick={() => setConfirmUnregisterId(null)}
                         >
                           Cancel
@@ -1418,7 +1418,7 @@ export default function DataOrganizerPage() {
                           type="button"
                           size="sm"
                           variant="destructive"
-                          className="h-6 px-2 text-[11px]"
+                          className="h-6 px-2 text-xs"
                           disabled={unregisterM.isPending}
                           onClick={() => unregisterM.mutate(ds.id)}
                         >
@@ -1500,7 +1500,7 @@ export default function DataOrganizerPage() {
                               })
                             }
                             className={cn(
-                              "w-fit rounded border px-1 py-0 font-mono text-[9px] uppercase",
+                              "w-fit rounded border px-1 py-0 font-mono text-xs uppercase",
                               tag === "phi"
                                 ? "border-danger-fill/40 bg-danger-fill/10 text-danger"
                                 : tag === "quasi-id"
@@ -1520,7 +1520,7 @@ export default function DataOrganizerPage() {
                 {(selectedDs.schema.sample_rows ?? []).map((r, i) => (
                   <tr key={i} className="hover:bg-muted/30">
                     {r.map((cell, j) => (
-                      <td key={j} className="whitespace-nowrap px-3 py-1.5 font-mono text-[11px] text-muted-foreground">
+                      <td key={j} className="whitespace-nowrap px-3 py-1.5 font-mono text-xs text-muted-foreground">
                         {cell}
                       </td>
                     ))}
@@ -1617,7 +1617,7 @@ export default function DataOrganizerPage() {
                   </div>
                   <div className="min-w-0">
                     <h2 className="truncate text-sm font-semibold">Register Workstation Dataset</h2>
-                    <code className="block truncate font-mono text-[11px] text-muted-foreground">
+                    <code className="block truncate font-mono text-xs text-muted-foreground">
                       {pendingLocal.path}
                     </code>
                   </div>
@@ -1699,7 +1699,7 @@ export default function DataOrganizerPage() {
                             <span className="text-xs font-semibold text-foreground">
                               {t.label}
                             </span>
-                            <span className="text-[11px] leading-snug text-muted-foreground">
+                            <span className="text-xs leading-snug text-muted-foreground">
                               {t.summary}
                             </span>
                           </button>
@@ -1734,7 +1734,7 @@ export default function DataOrganizerPage() {
                         <Link2 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                         <span>Link Zero-Copy (Recommended)</span>
                       </div>
-                      <span className="text-[11px] leading-snug text-muted-foreground">
+                      <span className="text-xs leading-snug text-muted-foreground">
                         Instant read-only symlink with 0 extra disk space used.
                       </span>
                     </button>
@@ -1755,7 +1755,7 @@ export default function DataOrganizerPage() {
                         <Copy className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                         <span>Import Managed Copy</span>
                       </div>
-                      <span className="text-[11px] leading-snug text-muted-foreground">
+                      <span className="text-xs leading-snug text-muted-foreground">
                         Isolated copy inside Studio with SHA-256 hash & upload attestation.
                       </span>
                     </button>

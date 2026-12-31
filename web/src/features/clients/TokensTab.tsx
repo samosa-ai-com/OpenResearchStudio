@@ -366,7 +366,7 @@ export function TokensTab({ agentId, agentDisplayName }: TokensTabProps) {
                     <td className="px-3.5 py-2.5 text-xs text-muted-foreground">
                       <span>{formatRelativeTime(tok.last_used_at)}</span>
                       {tok.last_ip ? (
-                        <span className="ml-1.5 font-mono text-[11px]">
+                        <span className="ml-1.5 font-mono text-xs">
                           ({tok.last_ip})
                         </span>
                       ) : null}
@@ -374,7 +374,7 @@ export function TokensTab({ agentId, agentDisplayName }: TokensTabProps) {
                     <td className="px-3.5 py-2.5">
                       <Badge
                         variant={statusVariant}
-                        className="px-2 py-0 text-[11px] capitalize"
+                        className="px-2 py-0 text-xs capitalize"
                       >
                         {tok.status}
                       </Badge>

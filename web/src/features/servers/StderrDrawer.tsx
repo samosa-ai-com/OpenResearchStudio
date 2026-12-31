@@ -111,7 +111,7 @@ export function StderrDrawer({ server, onClose }: StderrDrawerProps) {
                 <h2 className="truncate text-sm font-semibold">
                   Stderr Tail — {server.display_name}
                 </h2>
-                <Badge variant="outline" className="font-mono text-[11px]">
+                <Badge variant="outline" className="font-mono text-xs">
                   {server.slug}
                 </Badge>
               </div>

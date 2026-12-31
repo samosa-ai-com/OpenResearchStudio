@@ -427,7 +427,7 @@ export default function ToolsPage() {
                   : "—"}
             </span>
             {activePreviewSummary?.lazy_bm25_recommended && (
-              <Badge variant="degraded" className="text-[11px]">
+              <Badge variant="degraded" className="text-xs">
                 <Sparkles className="h-3 w-3" />
                 Lazy BM25 recommended
               </Badge>

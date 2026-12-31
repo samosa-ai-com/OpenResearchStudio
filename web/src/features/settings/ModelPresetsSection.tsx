@@ -312,24 +312,24 @@ export function ModelPresetsSection() {
                         </span>
                         <div className="flex shrink-0 items-center gap-1.5">
                           {isComingSoon && (
-                            <Badge variant="secondary" className="text-[10px]">
+                            <Badge variant="secondary" className="text-xs">
                               Coming Soon
                             </Badge>
                           )}
                           {isActive && (
-                            <Badge variant="healthy" className="text-[10px]">
+                            <Badge variant="healthy" className="text-xs">
                               Active
                             </Badge>
                           )}
                           {isEditing && (
                             <Badge
                               variant="outline"
-                              className="border-primary/50 bg-primary/10 text-[10px] text-primary"
+                              className="border-primary/50 bg-primary/10 text-xs text-primary"
                             >
                               Editing
                             </Badge>
                           )}
-                          <Badge variant="outline" className="text-[10px]">
+                          <Badge variant="outline" className="text-xs">
                             {TIER_LABELS[preset.tier] ?? preset.tier}
                           </Badge>
                         </div>
@@ -345,7 +345,7 @@ export function ModelPresetsSection() {
                           <span
                             key={tier}
                             className={cn(
-                              "inline-flex rounded-full border px-2 py-0.5 font-mono text-[10px] font-medium",
+                              "inline-flex rounded-full border px-2 py-0.5 font-mono text-xs font-medium",
                               TIER_STYLES[tier] ??
                                 "border-border bg-muted text-muted-foreground"
                             )}
@@ -354,7 +354,7 @@ export function ModelPresetsSection() {
                           </span>
                         ))}
                       </div>
-                      <div className="truncate font-mono text-[11px] text-muted-foreground">
+                      <div className="truncate font-mono text-xs text-muted-foreground">
                         {isComingSoon
                           ? preset.interest_requested
                             ? "Requested ✓"
@@ -379,14 +379,14 @@ export function ModelPresetsSection() {
                       <h3 className="text-sm font-semibold text-foreground">
                         {selectedPreset.label}
                       </h3>
-                      <Badge variant="secondary" className="text-[10px]">
+                      <Badge variant="secondary" className="text-xs">
                         Coming Soon
                       </Badge>
                     </div>
                     <p className="max-w-2xl text-xs leading-relaxed text-muted-foreground">
                       {selectedPreset.notes}
                     </p>
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       No email, project details, or free text are collected —
                       clicking only increments an anonymous count for this tier
                       when telemetry is active in{" "}
@@ -455,13 +455,13 @@ export function ModelPresetsSection() {
                         {selectedPreset.label}
                       </h3>
                       {selectedPreset.id === activePresetId ? (
-                        <Badge variant="healthy" className="text-[10px]">
+                        <Badge variant="healthy" className="text-xs">
                           Active Preset
                         </Badge>
                       ) : (
                         <Badge
                           variant="outline"
-                          className="border-primary/50 bg-primary/10 text-[10px] text-primary"
+                          className="border-primary/50 bg-primary/10 text-xs text-primary"
                         >
                           Editing
                         </Badge>
@@ -475,7 +475,7 @@ export function ModelPresetsSection() {
                         <span
                           key={tier}
                           className={cn(
-                            "inline-flex rounded-full border px-2 py-0.5 font-mono text-[10px] font-medium",
+                            "inline-flex rounded-full border px-2 py-0.5 font-mono text-xs font-medium",
                             TIER_STYLES[tier] ??
                               "border-border bg-muted text-muted-foreground"
                           )}
@@ -542,7 +542,7 @@ export function ModelPresetsSection() {
                           onClick={() =>
                             setBaseUrlInput(selectedPreset.default_base_url)
                           }
-                          className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+                          className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
                         >
                           <RotateCcw className="h-3 w-3" />
                           Reset to default
@@ -573,7 +573,7 @@ export function ModelPresetsSection() {
                         : "Save & Set Active Preset"}
                     </Button>
                   </div>
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     Saved per preset in Studio preferences. API keys remain in
                     your harness environment or the Secrets Vault — never stored
                     here.

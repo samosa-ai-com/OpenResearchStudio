@@ -145,7 +145,7 @@ export function DomainPacksPicker({
               <h3 className="text-xs font-semibold uppercase tracking-wide text-foreground">
                 {group.title}
               </h3>
-              <p className="text-[11px] text-muted-foreground">{group.subtitle}</p>
+              <p className="text-xs text-muted-foreground">{group.subtitle}</p>
             </div>
             <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
               {group.items.map((pack) => {
@@ -184,24 +184,24 @@ export function DomainPacksPicker({
                         </span>
                       </div>
                       {pack.description && (
-                        <p className="line-clamp-2 text-[11px] leading-relaxed text-muted-foreground">
+                        <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
                           {pack.description}
                         </p>
                       )}
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                       {typeof pack.skills_count === "number" && (
-                        <Badge variant="outline" className="px-1.5 py-0 text-[10px] font-normal tabular-nums">
+                        <Badge variant="outline" className="px-1.5 py-0 text-xs font-normal tabular-nums">
                           {pack.skills_count} skills
                         </Badge>
                       )}
                       {typeof pack.journals_count === "number" && (
-                        <Badge variant="outline" className="px-1.5 py-0 text-[10px] font-normal tabular-nums">
+                        <Badge variant="outline" className="px-1.5 py-0 text-xs font-normal tabular-nums">
                           {pack.journals_count} venues
                         </Badge>
                       )}
                       {typeof pack.checklists_count === "number" && (
-                        <Badge variant="outline" className="px-1.5 py-0 text-[10px] font-normal tabular-nums">
+                        <Badge variant="outline" className="px-1.5 py-0 text-xs font-normal tabular-nums">
                           {pack.checklists_count} checklists
                         </Badge>
                       )}

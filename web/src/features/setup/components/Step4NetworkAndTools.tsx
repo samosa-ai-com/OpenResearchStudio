@@ -335,7 +335,7 @@ export function Step4NetworkAndTools({
                           className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs"
                         >
                           <div className="flex items-center gap-2">
-                            <Badge variant="outline" className="font-mono text-[11px]">
+                            <Badge variant="outline" className="font-mono text-xs">
                               {candidate.kind}
                             </Badge>
                             <span className="font-medium">{candidate.label}</span>
@@ -467,7 +467,7 @@ export function Step4NetworkAndTools({
                     <div className="space-y-1">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-sm font-medium">{preset.display_name}</span>
-                        <Badge variant="outline" className="font-mono text-[10px]">
+                        <Badge variant="outline" className="font-mono text-xs">
                           {preset.category}
                         </Badge>
                       </div>

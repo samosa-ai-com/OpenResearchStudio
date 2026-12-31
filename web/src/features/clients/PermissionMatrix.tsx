@@ -313,7 +313,7 @@ export function PermissionMatrix({
                   side="top"
                 />
                 {roleToolsQuery.data && (
-                  <Badge variant="outline" className="font-mono text-[11px]">
+                  <Badge variant="outline" className="font-mono text-xs">
                     {filteredBuiltin.allowedCount}/{filteredBuiltin.totalCount}{" "}
                     allowed
                   </Badge>
@@ -342,7 +342,7 @@ export function PermissionMatrix({
                 <div
                   role="group"
                   aria-label="Filter by access status"
-                  className="inline-flex rounded-md border border-border bg-muted/40 p-0.5 text-[11px]"
+                  className="inline-flex rounded-md border border-border bg-muted/40 p-0.5 text-xs"
                 >
                   {(
                     [
@@ -531,7 +531,7 @@ export function PermissionMatrix({
                           {!server.server_enabled && (
                             <Badge
                               variant="outline"
-                              className="px-1.5 py-0 text-[10px]"
+                              className="px-1.5 py-0 text-xs"
                             >
                               Disabled
                             </Badge>
@@ -539,7 +539,7 @@ export function PermissionMatrix({
                           {isCeilingBlocked && (
                             <Badge
                               variant="outline"
-                              className="border-warning-fill/40 bg-warning-fill/10 px-1.5 py-0 text-[10px] text-warning"
+                              className="border-warning-fill/40 bg-warning-fill/10 px-1.5 py-0 text-xs text-warning"
                               title="Denied by parent device ceiling"
                             >
                               <Lock className="h-3 w-3" />
@@ -547,7 +547,7 @@ export function PermissionMatrix({
                             </Badge>
                           )}
                         </div>
-                        <p className="text-[11px] text-muted-foreground">
+                        <p className="text-xs text-muted-foreground">
                           {derived.allowedTools}/{derived.totalTools} tools
                           {server.resources.length > 0
                             ? ` · ${server.allowed_resource_count}/${server.resources.length} resources`
@@ -700,7 +700,7 @@ function BuiltinToolGroup({
           )}
           {icon}
           <span>{title}</span>
-          <span className="font-mono text-[11px] font-normal text-muted-foreground">
+          <span className="font-mono text-xs font-normal text-muted-foreground">
             ({allowedCount}/{tools.length} allowed)
           </span>
         </div>
@@ -726,7 +726,7 @@ function BuiltinToolGroup({
                         {tool.full_name}
                       </code>
                       {tool.description && (
-                        <p className="text-[11px] leading-snug text-muted-foreground">
+                        <p className="text-xs leading-snug text-muted-foreground">
                           {tool.description}
                         </p>
                       )}
@@ -734,7 +734,7 @@ function BuiltinToolGroup({
                     {allowed ? (
                       <Badge
                         variant="healthy"
-                        className="shrink-0 px-2 py-0 text-[10px]"
+                        className="shrink-0 px-2 py-0 text-xs"
                       >
                         <CheckCircle2 className="h-3 w-3" />
                         Allowed
@@ -742,7 +742,7 @@ function BuiltinToolGroup({
                     ) : (
                       <Badge
                         variant="outline"
-                        className="shrink-0 border-danger-fill/30 bg-danger-fill/5 px-2 py-0 text-[10px] text-danger"
+                        className="shrink-0 border-danger-fill/30 bg-danger-fill/5 px-2 py-0 text-xs text-danger"
                       >
                         <XCircle className="h-3 w-3" />
                         Denied
@@ -779,7 +779,7 @@ function CapabilitySection({
       <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
         {icon}
         <span>{title}</span>
-        <span className="font-mono text-[11px]">({items.length})</span>
+        <span className="font-mono text-xs">({items.length})</span>
       </div>
       <div className="divide-y divide-border/70 rounded-md border border-border bg-card">
         {items.map((item) => {
@@ -812,21 +812,21 @@ function CapabilitySection({
                       {key}
                     </code>
                     {item.is_aliased && item.exposed_name && (
-                      <span className="font-mono text-[11px] text-muted-foreground">
+                      <span className="font-mono text-xs text-muted-foreground">
                         → {item.exposed_name}
                       </span>
                     )}
                     {item.is_template && (
                       <Badge
                         variant="outline"
-                        className="px-1.5 py-0 text-[10px]"
+                        className="px-1.5 py-0 text-xs"
                       >
                         Template
                       </Badge>
                     )}
                   </div>
                   {item.description && (
-                    <p className="line-clamp-2 text-[11px] text-muted-foreground">
+                    <p className="line-clamp-2 text-xs text-muted-foreground">
                       {item.description}
                     </p>
                   )}
@@ -837,7 +837,7 @@ function CapabilitySection({
                 {item.destructive_hint && (
                   <Badge
                     variant="failed"
-                    className="px-1.5 py-0 text-[10px]"
+                    className="px-1.5 py-0 text-xs"
                     title="Tool is annotated as destructive"
                   >
                     <AlertTriangle className="h-3 w-3" />
@@ -845,13 +845,13 @@ function CapabilitySection({
                   </Badge>
                 )}
                 {item.read_only_hint && (
-                  <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
+                  <Badge variant="outline" className="px-1.5 py-0 text-xs">
                     Read-only
                   </Badge>
                 )}
                 {locked && (
                   <span
-                    className="inline-flex items-center gap-1 rounded border border-warning-fill/40 bg-warning-fill/10 px-1.5 py-0.5 text-[10px] font-medium text-warning"
+                    className="inline-flex items-center gap-1 rounded border border-warning-fill/40 bg-warning-fill/10 px-1.5 py-0.5 text-xs font-medium text-warning"
                     title="Locked by machine ceiling"
                     aria-label={`Locked by machine ceiling for ${key}`}
                   >

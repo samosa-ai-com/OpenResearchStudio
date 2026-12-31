@@ -181,7 +181,7 @@ export function ReviewTable({
                         <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">
                           {candidate.slug}
                         </code>
-                        <Badge variant="secondary" className="font-mono text-[11px]">
+                        <Badge variant="secondary" className="font-mono text-xs">
                           {transportLabel(candidate.transport)}
                         </Badge>
                         {candidate.collision_status === "collision" ? (
@@ -226,7 +226,7 @@ export function ReviewTable({
                           {envEntries.map(([k, v]) => (
                             <span
                               key={`env-${k}`}
-                              className="inline-flex items-center gap-1 rounded border border-border bg-muted/40 px-2 py-0.5 font-mono text-[11px] text-muted-foreground"
+                              className="inline-flex items-center gap-1 rounded border border-border bg-muted/40 px-2 py-0.5 font-mono text-xs text-muted-foreground"
                             >
                               <span className="font-medium text-foreground">
                                 {k}
@@ -238,7 +238,7 @@ export function ReviewTable({
                           {headerEntries.map(([k, v]) => (
                             <span
                               key={`hdr-${k}`}
-                              className="inline-flex items-center gap-1 rounded border border-border bg-muted/40 px-2 py-0.5 font-mono text-[11px] text-muted-foreground"
+                              className="inline-flex items-center gap-1 rounded border border-border bg-muted/40 px-2 py-0.5 font-mono text-xs text-muted-foreground"
                             >
                               <span className="font-medium text-foreground">
                                 {k}
@@ -342,7 +342,7 @@ export function ReviewTable({
                                 </code>
                                 <Badge
                                   variant="outline"
-                                  className="font-mono text-[11px]"
+                                  className="font-mono text-xs"
                                 >
                                   {sec.maskedPreview}
                                 </Badge>
@@ -350,7 +350,7 @@ export function ReviewTable({
                                   <Badge variant="healthy">In Vault</Badge>
                                 )}
                               </div>
-                              <p className="text-[11px] text-muted-foreground">
+                              <p className="text-xs text-muted-foreground">
                                 {sec.reason}
                               </p>
                             </div>
@@ -425,7 +425,7 @@ export function ReviewTable({
                                     : "outline"
                               }
                               title={st.error ?? st.summary}
-                              className="font-mono text-[11px]"
+                              className="font-mono text-xs"
                             >
                               {st.stage}: {st.status} ({st.duration_ms}ms)
                             </Badge>

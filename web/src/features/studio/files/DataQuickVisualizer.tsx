@@ -134,7 +134,7 @@ export function CsvQuickChart({
               type="button"
               onClick={() => setChartType("bar")}
               className={cn(
-                "inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors",
+                "inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-colors",
                 chartType === "bar" ? "bg-background text-foreground shadow-2xs" : "text-muted-foreground hover:text-foreground"
               )}
             >
@@ -145,7 +145,7 @@ export function CsvQuickChart({
               type="button"
               onClick={() => setChartType("line")}
               className={cn(
-                "inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors",
+                "inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-colors",
                 chartType === "line" ? "bg-background text-foreground shadow-2xs" : "text-muted-foreground hover:text-foreground"
               )}
             >
@@ -188,7 +188,7 @@ export function CsvQuickChart({
           </label>
         </div>
 
-        <div className="text-[11px] tabular-nums text-muted-foreground">
+        <div className="text-xs tabular-nums text-muted-foreground">
           {activePoint ? (
             <span className="rounded bg-primary/10 px-2 py-0.5 font-medium text-primary">
               {activePoint.label}: {fmtNum(activePoint.value)}
@@ -214,7 +214,7 @@ export function CsvQuickChart({
             key={k.label}
             className="rounded-md border border-border bg-card px-3 py-2"
           >
-            <div className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+            <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
               {k.label}
             </div>
             <div className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-foreground">
@@ -464,7 +464,7 @@ export function JsonQuickVisualizer({
       <div className="ors-scroll flex min-h-0 flex-1 flex-col gap-4 overflow-auto bg-background p-5">
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border bg-card p-4">
           <div className="space-y-1">
-            <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
               Pilot Feasibility Report Card
             </div>
             <div className="flex items-center gap-2.5">
@@ -477,7 +477,7 @@ export function JsonQuickVisualizer({
             </div>
           </div>
           <div className="w-full max-w-xs space-y-1">
-            <div className="flex justify-between text-[11px] text-muted-foreground">
+            <div className="flex justify-between text-xs text-muted-foreground">
               <span>Readiness Score</span>
               <span className="tabular-nums">{score}%</span>
             </div>
@@ -557,7 +557,7 @@ export function JsonQuickVisualizer({
             <button
               type="button"
               onClick={() => setShowAllRows((v) => !v)}
-              className="rounded border border-border bg-card px-2 py-0.5 text-[11px] font-medium text-foreground hover:bg-muted"
+              className="rounded border border-border bg-card px-2 py-0.5 text-xs font-medium text-foreground hover:bg-muted"
             >
               {showAllRows ? "Show first 50 rows" : `Show all ${recordRows.length} rows`}
             </button>
@@ -591,7 +591,7 @@ export function JsonQuickVisualizer({
                         <td
                           key={col}
                           title={text}
-                          className="max-w-[240px] truncate px-3 py-2 font-mono text-[11px] tabular-nums"
+                          className="max-w-[240px] truncate px-3 py-2 font-mono text-xs tabular-nums"
                         >
                           {text}
                         </td>
@@ -625,7 +625,7 @@ export function JsonQuickVisualizer({
                   key={m.label}
                   className="rounded-lg border border-border bg-card p-3"
                 >
-                  <div className="truncate text-[10.5px] font-medium text-muted-foreground" title={m.label}>
+                  <div className="truncate text-xs font-medium text-muted-foreground" title={m.label}>
                     {m.label}
                   </div>
                   <div className="mt-1 font-mono text-lg font-bold tabular-nums text-foreground">
@@ -636,13 +636,13 @@ export function JsonQuickVisualizer({
             </div>
 
             <div className="space-y-2 rounded-lg border border-border bg-card p-4">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Normalized Metric Comparison
               </div>
               <div className="space-y-2">
                 {metrics.map((m) => (
                   <div key={`bar-${m.label}`} className="grid grid-cols-[minmax(160px,260px)_1fr_72px] items-center gap-3 text-xs">
-                    <span className="truncate font-mono text-[11px] text-foreground" title={m.label}>
+                    <span className="truncate font-mono text-xs text-foreground" title={m.label}>
                       {m.label}
                     </span>
                     <div className="h-2.5 overflow-hidden rounded-full bg-muted">
@@ -654,7 +654,7 @@ export function JsonQuickVisualizer({
                         style={{ width: `${Math.min(100, Math.max(2, (Math.abs(m.value) / maxAbs) * 100))}%` }}
                       />
                     </div>
-                    <span className="text-right font-mono text-[11px] font-semibold tabular-nums text-foreground">
+                    <span className="text-right font-mono text-xs font-semibold tabular-nums text-foreground">
                       {fmtNum(m.value)}
                     </span>
                   </div>
@@ -670,7 +670,7 @@ export function JsonQuickVisualizer({
               <tbody className="divide-y divide-border">
                 {textEntries.slice(0, 20).map(([k, v]) => (
                   <tr key={k}>
-                    <td className="w-48 bg-muted/30 px-3 py-2 font-mono text-[11px] font-medium text-muted-foreground">
+                    <td className="w-48 bg-muted/30 px-3 py-2 font-mono text-xs font-medium text-muted-foreground">
                       {k}
                     </td>
                     <td className="px-3 py-2 text-foreground break-words">{String(v)}</td>

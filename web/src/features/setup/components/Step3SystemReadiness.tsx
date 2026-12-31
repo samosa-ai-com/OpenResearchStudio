@@ -210,7 +210,7 @@ export function Step3SystemReadiness({
                   Core Runtime Checks
                 </h4>
                 {data && (
-                  <Badge variant="outline" className="font-mono text-[11px]">
+                  <Badge variant="outline" className="font-mono text-xs">
                     v{data.version} · {data.platform}
                   </Badge>
                 )}

@@ -380,13 +380,13 @@ export default function ProjectsPage() {
               <span className="inline-flex items-center gap-1.5">
                 <HardDrive className="h-3.5 w-3.5" aria-hidden="true" />
                 {host.disks[0].free_gb} GB free disk
-                <code className="rounded bg-muted px-1 py-0.5 font-mono text-[11px] text-foreground">
+                <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground">
                   {host.disks[0].path}
                 </code>
               </span>
             )}
           </div>
-          <div className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
+          <div className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
             <span>Live host budget</span>
             <InfoTooltip
               title="Host Resources & Preflight Budget"
@@ -536,7 +536,7 @@ export default function ProjectsPage() {
               <div className="space-y-1.5 rounded-lg border border-border bg-card p-3">
                 <div className="text-xs font-semibold">2. Connect Your AI Agent</div>
                 <p className="text-xs text-muted-foreground">
-                  Run <code className="rounded bg-muted px-1 font-mono text-[11px]">ors setup-agent claude-code --verify</code> or copy a prompt.
+                  Run <code className="rounded bg-muted px-1 font-mono text-xs">ors setup-agent claude-code --verify</code> or copy a prompt.
                 </p>
                 <div className="flex items-center gap-3">
                   <button
@@ -642,7 +642,7 @@ export default function ProjectsPage() {
                   <button
                     type="button"
                     onClick={() => setShowAllFieldsInCreate((v) => !v)}
-                    className="text-[11px] font-medium text-primary hover:underline"
+                    className="text-xs font-medium text-primary hover:underline"
                   >
                     {showAllFieldsInCreate
                       ? "Show only active fields"
@@ -706,7 +706,7 @@ export default function ProjectsPage() {
                       aria-pressed={selected}
                       onClick={() => toggleCreateSecondaryPack(dp.id)}
                       className={cn(
-                        "rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                         selected
                           ? "border-primary bg-primary/15 text-primary"
                           : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -732,7 +732,7 @@ export default function ProjectsPage() {
                 <option value="supervised">Supervised — Human signs every gate G1–G5 (Default)</option>
                 <option value="autopilot_to_submission">Autopilot to Gate 5 — Auto-verify G1–G4 sequentially; pause at G5</option>
               </select>
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 Gate 5 (Pre-Submission Sign-Off), PHI blocks, retracted citations, locked preregistration, and human tasks are always non-delegable.
               </p>
             </div>
@@ -922,11 +922,11 @@ export default function ProjectsPage() {
                         </Link>
                       </CardTitle>
                       <div className="mt-1 flex flex-wrap items-center gap-2">
-                        <p className="font-mono text-[11px] text-muted-foreground">{p.slug}</p>
+                        <p className="font-mono text-xs text-muted-foreground">{p.slug}</p>
                         {p.domain_pack && (
                           <Badge
                             variant="secondary"
-                            className="px-1.5 py-0 text-[10px] font-medium"
+                            className="px-1.5 py-0 text-xs font-medium"
                             data-testid={`project-domain-badge-${p.slug}`}
                           >
                             {packShortLabel.get(p.domain_pack) ?? p.domain_pack.replace(/-/g, " ")}
@@ -936,14 +936,14 @@ export default function ProjectsPage() {
                           <Badge
                             key={sp}
                             variant="outline"
-                            className="px-1.5 py-0 text-[10px] font-normal"
+                            className="px-1.5 py-0 text-xs font-normal"
                             data-testid={`project-secondary-badge-${p.slug}-${sp}`}
                           >
                             + {packShortLabel.get(sp) ?? sp.replace(/-/g, " ")}
                           </Badge>
                         ))}
                         {isArchived && (
-                          <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+                          <Badge variant="secondary" className="px-1.5 py-0 text-xs">
                             archived
                           </Badge>
                         )}
@@ -1028,7 +1028,7 @@ export default function ProjectsPage() {
                       <div className="space-y-1">
                         <label
                           htmlFor={`edit-name-${p.id}`}
-                          className="block text-[11px] font-medium text-foreground"
+                          className="block text-xs font-medium text-foreground"
                         >
                           Project Name
                         </label>
@@ -1042,7 +1042,7 @@ export default function ProjectsPage() {
                       <div className="space-y-1">
                         <label
                           htmlFor={`edit-desc-${p.id}`}
-                          className="block text-[11px] font-medium text-foreground"
+                          className="block text-xs font-medium text-foreground"
                         >
                           Brief
                         </label>
@@ -1081,7 +1081,7 @@ export default function ProjectsPage() {
                       <p className="font-medium text-foreground">
                         Remove <span className="font-semibold">{p.name}</span> from the registry?
                       </p>
-                      <label className="flex cursor-pointer items-center gap-2 text-[11px] text-muted-foreground">
+                      <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
                         <input
                           type="checkbox"
                           checked={deleteFilesToo}
@@ -1157,7 +1157,7 @@ export default function ProjectsPage() {
                             />
                             <div
                               className={cn(
-                                "truncate text-center text-[9.5px] leading-none",
+                                "truncate text-center text-xs",
                                 current
                                   ? "font-semibold text-primary"
                                   : done
@@ -1226,7 +1226,7 @@ export default function ProjectsPage() {
                             <div className="space-y-1">
                               <p>{p.phase_drift.summary}</p>
                               {p.phase_drift.evidence.length > 0 && (
-                                <p className="font-mono text-[11px] text-muted-foreground">
+                                <p className="font-mono text-xs text-muted-foreground">
                                   Evidence: {p.phase_drift.evidence.join(", ")}
                                 </p>
                               )}

@@ -145,7 +145,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
   const agents = agentsQuery.data?.items ?? [];
 
   const headingClass =
-    "[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-muted-foreground";
+    "[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-muted-foreground";
 
   const itemClass =
     "flex cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 text-sm text-foreground aria-selected:bg-accent aria-selected:text-accent-foreground data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground";
@@ -198,7 +198,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
               placeholder="Jump to project, studio page, server, tool, or device..."
               className="h-11 w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
             />
-            <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+            <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
               ESC
             </kbd>
           </div>
@@ -220,11 +220,11 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
                     <span className="flex min-w-0 items-center gap-2">
                       <Icon className="h-4 w-4 shrink-0 text-primary" />
                       <span className="truncate">{label}</span>
-                      <code className="truncate rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                      <code className="truncate rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
                         {activeSlug}
                       </code>
                     </span>
-                    <span className="shrink-0 text-[11px] text-muted-foreground">Current</span>
+                    <span className="shrink-0 text-xs text-muted-foreground">Current</span>
                   </Command.Item>
                 ))}
                 {projects.map((p) => (
@@ -241,7 +241,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
                         {p.slug}
                       </code>
                     </span>
-                    <Badge variant="outline" className="shrink-0 text-[10px]">
+                    <Badge variant="outline" className="shrink-0 text-xs">
                       {humanizeStage(p.current_phase)}
                     </Badge>
                   </Command.Item>
@@ -388,7 +388,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
               </Command.Group>
             )}
           </Command.List>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border bg-muted/40 px-3 py-2 text-[10.5px] text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
             <span><kbd className="rounded border border-border bg-background px-1 font-mono">{formatShortcut("K")}</kbd> Search</span>
             <span><kbd className="rounded border border-border bg-background px-1 font-mono">{formatShortcut("B")}</kbd> Sidebar</span>
             <span>In Files: <kbd className="rounded border border-border bg-background px-1 font-mono">{formatShortcut("P")}</kbd> Open file</span>

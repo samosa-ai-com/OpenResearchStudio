@@ -317,7 +317,7 @@ export default function SnippetsPage() {
                 </span>
                 <Badge
                   variant={isPrimaryLead ? "healthy" : "secondary"}
-                  className="text-[11px]"
+                  className="text-xs"
                 >
                   {isPrimaryLead ? "Primary" : "Scoped"}
                 </Badge>
@@ -479,7 +479,7 @@ export default function SnippetsPage() {
                 </div>
                 <Badge
                   variant={isPrimaryLead ? "healthy" : "secondary"}
-                  className="text-[11px]"
+                  className="text-xs"
                 >
                   Active: {effectiveAgent.display_name}
                 </Badge>

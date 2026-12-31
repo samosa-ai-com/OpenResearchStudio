@@ -213,7 +213,7 @@ export function EditorWorkbench({
     <div className={cn("ors-scroll flex min-h-0 flex-1 overflow-auto bg-background", extraClass)}>
       <div
         aria-label="Line numbers"
-        className="sticky left-0 shrink-0 select-none border-r border-border bg-muted/30 py-3 pl-2 pr-2.5 text-right font-mono text-[11px] leading-[1.6] text-muted-foreground"
+        className="sticky left-0 shrink-0 select-none border-r border-border bg-muted/30 py-3 pl-2 pr-2.5 text-right font-mono text-xs leading-[1.6] text-muted-foreground"
       >
         {lines.map((_, idx) => {
           const lineNum = idx + 1;
@@ -240,7 +240,7 @@ export function EditorWorkbench({
         spellCheck={kind === "markdown" || kind === "text" || kind === "latex"}
         wrap={wordWrap ? "soft" : "off"}
         className={cn(
-          "min-h-full w-full flex-1 resize-none bg-background p-3 font-mono text-[12px] leading-[1.6] text-foreground outline-none",
+          "min-h-full w-full flex-1 resize-none bg-background p-3 font-mono text-xs leading-[1.6] text-foreground outline-none",
           !wordWrap && "whitespace-pre overflow-x-auto"
         )}
         style={{ minHeight: `${Math.max(lines.length * 19.2 + 48, 320)}px` }}
@@ -261,7 +261,7 @@ export function EditorWorkbench({
               type="button"
               onClick={() => setMdMode(m)}
               className={cn(
-                "rounded px-2 py-0.5 text-[11px] font-medium capitalize transition-colors",
+                "rounded px-2 py-0.5 text-xs font-medium capitalize transition-colors",
                 mdMode === m
                   ? "bg-background text-foreground shadow-2xs"
                   : "text-muted-foreground hover:text-foreground"
@@ -281,7 +281,7 @@ export function EditorWorkbench({
               type="button"
               onClick={() => setHtmlMode(m)}
               className={cn(
-                "rounded px-2 py-0.5 text-[11px] font-medium capitalize transition-colors",
+                "rounded px-2 py-0.5 text-xs font-medium capitalize transition-colors",
                 htmlMode === m
                   ? "bg-background text-foreground shadow-2xs"
                   : "text-muted-foreground hover:text-foreground"
@@ -301,7 +301,7 @@ export function EditorWorkbench({
               type="button"
               onClick={() => setTableMode(m)}
               className={cn(
-                "rounded px-2 py-0.5 text-[11px] font-medium capitalize transition-colors",
+                "rounded px-2 py-0.5 text-xs font-medium capitalize transition-colors",
                 tableMode === m
                   ? "bg-background text-foreground shadow-2xs"
                   : "text-muted-foreground hover:text-foreground"
@@ -321,7 +321,7 @@ export function EditorWorkbench({
               type="button"
               onClick={() => setJsonMode(m)}
               className={cn(
-                "rounded px-2 py-0.5 text-[11px] font-medium capitalize transition-colors",
+                "rounded px-2 py-0.5 text-xs font-medium capitalize transition-colors",
                 jsonMode === m
                   ? "bg-background text-foreground shadow-2xs"
                   : "text-muted-foreground hover:text-foreground"
@@ -339,7 +339,7 @@ export function EditorWorkbench({
     if (isImage) {
       return (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          <div className="flex h-8 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/20 px-3 text-[11px]">
+          <div className="flex h-8 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/20 px-3 text-xs">
             <div className="flex items-center gap-2">
               <div className="inline-flex items-center gap-0.5 rounded-md border border-border bg-background/70 p-0.5">
                 <button
@@ -357,7 +357,7 @@ export function EditorWorkbench({
                   type="button"
                   onClick={() => setImageZoom("fit")}
                   className={cn(
-                    "rounded px-1.5 py-0.5 text-[10.5px] font-medium tabular-nums",
+                    "rounded px-1.5 py-0.5 text-xs font-medium tabular-nums",
                     imageZoom === "fit"
                       ? "bg-muted text-foreground"
                       : "text-muted-foreground hover:text-foreground"
@@ -369,7 +369,7 @@ export function EditorWorkbench({
                   type="button"
                   onClick={() => setImageZoom(100)}
                   className={cn(
-                    "rounded px-1.5 py-0.5 text-[10.5px] font-medium tabular-nums",
+                    "rounded px-1.5 py-0.5 text-xs font-medium tabular-nums",
                     imageZoom === 100
                       ? "bg-muted text-foreground"
                       : "text-muted-foreground hover:text-foreground"
@@ -400,7 +400,7 @@ export function EditorWorkbench({
                     type="button"
                     onClick={() => setImageBackdrop(bg)}
                     className={cn(
-                      "rounded px-1.5 py-0.5 text-[10.5px] capitalize",
+                      "rounded px-1.5 py-0.5 text-xs capitalize",
                       imageBackdrop === bg
                         ? "bg-muted font-medium text-foreground"
                         : "text-muted-foreground hover:text-foreground"
@@ -415,7 +415,7 @@ export function EditorWorkbench({
                 title={showPins ? "Hide comment pins" : "Show comment pins"}
                 onClick={() => setShowPins((p) => !p)}
                 className={cn(
-                  "inline-flex h-6 items-center gap-1 rounded border border-border px-2 text-[10.5px]",
+                  "inline-flex h-6 items-center gap-1 rounded border border-border px-2 text-xs",
                   showPins ? "bg-primary/10 text-primary" : "bg-background text-muted-foreground hover:bg-muted"
                 )}
               >
@@ -471,7 +471,7 @@ export function EditorWorkbench({
                       style={{ left: `${c.anchor.x_pct}%`, top: `${c.anchor.y_pct}%` }}
                       title={c.body}
                       className={cn(
-                        "absolute flex h-6 w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-on-status text-[10px] font-bold text-on-status shadow transition-transform hover:scale-110",
+                        "absolute flex h-6 w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-on-status text-xs font-bold text-on-status shadow transition-transform hover:scale-110",
                         c.status === "resolved"
                           ? "bg-success"
                           : c.stale_anchor
@@ -586,7 +586,7 @@ export function EditorWorkbench({
                       : 0;
                   return (
                     <tr key={entry.name} className="hover:bg-muted/40">
-                      <td className="px-3 py-2 font-mono text-[11.5px]">{entry.name}</td>
+                      <td className="px-3 py-2 font-mono text-xs">{entry.name}</td>
                       <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">
                         {formatBytes(entry.size)}
                       </td>
@@ -728,7 +728,7 @@ export function EditorWorkbench({
                 value={tableFilter}
                 onChange={(e) => setTableFilter(e.target.value)}
                 placeholder="Filter rows..."
-                className="h-6 w-full rounded border border-input bg-background pl-6 pr-2 text-[11px] outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                className="h-6 w-full rounded border border-input bg-background pl-6 pr-2 text-xs outline-none focus-visible:ring-1 focus-visible:ring-ring"
               />
             </div>
             <span className="tabular-nums text-muted-foreground">
@@ -737,10 +737,10 @@ export function EditorWorkbench({
             </span>
           </div>
           <div className="ors-scroll min-h-0 flex-1 overflow-auto">
-            <table className="w-full border-collapse text-left font-mono text-[11.5px]">
+            <table className="w-full border-collapse text-left font-mono text-xs">
               <thead className="sticky top-0 z-10 bg-muted">
                 <tr>
-                  <th className="border-b border-r border-border px-2 py-1.5 text-right text-[10px] font-medium text-muted-foreground">
+                  <th className="border-b border-r border-border px-2 py-1.5 text-right text-xs font-medium text-muted-foreground">
                     #
                   </th>
                   {csvData.headers.map((h, i) => (
@@ -756,7 +756,7 @@ export function EditorWorkbench({
               <tbody>
                 {filteredCsvRows.map((row, ri) => (
                   <tr key={ri} className="hover:bg-muted/40">
-                    <td className="border-b border-r border-border bg-muted/20 px-2 py-1 text-right text-[10px] tabular-nums text-muted-foreground">
+                    <td className="border-b border-r border-border bg-muted/20 px-2 py-1 text-right text-xs tabular-nums text-muted-foreground">
                       {ri + 1}
                     </td>
                     {csvData.headers.map((_, ci) => (
@@ -784,7 +784,7 @@ export function EditorWorkbench({
     if (kind === "json" && jsonMode === "formatted") {
       return (
         <div className="ors-scroll min-h-0 flex-1 overflow-auto bg-background p-4">
-          <pre className="font-mono text-[12px] leading-[1.6] text-foreground">
+          <pre className="font-mono text-xs leading-[1.6] text-foreground">
             {formattedJson}
           </pre>
         </div>
@@ -945,7 +945,7 @@ export function EditorWorkbench({
               title="Discard unsaved changes"
               aria-label="Discard unsaved changes"
               onClick={onDiscard}
-              className="inline-flex h-6 items-center gap-1 rounded border border-border px-2 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="inline-flex h-6 items-center gap-1 rounded border border-border px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <RotateCcw className="h-3 w-3" aria-hidden="true" />
               Discard
@@ -955,7 +955,7 @@ export function EditorWorkbench({
           {isTextEditable && (
             <Button
               size="sm"
-              className="h-6 gap-1 px-2.5 text-[11px]"
+              className="h-6 gap-1 px-2.5 text-xs"
               disabled={!isDirty || saving}
               onClick={onSave}
             >
@@ -982,7 +982,7 @@ export function EditorWorkbench({
             aria-label={commentsOpen ? "Hide comments rail" : "Show comments rail"}
             onClick={onToggleComments}
             className={cn(
-              "inline-flex h-6 items-center gap-1 rounded border border-border px-2 text-[11px] transition-colors",
+              "inline-flex h-6 items-center gap-1 rounded border border-border px-2 text-xs transition-colors",
               commentsOpen
                 ? "bg-primary/10 text-primary"
                 : "text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -1085,7 +1085,7 @@ export function EditorWorkbench({
       </FullscreenModal>
 
       {/* Slim Bottom Status Bar */}
-      <footer className="flex h-[26px] shrink-0 items-center justify-between gap-3 border-t border-border bg-muted/35 px-3 text-[11px] text-muted-foreground">
+      <footer className="flex h-[26px] shrink-0 items-center justify-between gap-3 border-t border-border bg-muted/35 px-3 text-xs text-muted-foreground">
         <div className="flex min-w-0 items-center gap-3">
           <span className="font-medium text-foreground/85">{fileKindLabel(kind)}</span>
           {fileData && (
@@ -1097,12 +1097,12 @@ export function EditorWorkbench({
             </span>
           )}
           {fileData?.truncated && (
-            <Badge variant="outline" className="h-4 px-1.5 text-[9.5px] text-warning">
+            <Badge variant="outline" className="h-5 px-1.5 text-xs text-warning">
               Truncated preview
             </Badge>
           )}
           {isSymlink && (
-            <Badge variant="outline" className="h-4 px-1.5 text-[9.5px]">
+            <Badge variant="outline" className="h-5 px-1.5 text-xs">
               symlink
             </Badge>
           )}

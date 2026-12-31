@@ -224,7 +224,7 @@ export function Step2ConnectAgent({ onBack, onNext }: Step2ConnectAgentProps) {
           </div>
           <p className="text-xs text-muted-foreground">
             Target config file:{" "}
-            <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+            <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">
               {activeHarness.hint}
             </code>
           </p>
@@ -236,7 +236,7 @@ export function Step2ConnectAgent({ onBack, onNext }: Step2ConnectAgentProps) {
               <Terminal className="h-4 w-4 text-primary" />
               Option A — One-Command Setup (Recommended)
             </div>
-            <Badge variant="secondary" className="text-[11px]">
+            <Badge variant="secondary" className="text-xs">
               Auto-creates token &amp; backup
             </Badge>
           </div>

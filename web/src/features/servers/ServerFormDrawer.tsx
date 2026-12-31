@@ -569,7 +569,7 @@ export function ServerFormDrawer({
                 >
                   <span>Slug</span>
                   {slug && (
-                    <span className="font-mono text-[11px] text-muted-foreground">
+                    <span className="font-mono text-xs text-muted-foreground">
                       ns: {slug}__
                     </span>
                   )}
@@ -814,7 +814,7 @@ export function ServerFormDrawer({
                   <span className="text-xs font-medium">
                     {isStdio ? "Environment Variables" : "HTTP Headers"}
                   </span>
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     Use <code className="font-mono">{"${secret:NAME}"}</code> or{" "}
                     <code className="font-mono">{"${env:VAR}"}</code> — never commit raw secrets.
                   </p>

@@ -88,7 +88,7 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
       nodes.push(
         <code
           key={key}
-          className="rounded border border-border/70 bg-muted px-1 py-0.5 font-mono text-[11px] text-foreground"
+          className="rounded border border-border/70 bg-muted px-1 py-0.5 font-mono text-xs text-foreground"
         >
           {token.slice(1, -1)}
         </code>
@@ -168,7 +168,7 @@ function SafeMarkdown({ content, fullWidth = false }: { content: string; fullWid
         elements.push(
           <div key={`code-${i}`} className="my-3 overflow-hidden rounded-lg border border-border bg-muted/60">
             {lang && (
-              <div className="border-b border-border bg-muted/80 px-3 py-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+              <div className="border-b border-border bg-muted/80 px-3 py-1 font-mono text-xs uppercase tracking-wider text-muted-foreground">
                 {lang}
               </div>
             )}
@@ -259,7 +259,7 @@ function SafeMarkdown({ content, fullWidth = false }: { content: string; fullWid
         elements.push(
           <ul
             key={`ul-${i}`}
-            className="my-2 list-disc space-y-1 pl-5 text-[13px] leading-relaxed text-foreground/90"
+            className="my-2 list-disc space-y-1 pl-5 text-xs leading-relaxed text-foreground/90"
           >
             {items.map((item, itemIdx) => (
               <li key={itemIdx}>{renderInline(item, `ul-${i}-${itemIdx}`)}</li>
@@ -279,7 +279,7 @@ function SafeMarkdown({ content, fullWidth = false }: { content: string; fullWid
         elements.push(
           <ol
             key={`ol-${i}`}
-            className="my-2 list-decimal space-y-1 pl-5 text-[13px] leading-relaxed text-foreground/90"
+            className="my-2 list-decimal space-y-1 pl-5 text-xs leading-relaxed text-foreground/90"
           >
             {items.map((item, itemIdx) => (
               <li key={itemIdx}>{renderInline(item, `ol-${i}-${itemIdx}`)}</li>
@@ -306,8 +306,8 @@ function SafeMarkdown({ content, fullWidth = false }: { content: string; fullWid
           key={`p-${i}`}
           className={
             fullWidth
-              ? "my-2 text-[13px] leading-relaxed text-foreground/90"
-              : "my-2 max-w-[70ch] text-[13px] leading-relaxed text-foreground/90"
+              ? "my-2 text-xs leading-relaxed text-foreground/90"
+              : "my-2 max-w-[70ch] text-xs leading-relaxed text-foreground/90"
           }
         >
           {renderInline(paraLines.join(" "), `p-${i}`)}
@@ -412,7 +412,7 @@ export function SkillDetailDrawer({
                   {meta.name}
                 </h2>
                 {!meta.enabled && (
-                  <Badge variant="outline" className="text-[11px] text-muted-foreground">
+                  <Badge variant="outline" className="text-xs text-muted-foreground">
                     Ignored
                   </Badge>
                 )}
@@ -422,7 +422,7 @@ export function SkillDetailDrawer({
                   {meta.description}
                 </p>
               )}
-              <code className="block truncate font-mono text-[11px] text-muted-foreground">
+              <code className="block truncate font-mono text-xs text-muted-foreground">
                 {skillId}
               </code>
             </div>
@@ -477,12 +477,12 @@ export function SkillDetailDrawer({
             )}
             {meta.license && <Badge variant="outline">{meta.license}</Badge>}
             {meta.source_repo && (
-              <Badge variant="outline" className="font-mono text-[11px]">
+              <Badge variant="outline" className="font-mono text-xs">
                 {meta.source_repo}
               </Badge>
             )}
             {typeof meta.precedence === "number" && (
-              <Badge variant="outline" className="font-mono text-[11px] tabular-nums">
+              <Badge variant="outline" className="font-mono text-xs tabular-nums">
                 precedence {meta.precedence}
               </Badge>
             )}

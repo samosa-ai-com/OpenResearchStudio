@@ -218,7 +218,7 @@ export function ToolDetailPanel({
                     {arg.name}
                   </span>
                   {arg.required && (
-                    <Badge variant="outline" className="text-[10px]">
+                    <Badge variant="outline" className="text-xs">
                       required
                     </Badge>
                   )}

@@ -220,7 +220,7 @@ export function FirstRunPrivacyDialog({ enabled }: FirstRunPrivacyDialogProps) {
                   <span className="text-sm font-semibold text-foreground">
                     Help improve OpenResearchStudio (anonymous usage &amp; crash counts)
                   </span>
-                  <span className="inline-flex items-center gap-1 rounded-full border border-success-fill/40 bg-success-fill/10 px-2 py-0.5 text-[10px] font-medium text-status-healthy">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-success-fill/40 bg-success-fill/10 px-2 py-0.5 text-xs font-medium text-status-healthy">
                     <ShieldCheck className="h-3 w-3" aria-hidden="true" />
                     Zero research data
                   </span>
@@ -241,7 +241,7 @@ export function FirstRunPrivacyDialog({ enabled }: FirstRunPrivacyDialogProps) {
                   </span>
                 </p>
                 {data.env_disabled ? (
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     Disabled automatically because{" "}
                     <code className="rounded bg-muted px-1 font-mono">
                       {data.env_disabled_reason}
@@ -249,7 +249,7 @@ export function FirstRunPrivacyDialog({ enabled }: FirstRunPrivacyDialogProps) {
                     is set in your environment. No data will be collected or sent.
                   </p>
                 ) : (
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     On by default to help guide reliability and privacy-proxy
                     priorities. Uncheck this box now — or switch it off anytime
                     in <strong>Settings → Privacy</strong> — and no telemetry
@@ -257,7 +257,7 @@ export function FirstRunPrivacyDialog({ enabled }: FirstRunPrivacyDialogProps) {
                   </p>
                 )}
                 {!data.configured_in_build && (
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     Note: this source build has no telemetry endpoint configured,
                     so no network requests are sent even when enabled.
                   </p>
@@ -281,7 +281,7 @@ export function FirstRunPrivacyDialog({ enabled }: FirstRunPrivacyDialogProps) {
               )}
             </button>
             {showSchema && (
-              <div className="max-h-48 space-y-2 overflow-y-auto border-t border-border px-3.5 py-3 text-[11px]">
+              <div className="max-h-48 space-y-2 overflow-y-auto border-t border-border px-3.5 py-3 text-xs">
                 <p className="text-muted-foreground">
                   Every event uses only booleans, bounded integers, or words
                   from a fixed list — free text and regex fields are forbidden.

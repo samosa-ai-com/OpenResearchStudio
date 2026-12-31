@@ -250,7 +250,7 @@ export function ConnectedAgentsPanel({
             />
             <Badge
               variant={counts.active > 0 ? "healthy" : "secondary"}
-              className="px-2 py-0 text-[11px]"
+              className="px-2 py-0 text-xs"
             >
               {counts.active} active
             </Badge>
@@ -353,12 +353,12 @@ export function ConnectedAgentsPanel({
                 <p className="text-xs font-medium">
                   Rotate{" "}
                   <span className="font-semibold">{rotatingToken.label}</span> (
-                  <code className="font-mono text-[11px]">
+                  <code className="font-mono text-xs">
                     {rotatingToken.token_prefix}
                   </code>
                   )
                 </p>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   Choose how long the previous token remains valid while you
                   update the client.
                 </p>
@@ -491,7 +491,7 @@ export function ConnectedAgentsPanel({
                           <div className="text-xs font-semibold text-foreground">
                             {tok.label}
                           </div>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                             <code className="font-mono">{tok.token_prefix}</code>
                             <span title={tok.created_at}>
                               · created {formatRelativeTime(tok.created_at)}
@@ -530,7 +530,7 @@ export function ConnectedAgentsPanel({
                             {!tok.machine_enabled && (
                               <Badge
                                 variant="failed"
-                                className="px-1.5 py-0 text-[10px]"
+                                className="px-1.5 py-0 text-xs"
                               >
                                 Device Killed
                               </Badge>
@@ -538,7 +538,7 @@ export function ConnectedAgentsPanel({
                             {!tok.agent_enabled && (
                               <Badge
                                 variant="failed"
-                                className="px-1.5 py-0 text-[10px]"
+                                className="px-1.5 py-0 text-xs"
                               >
                                 Role Disabled
                               </Badge>
@@ -547,7 +547,7 @@ export function ConnectedAgentsPanel({
                               <span className="inline-flex items-center gap-1">
                                 <Badge
                                   variant="degraded"
-                                  className="px-1.5 py-0 text-[10px]"
+                                  className="px-1.5 py-0 text-xs"
                                 >
                                   <AlertTriangle className="h-2.5 w-2.5" />
                                   Remote IP on Local profile
@@ -569,7 +569,7 @@ export function ConnectedAgentsPanel({
                           >
                             {formatRelativeTime(tok.last_used_at)}
                           </div>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                             {tok.last_ip ? (
                               <>
                                 <code className="font-mono">{tok.last_ip}</code>
@@ -580,7 +580,7 @@ export function ConnectedAgentsPanel({
                                         ? "healthy"
                                         : "outline"
                                     }
-                                    className="px-1.5 py-0 text-[10px]"
+                                    className="px-1.5 py-0 text-xs"
                                   >
                                     {origin.label}
                                   </Badge>
@@ -601,7 +601,7 @@ export function ConnectedAgentsPanel({
                         <td className="px-3.5 py-2.5 align-top">
                           <Badge
                             variant={statusVariant}
-                            className="px-2 py-0 text-[11px] capitalize"
+                            className="px-2 py-0 text-xs capitalize"
                           >
                             {tok.status}
                           </Badge>

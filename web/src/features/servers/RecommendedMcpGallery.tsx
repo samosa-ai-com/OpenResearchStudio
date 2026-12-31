@@ -165,7 +165,7 @@ export function RecommendedMcpGallery({
               <CardTitle className="text-sm font-semibold">
                 Recommended Research &amp; Data MCPs
               </CardTitle>
-              <Badge variant="outline" className="font-mono text-[10px]">
+              <Badge variant="outline" className="font-mono text-xs">
                 {allPresets.filter((p) => p.installed).length}/{allPresets.length} connected
               </Badge>
               {open ? (
@@ -257,30 +257,30 @@ export function RecommendedMcpGallery({
                             )}
                           </div>
                           <div className="mt-1 flex flex-wrap items-center gap-1">
-                            <Badge variant="outline" className="px-1.5 py-0 text-[10px] capitalize">
+                            <Badge variant="outline" className="px-1.5 py-0 text-xs capitalize">
                               {preset.category.replace("_", " ")}
                             </Badge>
                             {preset.essential && (
-                              <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+                              <Badge variant="secondary" className="px-1.5 py-0 text-xs">
                                 Essential
                               </Badge>
                             )}
                             {preset.tags.includes("experimental") && (
-                              <Badge variant="degraded" className="px-1.5 py-0 text-[10px]">
+                              <Badge variant="degraded" className="px-1.5 py-0 text-xs">
                                 Experimental
                               </Badge>
                             )}
                             {preset.requires_api_key ? (
-                              <Badge variant="degraded" className="gap-0.5 px-1.5 py-0 text-[10px]">
+                              <Badge variant="degraded" className="gap-0.5 px-1.5 py-0 text-xs">
                                 <KeyRound className="h-2.5 w-2.5" />
                                 API Key
                               </Badge>
                             ) : preset.needs_path_config ? (
-                              <Badge variant="degraded" className="px-1.5 py-0 text-[10px]">
+                              <Badge variant="degraded" className="px-1.5 py-0 text-xs">
                                 Path Config
                               </Badge>
                             ) : (
-                              <Badge variant="healthy" className="px-1.5 py-0 text-[10px]">
+                              <Badge variant="healthy" className="px-1.5 py-0 text-xs">
                                 Zero-Key
                               </Badge>
                             )}
@@ -289,7 +289,7 @@ export function RecommendedMcpGallery({
 
                         <span
                           className={cn(
-                            "shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px]",
+                            "shrink-0 rounded px-1.5 py-0.5 font-mono text-xs",
                             preset.runtime_ready
                               ? "bg-success-fill/10 text-success"
                               : "bg-warning-fill/10 text-warning"
@@ -303,7 +303,7 @@ export function RecommendedMcpGallery({
                         {preset.description}
                       </p>
 
-                      <div className="text-[11px] text-muted-foreground">
+                      <div className="text-xs text-muted-foreground">
                         Roles:{" "}
                         <span className="font-mono text-foreground">
                           {preset.recommended_roles.join(", ")}
@@ -315,7 +315,7 @@ export function RecommendedMcpGallery({
                       {preset.installed ? (
                         <Badge
                           variant={preset.enabled ? "healthy" : "secondary"}
-                          className="gap-1 px-2 py-0.5 text-[11px]"
+                          className="gap-1 px-2 py-0.5 text-xs"
                         >
                           <CheckCircle2 className="h-3 w-3" />
                           {preset.enabled ? "Connected" : "Installed (Disabled)"}

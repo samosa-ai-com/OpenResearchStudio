@@ -433,7 +433,7 @@ export function AppShell() {
         {NAV_GROUPS.map((group) => (
           <div key={group.heading} className="space-y-1">
             {!collapsed && (
-              <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <div className="px-2.5 pb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 {group.heading}
               </div>
             )}
@@ -469,14 +469,14 @@ export function AppShell() {
                     collapsed ? (
                       <span
                         data-testid="nav-inbox-badge"
-                        className="absolute right-1 top-1 inline-flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-warning px-1 text-[9px] font-bold leading-none text-on-status tabular-nums"
+                        className="absolute right-0.5 top-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-warning px-1 text-xs font-bold leading-none text-on-status tabular-nums"
                       >
                         {inboxCount > 99 ? "99+" : inboxCount}
                       </span>
                     ) : (
                       <span
                         data-testid="nav-inbox-badge"
-                        className="ml-auto inline-flex min-w-[18px] items-center justify-center rounded-full bg-warning px-1.5 py-0.5 text-[10px] font-semibold text-on-status tabular-nums"
+                        className="ml-auto inline-flex min-w-[18px] items-center justify-center rounded-full bg-warning px-1.5 py-0.5 text-xs font-semibold text-on-status tabular-nums"
                       >
                         {inboxCount}
                       </span>
@@ -528,7 +528,7 @@ export function AppShell() {
                         : "bg-muted-foreground/50"
                 )}
               />
-              <span className="whitespace-nowrap text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <span className="whitespace-nowrap text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 {liveStatus.state === "running"
                   ? "Agent Working"
                   : liveStatus.state === "active"
@@ -546,7 +546,7 @@ export function AppShell() {
             >
               {liveStatus.active_project.name}
             </Link>
-            <p className="mt-0.5 truncate text-[10.5px] capitalize text-muted-foreground">
+            <p className="mt-0.5 truncate text-xs capitalize text-muted-foreground">
               {liveStatus.in_flight.length > 0 ? (
                 <span className="normal-case text-primary">
                   {liveStatus.in_flight[0].action_label}
@@ -595,7 +595,7 @@ export function AppShell() {
               />
               <span>Live: {sseState}</span>
             </span>
-            <span className="flex items-center gap-1.5 font-mono text-[10px] text-muted-foreground">
+            <span className="flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
               <a
                 href="https://github.com/samosa-ai-com/OpenResearchStudio"
                 target="_blank"
@@ -734,7 +734,7 @@ export function AppShell() {
             >
               <Search className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">Search &amp; Jump</span>
-              <kbd className="hidden rounded border border-border bg-muted px-1 font-mono text-[10px] sm:inline">
+              <kbd className="hidden rounded border border-border bg-muted px-1 font-mono text-xs sm:inline">
                 {cmdKLabel}
               </kbd>
             </Button>

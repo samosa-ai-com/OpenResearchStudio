@@ -274,7 +274,7 @@ export function LocalFsBrowserModal({
         <div className="flex min-h-0 flex-1">
           {/* Quick-access sidebar */}
           <aside className="hidden w-48 shrink-0 flex-col border-r border-border bg-muted/20 p-3 sm:flex">
-            <div className="mb-2 px-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <div className="mb-2 px-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Quick Access
             </div>
             <div className="space-y-1">
@@ -349,7 +349,7 @@ export function LocalFsBrowserModal({
                         disabled={isLast}
                         onClick={() => navigateTo(crumb.path)}
                         className={cn(
-                          "rounded px-1 py-0.5 font-mono text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          "rounded px-1 py-0.5 font-mono text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                           isLast
                             ? "font-medium text-foreground"
                             : "text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -415,7 +415,7 @@ export function LocalFsBrowserModal({
                     type="button"
                     onClick={() => navigateTo(root.path)}
                     className={cn(
-                      "shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors",
+                      "shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors",
                       data?.currentPath === root.path
                         ? "border-primary/40 bg-accent text-accent-foreground"
                         : "border-border bg-background text-muted-foreground"
@@ -484,7 +484,7 @@ export function LocalFsBrowserModal({
               ) : (
                 <table className="w-full table-fixed border-collapse text-left text-xs">
                   <thead className="sticky top-0 z-10 border-b border-border bg-card/95 backdrop-blur-xs">
-                    <tr className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                    <tr className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                       <th className="py-2 pl-4 pr-2">Name</th>
                       <th className="w-24 px-2 py-2 text-right">Size</th>
                       <th className="hidden w-36 py-2 pl-2 pr-4 text-right md:table-cell">
@@ -559,14 +559,14 @@ export function LocalFsBrowserModal({
                               </span>
                             </div>
                           </td>
-                          <td className="px-2 py-2 text-right font-mono text-[11px] text-muted-foreground tabular-nums">
+                          <td className="px-2 py-2 text-right font-mono text-xs text-muted-foreground tabular-nums">
                             {entry.is_dir
                               ? "—"
                               : typeof entry.size_bytes === "number"
                                 ? formatBytes(entry.size_bytes)
                                 : "—"}
                           </td>
-                          <td className="hidden py-2 pl-2 pr-4 text-right font-mono text-[11px] text-muted-foreground tabular-nums md:table-cell">
+                          <td className="hidden py-2 pl-2 pr-4 text-right font-mono text-xs text-muted-foreground tabular-nums md:table-cell">
                             {entry.modified_at
                               ? entry.modified_at.slice(0, 16).replace("T", " ")
                               : "—"}
@@ -579,7 +579,7 @@ export function LocalFsBrowserModal({
               )}
 
               {data?.truncated && (
-                <div className="border-t border-border bg-muted/30 px-4 py-2 text-[11px] text-muted-foreground">
+                <div className="border-t border-border bg-muted/30 px-4 py-2 text-xs text-muted-foreground">
                   Showing first entries only — use the filter box or enter a subdirectory to narrow results.
                 </div>
               )}
@@ -593,7 +593,7 @@ export function LocalFsBrowserModal({
             <span className="text-muted-foreground">
               {selectedEntry ? "Selected: " : "Current folder: "}
             </span>
-            <code className="truncate rounded bg-background px-1.5 py-0.5 font-mono text-[11px] text-foreground border border-border">
+            <code className="truncate rounded bg-background px-1.5 py-0.5 font-mono text-xs text-foreground border border-border">
               {selectedEntry?.path ?? data?.currentPath ?? (currentPath || "—")}
             </code>
           </div>

@@ -69,14 +69,14 @@ function StringListEditor({
         </Button>
       </div>
       {items.length === 0 ? (
-        <p className="text-[11px] text-muted-foreground">None configured.</p>
+        <p className="text-xs text-muted-foreground">None configured.</p>
       ) : (
         <div className="flex flex-wrap gap-1.5">
           {items.map((item) => (
             <Badge
               key={item}
               variant="secondary"
-              className="gap-1 font-mono text-[11px]"
+              className="gap-1 font-mono text-xs"
             >
               <span>{item}</span>
               <button
@@ -201,7 +201,7 @@ export function GatewaySettingsSection() {
           </div>
 
           {settingsQuery.data && (
-            <span className="font-mono text-[11px] text-muted-foreground">
+            <span className="font-mono text-xs text-muted-foreground">
               Active:{" "}
               {settingsQuery.data.network_info.effective_scheme}://
               {settingsQuery.data.network_info.effective_bind_host}:

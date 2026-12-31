@@ -92,10 +92,10 @@ export function CommentsInspector({
       <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-border px-3">
         <div className="flex items-center gap-1.5">
           <MessageSquarePlus className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-          <span className="text-[11px] font-semibold tracking-wider text-muted-foreground">
+          <span className="text-xs font-semibold tracking-wider text-muted-foreground">
             COMMENTS
           </span>
-          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-muted-foreground">
+          <span className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
             {fileComments.length}
           </span>
           <InfoTooltip
@@ -114,7 +114,7 @@ export function CommentsInspector({
 
       {/* Scope & Status Filter */}
       <div className="flex shrink-0 flex-col gap-1.5 border-b border-border px-3 py-2">
-        <div className="grid grid-cols-2 rounded-md border border-border bg-muted/40 p-0.5 text-[11px]">
+        <div className="grid grid-cols-2 rounded-md border border-border bg-muted/40 p-0.5 text-xs">
           <button
             type="button"
             onClick={() => setScope("file")}
@@ -148,7 +148,7 @@ export function CommentsInspector({
               type="button"
               onClick={() => setStatusFilter(st)}
               className={cn(
-                "rounded-full px-2 py-0.5 text-[10.5px] font-medium capitalize transition-colors",
+                "rounded-full px-2 py-0.5 text-xs font-medium capitalize transition-colors",
                 statusFilter === st
                   ? "bg-primary/12 text-primary"
                   : "text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -165,7 +165,7 @@ export function CommentsInspector({
         <div className="flex flex-wrap items-center justify-between gap-1.5">
           <div className="flex items-center gap-1.5">
             {pendingPin ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-primary/12 px-2 py-0.5 text-[10.5px] font-medium text-primary tabular-nums">
+              <span className="inline-flex items-center gap-1 rounded-full bg-primary/12 px-2 py-0.5 text-xs font-medium text-primary tabular-nums">
                 Pin: {pendingPin.x_pct}%, {pendingPin.y_pct}%
                 <button
                   type="button"
@@ -177,7 +177,7 @@ export function CommentsInspector({
                 </button>
               </span>
             ) : pendingLineAnchor ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-primary/12 px-2 py-0.5 text-[10.5px] font-medium text-primary tabular-nums">
+              <span className="inline-flex items-center gap-1 rounded-full bg-primary/12 px-2 py-0.5 text-xs font-medium text-primary tabular-nums">
                 Line {pendingLineAnchor}
                 <button
                   type="button"
@@ -189,7 +189,7 @@ export function CommentsInspector({
                 </button>
               </span>
             ) : (
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-xs text-muted-foreground">
                 New anchored note
               </span>
             )}
@@ -198,7 +198,7 @@ export function CommentsInspector({
             aria-label="Comment severity"
             value={severity}
             onChange={(e) => setSeverity(e.target.value)}
-            className="h-6 rounded border border-input bg-background px-1.5 text-[10.5px] text-foreground outline-none"
+            className="h-6 rounded border border-input bg-background px-1.5 text-xs text-foreground outline-none"
           >
             <option value="note">note</option>
             <option value="suggestion">suggestion</option>
@@ -258,7 +258,7 @@ export function CommentsInspector({
                     {pinNo !== undefined && (
                       <span
                         className={cn(
-                          "inline-flex h-4 w-4 items-center justify-center rounded-full text-[9.5px] font-bold text-on-status",
+                          "inline-flex h-5 w-5 items-center justify-center rounded-full text-xs font-bold text-on-status",
                           c.status === "resolved"
                             ? "bg-success"
                             : c.stale_anchor
@@ -269,13 +269,13 @@ export function CommentsInspector({
                         {pinNo}
                       </span>
                     )}
-                    <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
+                    <Badge variant="outline" className="px-1.5 py-0 text-xs">
                       {c.author_role}
                     </Badge>
                     {c.severity && c.severity !== "note" && (
                       <Badge
                         variant={c.severity === "blocker" ? "failed" : "degraded"}
-                        className="px-1.5 py-0 text-[10px]"
+                        className="px-1.5 py-0 text-xs"
                       >
                         {c.severity}
                       </Badge>
@@ -294,7 +294,7 @@ export function CommentsInspector({
                     </button>
                   ) : (
                     <div className="flex shrink-0 items-center gap-1">
-                      <Badge variant="healthy" className="px-1.5 py-0 text-[9.5px]">
+                      <Badge variant="healthy" className="px-1.5 py-0 text-xs">
                         resolved
                       </Badge>
                       <button
@@ -314,7 +314,7 @@ export function CommentsInspector({
                   <button
                     type="button"
                     onClick={() => onJumpToComment(c)}
-                    className="flex flex-wrap items-center gap-1.5 text-left font-mono text-[10px] text-primary hover:underline"
+                    className="flex flex-wrap items-center gap-1.5 text-left font-mono text-xs text-primary hover:underline"
                   >
                     {scope === "all" && (
                       <span className="truncate max-w-[180px]" title={c.artifact_path}>
@@ -336,13 +336,13 @@ export function CommentsInspector({
                 )}
 
                 {c.stale_anchor && c.status !== "resolved" && (
-                  <div className="flex items-center gap-1 text-[10.5px] text-warning">
+                  <div className="flex items-center gap-1 text-xs text-warning">
                     <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
                     <span>Stale anchor (file changed)</span>
                   </div>
                 )}
                 {c.stale_anchor && c.status === "resolved" && (
-                  <div className="flex items-center gap-1 text-[10px] text-muted-foreground">
+                  <div className="flex items-center gap-1 text-xs text-muted-foreground">
                     <AlertTriangle className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
                     <span>Resolved prior to later edit</span>
                   </div>
@@ -353,7 +353,7 @@ export function CommentsInspector({
                 {c.replies.map((r) => (
                   <div
                     key={r.id}
-                    className="rounded bg-muted/55 px-2 py-1.5 text-[11px] leading-snug text-muted-foreground [overflow-wrap:anywhere]"
+                    className="rounded bg-muted/55 px-2 py-1.5 text-xs leading-snug text-muted-foreground [overflow-wrap:anywhere]"
                   >
                     <span className="font-medium text-foreground">{r.author_role}:</span>{" "}
                     {r.body}
@@ -363,7 +363,7 @@ export function CommentsInspector({
                 {c.status !== "resolved" && (
                   <div className="flex gap-1 pt-0.5">
                     <Input
-                      className="h-7 text-[11px]"
+                      className="h-7 text-xs"
                       placeholder="Reply..."
                       value={replyMap[c.id] ?? ""}
                       onChange={(e) => setReplyMap((m) => ({ ...m, [c.id]: e.target.value }))}
@@ -379,7 +379,7 @@ export function CommentsInspector({
                     <Button
                       size="sm"
                       variant="outline"
-                      className="h-7 px-2 text-[11px]"
+                      className="h-7 px-2 text-xs"
                       onClick={() => {
                         const text = (replyMap[c.id] ?? "").trim();
                         if (!text) return;

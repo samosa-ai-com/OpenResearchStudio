@@ -456,15 +456,15 @@ export function SnippetViewer({
           <span className="text-muted-foreground">/</span>
           <span className="font-semibold">{data.agent_display_name}</span>
           {data.agent_slug === "lead-researcher" && (
-            <Badge variant="healthy" className="text-[11px]">
+            <Badge variant="healthy" className="text-xs">
               Primary (All-in-One)
             </Badge>
           )}
-          <Badge variant="secondary" className="font-mono text-[11px]">
+          <Badge variant="secondary" className="font-mono text-xs">
             {data.client_type}
           </Badge>
           {data.active_token_prefix && (
-            <Badge variant="outline" className="font-mono text-[11px]">
+            <Badge variant="outline" className="font-mono text-xs">
               prefix: {data.active_token_prefix}…
             </Badge>
           )}
@@ -502,7 +502,7 @@ export function SnippetViewer({
                 side="top"
               />
             </div>
-            <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
               <ShieldCheck className="h-3.5 w-3.5 text-status-healthy" />
               Hashed server-side
             </span>
@@ -599,7 +599,7 @@ export function SnippetViewer({
                   <CheckCircle2 className="h-4 w-4 text-status-healthy" />
                   <span>Token created — shown once, copy it now</span>
                 </div>
-                <Badge variant="outline" className="font-mono text-[10px]">
+                <Badge variant="outline" className="font-mono text-xs">
                   {mintedToken.token_record.label}
                 </Badge>
               </div>
@@ -653,7 +653,7 @@ export function SnippetViewer({
               <CardTitle className="text-base font-semibold">
                 Step 2 — Let Your Agent Configure Itself
               </CardTitle>
-              <Badge variant="healthy" className="text-[11px]">
+              <Badge variant="healthy" className="text-xs">
                 Recommended
               </Badge>
             </div>
@@ -695,7 +695,7 @@ export function SnippetViewer({
                     >
                       <span
                         className={cn(
-                          "rounded px-1.5 py-0.5 text-[10px] font-medium",
+                          "rounded px-1.5 py-0.5 text-xs font-medium",
                           (candidate.kind as string) === "tailscale"
                             ? "bg-primary/15 text-primary"
                             : "bg-muted text-muted-foreground"
@@ -764,7 +764,7 @@ export function SnippetViewer({
           {showPromptPreview && (
             <pre
               data-testid="self-setup-prompt-preview"
-              className="max-h-72 overflow-auto rounded-lg border border-border bg-background p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-foreground"
+              className="max-h-72 overflow-auto rounded-lg border border-border bg-background p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap text-foreground"
             >
               {selfSetupPrompt}
             </pre>
@@ -823,7 +823,7 @@ export function SnippetViewer({
                     >
                       <span
                         className={cn(
-                          "rounded px-1.5 py-0.5 text-[10px] font-medium",
+                          "rounded px-1.5 py-0.5 text-xs font-medium",
                           (candidate.kind as string) === "tailscale"
                             ? "bg-primary/15 text-primary"
                             : "bg-muted text-muted-foreground"
@@ -926,7 +926,7 @@ export function SnippetViewer({
                 <KeyRound className="h-3.5 w-3.5" />
                 Client Bearer Token (local browser memory only)
               </label>
-              <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+              <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                 <ShieldCheck className="h-3 w-3 text-status-healthy" />
                 Never sent to /snippets
               </span>
@@ -1046,7 +1046,7 @@ export function SnippetViewer({
                   <div className="flex items-center gap-2">
                     <Badge
                       variant="outline"
-                      className="font-mono text-[10px] uppercase"
+                      className="font-mono text-xs uppercase"
                     >
                       {activeSnippet.language}
                     </Badge>
@@ -1179,7 +1179,7 @@ export function SnippetViewer({
                                   </div>
                                 </div>
                               </div>
-                              <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
+                              <span className="shrink-0 font-mono text-xs text-muted-foreground">
                                 {Math.round(stage.duration_ms)}ms
                               </span>
                             </div>

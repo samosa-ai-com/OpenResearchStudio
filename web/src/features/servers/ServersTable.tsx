@@ -70,14 +70,14 @@ export function ServersTable({
                   {srv.display_name}
                 </span>
                 {srv.transport === "sse" && (
-                  <Badge variant="degraded" className="px-1.5 py-0 text-[10px]">
+                  <Badge variant="degraded" className="px-1.5 py-0 text-xs">
                     Legacy SSE
                   </Badge>
                 )}
               </div>
               <div className="mt-0.5 flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
                 <span>{srv.slug}</span>
-                <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-foreground/80">
+                <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-foreground/80">
                   {nsPrefix}
                 </span>
               </div>
@@ -109,7 +109,7 @@ export function ServersTable({
               </div>
               {srv.runtime?.breaker_state &&
                 srv.runtime.breaker_state !== "closed" && (
-                  <span className="mt-0.5 inline-block font-mono text-[10px] text-status-failed">
+                  <span className="mt-0.5 inline-block font-mono text-xs text-status-failed">
                     breaker: {srv.runtime.breaker_state}
                   </span>
                 )}
@@ -123,10 +123,10 @@ export function ServersTable({
           const srv = info.row.original;
           return (
             <div className="flex flex-wrap items-center gap-1.5">
-              <Badge variant="secondary" className="font-mono text-[11px]">
+              <Badge variant="secondary" className="font-mono text-xs">
                 {formatTransportLabel(srv.transport)}
               </Badge>
-              <Badge variant="outline" className="text-[11px] text-muted-foreground">
+              <Badge variant="outline" className="text-xs text-muted-foreground">
                 {formatSessionModeLabel(srv.session_mode)}
               </Badge>
             </div>

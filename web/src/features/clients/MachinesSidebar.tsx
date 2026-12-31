@@ -175,7 +175,7 @@ export function MachinesSidebar({
             }
             side="right"
           />
-          <Badge variant="secondary" className="px-2 py-0 text-[11px]">
+          <Badge variant="secondary" className="px-2 py-0 text-xs">
             {machines.length}
           </Badge>
         </div>
@@ -394,17 +394,17 @@ export function MachinesSidebar({
                     </span>
                   </div>
                   {!machine.enabled ? (
-                    <Badge variant="failed" className="px-1.5 py-0 text-[10px]">
+                    <Badge variant="failed" className="px-1.5 py-0 text-xs">
                       Killed
                     </Badge>
                   ) : machine.os_hint ? (
-                    <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
+                    <Badge variant="outline" className="px-1.5 py-0 text-xs">
                       {OS_HINT_LABELS[machine.os_hint]}
                     </Badge>
                   ) : null}
                 </div>
 
-                <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                <div className="flex items-center justify-between text-xs text-muted-foreground">
                   <span className="truncate font-mono">{machine.slug}</span>
                   <span>
                     {machine.agent_count}{" "}
@@ -431,7 +431,7 @@ export function MachinesSidebar({
                   side="right"
                 />
               </div>
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 {selectedMachine.enabled
                   ? "Device is active and allowed to connect."
                   : "All tokens on this device are blocked."}
@@ -500,7 +500,7 @@ export function MachinesSidebar({
                   side="right"
                 />
               </div>
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-xs text-muted-foreground">
                 Seen: {formatRelativeTime(selectedMachine.last_seen_at)}
               </span>
             </div>
@@ -530,7 +530,7 @@ export function MachinesSidebar({
             )}
 
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-xs text-muted-foreground">
                 Comma-separated IPv4/IPv6 CIDRs
               </span>
               <Button

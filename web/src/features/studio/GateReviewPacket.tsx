@@ -279,7 +279,7 @@ export function GateReviewPacket({
                   className="max-h-full max-w-full object-contain"
                 />
               </div>
-              <div className="flex items-center justify-between border-t border-border px-2.5 py-1.5 text-[11px]">
+              <div className="flex items-center justify-between border-t border-border px-2.5 py-1.5 text-xs">
                 <span className="truncate font-mono text-foreground group-hover:text-primary">
                   {fig.name}
                 </span>
@@ -432,7 +432,7 @@ export function GateReviewPacket({
                   type="button"
                   onClick={() => setCsvViewMode(m)}
                   className={cn(
-                    "rounded px-2 py-0.5 text-[11px] font-medium capitalize transition-colors",
+                    "rounded px-2 py-0.5 text-xs font-medium capitalize transition-colors",
                     csvViewMode === m
                       ? "bg-background text-foreground shadow-2xs"
                       : "text-muted-foreground hover:text-foreground"
@@ -442,7 +442,7 @@ export function GateReviewPacket({
                 </button>
               ))}
             </div>
-            <span className="tabular-nums text-[11px] text-muted-foreground">
+            <span className="tabular-nums text-xs text-muted-foreground">
               {parsed.totalRows} row(s) × {parsed.headers.length} col(s)
             </span>
           </div>
@@ -452,10 +452,10 @@ export function GateReviewPacket({
             </div>
           ) : (
             <div className="ors-scroll min-h-0 flex-1 overflow-auto">
-              <table className="w-full border-collapse text-left font-mono text-[11.5px]">
+              <table className="w-full border-collapse text-left font-mono text-xs">
                 <thead className="sticky top-0 z-10 bg-muted">
                   <tr>
-                    <th className="border-b border-r border-border px-2 py-1.5 text-right text-[10px] font-medium text-muted-foreground">
+                    <th className="border-b border-r border-border px-2 py-1.5 text-right text-xs font-medium text-muted-foreground">
                       #
                     </th>
                     {parsed.headers.map((h, i) => (
@@ -471,7 +471,7 @@ export function GateReviewPacket({
                 <tbody>
                   {parsed.rows.map((row, ri) => (
                     <tr key={ri} className="hover:bg-muted/40">
-                      <td className="border-b border-r border-border bg-muted/20 px-2 py-1 text-right text-[10px] tabular-nums text-muted-foreground">
+                      <td className="border-b border-r border-border bg-muted/20 px-2 py-1 text-right text-xs tabular-nums text-muted-foreground">
                         {ri + 1}
                       </td>
                       {parsed.headers.map((_, ci) => (
@@ -495,7 +495,7 @@ export function GateReviewPacket({
     return (
       <pre
         className={cn(
-          "ors-scroll overflow-auto bg-background p-4 font-mono text-[11.5px] leading-relaxed text-foreground",
+          "ors-scroll overflow-auto bg-background p-4 font-mono text-xs leading-relaxed text-foreground",
           isFullscreen ? "h-full min-h-0 flex-1" : "max-h-[70vh]"
         )}
       >
@@ -523,7 +523,7 @@ export function GateReviewPacket({
                 type="button"
                 onClick={() => setSelectedTab(tab.id)}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                  "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
                   active
                     ? "border-primary bg-primary text-primary-foreground"
                     : tab.isBrief
@@ -544,7 +544,7 @@ export function GateReviewPacket({
                 )}
                 <span className="max-w-[180px] truncate">{tab.label}</span>
                 {tab.isBrief && !active && (
-                  <span className="rounded bg-hue-pink/20 px-1 text-[9px] font-semibold uppercase">
+                  <span className="rounded bg-hue-pink/20 px-1 text-xs font-semibold uppercase">
                     Brief
                   </span>
                 )}
@@ -552,7 +552,7 @@ export function GateReviewPacket({
                   tab.exists ? (
                     <CheckCircle2 className="h-3 w-3 shrink-0 text-success" />
                   ) : (
-                    <Badge variant="degraded" className="px-1 py-0 text-[9px]">
+                    <Badge variant="degraded" className="px-1 py-0 text-xs">
                       missing
                     </Badge>
                   )
@@ -569,7 +569,7 @@ export function GateReviewPacket({
               onClick={() => setFullscreenOpen(true)}
               aria-label="Expand preview fullscreen"
               title="Expand preview fullscreen"
-              className="inline-flex h-6 items-center gap-1 rounded border border-border bg-background px-2 text-[11px] font-medium text-foreground hover:bg-muted"
+              className="inline-flex h-6 items-center gap-1 rounded border border-border bg-background px-2 text-xs font-medium text-foreground hover:bg-muted"
             >
               <Maximize2 className="h-3 w-3" aria-hidden="true" />
               <span className="hidden sm:inline">Fullscreen</span>
@@ -578,7 +578,7 @@ export function GateReviewPacket({
           {activeTab && !activeTab.isFigures && activeTab.exists && (
             <Link
               to={`/projects/${slug}/files?path=${encodeURIComponent(activeTab.id)}`}
-              className="inline-flex h-6 items-center gap-1 rounded border border-border bg-background px-2 text-[11px] font-medium text-foreground hover:bg-muted"
+              className="inline-flex h-6 items-center gap-1 rounded border border-border bg-background px-2 text-xs font-medium text-foreground hover:bg-muted"
             >
               Open in Files
               <ExternalLink className="h-3 w-3" />
@@ -637,7 +637,7 @@ function KpiTile({
 }) {
   return (
     <div className="rounded-md border border-border bg-card px-3 py-2">
-      <div className="truncate text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+      <div className="truncate text-xs font-medium uppercase tracking-wider text-muted-foreground">
         {label}
       </div>
       <div
