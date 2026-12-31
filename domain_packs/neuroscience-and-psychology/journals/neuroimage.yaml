@@ -1,0 +1,25 @@
+id: neuroimage
+name: NeuroImage
+short_name: NeuroImage
+publisher: Elsevier
+formats:
+- latex
+- docx
+template_hint: elsarticle open-access format following COBIDAS neuroimaging guidelines
+official_url: https://www.sciencedirect.com/journal/neuroimage/publish/guide-for-authors
+abstract_max_words: 250
+abstract_style: unstructured
+citation_style: author-year
+checklists:
+- cobidas_neuroimaging
+- jars_quant_apa
+keywords:
+- neuroimaging
+- fmri
+- mri
+- eeg
+- meg
+- bids
+- connectivity
+- brain mapping
+scope: Structural, functional, and methodological brain imaging across MRI, fMRI, EEG, and MEG.

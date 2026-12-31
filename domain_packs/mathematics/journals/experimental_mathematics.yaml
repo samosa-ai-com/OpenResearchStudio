@@ -1,0 +1,25 @@
+id: experimental_mathematics
+name: Experimental Mathematics
+short_name: Exp Math
+publisher: Taylor & Francis
+formats:
+- latex
+template_hint: Standard AMS-LaTeX with code/certificate archive instructions
+official_url: https://www.tandfonline.com/action/authorSubmission?show=instructions&journalCode=uexm20
+abstract_max_words: 200
+abstract_style: unstructured
+citation_style: ams
+checklists:
+- computational_math_repro
+- math_proof_verification
+- ams_arxiv_submission
+keywords:
+- experimental mathematics
+- symbolic computation
+- certificate
+- conjecture
+- exhaustive search
+- exact arithmetic
+- visualization
+- formal verification
+scope: Mathematical discoveries, conjectures, exact computational experiments, and verifiable algorithmic certificates.

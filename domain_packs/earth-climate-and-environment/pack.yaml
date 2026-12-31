@@ -1,0 +1,7 @@
+id: earth-climate-and-environment
+group: physical_earth
+label: Earth, Climate & Environment
+short_label: Earth & Climate
+description: Geoscience, climate modeling, remote sensing, GIS, oceanography, agriculture/environmental science, and AGU FAIR data standards.
+skill_preset: earth_climate_core
+order: 50

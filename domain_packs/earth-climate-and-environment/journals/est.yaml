@@ -1,0 +1,25 @@
+id: est
+name: Environmental Science & Technology
+short_name: ES&T
+publisher: ACS Publications
+formats:
+- latex
+- docx
+template_hint: achemso ES&T template with Synopsis & TOC graphic
+official_url: https://researcher-resources.acs.org/publish/author_guidelines?coden=esthag
+abstract_max_words: 250
+abstract_style: unstructured
+citation_style: acs
+checklists:
+- agu_fair_data_software
+- geospatial_climate_validation
+keywords:
+- environmental science
+- pollution
+- water quality
+- air quality
+- geochemistry
+- sustainability
+- life cycle assessment
+- toxicology
+scope: Environmental chemistry, contaminant fate/transport, air/water quality, sustainability, and remediation engineering.

@@ -1,0 +1,27 @@
+id: tripod_plus_ai
+title: TRIPOD+AI
+items:
+- id: tripod_plus_ai_1
+  label: Title identifies prediction model & AI/ML use
+  checked: false
+- id: tripod_plus_ai_2
+  label: Structured abstract states dataset, split, metrics & limitations
+  checked: false
+- id: tripod_plus_ai_3
+  label: IRB/ethics & data-tier statement
+  checked: false
+- id: tripod_plus_ai_4
+  label: Missing data handling reported
+  checked: false
+- id: tripod_plus_ai_5
+  label: Patient/site-grouped validation split
+  checked: false
+- id: tripod_plus_ai_6
+  label: Calibration & uncertainty quantification reported
+  checked: false
+- id: tripod_plus_ai_7
+  label: Subgroup/fairness checks or underpowered disclosure
+  checked: false
+- id: tripod_plus_ai_8
+  label: Code/model availability statement
+  checked: false

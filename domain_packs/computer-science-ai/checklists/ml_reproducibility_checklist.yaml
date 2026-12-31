@@ -1,0 +1,21 @@
+id: ml_reproducibility_checklist
+title: ML Experiment & Contamination Hygiene Checklist
+items:
+- id: ml_reproducibility_checklist_1
+  label: Exact/near-duplicate and group/temporal train-test leakage audited
+  checked: false
+- id: ml_reproducibility_checklist_2
+  label: Pretrained/LLM benchmark cutoff dates and contamination probes disclosed
+  checked: false
+- id: ml_reproducibility_checklist_3
+  label: Baselines matched on tuning budget, parameter count, and compute where applicable
+  checked: false
+- id: ml_reproducibility_checklist_4
+  label: Orthogonal single-component ablations isolate claimed mechanism gains
+  checked: false
+- id: ml_reproducibility_checklist_5
+  label: Locked environment dependencies and raw per-example predictions archived
+  checked: false
+- id: ml_reproducibility_checklist_6
+  label: Literature-reported baseline numbers explicitly footnoted if not re-run locally
+  checked: false

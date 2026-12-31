@@ -1,0 +1,25 @@
+id: nature_climate_change
+name: Nature Climate Change
+short_name: Nat Clim Change
+publisher: Nature Portfolio
+formats:
+- latex
+- docx
+template_hint: Nature Portfolio Article with Methods, Reporting Summary, and Data/Code Availability
+official_url: https://www.nature.com/nclimate/submission-guidelines
+abstract_max_words: 200
+abstract_style: unstructured
+citation_style: nature
+checklists:
+- agu_fair_data_software
+- geospatial_climate_validation
+keywords:
+- climate
+- climate change
+- global warming
+- cmip6
+- emissions
+- attribution
+- adaptation
+- earth system
+scope: Physical climate science, impacts, mitigation, adaptation, and interdisciplinary climate-policy research.

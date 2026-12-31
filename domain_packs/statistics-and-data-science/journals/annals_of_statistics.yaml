@@ -1,0 +1,23 @@
+id: annals_of_statistics
+name: The Annals of Statistics
+short_name: Ann Stat
+publisher: Institute of Mathematical Statistics
+formats:
+- latex
+template_hint: IMS imsart-aos LaTeX template with proofs and supplement
+official_url: https://imstat.org/journals-and-publications/annals-of-statistics/annals-of-statistics-instructions-for-authors/
+abstract_max_words: 250
+abstract_style: unstructured
+citation_style: author-year
+checklists:
+- ademp_simulation_checklist
+keywords:
+- statistical theory
+- minimax
+- asymptotic
+- nonparametric
+- empirical process
+- high-dimensional
+- probability
+- inference
+scope: Foundational mathematical statistics, minimax rates, asymptotic theory, and principled inference methods.

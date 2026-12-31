@@ -1,0 +1,24 @@
+id: jasa
+name: Journal of the American Statistical Association
+short_name: JASA
+publisher: Taylor & Francis / ASA
+formats:
+- latex
+template_hint: JASA LaTeX template with reproducible supplement archive
+official_url: https://www.tandfonline.com/action/authorSubmission?show=instructions&journalCode=uasa20
+abstract_max_words: 200
+abstract_style: unstructured
+citation_style: author-year
+checklists:
+- ademp_simulation_checklist
+- bayesian_wambs_checklist
+keywords:
+- statistics
+- causal inference
+- bayesian
+- nonparametric
+- high-dimensional
+- survival analysis
+- data science
+- methodology
+scope: Leading journal for statistical theory, methods, applications, and reproducible scientific case studies.

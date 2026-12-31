@@ -1,0 +1,23 @@
+id: dmcn
+name: Developmental Medicine & Child Neurology
+short_name: DMCN
+publisher: Wiley / Mac Keith
+formats:
+- docx
+template_hint: Word manuscript with 'What this paper adds' bullets
+official_url: https://onlinelibrary.wiley.com/page/journal/14698749/homepage/forauthors.html
+abstract_max_words: 200
+abstract_style: structured
+citation_style: vancouver
+checklists:
+- strobe
+- tripod_plus_ai
+keywords:
+- pediatric
+- cerebral palsy
+- neurodisability
+- child neurology
+- dystonia
+- rehabilitation
+- sdr
+scope: Pediatric neurology, cerebral palsy, and childhood neurodisability.

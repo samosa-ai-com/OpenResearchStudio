@@ -1,0 +1,7 @@
+id: economics-and-finance
+group: social_humanities
+label: Economics & Quantitative Finance
+short_label: Econ & Finance
+description: Econometrics, causal identification (DiD/IV/RDD), quantitative finance backtest hygiene, macro/fiscal research, and AEA replication packages.
+skill_preset: econ_finance_core
+order: 60

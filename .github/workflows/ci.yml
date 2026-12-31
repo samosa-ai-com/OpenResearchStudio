@@ -1,0 +1,179 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_LINK_MODE: copy
+  ORS_VAULT_BACKEND: encrypted_file
+
+jobs:
+  # Same-repo PRs, pushes, and manual dispatches run on self-hosted runners
+  # across Linux, macOS, and Windows. External fork PRs never touch self-hosted machines.
+  test-and-wheel:
+    name: test-and-wheel (${{ matrix.name }})
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux
+            runs-on: [self-hosted, Linux, X64]
+          - name: macos
+            runs-on: [self-hosted, macOS, ARM64]
+          - name: windows
+            runs-on: [self-hosted, Windows, X64]
+    runs-on: ${{ matrix.runs-on }}
+    steps:
+      - name: Locate Git for Windows on PATH (self-hosted)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          if (Get-Command git -ErrorAction SilentlyContinue) {
+            git --version
+            exit 0
+          }
+          $candidates = @(
+            "C:\Program Files\Git\cmd",
+            "C:\Program Files (x86)\Git\cmd",
+            "$env:LOCALAPPDATA\Programs\Git\cmd",
+            "$env:USERPROFILE\scoop\shims",
+            "C:\ProgramData\chocolatey\bin"
+          )
+          $found = $false
+          foreach ($dir in $candidates) {
+            if (Test-Path (Join-Path $dir "git.exe")) {
+              Add-Content -Path $env:GITHUB_PATH -Value $dir
+              Write-Host "Added Git directory to GITHUB_PATH: $dir"
+              & (Join-Path $dir "git.exe") --version
+              $found = $true
+              break
+            }
+          }
+          if (-not $found) {
+            Write-Host "WARNING: git.exe not found on PATH or standard Windows locations. Install Git for Windows on this runner for reliable checkout and project git versioning."
+          }
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python dependencies
+        run: uv sync --dev
+
+      - name: Sanitization hygiene check
+        run: uv run python scripts/check_public_sanitization.py
+
+      - name: Lint (ruff)
+        run: uv run ruff check openresearchstudio tests scripts
+
+      - name: Run Python unit & MCP contract tests
+        env:
+          TMP: ${{ runner.temp }}
+          TEMP: ${{ runner.temp }}
+          TMPDIR: ${{ runner.temp }}
+        run: uv run pytest -q tests/unit/ tests/mcp_contract/
+
+      - name: Typecheck, test, and build frontend UI
+        working-directory: web
+        run: |
+          npm ci
+          npm run typecheck
+          npm run test
+          npm run build
+
+      - name: Build self-contained release wheel
+        run: uv run python scripts/build_release_wheel.py --skip-ui --out-dir dist
+
+      - name: Smoke-test wheel in clean isolated venv outside repo
+        env:
+          TMP: ${{ runner.temp }}
+          TEMP: ${{ runner.temp }}
+          TMPDIR: ${{ runner.temp }}
+        run: uv run python scripts/smoke_test_wheel.py --wheel-dir dist
+
+      - name: Test the installer (Linux, macOS)
+        if: runner.os != 'Windows'
+        env:
+          UV_TOOL_DIR: ${{ runner.temp }}/ors-tools
+          UV_TOOL_BIN_DIR: ${{ runner.temp }}/ors-bin
+        run: sh scripts/install.sh --no-modify-path --wheel dist/openresearchstudio-*.whl
+
+      - name: Test the installer (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        env:
+          UV_TOOL_DIR: ${{ runner.temp }}\ors-tools
+          UV_TOOL_BIN_DIR: ${{ runner.temp }}\ors-bin
+        run: |
+          $wheel = (Get-ChildItem dist -Filter "openresearchstudio-*.whl" | Select-Object -First 1).FullName
+          # Twice: updating an existing install must work too.
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1 -NoModifyPath -Wheel $wheel
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1 -NoModifyPath -Wheel $wheel
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+  # External fork pull requests run safely on ephemeral GitHub-hosted runners only.
+  test-fork-pr:
+    name: test-fork-pr (ubuntu-latest)
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python dependencies
+        run: uv sync --dev
+
+      - name: Sanitization hygiene check
+        run: uv run python scripts/check_public_sanitization.py
+
+      - name: Lint (ruff)
+        run: uv run ruff check openresearchstudio tests scripts
+
+      - name: Run Python unit & MCP contract tests
+        run: uv run pytest -q tests/unit/ tests/mcp_contract/
+
+      - name: Typecheck, test, and build frontend UI
+        working-directory: web
+        run: |
+          npm ci
+          npm run typecheck
+          npm run test
+          npm run build
+
+      - name: Build self-contained release wheel
+        run: uv run python scripts/build_release_wheel.py --skip-ui --out-dir dist
+
+      - name: Smoke-test wheel in clean isolated venv outside repo
+        run: uv run python scripts/smoke_test_wheel.py --wheel-dir dist

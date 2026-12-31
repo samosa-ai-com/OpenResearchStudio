@@ -1,0 +1,25 @@
+id: designs_codes_cryptography
+name: Designs, Codes and Cryptography
+short_name: Des Codes Cryptogr
+publisher: Springer
+formats:
+- latex
+template_hint: Springer sn-jnl template with MSC2020 codes
+official_url: https://link.springer.com/journal/10623/submission-guidelines
+abstract_max_words: 250
+abstract_style: unstructured
+citation_style: numeric
+checklists:
+- math_proof_verification
+- computational_math_repro
+- ams_arxiv_submission
+keywords:
+- design theory
+- coding theory
+- cryptography
+- permutation
+- finite field
+- orthogonal array
+- covering array
+- optimal design
+scope: Combinatorial design theory, error-correcting codes, finite fields, optimal arrays, and mathematical cryptography.

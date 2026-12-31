@@ -1,0 +1,24 @@
+id: psychological_science
+name: Psychological Science
+short_name: Psychol Sci
+publisher: SAGE / APS
+formats:
+- docx
+- latex
+template_hint: APA 7th style with Open Practices badges and transparent disclosure table
+official_url: https://www.psychologicalscience.org/publications/psychological_science/ps-submissions
+abstract_max_words: 150
+abstract_style: unstructured
+citation_style: apa
+checklists:
+- jars_quant_apa
+keywords:
+- psychology
+- cognitive
+- behavioral
+- psychometrics
+- perception
+- social psychology
+- decision making
+- preregistration
+scope: Empirical research spanning cognitive, social, developmental, affective, and clinical psychology.

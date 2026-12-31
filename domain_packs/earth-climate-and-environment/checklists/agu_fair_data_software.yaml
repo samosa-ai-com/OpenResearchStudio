@@ -1,0 +1,18 @@
+id: agu_fair_data_software
+title: AGU FAIR Data & Software Open Research Checklist
+items:
+- id: agu_fair_data_software_1
+  label: Input datasets and reanalysis/satellite products cited by DOI and version in References
+  checked: false
+- id: agu_fair_data_software_2
+  label: Open Research section links archived code and NetCDF/Zarr/GeoJSON artifacts
+  checked: false
+- id: agu_fair_data_software_3
+  label: Spatial/temporal bounds, forcing scenarios, and CF-convention units documented
+  checked: false
+- id: agu_fair_data_software_4
+  label: Maps use equal-area projections where needed, scale bars, and colorblind-safe palettes
+  checked: false
+- id: agu_fair_data_software_5
+  label: Observed facts cleanly separated from projections and policy recommendations
+  checked: false

@@ -1,0 +1,18 @@
+id: causal_identification_audit
+title: Causal Identification & Finance Backtest Audit
+items:
+- id: causal_identification_audit_1
+  label: DiD pre-trends & staggered-adoption robust estimator checked (not TWFE alone)
+  checked: false
+- id: causal_identification_audit_2
+  label: IV reports effective F-stat, exclusion argument, and weak-IV-robust CIs
+  checked: false
+- id: causal_identification_audit_3
+  label: RDD reports density manipulation, covariate balance, and bandwidth sensitivity
+  checked: false
+- id: causal_identification_audit_4
+  label: SEs clustered at treatment-assignment level (wild bootstrap if <40 clusters)
+  checked: false
+- id: causal_identification_audit_5
+  label: "Finance: point-in-time data, delisting/survivorship, net costs, and multiple-testing haircut checked"
+  checked: false

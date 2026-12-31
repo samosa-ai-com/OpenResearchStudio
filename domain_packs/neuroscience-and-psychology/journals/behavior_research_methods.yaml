@@ -1,0 +1,25 @@
+id: behavior_research_methods
+name: Behavior Research Methods
+short_name: Behav Res Methods
+publisher: Springer / Psychonomic Society
+formats:
+- latex
+- docx
+template_hint: Springer APA-style template with open software/stimuli archive
+official_url: https://link.springer.com/journal/13428/submission-guidelines
+abstract_max_words: 250
+abstract_style: unstructured
+citation_style: apa
+checklists:
+- jars_quant_apa
+- cobidas_neuroimaging
+keywords:
+- psychometrics
+- experimental methods
+- questionnaire
+- reaction time
+- open source
+- cognitive task
+- statistics
+- psychology
+scope: Experimental methodology, psychometric instruments, software tools, and statistical workflows in behavioral science.

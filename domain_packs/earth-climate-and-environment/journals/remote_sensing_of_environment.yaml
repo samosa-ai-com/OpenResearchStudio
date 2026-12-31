@@ -1,0 +1,25 @@
+id: remote_sensing_of_environment
+name: Remote Sensing of Environment
+short_name: RSE
+publisher: Elsevier
+formats:
+- latex
+- docx
+template_hint: elsarticle format with satellite product DOI citations
+official_url: https://www.sciencedirect.com/journal/remote-sensing-of-environment/publish/guide-for-authors
+abstract_max_words: 250
+abstract_style: unstructured
+citation_style: author-year
+checklists:
+- geospatial_climate_validation
+- agu_fair_data_software
+keywords:
+- remote sensing
+- satellite
+- gis
+- geospatial
+- land cover
+- lidar
+- earth observation
+- cloud masking
+scope: Theory, calibration, validation, and quantitative environmental applications of airborne and spaceborne remote sensing.

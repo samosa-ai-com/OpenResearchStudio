@@ -1,0 +1,25 @@
+id: physical_review_e
+name: Physical Review E
+short_name: PRE
+publisher: American Physical Society
+formats:
+- latex
+template_hint: APS REVTeX 4.2 two-column format
+official_url: https://journals.aps.org/pre/authors
+abstract_max_words: 250
+abstract_style: unstructured
+citation_style: aps
+checklists:
+- asme_vv_verification
+- gum_uncertainty_budget
+- aps_ieee_manuscript_standards
+keywords:
+- statistical mechanics
+- nonlinear dynamics
+- fluid dynamics
+- soft matter
+- complex networks
+- computational physics
+- chaos
+- active matter
+scope: Statistical, nonlinear, biological, computational, and soft-matter physics including fluid mechanics and complex systems.

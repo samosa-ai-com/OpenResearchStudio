@@ -1,0 +1,24 @@
+id: annals_of_mathematics
+name: Annals of Mathematics
+short_name: Ann Math
+publisher: Princeton University & IAS
+formats:
+- latex
+template_hint: AMS-LaTeX single-column manuscript with clear theorem/proof numbering
+official_url: https://annals.math.princeton.edu/instructions/
+abstract_max_words: 250
+abstract_style: unstructured
+citation_style: ams
+checklists:
+- math_proof_verification
+- ams_arxiv_submission
+keywords:
+- pure mathematics
+- proof
+- theorem
+- topology
+- geometry
+- algebra
+- analysis
+- number theory
+scope: Landmark breakthroughs of broad mathematical significance with complete, self-contained rigorous proofs.

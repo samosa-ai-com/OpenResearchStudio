@@ -1,0 +1,7 @@
+id: biology-and-life-sciences
+group: health_life
+label: Biology & Life Sciences
+short_label: Biology
+description: Molecular/structural biology, genomics, single-cell omics, ecology, experimental replication, and MDAR/MINSEQE reporting.
+skill_preset: biology_core
+order: 15

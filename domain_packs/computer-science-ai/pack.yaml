@@ -1,0 +1,7 @@
+id: computer-science-ai
+group: math_computing
+label: Computer Science & AI/ML
+short_label: CS & AI/ML
+description: Machine learning benchmarks, systems and algorithms complexity, contamination audits, ablations, and NeurIPS/ICML/ICLR/JMLR standards.
+skill_preset: cs_ai_core
+order: 30

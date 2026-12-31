@@ -1,0 +1,15 @@
+id: icmje_ai_use
+title: ICMJE AI-Use Disclosure
+items:
+- id: icmje_ai_use_1
+  label: Discloses any AI/LLM tools used in drafting, coding, or editing
+  checked: false
+- id: icmje_ai_use_2
+  label: Confirms AI is NOT listed as an author
+  checked: false
+- id: icmje_ai_use_3
+  label: Confirms human authors verified all numbers, citations, and claims
+  checked: false
+- id: icmje_ai_use_4
+  label: Discloses data privacy protections used with AI tools
+  checked: false

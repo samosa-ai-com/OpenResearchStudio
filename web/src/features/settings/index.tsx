@@ -1,0 +1,106 @@
+import { useSearchParams } from "react-router-dom";
+import {
+  Database,
+  KeyRound,
+  Lock,
+  Server,
+  ShieldCheck,
+  SlidersHorizontal,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+import { AdminPasswordSection } from "./AdminPasswordSection";
+import { BackupSection } from "./BackupSection";
+import { GatewaySettingsSection } from "./GatewaySettingsSection";
+import { ModelPresetsSection } from "./ModelPresetsSection";
+import { SecretsVaultSection } from "./SecretsVaultSection";
+import { StudioPreferencesSection } from "./StudioPreferencesSection";
+
+type SettingsTabId =
+  | "models"
+  | "defaults"
+  | "secrets"
+  | "network"
+  | "security"
+  | "backups";
+
+interface SettingsTabDef {
+  id: SettingsTabId;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}
+
+const SETTINGS_TABS: SettingsTabDef[] = [
+  { id: "models", label: "Model Endpoints & AIR", icon: ShieldCheck },
+  { id: "defaults", label: "Studio Defaults", icon: SlidersHorizontal },
+  { id: "secrets", label: "Secrets Vault", icon: KeyRound },
+  { id: "network", label: "Network & Access", icon: Server },
+  { id: "security", label: "Admin Security", icon: Lock },
+  { id: "backups", label: "Backups", icon: Database },
+];
+
+export default function SettingsPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawTab = searchParams.get("tab");
+  const activeTab: SettingsTabId =
+    rawTab && SETTINGS_TABS.some((t) => t.id === rawTab)
+      ? (rawTab as SettingsTabId)
+      : "models";
+
+  const setActiveTab = (next: SettingsTabId) => {
+    const sp = new URLSearchParams(searchParams);
+    if (next === "models") sp.delete("tab");
+    else sp.set("tab", next);
+    setSearchParams(sp, { replace: true });
+  };
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Configure model endpoints, Studio defaults, write-only credentials,
+          network bindings, admin security, and backups.
+        </p>
+      </div>
+
+      {/* Desktop Tabs */}
+      <div
+        role="tablist"
+        aria-label="Settings sections"
+        className="flex flex-wrap gap-1 border-b border-border"
+      >
+        {SETTINGS_TABS.map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setActiveTab(tab.id)}
+              className={cn(
+                "inline-flex items-center gap-2 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                active
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted-foreground hover:border-border hover:text-foreground"
+              )}
+            >
+              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div role="tabpanel" aria-label={SETTINGS_TABS.find((t) => t.id === activeTab)?.label}>
+        {activeTab === "models" && <ModelPresetsSection />}
+        {activeTab === "defaults" && <StudioPreferencesSection />}
+        {activeTab === "secrets" && <SecretsVaultSection />}
+        {activeTab === "network" && <GatewaySettingsSection />}
+        {activeTab === "security" && <AdminPasswordSection />}
+        {activeTab === "backups" && <BackupSection />}
+      </div>
+    </div>
+  );
+}

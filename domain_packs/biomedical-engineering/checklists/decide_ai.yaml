@@ -1,0 +1,15 @@
+id: decide_ai
+title: DECIDE-AI
+items:
+- id: decide_ai_1
+  label: Early-stage live clinical evaluation setting described
+  checked: false
+- id: decide_ai_2
+  label: Human factors & usability metrics reported
+  checked: false
+- id: decide_ai_3
+  label: Safety monitoring & clinician override logging
+  checked: false
+- id: decide_ai_4
+  label: Deployment drift & subgroup safety checks
+  checked: false

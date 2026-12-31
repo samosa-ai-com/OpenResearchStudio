@@ -1,0 +1,24 @@
+id: nature_chemistry
+name: Nature Chemistry
+short_name: Nat Chem
+publisher: Nature Portfolio
+formats:
+- latex
+- docx
+template_hint: Nature Portfolio article with Methods, SI spectra, and CCDC deposit
+official_url: https://www.nature.com/nchem/submission-guidelines
+abstract_max_words: 200
+abstract_style: unstructured
+citation_style: nature
+checklists:
+- acs_characterization_si
+- comp_chem_dft_repro
+keywords:
+- chemistry
+- catalysis
+- supramolecular
+- synthesis
+- computational chemistry
+- electrochemistry
+- chemical biology
+scope: Broad-interest research across organic, inorganic, physical, analytical, and theoretical chemistry.

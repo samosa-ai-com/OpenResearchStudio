@@ -1,0 +1,44 @@
+OpenResearchStudio
+Copyright (C) 2026 Samosa AI / OpenResearchStudio Contributors
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+================================================================================
+THIRD-PARTY NOTICES
+================================================================================
+
+1. Bundled Skill Packs (MIT License)
+   Canonical SKILL.md files and upstream LICENSE notices are included under
+   bundled_skills/<repo>/:
+   - K-Dense-AI/scientific-agent-skills (MIT)
+   - aipoch/medical-research-skills (MIT)
+   - K-Dense-AI/scientific-agents (MIT)
+   - K-Dense-AI/claude-scientific-writer (MIT)
+   - K-Dense-AI/science-superpowers (MIT)
+   - WenyuChiou/academic-writing-skills (MIT)
+   - ywk20030521/pfc-scientific-research-agent (MIT)
+
+2. Special Thanks & Open-Source Ecosystem
+   Thanks to the maintainers of the open-source research and MCP projects that
+   help power and inspire this ecosystem:
+   - biocontext-ai/registry (BSD-3-Clause)
+   - biocontext-ai/skill-to-mcp (Apache-2.0)
+   - silverstein/claude-scientific-skills-desktop (MIT)
+   - cyanheads/pubmed-mcp-server (Apache-2.0)
+   - cyanheads/biorxiv-mcp-server (Apache-2.0)
+   - ourresearch/openalex-mcp-server (MIT)
+   - blazickjp/arxiv-mcp-server (Apache-2.0)
+   - 54yyyu/zotero-mcp (MIT)
+   - mims-harvard/ToolUniverse (Apache-2.0)
+   - biocontext-ai/knowledgebase-mcp (Apache-2.0)

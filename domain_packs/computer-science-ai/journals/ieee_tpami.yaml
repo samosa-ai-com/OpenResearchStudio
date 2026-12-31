@@ -1,0 +1,24 @@
+id: ieee_tpami
+name: IEEE Transactions on Pattern Analysis and Machine Intelligence
+short_name: IEEE TPAMI
+publisher: IEEE
+formats:
+- latex
+template_hint: IEEEtran journal two-column format with author biographies
+official_url: https://www.computer.org/csdl/journal/tp/write-for-us/15089
+abstract_max_words: 200
+abstract_style: unstructured
+citation_style: ieee
+checklists:
+- ml_reproducibility_checklist
+- systems_artifact_evaluation
+keywords:
+- pattern analysis
+- computer vision
+- machine intelligence
+- deep learning
+- tracking
+- benchmark
+- recognition
+- classification
+scope: Flagship archival journal for computer vision, pattern recognition, machine learning, and high-rigor empirical benchmarks.

@@ -1,0 +1,25 @@
+id: nature_physics
+name: Nature Physics
+short_name: Nat Phys
+publisher: Nature Portfolio
+formats:
+- latex
+- docx
+template_hint: Nature Portfolio article template with Methods and Data/Code availability
+official_url: https://www.nature.com/nphys/submission-guidelines
+abstract_max_words: 200
+abstract_style: unstructured
+citation_style: nature
+checklists:
+- aps_ieee_manuscript_standards
+- gum_uncertainty_budget
+keywords:
+- physics
+- quantum
+- condensed matter
+- optics
+- biophysics
+- fluid
+- materials
+- experiment
+scope: Breakthrough theoretical and experimental physics of broad significance across disciplinary boundaries.

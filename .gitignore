@@ -1,0 +1,49 @@
+# Cloned open-source reference repositories (local only — kept alongside repo for reuse)
+references/
+
+# Python environments & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node / Frontend builds
+web/node_modules/
+openresearchstudio/ui_dist/
+dist/
+build/
+
+# Runtime data, databases, secrets & keys
+.ors-data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.enc
+master.key
+attestation.key
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# Test & browser artifacts
+test-results/
+playwright-report/
+web/playwright-report/
+web/test-results/
+.playwright-mcp/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.log
+*.swp
+*~

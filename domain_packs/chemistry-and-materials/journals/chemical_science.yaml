@@ -1,0 +1,25 @@
+id: chemical_science
+name: Chemical Science
+short_name: Chem Sci
+publisher: Royal Society of Chemistry
+formats:
+- latex
+- docx
+template_hint: RSC Chemical Science open-access template with Electronic Supplementary Information
+official_url: https://www.rsc.org/journals-books-databases/about-journals/chemical-science/
+abstract_max_words: 250
+abstract_style: unstructured
+citation_style: rsc
+checklists:
+- acs_characterization_si
+- comp_chem_dft_repro
+keywords:
+- chemistry
+- catalysis
+- materials
+- electrochemistry
+- spectroscopy
+- energy storage
+- organic
+- theoretical chemistry
+scope: Diamond open-access flagship journal spanning all fields of chemical science and materials chemistry.

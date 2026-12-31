@@ -1,0 +1,27 @@
+id: nature_scientific_reports
+name: Scientific Reports
+short_name: Sci Rep
+publisher: Nature Portfolio
+formats:
+- latex
+- docx
+template_hint: Nature Scientific Reports LaTeX/Word template
+official_url: https://www.nature.com/srep/author-instructions/submission-guidelines
+abstract_max_words: 200
+abstract_style: unstructured
+citation_style: nature
+checklists:
+- arrive
+- strobe
+- tripod_plus_ai
+keywords:
+- multidisciplinary
+- sleep
+- eeg
+- rodent
+- clinical
+- machine learning
+- open data
+- pediatric
+- motor
+scope: Sound, technically rigorous multidisciplinary research with open data expectations.

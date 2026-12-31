@@ -1,0 +1,25 @@
+id: jacs
+name: Journal of the American Chemical Society
+short_name: JACS
+publisher: ACS Publications
+formats:
+- latex
+- docx
+template_hint: achemso JACS template with complete SI characterization packet
+official_url: https://researcher-resources.acs.org/publish/author_guidelines?coden=jacsat
+abstract_max_words: 250
+abstract_style: unstructured
+citation_style: acs
+checklists:
+- acs_characterization_si
+- comp_chem_dft_repro
+keywords:
+- chemistry
+- synthesis
+- catalysis
+- organic chemistry
+- inorganic chemistry
+- chemical biology
+- spectroscopy
+- materials
+scope: Flagship ACS journal publishing fundamental advances across all areas of chemistry.

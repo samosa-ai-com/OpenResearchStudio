@@ -1,0 +1,25 @@
+id: npj_computational_materials
+name: npj Computational Materials
+short_name: npj Comput Mater
+publisher: Nature Portfolio
+formats:
+- latex
+- docx
+template_hint: npj single-column template with Data/Code availability statement
+official_url: https://www.nature.com/npjcompumats/submission-guidelines
+abstract_max_words: 250
+abstract_style: unstructured
+citation_style: nature
+checklists:
+- asme_vv_verification
+- gum_uncertainty_budget
+- aps_ieee_manuscript_standards
+keywords:
+- computational materials
+- dft
+- molecular dynamics
+- phase diagram
+- multiscale modeling
+- materials discovery
+- simulation
+scope: Computational modeling, atomistic simulation, materials informatics, and reproducible physical property prediction.

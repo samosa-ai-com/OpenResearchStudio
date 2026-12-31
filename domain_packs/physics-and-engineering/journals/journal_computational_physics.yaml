@@ -1,0 +1,25 @@
+id: journal_computational_physics
+name: Journal of Computational Physics
+short_name: JCP
+publisher: Elsevier
+formats:
+- latex
+template_hint: elsarticle single-column template with V&V benchmarks
+official_url: https://www.sciencedirect.com/journal/journal-of-computational-physics/publish/guide-for-authors
+abstract_max_words: 250
+abstract_style: unstructured
+citation_style: numeric
+checklists:
+- asme_vv_verification
+- aps_ieee_manuscript_standards
+keywords:
+- computational physics
+- pde
+- finite volume
+- finite element
+- spectral
+- cfd
+- solver
+- numerical simulation
+- conservation
+scope: Numerical methods, PDE solvers, scientific computing, verification and validation, and high-performance physical simulations.

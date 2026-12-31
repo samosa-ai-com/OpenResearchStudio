@@ -1,0 +1,25 @@
+id: jmlr
+name: Journal of Machine Learning Research
+short_name: JMLR
+publisher: Microtome Publishing / JMLR
+formats:
+- latex
+template_hint: jmlr2e.sty single-column open-access format with companion code links
+official_url: https://www.jmlr.org/author-info.html
+abstract_max_words: 250
+abstract_style: unstructured
+citation_style: author-year
+checklists:
+- ml_reproducibility_checklist
+- neurips_paper_checklist
+- systems_artifact_evaluation
+keywords:
+- machine learning
+- statistical theory
+- optimization
+- kernel methods
+- causal inference
+- learning theory
+- algorithm
+- open source
+scope: Archival open-access journal for foundational theory, algorithms, thorough empirical studies, and open-source ML software.

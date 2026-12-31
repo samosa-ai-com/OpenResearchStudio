@@ -1,0 +1,24 @@
+id: ieee_trans_signal_processing
+name: IEEE Transactions on Signal Processing
+short_name: IEEE TSP
+publisher: IEEE
+formats:
+- latex
+template_hint: IEEEtran two-column journal format
+official_url: https://signalprocessingsociety.org/publications-resources/ieee-transactions-signal-processing/information-authors
+abstract_max_words: 200
+abstract_style: unstructured
+citation_style: ieee
+checklists:
+- gum_uncertainty_budget
+- aps_ieee_manuscript_standards
+keywords:
+- signal processing
+- spectral analysis
+- filtering
+- estimation
+- inverse problems
+- compressed sensing
+- array processing
+- time series
+scope: Theory, algorithms, and engineering applications of statistical, spectral, array, and graph signal processing.

@@ -1,0 +1,18 @@
+id: acs_characterization_si
+title: ACS Synthetic Characterization & Supporting Information
+items:
+- id: acs_characterization_si_1
+  label: New compounds report 1H/13C NMR, HRMS (<5 ppm), purity >=95%, and isolated yields
+  checked: false
+- id: acs_characterization_si_2
+  label: Materials/batteries report XRD phase ID, stoichiometry, active-mass loading, and CE/rate
+  checked: false
+- id: acs_characterization_si_3
+  label: Blank, metal-free, or reference-electrode calibration controls documented
+  checked: false
+- id: acs_characterization_si_4
+  label: Uncropped raw spectra/voltammograms and CCDC/ICSD crystal numbers deposited
+  checked: false
+- id: acs_characterization_si_5
+  label: Explicit chemical hazard and safety statement included
+  checked: false

@@ -1,0 +1,18 @@
+id: gum_uncertainty_budget
+title: GUM Measurement Uncertainty & Metrology Budget
+items:
+- id: gum_uncertainty_budget_1
+  label: Type A statistical uncertainties and effective sample sizes / autocorrelation reported
+  checked: false
+- id: gum_uncertainty_budget_2
+  label: Type B instrument calibration, quantization, drift, and ambient specs listed
+  checked: false
+- id: gum_uncertainty_budget_3
+  label: Sensitivity coefficients and correlated covariance terms propagated (or Monte Carlo)
+  checked: false
+- id: gum_uncertainty_budget_4
+  label: Expanded uncertainty U = k * u_c states coverage factor k or confidence level
+  checked: false
+- id: gum_uncertainty_budget_5
+  label: Values and uncertainties rounded consistently to matching decimal places
+  checked: false

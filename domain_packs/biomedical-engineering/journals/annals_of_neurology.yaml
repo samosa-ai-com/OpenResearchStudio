@@ -1,0 +1,27 @@
+id: annals_of_neurology
+name: Annals of Neurology
+short_name: Ann Neurol
+publisher: Wiley
+formats:
+- docx
+- pdf
+template_hint: Word manuscript with structured abstract & line numbering
+official_url: https://onlinelibrary.wiley.com/page/journal/15318249/homepage/forauthors.html
+abstract_max_words: 250
+abstract_style: structured
+citation_style: ama
+checklists:
+- strobe
+- tripod_plus_ai
+- consort_ai
+keywords:
+- neurology
+- clinical
+- pediatric
+- cerebral palsy
+- dystonia
+- epilepsy
+- sleep
+- diagnosis
+- multicenter
+scope: High-impact clinical and translational neurology advancing patient care.

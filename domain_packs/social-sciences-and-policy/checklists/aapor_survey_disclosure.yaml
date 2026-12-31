@@ -1,0 +1,18 @@
+id: aapor_survey_disclosure
+title: AAPOR Survey Transparency & Ethics Checklist
+items:
+- id: aapor_survey_disclosure_1
+  label: Target population, sampling frame, recruitment mode, and fieldwork dates reported
+  checked: false
+- id: aapor_survey_disclosure_2
+  label: AAPOR response, cooperation, and attrition rates computed explicitly
+  checked: false
+- id: aapor_survey_disclosure_3
+  label: Survey weights, strata, and PSU clustering propagated into estimates and SEs
+  checked: false
+- id: aapor_survey_disclosure_4
+  label: Verbatim question wording, scales, skip logic, and randomization archived
+  checked: false
+- id: aapor_survey_disclosure_5
+  label: IRB approval, small-cell privacy protections, and scope conditions disclosed
+  checked: false

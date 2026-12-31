@@ -1,0 +1,7 @@
+id: chemistry-and-materials
+group: physical_earth
+label: Chemistry & Materials Science
+short_label: Chemistry
+description: Synthetic/analytical chemistry, cheminformatics, DFT/molecular modeling, catalysis, batteries, materials science, and ACS SI standards.
+skill_preset: chemistry_materials_core
+order: 45

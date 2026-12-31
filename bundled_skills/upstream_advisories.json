@@ -1,0 +1,201 @@
+{
+  "schema_version": "1.0",
+  "advisories": {
+    "claude-scientific-writer:scientific-slides": {
+      "status": "patched",
+      "rules": [
+        "sudo_usage"
+      ],
+      "findings": [
+        {
+          "severity": "warn",
+          "rule": "sudo_usage",
+          "file": "references/visual_review_workflow.md",
+          "snippet": "sudo apt-get install imagemagick"
+        },
+        {
+          "severity": "warn",
+          "rule": "sudo_usage",
+          "file": "references/visual_review_workflow.md",
+          "snippet": "sudo apt-get install imagemagick"
+        },
+        {
+          "severity": "warn",
+          "rule": "sudo_usage",
+          "file": "references/visual_review_workflow.md",
+          "snippet": "sudo apt-get install imagemagick"
+        }
+      ]
+    },
+    "medical-research-skills:academic-poster-generator": {
+      "status": "patched",
+      "rules": [
+        "subprocess_shell_true"
+      ],
+      "findings": [
+        {
+          "severity": "warn",
+          "rule": "subprocess_shell_true",
+          "file": "scripts/review_poster.py",
+          "snippet": "result = subprocess.run(\n                command,\n                capture_output=True,\n                text=True,\n                timeout=30"
+        }
+      ]
+    },
+    "medical-research-skills:paper-2-web": {
+      "status": "patched",
+      "rules": [
+        "sudo_usage"
+      ],
+      "findings": [
+        {
+          "severity": "warn",
+          "rule": "sudo_usage",
+          "file": "references/installation.md",
+          "snippet": "sudo apt-get install libreoffice poppler-utils"
+        }
+      ]
+    },
+    "medical-research-skills:ppt-master": {
+      "status": "patched",
+      "rules": [
+        "sudo_usage"
+      ],
+      "findings": [
+        {
+          "severity": "warn",
+          "rule": "sudo_usage",
+          "file": "scripts/docs/conversion.md",
+          "snippet": "# Ubuntu:  sudo apt install pandoc"
+        },
+        {
+          "severity": "warn",
+          "rule": "sudo_usage",
+          "file": "scripts/source_to_md/doc_to_md.py",
+          "snippet": "print(\"   Ubuntu:  sudo apt install pandoc\")"
+        }
+      ]
+    },
+    "medical-research-skills:referral-letter-generator": {
+      "status": "patched",
+      "rules": [
+        "os_system_call"
+      ],
+      "findings": [
+        {
+          "severity": "warn",
+          "rule": "os_system_call",
+          "file": "scripts/main.py",
+          "snippet": "os.system(f\"{sys.executable} -m pip install reportlab -q\")"
+        },
+        {
+          "severity": "warn",
+          "rule": "os_system_call",
+          "file": "scripts/main.py",
+          "snippet": "os.system(f\"{sys.executable} -m pip install python-docx -q\")"
+        }
+      ]
+    },
+    "scientific-agent-skills:fictiv": {
+      "status": "patched",
+      "rules": [
+        "commercial_ordering_or_billing"
+      ],
+      "findings": [
+        {
+          "severity": "warn",
+          "rule": "commercial_ordering_or_billing",
+          "file": "SKILL.md",
+          "snippet": "| `references/checkout-and-payment.md` | Anything involving address, shipping, tax, card, PO or **placing the order** |"
+        },
+        {
+          "severity": "warn",
+          "rule": "commercial_ordering_or_billing",
+          "file": "SKILL.md",
+          "snippet": "2. **Never type payment card numbers, CVCs, bank details or passwords**, even if the user pastes them. Use a saved card; otherwise use a pas"
+        },
+        {
+          "severity": "warn",
+          "rule": "commercial_ordering_or_billing",
+          "file": "SKILL.md",
+          "snippet": "| \"Order / buy / pay for it\" | Everything above, then checkout-and-payment.md, with the approval gate before Place order |"
+        },
+        {
+          "severity": "warn",
+          "rule": "commercial_ordering_or_billing",
+          "file": "SKILL.md",
+          "snippet": "- Go through the **approval gate** (checkout-and-payment.md \u00a72), then click **Place order**."
+        },
+        {
+          "severity": "warn",
+          "rule": "commercial_ordering_or_billing",
+          "file": "SKILL.md",
+          "snippet": "- Go through the **approval gate** (checkout-and-payment.md \u00a72), then click **Place order**."
+        },
+        {
+          "severity": "warn",
+          "rule": "commercial_ordering_or_billing",
+          "file": "references/checkout-and-payment.md",
+          "snippet": "6. **Place order** is enabled only when address, shipping and payment are set. Click it **only after the approval gate**. Then wait for the "
+        },
+        {
+          "severity": "warn",
+          "rule": "commercial_ordering_or_billing",
+          "file": "references/orders-library-teams.md",
+          "snippet": "- **Payment methods:** saved cards (via Stripe) and \"Add new card\". The user enters the card; see checkout-and-payment.md \u00a74."
+        },
+        {
+          "severity": "warn",
+          "rule": "commercial_ordering_or_billing",
+          "file": "references/ui-map.md",
+          "snippet": "- **Pay with credit card:** \"Your saved cards\" list and **Add new card**. Add new card opens a modal with **Card | Google Pay** tabs, Card n"
+        },
+        {
+          "severity": "warn",
+          "rule": "commercial_ordering_or_billing",
+          "file": "references/ui-map.md",
+          "snippet": "- **Summary** (right): \"Edit quote\" link, Part production, Shipping, Tax, **Order total**, **Place order** (disabled until address, shipping"
+        }
+      ]
+    },
+    "scientific-agent-skills:ginkgo-cloud-lab": {
+      "status": "patched",
+      "rules": [
+        "commercial_ordering_or_billing"
+      ],
+      "findings": [
+        {
+          "severity": "warn",
+          "rule": "commercial_ordering_or_billing",
+          "file": "SKILL.md",
+          "snippet": "description: Guides protocol selection, input preparation, pricing checks, and browser ordering on Ginkgo Bioworks Cloud Lab (cloud.ginkgo.b"
+        }
+      ]
+    },
+    "scientific-agent-skills:liteparse": {
+      "status": "patched",
+      "rules": [
+        "sudo_usage"
+      ],
+      "findings": [
+        {
+          "severity": "warn",
+          "rule": "sudo_usage",
+          "file": "references/ocr_and_formats.md",
+          "snippet": "sudo apt-get install libreoffice"
+        }
+      ]
+    }
+  },
+  "quarantined_excluded": [
+    {
+      "id": "scientific-agent-skills:paperclip",
+      "source_repo": "scientific-agent-skills",
+      "audit_notes": "pipe_to_shell_curl"
+    },
+    {
+      "id": "scientific-agent-skills:pi-agent",
+      "source_repo": "scientific-agent-skills",
+      "audit_notes": "pipe_to_shell_curl"
+    }
+  ]
+}

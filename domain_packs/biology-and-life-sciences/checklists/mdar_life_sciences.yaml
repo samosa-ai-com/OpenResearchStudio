@@ -1,0 +1,18 @@
+id: mdar_life_sciences
+title: MDAR Materials, Design, Analysis & Reporting (Life Sciences)
+items:
+- id: mdar_life_sciences_1
+  label: Biological replicates separated from technical replicates with exact n reported
+  checked: false
+- id: mdar_life_sciences_2
+  label: Randomization, blinding, and exclusion criteria documented before outcome inspection
+  checked: false
+- id: mdar_life_sciences_3
+  label: Key reagents, antibodies, strains, and cell lines listed with RRIDs and authentication
+  checked: false
+- id: mdar_life_sciences_4
+  label: Uncropped raw blots/microscopy source data and scale bars retained
+  checked: false
+- id: mdar_life_sciences_5
+  label: IACUC/IRB ethics approvals and data/code repository DOIs stated
+  checked: false

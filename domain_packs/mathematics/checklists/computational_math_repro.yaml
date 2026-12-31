@@ -1,0 +1,21 @@
+id: computational_math_repro
+title: Computational Mathematics & Certificate Reproducibility
+items:
+- id: computational_math_repro_1
+  label: Exact arithmetic or certified interval arithmetic used where algebraic exactness is required
+  checked: false
+- id: computational_math_repro_2
+  label: Standalone lightweight verifier script separated from search/solver generator code
+  checked: false
+- id: computational_math_repro_3
+  label: Exhaustive-search symmetry breaking proved sound with solver status recorded (OPTIMAL/UNSAT)
+  checked: false
+- id: computational_math_repro_4
+  label: Raw certificates (witnesses, DRAT/LRAT proofs, polynomial identities) archived under results/
+  checked: false
+- id: computational_math_repro_5
+  label: Formal verification (if used) passes with zero sorry/admit and clean axiom audit log
+  checked: false
+- id: computational_math_repro_6
+  label: CAS/solver/compiler versions, seeds, and hardware tolerances documented
+  checked: false

@@ -1,0 +1,23 @@
+id: jrss_b
+name: Journal of the Royal Statistical Society Series B
+short_name: JRSS-B
+publisher: Oxford University Press / RSS
+formats:
+- latex
+template_hint: OUP RSS Series B template with reproducible code/data repository
+official_url: https://academic.oup.com/jrsssb/pages/general-instructions
+abstract_max_words: 250
+abstract_style: unstructured
+citation_style: author-year
+checklists:
+- ademp_simulation_checklist
+- bayesian_wambs_checklist
+keywords:
+- statistical methodology
+- bayesian
+- causal inference
+- mcmc
+- semiparametric
+- conformal prediction
+- model selection
+scope: Innovative statistical methodology, theoretical foundations, computational algorithms, and discussion papers.

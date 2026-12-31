@@ -1,0 +1,25 @@
+id: ajs
+name: American Journal of Sociology
+short_name: AJS
+publisher: University of Chicago Press
+formats:
+- docx
+- latex
+template_hint: Chicago author-date style with IRB & archival/interview disclosure
+official_url: https://www.journals.uchicago.edu/journals/ajs/instruct
+abstract_max_words: 150
+abstract_style: unstructured
+citation_style: chicago
+checklists:
+- coreq_srqr_qualitative
+- aapor_survey_disclosure
+keywords:
+- sociology
+- ethnography
+- inequality
+- social networks
+- qualitative
+- mixed methods
+- institutions
+- demography
+scope: Theoretical and empirical sociology across quantitative, historical-comparative, ethnographic, and network approaches.

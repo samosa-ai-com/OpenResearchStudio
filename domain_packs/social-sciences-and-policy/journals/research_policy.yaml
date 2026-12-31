@@ -1,0 +1,24 @@
+id: research_policy
+name: Research Policy
+short_name: Res Policy
+publisher: Elsevier
+formats:
+- latex
+- docx
+template_hint: elsarticle format with highlights and policy-implications section
+official_url: https://www.sciencedirect.com/journal/research-policy/publish/guide-for-authors
+abstract_max_words: 250
+abstract_style: unstructured
+citation_style: author-year
+checklists:
+- aapor_survey_disclosure
+- coreq_srqr_qualitative
+keywords:
+- innovation
+- science policy
+- public policy
+- technology management
+- patents
+- R&D
+- entrepreneurship
+scope: Policy, management, economics, and sociology of science, technology, and innovation.

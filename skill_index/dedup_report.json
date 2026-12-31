@@ -1,0 +1,611 @@
+[
+  {
+    "canonical": "medical-research-skills:adaptyv",
+    "name": "adaptyv",
+    "dropped": [
+      "scientific-agent-skills:adaptyv"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:anndata",
+    "name": "anndata",
+    "dropped": [
+      "medical-research-skills:anndata"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:arboreto",
+    "name": "arboreto",
+    "dropped": [
+      "medical-research-skills:arboreto"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:benchling-integration",
+    "name": "benchling-integration",
+    "dropped": [
+      "medical-research-skills:benchling-integration"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:biopython",
+    "name": "biopython",
+    "dropped": [
+      "medical-research-skills:biopython"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:bioservices",
+    "name": "bioservices",
+    "dropped": [
+      "medical-research-skills:bioservices"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:cellxgene-census",
+    "name": "cellxgene-census",
+    "dropped": [
+      "medical-research-skills:cellxgene-census"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "claude-scientific-writer:citation-management",
+    "name": "citation-management",
+    "dropped": [
+      "claude-scientific-writer:citation-management",
+      "claude-scientific-writer:citation-management",
+      "scientific-agent-skills:citation-management",
+      "medical-research-skills:citation-management"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:clinical-decision-support",
+    "name": "clinical-decision-support",
+    "dropped": [
+      "claude-scientific-writer:clinical-decision-support",
+      "claude-scientific-writer:clinical-decision-support",
+      "claude-scientific-writer:clinical-decision-support",
+      "medical-research-skills:clinical-decision-support"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:clinical-reports",
+    "name": "clinical-reports",
+    "dropped": [
+      "claude-scientific-writer:clinical-reports",
+      "claude-scientific-writer:clinical-reports",
+      "claude-scientific-writer:clinical-reports",
+      "medical-research-skills:clinical-reports"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:cobrapy",
+    "name": "cobrapy",
+    "dropped": [
+      "medical-research-skills:cobrapy"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "medical-research-skills:cover-letter-drafter",
+    "name": "cover-letter-drafter",
+    "dropped": [
+      "medical-research-skills:cover-letter-drafter"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:datamol",
+    "name": "datamol",
+    "dropped": [
+      "medical-research-skills:datamol"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:deeptools",
+    "name": "deeptools",
+    "dropped": [
+      "medical-research-skills:deeptools"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:dnanexus-integration",
+    "name": "dnanexus-integration",
+    "dropped": [
+      "medical-research-skills:dnanexus-integration"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "claude-scientific-writer:docx",
+    "name": "docx",
+    "dropped": [
+      "claude-scientific-writer:docx",
+      "claude-scientific-writer:docx"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:esm",
+    "name": "esm",
+    "dropped": [
+      "medical-research-skills:esm"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:etetoolkit",
+    "name": "etetoolkit",
+    "dropped": [
+      "medical-research-skills:etetoolkit"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:exploratory-data-analysis",
+    "name": "exploratory-data-analysis",
+    "dropped": [
+      "medical-research-skills:exploratory-data-analysis"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:flowio",
+    "name": "flowio",
+    "dropped": [
+      "medical-research-skills:flowio"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:generate-image",
+    "name": "generate-image",
+    "dropped": [
+      "claude-scientific-writer:generate-image",
+      "claude-scientific-writer:generate-image",
+      "claude-scientific-writer:generate-image"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:geniml",
+    "name": "geniml",
+    "dropped": [
+      "medical-research-skills:geniml"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:geopandas",
+    "name": "geopandas",
+    "dropped": [
+      "medical-research-skills:geopandas"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:gget",
+    "name": "gget",
+    "dropped": [
+      "medical-research-skills:gget"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:gtars",
+    "name": "gtars",
+    "dropped": [
+      "medical-research-skills:gtars"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:histolab",
+    "name": "histolab",
+    "dropped": [
+      "medical-research-skills:histolab"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:hypogenic",
+    "name": "hypogenic",
+    "dropped": [
+      "medical-research-skills:hypogenic"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:hypothesis-generation",
+    "name": "hypothesis-generation",
+    "dropped": [
+      "claude-scientific-writer:hypothesis-generation",
+      "claude-scientific-writer:hypothesis-generation",
+      "claude-scientific-writer:hypothesis-generation",
+      "medical-research-skills:hypothesis-generation"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:infographics",
+    "name": "infographics",
+    "dropped": [
+      "claude-scientific-writer:infographics",
+      "claude-scientific-writer:infographics",
+      "claude-scientific-writer:infographics"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:labarchive-integration",
+    "name": "labarchive-integration",
+    "dropped": [
+      "medical-research-skills:labarchive-integration"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:lamindb",
+    "name": "lamindb",
+    "dropped": [
+      "medical-research-skills:lamindb"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "claude-scientific-writer:latex-posters",
+    "name": "latex-posters",
+    "dropped": [
+      "claude-scientific-writer:latex-posters",
+      "claude-scientific-writer:latex-posters",
+      "scientific-agent-skills:latex-posters",
+      "medical-research-skills:latex-posters"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:literature-review",
+    "name": "literature-review",
+    "dropped": [
+      "medical-research-skills:literature-review",
+      "claude-scientific-writer:literature-review",
+      "claude-scientific-writer:literature-review",
+      "claude-scientific-writer:literature-review"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:market-research-reports",
+    "name": "market-research-reports",
+    "dropped": [
+      "claude-scientific-writer:market-research-reports",
+      "claude-scientific-writer:market-research-reports",
+      "claude-scientific-writer:market-research-reports"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:markitdown",
+    "name": "markitdown",
+    "dropped": [
+      "claude-scientific-writer:markitdown",
+      "claude-scientific-writer:markitdown",
+      "claude-scientific-writer:markitdown",
+      "medical-research-skills:markitdown"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:matchms",
+    "name": "matchms",
+    "dropped": [
+      "medical-research-skills:matchms"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:matplotlib",
+    "name": "matplotlib",
+    "dropped": [
+      "medical-research-skills:matplotlib"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:medchem",
+    "name": "medchem",
+    "dropped": [
+      "medical-research-skills:medchem"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:neuropixels-analysis",
+    "name": "neuropixels-analysis",
+    "dropped": [
+      "medical-research-skills:neuropixels-analysis"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:paper-lookup",
+    "name": "paper-lookup",
+    "dropped": [
+      "medical-research-skills:paper-lookup"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:parallel-web",
+    "name": "parallel-web",
+    "dropped": [
+      "claude-scientific-writer:parallel-web",
+      "claude-scientific-writer:parallel-web",
+      "claude-scientific-writer:parallel-web"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "medical-research-skills:pathml",
+    "name": "pathml",
+    "dropped": [
+      "scientific-agent-skills:pathml"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "claude-scientific-writer:pdf",
+    "name": "pdf",
+    "dropped": [
+      "claude-scientific-writer:pdf",
+      "claude-scientific-writer:pdf",
+      "claude-scientific-writer:pdf"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:peer-review",
+    "name": "peer-review",
+    "dropped": [
+      "claude-scientific-writer:peer-review",
+      "claude-scientific-writer:peer-review",
+      "claude-scientific-writer:peer-review",
+      "medical-research-skills:peer-review"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "claude-scientific-writer:pptx",
+    "name": "pptx",
+    "dropped": [
+      "claude-scientific-writer:pptx",
+      "claude-scientific-writer:pptx"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:pptx-posters",
+    "name": "pptx-posters",
+    "dropped": [
+      "claude-scientific-writer:pptx-posters",
+      "claude-scientific-writer:pptx-posters",
+      "claude-scientific-writer:pptx-posters",
+      "medical-research-skills:pptx-posters"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:pydicom",
+    "name": "pydicom",
+    "dropped": [
+      "medical-research-skills:pydicom"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:pyhealth",
+    "name": "pyhealth",
+    "dropped": [
+      "medical-research-skills:pyhealth"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:pysam",
+    "name": "pysam",
+    "dropped": [
+      "medical-research-skills:pysam"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:pytdc",
+    "name": "pytdc",
+    "dropped": [
+      "medical-research-skills:pytdc"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:research-grants",
+    "name": "research-grants",
+    "dropped": [
+      "claude-scientific-writer:research-grants",
+      "claude-scientific-writer:research-grants",
+      "claude-scientific-writer:research-grants",
+      "medical-research-skills:research-grants"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "claude-scientific-writer:research-lookup",
+    "name": "research-lookup",
+    "dropped": [
+      "claude-scientific-writer:research-lookup",
+      "claude-scientific-writer:research-lookup",
+      "scientific-agent-skills:research-lookup"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:rowan",
+    "name": "rowan",
+    "dropped": [
+      "medical-research-skills:rowan"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "medical-research-skills:scanpy",
+    "name": "scanpy",
+    "dropped": [
+      "scientific-agent-skills:scanpy"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:scholar-evaluation",
+    "name": "scholar-evaluation",
+    "dropped": [
+      "claude-scientific-writer:scholar-evaluation",
+      "claude-scientific-writer:scholar-evaluation",
+      "claude-scientific-writer:scholar-evaluation",
+      "medical-research-skills:scholar-evaluation"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "claude-scientific-writer:scientific-critical-thinking",
+    "name": "scientific-critical-thinking",
+    "dropped": [
+      "claude-scientific-writer:scientific-critical-thinking",
+      "claude-scientific-writer:scientific-critical-thinking",
+      "scientific-agent-skills:scientific-critical-thinking",
+      "medical-research-skills:scientific-critical-thinking"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "claude-scientific-writer:scientific-schematics",
+    "name": "scientific-schematics",
+    "dropped": [
+      "claude-scientific-writer:scientific-schematics",
+      "claude-scientific-writer:scientific-schematics",
+      "scientific-agent-skills:scientific-schematics",
+      "medical-research-skills:scientific-schematics"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "claude-scientific-writer:scientific-slides",
+    "name": "scientific-slides",
+    "dropped": [
+      "claude-scientific-writer:scientific-slides",
+      "claude-scientific-writer:scientific-slides",
+      "scientific-agent-skills:scientific-slides"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:scientific-writing",
+    "name": "scientific-writing",
+    "dropped": [
+      "claude-scientific-writer:scientific-writing",
+      "claude-scientific-writer:scientific-writing",
+      "claude-scientific-writer:scientific-writing"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:scikit-bio",
+    "name": "scikit-bio",
+    "dropped": [
+      "medical-research-skills:scikit-bio"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:scikit-survival",
+    "name": "scikit-survival",
+    "dropped": [
+      "medical-research-skills:scikit-survival"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:scvi-tools",
+    "name": "scvi-tools",
+    "dropped": [
+      "medical-research-skills:scvi-tools"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:seaborn",
+    "name": "seaborn",
+    "dropped": [
+      "medical-research-skills:seaborn"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:shap",
+    "name": "shap",
+    "dropped": [
+      "medical-research-skills:shap"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:statistical-analysis",
+    "name": "statistical-analysis",
+    "dropped": [
+      "medical-research-skills:statistical-analysis"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:treatment-plans",
+    "name": "treatment-plans",
+    "dropped": [
+      "claude-scientific-writer:treatment-plans",
+      "claude-scientific-writer:treatment-plans",
+      "claude-scientific-writer:treatment-plans",
+      "medical-research-skills:treatment-plans"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "scientific-agent-skills:venue-templates",
+    "name": "venue-templates",
+    "dropped": [
+      "claude-scientific-writer:venue-templates",
+      "claude-scientific-writer:venue-templates",
+      "claude-scientific-writer:venue-templates",
+      "medical-research-skills:venue-templates"
+    ],
+    "reason": "same_normalized_name"
+  },
+  {
+    "canonical": "claude-scientific-writer:xlsx",
+    "name": "xlsx",
+    "dropped": [
+      "claude-scientific-writer:xlsx",
+      "claude-scientific-writer:xlsx",
+      "claude-scientific-writer:xlsx"
+    ],
+    "reason": "same_normalized_name"
+  }
+]

@@ -1,0 +1,24 @@
+id: journal_of_econometrics
+name: Journal of Econometrics
+short_name: J Econom
+publisher: Elsevier
+formats:
+- latex
+template_hint: elsarticle format with replication archive
+official_url: https://www.sciencedirect.com/journal/journal-of-econometrics/publish/guide-for-authors
+abstract_max_words: 250
+abstract_style: unstructured
+citation_style: author-year
+checklists:
+- causal_identification_audit
+- aea_replication_package
+keywords:
+- econometrics
+- time series
+- forecasting
+- panel data
+- causal inference
+- rdd
+- instrumental variables
+- volatility
+scope: Theoretical and applied econometrics spanning microeconometrics, macro-time-series, and forecasting.

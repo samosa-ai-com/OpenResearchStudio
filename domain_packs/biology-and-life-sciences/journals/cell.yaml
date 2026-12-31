@@ -1,0 +1,25 @@
+id: cell
+name: Cell
+short_name: Cell
+publisher: Cell Press / Elsevier
+formats:
+- latex
+- docx
+template_hint: Cell STAR Methods with Key Resources Table (RRIDs)
+official_url: https://www.cell.com/cell/authors
+abstract_max_words: 150
+abstract_style: unstructured
+citation_style: cell
+checklists:
+- mdar_life_sciences
+- omics_minseqe_miame
+keywords:
+- cell biology
+- molecular biology
+- immunology
+- cancer
+- genetics
+- omics
+- single-cell
+- biochemistry
+scope: High-impact mechanistic discoveries in cell, molecular, developmental, immune, and systems biology.

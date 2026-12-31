@@ -1,0 +1,18 @@
+id: arrive
+title: ARRIVE 2.0
+items:
+- id: arrive_1
+  label: Species, strain, age, sex, and housing details
+  checked: false
+- id: arrive_2
+  label: Sample size rationale & exclusion criteria
+  checked: false
+- id: arrive_3
+  label: Randomization & blinding procedures
+  checked: false
+- id: arrive_4
+  label: Exact statistical tests & effect sizes
+  checked: false
+- id: arrive_5
+  label: Ethics approval (IACUC) statement
+  checked: false

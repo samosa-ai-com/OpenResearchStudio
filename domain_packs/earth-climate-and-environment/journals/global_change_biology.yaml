@@ -1,0 +1,25 @@
+id: global_change_biology
+name: Global Change Biology
+short_name: Glob Chang Biol
+publisher: Wiley
+formats:
+- docx
+- latex
+template_hint: Wiley journal format with Open Research Data Statement
+official_url: https://onlinelibrary.wiley.com/page/journal/13652486/homepage/forauthors.html
+abstract_max_words: 300
+abstract_style: unstructured
+citation_style: author-year
+checklists:
+- geospatial_climate_validation
+- agu_fair_data_software
+keywords:
+- ecology
+- biodiversity
+- carbon cycle
+- agriculture
+- climate change
+- ecosystem
+- forestry
+- soil
+scope: Interactions between biological systems and global environmental change across terrestrial, freshwater, and marine ecosystems.

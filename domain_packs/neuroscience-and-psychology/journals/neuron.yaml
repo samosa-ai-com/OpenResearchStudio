@@ -1,0 +1,25 @@
+id: neuron
+name: Neuron
+short_name: Neuron
+publisher: Cell Press / Elsevier
+formats:
+- latex
+- docx
+template_hint: Cell Press STAR Methods with Key Resources Table
+official_url: https://www.cell.com/neuron/authors
+abstract_max_words: 150
+abstract_style: unstructured
+citation_style: cell
+checklists:
+- cobidas_neuroimaging
+- jars_quant_apa
+keywords:
+- neuroscience
+- neural circuit
+- synaptic
+- behavior
+- optogenetics
+- neuropixels
+- calcium imaging
+- memory
+scope: Cellular, circuit, systems, and translational neuroscience elucidating brain function and disease.

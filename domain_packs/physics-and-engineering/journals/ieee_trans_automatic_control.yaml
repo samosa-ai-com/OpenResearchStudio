@@ -1,0 +1,24 @@
+id: ieee_trans_automatic_control
+name: IEEE Transactions on Automatic Control
+short_name: IEEE TAC
+publisher: IEEE
+formats:
+- latex
+template_hint: IEEEtran two-column journal format with theorem/proof rigor
+official_url: https://ieeecss.org/publication/transactions-automatic-control/information-authors
+abstract_max_words: 200
+abstract_style: unstructured
+citation_style: ieee
+checklists:
+- asme_vv_verification
+- aps_ieee_manuscript_standards
+keywords:
+- control theory
+- dynamical systems
+- stability
+- lyapunov
+- optimal control
+- robotics
+- robustness
+- observer
+scope: Mathematical and applied advances in control theory, dynamical systems, stability, estimation, and robust engineering control.

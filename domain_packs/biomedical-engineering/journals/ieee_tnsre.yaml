@@ -1,0 +1,27 @@
+id: ieee_tnsre
+name: IEEE Transactions on Neural Systems and Rehabilitation Engineering
+short_name: IEEE TNSRE
+publisher: IEEE
+formats:
+- latex
+template_hint: IEEEtran.cls / IEEEtran.bst (double-column)
+official_url: https://journals.ieeeauthorcenter.ieee.org/create-your-ieee-journal-article/authoring-tools-and-templates/
+abstract_max_words: 250
+abstract_style: unstructured
+citation_style: ieee
+checklists:
+- tripod_plus_ai
+- claim
+keywords:
+- rehabilitation
+- biomechanics
+- kinematics
+- movement disorders
+- eeg
+- emg
+- wearable
+- neuroengineering
+- conformal
+- video
+scope: Engineering methods, neural systems, clinical biomechanics, and rehabilitation
+  technologies.

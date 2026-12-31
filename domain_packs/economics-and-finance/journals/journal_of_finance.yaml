@@ -1,0 +1,25 @@
+id: journal_of_finance
+name: The Journal of Finance
+short_name: JF
+publisher: Wiley / AFA
+formats:
+- latex
+- docx
+template_hint: JF style with Internet Appendix and code/data statement
+official_url: https://afajof.org/submission-guidelines/
+abstract_max_words: 100
+abstract_style: unstructured
+citation_style: author-year
+checklists:
+- aea_replication_package
+- causal_identification_audit
+keywords:
+- finance
+- asset pricing
+- corporate finance
+- quantitative finance
+- backtest
+- portfolio
+- factor model
+- market microstructure
+scope: Premier theoretical and empirical research in asset pricing, corporate finance, banking, and quantitative finance.

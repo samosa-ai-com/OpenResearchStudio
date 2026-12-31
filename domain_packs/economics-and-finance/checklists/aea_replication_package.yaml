@@ -1,0 +1,18 @@
+id: aea_replication_package
+title: AEA Data Editor Replication Package Checklist
+items:
+- id: aea_replication_package_1
+  label: README documents data provenance, citations, licensing, runtime, and directory layout
+  checked: false
+- id: aea_replication_package_2
+  label: Single master script regenerates every table and figure deterministically
+  checked: false
+- id: aea_replication_package_3
+  label: Restricted/licensed datasets documented via pull scripts (never redistributed improperly)
+  checked: false
+- id: aea_replication_package_4
+  label: Regression tables show dep-var mean/SD, FE, clustering, exact N, and R^2
+  checked: false
+- id: aea_replication_package_5
+  label: JEL codes assigned and effects interpreted in economic units
+  checked: false

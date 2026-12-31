@@ -1,0 +1,24 @@
+id: ethics_journal
+name: Ethics
+short_name: Ethics
+publisher: University of Chicago Press
+formats:
+- docx
+- latex
+template_hint: Chicago Notes & Bibliography anonymized submission
+official_url: https://www.journals.uchicago.edu/journals/et/instruct
+abstract_max_words: 150
+abstract_style: unstructured
+citation_style: chicago
+checklists:
+- argument_and_ethics_review
+- primary_source_citation_audit
+keywords:
+- ethics
+- moral philosophy
+- political philosophy
+- bioethics
+- justice
+- normative theory
+- ai ethics
+scope: Moral, political, legal, and normative philosophy examining ethics, justice, and practical reason.

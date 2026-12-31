@@ -1,0 +1,26 @@
+id: jcta
+name: Journal of Combinatorial Theory, Series A
+short_name: JCTA
+publisher: Elsevier
+formats:
+- latex
+template_hint: elsarticle AMS-LaTeX format with MSC2020 classification codes
+official_url: https://www.sciencedirect.com/journal/journal-of-combinatorial-theory-series-a/publish/guide-for-authors
+abstract_max_words: 250
+abstract_style: unstructured
+citation_style: numeric
+checklists:
+- math_proof_verification
+- computational_math_repro
+- ams_arxiv_submission
+keywords:
+- combinatorics
+- combinatorial design
+- permutation
+- extremal
+- enumeration
+- matroid
+- coding theory
+- finite geometry
+- algebraic combinatorics
+scope: Combinatorial structures, designs, extremal constructions, permutations, enumeration, and algebraic combinatorics.

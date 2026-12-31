@@ -1,0 +1,116 @@
+# Builds a release when a version tag such as v0.23.0 is pushed.
+#
+# The wheel is tested on Linux, macOS, and Windows, then attached to a DRAFT GitHub release.
+# Nothing reaches users until someone reviews the draft and publishes it.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  UV_LINK_MODE: copy
+
+jobs:
+  build:
+    runs-on: [self-hosted, Linux, X64]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check that the tag matches the package version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="$(uv run --no-project python -c "import re; print(re.search(r'__version__ = \"(.+)\"', open('openresearchstudio/__init__.py').read()).group(1))")"
+          if [ "$TAG" != "v$version" ]; then
+            echo "Tag $TAG does not match version $version in openresearchstudio/__init__.py" >&2
+            exit 1
+          fi
+
+      - name: Build the UI and wheel
+        run: uv run --no-project python scripts/build_release_wheel.py --out-dir release
+
+      - name: Add the installers
+        run: cp scripts/install.sh scripts/install.ps1 release/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: |
+            release/*.whl
+            release/SHA256SUMS
+            release/install.sh
+            release/install.ps1
+          if-no-files-found: error
+
+  verify:
+    needs: build
+    name: verify (${{ matrix.name }})
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        include:
+          - name: linux
+            runs-on: [self-hosted, Linux, X64]
+          - name: macos
+            runs-on: [self-hosted, macOS, ARM64]
+          - name: windows
+            runs-on: [self-hosted, Windows, X64]
+    runs-on: ${{ matrix.runs-on }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: release
+
+      - name: Smoke-test the wheel
+        env:
+          TMP: ${{ runner.temp }}
+          TEMP: ${{ runner.temp }}
+          TMPDIR: ${{ runner.temp }}
+        run: uv run --no-project python scripts/smoke_test_wheel.py --wheel-dir release
+
+  draft-release:
+    needs: verify
+    runs-on: [self-hosted, Linux, X64]
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      # Self-hosted machines keep files between runs, and this job has no checkout to clean them.
+      - name: Remove files from earlier releases
+        run: rm -rf release
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: release
+
+      - name: Create a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" --draft --verify-tag --generate-notes --title "$TAG" release/*

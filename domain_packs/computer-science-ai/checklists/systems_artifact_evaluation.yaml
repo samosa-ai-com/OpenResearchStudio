@@ -1,0 +1,18 @@
+id: systems_artifact_evaluation
+title: Systems & Algorithms Artifact Evaluation
+items:
+- id: systems_artifact_evaluation_1
+  label: Computational model, assumptions, and worst-case vs. expected bounds stated precisely
+  checked: false
+- id: systems_artifact_evaluation_2
+  label: Warmup vs. cold-start cache state, CPU pinning, and hardware specs reported
+  checked: false
+- id: systems_artifact_evaluation_3
+  label: Tail latency (p50/p95/p99), throughput, and memory/peak-RSS reported with variance
+  checked: false
+- id: systems_artifact_evaluation_4
+  label: Differential correctness tests validate optimized code against reference baseline
+  checked: false
+- id: systems_artifact_evaluation_5
+  label: Container/Makefile smoke test and full reproduction script included under src/
+  checked: false

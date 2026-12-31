@@ -1,0 +1,24 @@
+id: acm_csur
+name: ACM Computing Surveys
+short_name: ACM CSUR
+publisher: ACM
+formats:
+- latex
+template_hint: acmart (acmlarge) comprehensive survey template
+official_url: https://dl.acm.org/journal/csur/author-guidelines
+abstract_max_words: 250
+abstract_style: unstructured
+citation_style: acm
+checklists:
+- systems_artifact_evaluation
+- ml_reproducibility_checklist
+keywords:
+- survey
+- tutorial
+- computer science
+- systems
+- algorithms
+- security
+- artificial intelligence
+- taxonomy
+scope: Comprehensive, authoritative survey and tutorial articles unifying computer science, AI, systems, and software engineering topics.

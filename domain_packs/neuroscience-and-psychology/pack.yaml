@@ -1,0 +1,7 @@
+id: neuroscience-and-psychology
+group: health_life
+label: Neuroscience & Psychology
+short_label: Neuro & Psych
+description: Cognitive/systems neuroscience, electrophysiology, neuroimaging (BIDS/NWB), psychometrics, and APA JARS / COBIDAS reporting.
+skill_preset: neuroscience_psych_core
+order: 18

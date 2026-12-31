@@ -1,0 +1,25 @@
+id: jcim
+name: Journal of Chemical Information and Modeling
+short_name: JCIM
+publisher: ACS Publications
+formats:
+- latex
+- docx
+template_hint: achemso JCIM template with Data & Software Availability statement
+official_url: https://researcher-resources.acs.org/publish/author_guidelines?coden=jcisd8
+abstract_max_words: 250
+abstract_style: unstructured
+citation_style: acs
+checklists:
+- comp_chem_dft_repro
+- acs_characterization_si
+keywords:
+- cheminformatics
+- drug discovery
+- qsar
+- docking
+- molecular dynamics
+- rdkit
+- smiles
+- computational chemistry
+scope: Chemical informatics, molecular modeling, machine learning for molecules, docking, and drug discovery benchmarks.

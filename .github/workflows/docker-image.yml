@@ -1,0 +1,34 @@
+# Publishes the Docker image to GitHub's container registry when a release is published.
+name: Docker image
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    runs-on: [self-hosted, Linux, X64]
+    timeout-minutes: 30
+    env:
+      IMAGE: ghcr.io/samosa-ai-com/openresearchstudio
+      TAG: ${{ github.event.release.tag_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+
+      - name: Build and push
+        run: |
+          # Keep the registry sign-in out of the self-hosted machine's own Docker settings.
+          DOCKER_CONFIG="$(mktemp -d)"
+          export DOCKER_CONFIG
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          docker build --tag "$IMAGE:${TAG#v}" --tag "$IMAGE:latest" .
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:${TAG#v}"
+          docker push "$IMAGE:latest"

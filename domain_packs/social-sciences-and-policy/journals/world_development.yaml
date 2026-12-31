@@ -1,0 +1,25 @@
+id: world_development
+name: World Development
+short_name: World Dev
+publisher: Elsevier
+formats:
+- latex
+- docx
+template_hint: elsarticle format with highlights and development policy framing
+official_url: https://www.sciencedirect.com/journal/world-development/publish/guide-for-authors
+abstract_max_words: 250
+abstract_style: unstructured
+citation_style: author-year
+checklists:
+- aapor_survey_disclosure
+- coreq_srqr_qualitative
+keywords:
+- development
+- poverty
+- public policy
+- survey
+- field work
+- mixed methods
+- sustainability
+- governance
+scope: Multidisciplinary empirical and qualitative research on global development, institutions, poverty, and policy.

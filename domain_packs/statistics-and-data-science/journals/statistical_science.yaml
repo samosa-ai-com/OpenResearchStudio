@@ -1,0 +1,24 @@
+id: statistical_science
+name: Statistical Science
+short_name: Stat Sci
+publisher: Institute of Mathematical Statistics
+formats:
+- latex
+template_hint: IMS imsart-sts review/perspective format
+official_url: https://imstat.org/journals-and-publications/statistical-science/statistical-science-instructions-for-authors/
+abstract_max_words: 250
+abstract_style: unstructured
+citation_style: author-year
+checklists:
+- ademp_simulation_checklist
+- bayesian_wambs_checklist
+keywords:
+- survey
+- statistics
+- Bayesian workflow
+- simulation
+- causal inference
+- data science
+- tutorial
+- reproducibility
+scope: Accessible reviews, syntheses, and landmark perspectives uniting statistical theory, computation, and practice.

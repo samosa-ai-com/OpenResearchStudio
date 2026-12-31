@@ -1,0 +1,25 @@
+id: ai_and_society
+name: AI & Society
+short_name: AI Soc
+publisher: Springer
+formats:
+- latex
+- docx
+template_hint: Springer sn-jnl template with author-date citations
+official_url: https://link.springer.com/journal/146/submission-guidelines
+abstract_max_words: 250
+abstract_style: unstructured
+citation_style: author-year
+checklists:
+- argument_and_ethics_review
+- primary_source_citation_audit
+keywords:
+- ai governance
+- ai ethics
+- law
+- regulation
+- human-centered ai
+- philosophy of technology
+- fairness
+- interdisciplinary
+scope: Social, ethical, legal, philosophical, and cultural implications of AI and emerging digital technologies.

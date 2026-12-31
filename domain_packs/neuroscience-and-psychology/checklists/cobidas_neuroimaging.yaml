@@ -1,0 +1,18 @@
+id: cobidas_neuroimaging
+title: COBIDAS Neuroimaging & Electrophysiology Checklist
+items:
+- id: cobidas_neuroimaging_1
+  label: Dataset structured/validated as BIDS (MRI/EEG/MEG) or NWB (spikes/LFP/imaging)
+  checked: false
+- id: cobidas_neuroimaging_2
+  label: Motion/artifact rejection metrics reported and compared across groups
+  checked: false
+- id: cobidas_neuroimaging_3
+  label: ROI/band/window definitions independent of test contrast (zero double-dipping)
+  checked: false
+- id: cobidas_neuroimaging_4
+  label: Full search-space FWE/TFCE/FDR correction and smoothing parameters stated
+  checked: false
+- id: cobidas_neuroimaging_5
+  label: Software versions, coordinate space, and unthresholded map sharing specified
+  checked: false

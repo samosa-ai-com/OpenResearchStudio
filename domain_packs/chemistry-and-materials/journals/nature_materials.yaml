@@ -1,0 +1,25 @@
+id: nature_materials
+name: Nature Materials
+short_name: Nat Mater
+publisher: Nature Portfolio
+formats:
+- latex
+- docx
+template_hint: Nature Portfolio format with characterization SI and Data Availability
+official_url: https://www.nature.com/nmat/submission-guidelines
+abstract_max_words: 200
+abstract_style: unstructured
+citation_style: nature
+checklists:
+- acs_characterization_si
+- comp_chem_dft_repro
+keywords:
+- materials science
+- battery
+- electrochemistry
+- nanomaterials
+- xrd
+- catalysis
+- polymer
+- semiconductor
+scope: Interdisciplinary breakthroughs in the synthesis, structure, properties, and applications of materials.

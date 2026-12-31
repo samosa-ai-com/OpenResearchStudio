@@ -1,0 +1,24 @@
+id: nature
+name: Nature
+short_name: Nature
+publisher: Nature Portfolio
+formats:
+- latex
+- docx
+template_hint: Nature article format with Methods, Reporting Summary, and Data/Code availability
+official_url: https://www.nature.com/nature/for-authors
+abstract_max_words: 200
+abstract_style: unstructured
+citation_style: nature
+checklists:
+- mdar_life_sciences
+- omics_minseqe_miame
+keywords:
+- biology
+- genomics
+- molecular biology
+- structural biology
+- ecology
+- life sciences
+- nature
+scope: Broadly significant breakthroughs across molecular, cellular, evolutionary, and organismal life sciences.

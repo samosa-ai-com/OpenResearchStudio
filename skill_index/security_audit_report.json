@@ -1,0 +1,418 @@
+[
+  {
+    "id": "claude-scientific-writer:literature-review",
+    "source_repo": "claude-scientific-writer",
+    "file_path": "claude-scientific-writer/.claude/skills/literature-review/SKILL.md",
+    "status": "quarantined",
+    "findings": [
+      {
+        "severity": "high",
+        "rule": "pipe_to_shell_curl",
+        "file": "SKILL.md",
+        "snippet": "curl -fsSL https://parallel.ai/install.sh | bash"
+      }
+    ]
+  },
+  {
+    "id": "claude-scientific-writer:scientific-slides",
+    "source_repo": "claude-scientific-writer",
+    "file_path": "bundled_skills/claude-scientific-writer/scientific-slides/SKILL.md",
+    "status": "patched",
+    "findings": [
+      {
+        "severity": "warn",
+        "rule": "sudo_usage",
+        "file": "references/visual_review_workflow.md",
+        "snippet": "sudo apt-get install imagemagick"
+      }
+    ]
+  },
+  {
+    "id": "claude-scientific-writer:literature-review",
+    "source_repo": "claude-scientific-writer",
+    "file_path": "claude-scientific-writer/scientific_writer/.claude/skills/literature-review/SKILL.md",
+    "status": "quarantined",
+    "findings": [
+      {
+        "severity": "high",
+        "rule": "pipe_to_shell_curl",
+        "file": "SKILL.md",
+        "snippet": "curl -fsSL https://parallel.ai/install.sh | bash"
+      }
+    ]
+  },
+  {
+    "id": "claude-scientific-writer:scientific-slides",
+    "source_repo": "claude-scientific-writer",
+    "file_path": "bundled_skills/claude-scientific-writer/scientific-slides/SKILL.md",
+    "status": "patched",
+    "findings": [
+      {
+        "severity": "warn",
+        "rule": "sudo_usage",
+        "file": "references/visual_review_workflow.md",
+        "snippet": "sudo apt-get install imagemagick"
+      }
+    ]
+  },
+  {
+    "id": "claude-scientific-writer:literature-review",
+    "source_repo": "claude-scientific-writer",
+    "file_path": "claude-scientific-writer/skills/literature-review/SKILL.md",
+    "status": "quarantined",
+    "findings": [
+      {
+        "severity": "high",
+        "rule": "pipe_to_shell_curl",
+        "file": "SKILL.md",
+        "snippet": "curl -fsSL https://parallel.ai/install.sh | bash"
+      }
+    ]
+  },
+  {
+    "id": "claude-scientific-writer:scientific-slides",
+    "source_repo": "claude-scientific-writer",
+    "file_path": "bundled_skills/claude-scientific-writer/scientific-slides/SKILL.md",
+    "status": "patched",
+    "findings": [
+      {
+        "severity": "warn",
+        "rule": "sudo_usage",
+        "file": "references/visual_review_workflow.md",
+        "snippet": "sudo apt-get install imagemagick"
+      }
+    ]
+  },
+  {
+    "id": "scientific-agent-skills:adaptyv",
+    "source_repo": "scientific-agent-skills",
+    "file_path": "scientific-agent-skills/skills/adaptyv/SKILL.md",
+    "status": "patched",
+    "findings": [
+      {
+        "severity": "warn",
+        "rule": "commercial_ordering_or_billing",
+        "file": "SKILL.md",
+        "snippet": "Create-time REST flags `skip_draft` and `auto_accept_quote` enable automation;"
+      },
+      {
+        "severity": "warn",
+        "rule": "commercial_ordering_or_billing",
+        "file": "SKILL.md",
+        "snippet": "`auto_accept_quote` implies `skip_draft` and requires full pricing. They can commit"
+      },
+      {
+        "severity": "warn",
+        "rule": "commercial_ordering_or_billing",
+        "file": "SKILL.md",
+        "snippet": "the batch to laboratory processing and billing, so use them only within the"
+      },
+      {
+        "severity": "warn",
+        "rule": "commercial_ordering_or_billing",
+        "file": "SKILL.md",
+        "snippet": "not expose `auto_accept_quote`, `webhook_secret`, or the payment selector; use the"
+      },
+      {
+        "severity": "warn",
+        "rule": "commercial_ordering_or_billing",
+        "file": "references/api-endpoints.md",
+        "snippet": "| `auto_accept_quote` | Boolean, default false; implies `skip_draft`, requires full pricing |"
+      },
+      {
+        "severity": "warn",
+        "rule": "commercial_ordering_or_billing",
+        "file": "references/api-endpoints.md",
+        "snippet": "`auto_accept_quote` and a machine payment method the response is instead"
+      },
+      {
+        "severity": "warn",
+        "rule": "commercial_ordering_or_billing",
+        "file": "references/api-endpoints.md",
+        "snippet": "its response map. `auto_accept_quote` prose also describes legacy draft-invoice"
+      }
+    ]
+  },
+  {
+    "id": "scientific-agent-skills:fictiv",
+    "source_repo": "scientific-agent-skills",
+    "file_path": "bundled_skills/scientific-agent-skills/fictiv/SKILL.md",
+    "status": "patched",
+    "findings": [
+      {
+        "severity": "warn",
+        "rule": "commercial_ordering_or_billing",
+        "file": "SKILL.md",
+        "snippet": "| `references/checkout-and-payment.md` | Anything involving address, shipping, tax, card, PO or **placing the order** |"
+      },
+      {
+        "severity": "warn",
+        "rule": "commercial_ordering_or_billing",
+        "file": "SKILL.md",
+        "snippet": "2. **Never type payment card numbers, CVCs, bank details or passwords**, even if the user pastes them. Use a saved card; otherwise use a pas"
+      },
+      {
+        "severity": "warn",
+        "rule": "commercial_ordering_or_billing",
+        "file": "SKILL.md",
+        "snippet": "| \"Order / buy / pay for it\" | Everything above, then checkout-and-payment.md, with the approval gate before Place order |"
+      },
+      {
+        "severity": "warn",
+        "rule": "commercial_ordering_or_billing",
+        "file": "SKILL.md",
+        "snippet": "- Go through the **approval gate** (checkout-and-payment.md \u00a72), then click **Place order**."
+      },
+      {
+        "severity": "warn",
+        "rule": "commercial_ordering_or_billing",
+        "file": "SKILL.md",
+        "snippet": "- Go through the **approval gate** (checkout-and-payment.md \u00a72), then click **Place order**."
+      },
+      {
+        "severity": "warn",
+        "rule": "commercial_ordering_or_billing",
+        "file": "references/checkout-and-payment.md",
+        "snippet": "6. **Place order** is enabled only when address, shipping and payment are set. Click it **only after the approval gate**. Then wait for the "
+      },
+      {
+        "severity": "warn",
+        "rule": "commercial_ordering_or_billing",
+        "file": "references/orders-library-teams.md",
+        "snippet": "- **Payment methods:** saved cards (via Stripe) and \"Add new card\". The user enters the card; see checkout-and-payment.md \u00a74."
+      },
+      {
+        "severity": "warn",
+        "rule": "commercial_ordering_or_billing",
+        "file": "references/ui-map.md",
+        "snippet": "- **Pay with credit card:** \"Your saved cards\" list and **Add new card**. Add new card opens a modal with **Card | Google Pay** tabs, Card n"
+      },
+      {
+        "severity": "warn",
+        "rule": "commercial_ordering_or_billing",
+        "file": "references/ui-map.md",
+        "snippet": "- **Summary** (right): \"Edit quote\" link, Part production, Shipping, Tax, **Order total**, **Place order** (disabled until address, shipping"
+      }
+    ]
+  },
+  {
+    "id": "scientific-agent-skills:ginkgo-cloud-lab",
+    "source_repo": "scientific-agent-skills",
+    "file_path": "bundled_skills/scientific-agent-skills/ginkgo-cloud-lab/SKILL.md",
+    "status": "patched",
+    "findings": [
+      {
+        "severity": "warn",
+        "rule": "commercial_ordering_or_billing",
+        "file": "SKILL.md",
+        "snippet": "description: Guides protocol selection, input preparation, pricing checks, and browser ordering on Ginkgo Bioworks Cloud Lab (cloud.ginkgo.b"
+      }
+    ]
+  },
+  {
+    "id": "scientific-agent-skills:liteparse",
+    "source_repo": "scientific-agent-skills",
+    "file_path": "bundled_skills/scientific-agent-skills/liteparse/SKILL.md",
+    "status": "patched",
+    "findings": [
+      {
+        "severity": "warn",
+        "rule": "sudo_usage",
+        "file": "references/ocr_and_formats.md",
+        "snippet": "sudo apt-get install libreoffice"
+      }
+    ]
+  },
+  {
+    "id": "scientific-agent-skills:paperclip",
+    "source_repo": "scientific-agent-skills",
+    "file_path": "scientific-agent-skills/skills/paperclip/SKILL.md",
+    "status": "quarantined",
+    "findings": [
+      {
+        "severity": "high",
+        "rule": "pipe_to_shell_curl",
+        "file": "references/installation.md",
+        "snippet": "curl -fsSL https://paperclip.gxl.ai/install.sh | bash"
+      }
+    ]
+  },
+  {
+    "id": "scientific-agent-skills:pathml",
+    "source_repo": "scientific-agent-skills",
+    "file_path": "scientific-agent-skills/skills/pathml/SKILL.md",
+    "status": "patched",
+    "findings": [
+      {
+        "severity": "warn",
+        "rule": "sudo_usage",
+        "file": "SKILL.md",
+        "snippet": "sudo apt-get install openslide-tools gcc g++ libblas-dev liblapack-dev openjdk-17-jdk"
+      }
+    ]
+  },
+  {
+    "id": "scientific-agent-skills:pi-agent",
+    "source_repo": "scientific-agent-skills",
+    "file_path": "scientific-agent-skills/skills/pi-agent/SKILL.md",
+    "status": "quarantined",
+    "findings": [
+      {
+        "severity": "high",
+        "rule": "pipe_to_shell_curl",
+        "file": "references/overview.md",
+        "snippet": "curl -fsSL https://pi.dev/install.sh | sh"
+      }
+    ]
+  },
+  {
+    "id": "scientific-agent-skills:scanpy",
+    "source_repo": "scientific-agent-skills",
+    "file_path": "scientific-agent-skills/skills/scanpy/SKILL.md",
+    "status": "patched",
+    "findings": [
+      {
+        "severity": "warn",
+        "rule": "sudo_usage",
+        "file": "references/r_interop.md",
+        "snippet": "sudo apt-get update"
+      },
+      {
+        "severity": "warn",
+        "rule": "sudo_usage",
+        "file": "references/r_interop.md",
+        "snippet": "sudo apt-get install -y \\"
+      }
+    ]
+  },
+  {
+    "id": "scientific-agent-skills:scientific-slides",
+    "source_repo": "scientific-agent-skills",
+    "file_path": "scientific-agent-skills/skills/scientific-slides/SKILL.md",
+    "status": "patched",
+    "findings": [
+      {
+        "severity": "warn",
+        "rule": "sudo_usage",
+        "file": "references/visual_review_workflow.md",
+        "snippet": "sudo apt-get install imagemagick"
+      }
+    ]
+  },
+  {
+    "id": "medical-research-skills:paper-2-web",
+    "source_repo": "medical-research-skills",
+    "file_path": "bundled_skills/medical-research-skills/paper-2-web/SKILL.md",
+    "status": "patched",
+    "findings": [
+      {
+        "severity": "warn",
+        "rule": "sudo_usage",
+        "file": "references/installation.md",
+        "snippet": "sudo apt-get install libreoffice poppler-utils"
+      }
+    ]
+  },
+  {
+    "id": "medical-research-skills:referral-letter-generator",
+    "source_repo": "medical-research-skills",
+    "file_path": "bundled_skills/medical-research-skills/referral-letter-generator/SKILL.md",
+    "status": "patched",
+    "findings": [
+      {
+        "severity": "warn",
+        "rule": "os_system_call",
+        "file": "scripts/main.py",
+        "snippet": "os.system(f\"{sys.executable} -m pip install reportlab -q\")"
+      },
+      {
+        "severity": "warn",
+        "rule": "os_system_call",
+        "file": "scripts/main.py",
+        "snippet": "os.system(f\"{sys.executable} -m pip install python-docx -q\")"
+      }
+    ]
+  },
+  {
+    "id": "medical-research-skills:lamindb",
+    "source_repo": "medical-research-skills",
+    "file_path": "medical-research-skills/scientific-skills/Data Analysis/lamindb/SKILL.md",
+    "status": "patched",
+    "findings": [
+      {
+        "severity": "warn",
+        "rule": "sudo_usage",
+        "file": "references/setup-deployment.md",
+        "snippet": "sudo chmod 755 /shared/cache/lamindb"
+      },
+      {
+        "severity": "warn",
+        "rule": "sudo_usage",
+        "file": "references/setup-deployment.md",
+        "snippet": "sudo chown -R shared-user:shared-group /shared/cache/lamindb"
+      }
+    ]
+  },
+  {
+    "id": "medical-research-skills:venue-templates",
+    "source_repo": "medical-research-skills",
+    "file_path": "medical-research-skills/scientific-skills/Evidence Insight/venue-templates/SKILL.md",
+    "status": "patched",
+    "findings": [
+      {
+        "severity": "warn",
+        "rule": "sudo_usage",
+        "file": "scripts/validate_format.py",
+        "snippet": "print(\"   Linux: sudo apt-get install poppler-utils\")"
+      }
+    ]
+  },
+  {
+    "id": "medical-research-skills:academic-poster-generator",
+    "source_repo": "medical-research-skills",
+    "file_path": "bundled_skills/medical-research-skills/academic-poster-generator/SKILL.md",
+    "status": "patched",
+    "findings": [
+      {
+        "severity": "warn",
+        "rule": "subprocess_shell_true",
+        "file": "scripts/review_poster.py",
+        "snippet": "result = subprocess.run(\n                command,\n                capture_output=True,\n                text=True,\n                timeout=30"
+      }
+    ]
+  },
+  {
+    "id": "medical-research-skills:markitdown",
+    "source_repo": "medical-research-skills",
+    "file_path": "medical-research-skills/scientific-skills/Other/markitdown/SKILL.md",
+    "status": "patched",
+    "findings": [
+      {
+        "severity": "warn",
+        "rule": "sudo_usage",
+        "file": "references/file_formats.md",
+        "snippet": "sudo apt-get install tesseract-ocr"
+      }
+    ]
+  },
+  {
+    "id": "medical-research-skills:ppt-master",
+    "source_repo": "medical-research-skills",
+    "file_path": "bundled_skills/medical-research-skills/ppt-master/SKILL.md",
+    "status": "patched",
+    "findings": [
+      {
+        "severity": "warn",
+        "rule": "sudo_usage",
+        "file": "scripts/docs/conversion.md",
+        "snippet": "# Ubuntu:  sudo apt install pandoc"
+      },
+      {
+        "severity": "warn",
+        "rule": "sudo_usage",
+        "file": "scripts/source_to_md/doc_to_md.py",
+        "snippet": "print(\"   Ubuntu:  sudo apt install pandoc\")"
+      }
+    ]
+  }
+]

@@ -1,0 +1,24 @@
+id: movement_disorders
+name: Movement Disorders
+short_name: Mov Disord
+publisher: Wiley / MDS
+formats:
+- docx
+template_hint: Word manuscript; optional video supplement
+official_url: https://movementdisorders.onlinelibrary.wiley.com/hub/journal/15318257/homepage/forauthors.html
+abstract_max_words: 250
+abstract_style: structured
+citation_style: ama
+checklists:
+- strobe
+- tripod_plus_ai
+keywords:
+- movement disorders
+- dystonia
+- parkinson
+- tremor
+- gait
+- video
+- rating scale
+- kinematics
+scope: Clinical and quantitative research in movement disorders.

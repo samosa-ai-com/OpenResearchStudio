@@ -1,0 +1,23 @@
+id: biometrika
+name: Biometrika
+short_name: Biometrika
+publisher: Oxford University Press
+formats:
+- latex
+template_hint: biometrika.cls LaTeX template with concise theoretical exposition
+official_url: https://academic.oup.com/biomet/pages/General_Instructions
+abstract_max_words: 200
+abstract_style: unstructured
+citation_style: author-year
+checklists:
+- ademp_simulation_checklist
+- bayesian_wambs_checklist
+keywords:
+- statistics
+- likelihood
+- survival analysis
+- causal inference
+- biostatistics
+- experimental design
+- asymptotic
+scope: Rigorous methodological and theoretical statistics inspired by biological, medical, and scientific problems.

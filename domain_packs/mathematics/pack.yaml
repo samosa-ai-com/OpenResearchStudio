@@ -1,0 +1,7 @@
+id: mathematics
+group: math_computing
+label: Mathematics & Computational Theory
+short_label: Mathematics
+description: Pure and applied mathematics, combinatorics, formal verification (Lean/Coq), symbolic computation, numerical bounds, and AMS LaTeX exposition.
+skill_preset: mathematics_core
+order: 20

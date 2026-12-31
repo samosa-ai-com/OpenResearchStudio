@@ -1,0 +1,18 @@
+id: aps_ieee_manuscript_standards
+title: APS / IEEE Physics & Engineering Standards
+items:
+- id: aps_ieee_manuscript_standards_1
+  label: Consistent upright SI units, italic scalars, and defined symbol list across text/equations
+  checked: false
+- id: aps_ieee_manuscript_standards_2
+  label: All plots include units on axes, colorblind-safe palettes, error bars, and scaling references
+  checked: false
+- id: aps_ieee_manuscript_standards_3
+  label: Experimental apparatus or numerical solver details allow independent replication
+  checked: false
+- id: aps_ieee_manuscript_standards_4
+  label: Limiting cases, actuator/physical bounds, and validity regimes explicitly disclosed
+  checked: false
+- id: aps_ieee_manuscript_standards_5
+  label: Data and code availability statement covers raw traces, calibration logs, and scripts
+  checked: false

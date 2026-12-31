@@ -1,0 +1,7 @@
+id: physics-and-engineering
+group: physical_earth
+label: Physics & Applied Engineering
+short_label: Physics & Eng
+description: Dimensional scaling, PDE/ODE verification and validation, metrology uncertainty budgets, physical modeling, control, and APS/IEEE standards.
+skill_preset: physics_engineering_core
+order: 40

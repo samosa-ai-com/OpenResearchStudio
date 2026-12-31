@@ -1,0 +1,25 @@
+id: siam_j_discrete_math
+name: SIAM Journal on Discrete Mathematics
+short_name: SIDMA
+publisher: SIAM
+formats:
+- latex
+template_hint: SIAM siamart macro class with MSC2020 codes and keyword block
+official_url: https://www.siam.org/publications/siam-journals/siam-journal-on-discrete-mathematics/instructions-for-authors/
+abstract_max_words: 250
+abstract_style: unstructured
+citation_style: numeric
+checklists:
+- math_proof_verification
+- computational_math_repro
+- ams_arxiv_submission
+keywords:
+- discrete mathematics
+- graph theory
+- combinatorics
+- optimization
+- permutation
+- extremal
+- algorithms
+- coding theory
+scope: Pure and applied discrete mathematics including graph theory, combinatorics, designs, coding theory, and discrete optimization.

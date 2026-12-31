@@ -1,0 +1,25 @@
+id: nature_neuroscience
+name: Nature Neuroscience
+short_name: Nat Neurosci
+publisher: Nature Portfolio
+formats:
+- latex
+- docx
+template_hint: Nature Portfolio article with Reporting Summary and Source Data
+official_url: https://www.nature.com/neuro/submission-guidelines
+abstract_max_words: 150
+abstract_style: unstructured
+citation_style: nature
+checklists:
+- cobidas_neuroimaging
+- jars_quant_apa
+keywords:
+- neuroscience
+- electrophysiology
+- neuroimaging
+- fmri
+- cognitive
+- neural circuit
+- behavior
+- spike
+scope: Multidisciplinary discoveries across molecular, cellular, systems, cognitive, and computational neuroscience.

@@ -1,0 +1,25 @@
+id: mathematics_of_computation
+name: Mathematics of Computation
+short_name: Math Comp
+publisher: American Mathematical Society
+formats:
+- latex
+template_hint: AMS mcom-l template with MSC2020 codes and reproducibility links
+official_url: https://www.ams.org/publications/journals/journalsframework/mcom
+abstract_max_words: 250
+abstract_style: unstructured
+citation_style: ams
+checklists:
+- math_proof_verification
+- computational_math_repro
+- ams_arxiv_submission
+keywords:
+- numerical analysis
+- computation
+- finite element
+- spectral method
+- error bound
+- computer algebra
+- computational number theory
+- convergence
+scope: Rigorous numerical analysis, error estimates, computational algebra, discrete computation, and verified algorithms.

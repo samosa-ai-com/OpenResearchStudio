@@ -1,0 +1,21 @@
+id: strobe
+title: STROBE
+items:
+- id: strobe_1
+  label: Study design named in title or abstract
+  checked: false
+- id: strobe_2
+  label: Setting, eligibility, and cohort flow reported
+  checked: false
+- id: strobe_3
+  label: Confounders and bias mitigation documented
+  checked: false
+- id: strobe_4
+  label: Full sample size & missingness reported
+  checked: false
+- id: strobe_5
+  label: Unadjusted and adjusted estimates with 95% CIs
+  checked: false
+- id: strobe_6
+  label: Generalizability & limitations discussed
+  checked: false

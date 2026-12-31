@@ -1,0 +1,24 @@
+id: cvpr
+name: CVPR (IEEE/CVF Conference on Computer Vision and Pattern Recognition)
+short_name: CVPR
+publisher: IEEE/CVF
+formats:
+- latex
+template_hint: CVPR two-column author kit (8 pages main text)
+official_url: https://cvpr.thecvf.com/Conferences/2025/AuthorGuidelines
+abstract_max_words: 250
+abstract_style: unstructured
+citation_style: ieee
+checklists:
+- ml_reproducibility_checklist
+- neurips_paper_checklist
+keywords:
+- computer vision
+- pattern recognition
+- segmentation
+- detection
+- pose estimation
+- 3d vision
+- multimodal
+- video
+scope: Computer vision, visual representation learning, 3D reconstruction, video analysis, pose estimation, and multimodal perception.

@@ -1,0 +1,18 @@
+id: prisma_2020
+title: PRISMA 2020
+items:
+- id: prisma_2020_1
+  label: Databases searched, dates & exact queries
+  checked: false
+- id: prisma_2020_2
+  label: Inclusion/exclusion criteria & screening protocol
+  checked: false
+- id: prisma_2020_3
+  label: PRISMA flow counts (identified/screened/included)
+  checked: false
+- id: prisma_2020_4
+  label: Risk-of-bias assessment
+  checked: false
+- id: prisma_2020_5
+  label: Synthesis & heterogeneity assessment
+  checked: false

@@ -1,0 +1,24 @@
+id: math_proof_verification
+title: Mathematical Proof Verification Checklist
+items:
+- id: math_proof_verification_1
+  label: Every theorem, lemma, and corollary states explicit domains, quantifiers, and hypotheses
+  checked: false
+- id: math_proof_verification_2
+  label: External citations checked against exact hypotheses invoked (including edge cases)
+  checked: false
+- id: math_proof_verification_3
+  label: Boundary/degenerate cases checked (empty, trivial, n=0/1/2, char 2, singular limits)
+  checked: false
+- id: math_proof_verification_4
+  label: All limit, integral, sum, and derivative interchanges cite justifying theorems
+  checked: false
+- id: math_proof_verification_5
+  label: Every WLOG / symmetry reduction proves hypotheses and conclusions are preserved
+  checked: false
+- id: math_proof_verification_6
+  label: Zero unverified handwaving ("clearly"/"obviously") or open TODO lemmas in final claims
+  checked: false
+- id: math_proof_verification_7
+  label: Independent adversarial referee audit saved under reviews/ with zero blocking errors
+  checked: false

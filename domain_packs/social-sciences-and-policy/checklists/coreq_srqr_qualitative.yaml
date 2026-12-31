@@ -1,0 +1,18 @@
+id: coreq_srqr_qualitative
+title: COREQ / SRQR Qualitative & Mixed-Methods Checklist
+items:
+- id: coreq_srqr_qualitative_1
+  label: Sampling strategy, saturation criteria, and refusals/dropouts documented
+  checked: false
+- id: coreq_srqr_qualitative_2
+  label: Researcher reflexivity/positionality and participant pseudonymization disclosed
+  checked: false
+- id: coreq_srqr_qualitative_3
+  label: Versioned codebook with definitions, rules, and exemplar quotes maintained
+  checked: false
+- id: coreq_srqr_qualitative_4
+  label: Inter-coder reliability (kappa/alpha) or audit trail & negative cases reported
+  checked: false
+- id: coreq_srqr_qualitative_5
+  label: Mixed-methods integration shows where qual and quant evidence converge or diverge
+  checked: false

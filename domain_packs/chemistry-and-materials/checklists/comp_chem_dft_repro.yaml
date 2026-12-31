@@ -1,0 +1,18 @@
+id: comp_chem_dft_repro
+title: Computational Chemistry, DFT & Cheminformatics Reproducibility
+items:
+- id: comp_chem_dft_repro_1
+  label: Software version, functional, basis set/ECP, dispersion, solvation, and spin state logged
+  checked: false
+- id: comp_chem_dft_repro_2
+  label: Vibrational frequency check confirms minima (0 imag) or TS (1 imag + IRC)
+  checked: false
+- id: comp_chem_dft_repro_3
+  label: k-point, cutoff, basis, and MD equilibration convergence verified quantitatively
+  checked: false
+- id: comp_chem_dft_repro_4
+  label: SMILES standardized/deduplicated and evaluated on scaffold/cluster/temporal splits
+  checked: false
+- id: comp_chem_dft_repro_5
+  label: Optimized XYZ/CIF/PDB structures and full input files archived in SI
+  checked: false

@@ -1,0 +1,27 @@
+id: npj_digital_medicine
+name: npj Digital Medicine
+short_name: npj Digit Med
+publisher: Nature Portfolio
+formats:
+- latex
+- docx
+template_hint: npj single-column template with Data/Code availability
+official_url: https://www.nature.com/npjdigitalmed/submission-guidelines
+abstract_max_words: 250
+abstract_style: unstructured
+citation_style: nature
+checklists:
+- tripod_plus_ai
+- decide_ai
+- consort_ai
+keywords:
+- digital medicine
+- clinical ai
+- deployment
+- validation
+- fairness
+- calibration
+- video
+- wearable
+- sleep
+scope: Digital health and clinical AI with external validation and deployment rigor.

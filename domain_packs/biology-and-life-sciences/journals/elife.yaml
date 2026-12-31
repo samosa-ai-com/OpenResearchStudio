@@ -1,0 +1,25 @@
+id: elife
+name: eLife
+short_name: eLife
+publisher: eLife Sciences Publications
+formats:
+- latex
+- docx
+template_hint: eLife transparent peer-review preprint format with Key Resources Table
+official_url: https://reviewer.elifesciences.org/author-guide
+abstract_max_words: 150
+abstract_style: unstructured
+citation_style: author-year
+checklists:
+- mdar_life_sciences
+- omics_minseqe_miame
+keywords:
+- biology
+- open science
+- genetics
+- microbiology
+- neuroscience
+- cell biology
+- ecology
+- evolution
+scope: Open-access life-sciences publishing emphasizing transparent review, source data, and rigorous replication.

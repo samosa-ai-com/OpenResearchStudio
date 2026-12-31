@@ -1,0 +1,25 @@
+id: nature_human_behaviour
+name: Nature Human Behaviour
+short_name: Nat Hum Behav
+publisher: Nature Portfolio
+formats:
+- latex
+- docx
+template_hint: Nature Portfolio Article with Reporting Summary and Data/Code Availability
+official_url: https://www.nature.com/nathumbehav/submission-guidelines
+abstract_max_words: 150
+abstract_style: unstructured
+citation_style: nature
+checklists:
+- argument_and_ethics_review
+- primary_source_citation_audit
+keywords:
+- interdisciplinary
+- human behaviour
+- ethics
+- social science
+- history
+- cognition
+- law
+- ai governance
+scope: Cross-disciplinary research illuminating human behavior across the social, behavioral, biological, and humanities sciences.

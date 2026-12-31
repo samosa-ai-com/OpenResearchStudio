@@ -1,0 +1,24 @@
+id: iclr
+name: ICLR (International Conference on Learning Representations)
+short_name: ICLR
+publisher: OpenReview / ICLR
+formats:
+- latex
+template_hint: iclr2025_conference.sty 10-page main text with Reproducibility Statement
+official_url: https://iclr.cc/Conferences/2025/CallForPapers
+abstract_max_words: 250
+abstract_style: unstructured
+citation_style: author-year
+checklists:
+- neurips_paper_checklist
+- ml_reproducibility_checklist
+keywords:
+- representation learning
+- deep learning
+- transformer
+- llm
+- generative model
+- self-supervised
+- graph neural network
+- evaluation
+scope: Open-reviewed representation learning spanning language, vision, audio, graphs, scientific ML, and mechanistic interpretability.

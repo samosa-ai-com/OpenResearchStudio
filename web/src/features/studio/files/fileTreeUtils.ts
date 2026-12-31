@@ -1,0 +1,760 @@
+import katex from "katex";
+
+export interface FileEntry {
+  path: string;
+  size: number;
+  mtime?: string;
+  is_symlink: boolean;
+  ext: string;
+}
+
+export interface DirEntry {
+  path: string;
+}
+
+export type FileKind =
+  | "markdown"
+  | "html"
+  | "latex"
+  | "bibtex"
+  | "code"
+  | "json"
+  | "yaml"
+  | "csv"
+  | "image"
+  | "pdf"
+  | "zip"
+  | "binary"
+  | "text";
+
+export type SortMode = "name" | "modified" | "size";
+
+export interface CommentStats {
+  total: number;
+  open: number;
+  stale: number;
+}
+
+export interface FolderNode {
+  type: "folder";
+  name: string;
+  path: string;
+  depth: number;
+  children: TreeNode[];
+  fileCount: number;
+  openCommentCount: number;
+  staleCommentCount: number;
+}
+
+export interface FileNode {
+  type: "file";
+  name: string;
+  path: string;
+  depth: number;
+  entry: FileEntry;
+  kind: FileKind;
+  openCommentCount: number;
+  staleCommentCount: number;
+}
+
+export type TreeNode = FolderNode | FileNode;
+
+const BUILD_EXT_SUFFIXES = [
+  ".aux",
+  ".bbl",
+  ".blg",
+  ".log",
+  ".out",
+  ".fls",
+  ".fdb_latexmk",
+  ".synctex.gz",
+  ".toc",
+  ".lof",
+  ".lot",
+  ".nav",
+  ".snm",
+];
+
+const IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".svg", ".webp", ".gif", ".bmp"]);
+const CODE_EXTS = new Set([
+  ".py",
+  ".ts",
+  ".tsx",
+  ".js",
+  ".jsx",
+  ".mjs",
+  ".cjs",
+  ".sh",
+  ".bash",
+  ".r",
+  ".m",
+  ".sql",
+  ".css",
+  ".xml",
+  ".toml",
+  ".ini",
+  ".cfg",
+]);
+const BINARY_EXTS = new Set([
+  ".gz",
+  ".tar",
+  ".tgz",
+  ".bz2",
+  ".xz",
+  ".7z",
+  ".mp4",
+  ".mov",
+  ".avi",
+  ".wav",
+  ".mp3",
+  ".edf",
+  ".bdf",
+  ".fif",
+  ".h5",
+  ".hdf5",
+  ".pt",
+  ".pth",
+  ".ckpt",
+  ".pkl",
+  ".pickle",
+  ".npy",
+  ".npz",
+  ".parquet",
+  ".xlsx",
+  ".xls",
+  ".docx",
+  ".doc",
+  ".pptx",
+  ".ppt",
+  ".pyc",
+]);
+
+export function getBaseName(path: string): string {
+  const idx = path.lastIndexOf("/");
+  return idx === -1 ? path : path.slice(idx + 1);
+}
+
+export function getParentDir(path: string): string {
+  const idx = path.lastIndexOf("/");
+  return idx === -1 ? "" : path.slice(0, idx);
+}
+
+export function getExt(path: string): string {
+  const base = getBaseName(path);
+  const idx = base.lastIndexOf(".");
+  if (idx <= 0) return "";
+  return base.slice(idx).toLowerCase();
+}
+
+export function isBuildOrHiddenFile(path: string): boolean {
+  const base = getBaseName(path).toLowerCase();
+  if (base.startsWith(".")) return true;
+  if (BUILD_EXT_SUFFIXES.some((s) => base.endsWith(s))) return true;
+  return false;
+}
+
+export function classifyFile(path: string, ext?: string): FileKind {
+  const base = getBaseName(path).toLowerCase();
+  const e = (ext ?? getExt(path)).toLowerCase();
+  if (e === ".md" || e === ".mdx" || e === ".markdown") return "markdown";
+  if (e === ".html" || e === ".htm") return "html";
+  if (e === ".tex" || e === ".cls" || e === ".sty") return "latex";
+  if (e === ".bib") return "bibtex";
+  if (e === ".json" || e === ".jsonl") return "json";
+  if (e === ".yaml" || e === ".yml") return "yaml";
+  if (e === ".csv" || e === ".tsv" || e === ".data") return "csv";
+  if (IMAGE_EXTS.has(e)) return "image";
+  if (e === ".pdf") return "pdf";
+  if (e === ".zip") return "zip";
+  if (CODE_EXTS.has(e) || base === "makefile" || base === "dockerfile") return "code";
+  if (BINARY_EXTS.has(e)) return "binary";
+  return "text";
+}
+
+export function fileKindLabel(kind: FileKind): string {
+  switch (kind) {
+    case "markdown":
+      return "Markdown";
+    case "html":
+      return "HTML Brief";
+    case "latex":
+      return "LaTeX";
+    case "bibtex":
+      return "BibTeX";
+    case "code":
+      return "Code";
+    case "json":
+      return "JSON";
+    case "yaml":
+      return "YAML";
+    case "csv":
+      return "Tabular";
+    case "image":
+      return "Image";
+    case "pdf":
+      return "PDF";
+    case "zip":
+      return "ZIP Archive";
+    case "binary":
+      return "Binary";
+    default:
+      return "Text";
+  }
+}
+
+export function buildFileTree(
+  files: FileEntry[],
+  directories: DirEntry[],
+  commentStatsByPath: Record<string, CommentStats>,
+  options: { showHidden: boolean; sortMode: SortMode }
+): { nodes: TreeNode[]; hiddenCount: number; visibleFileCount: number; folderPaths: string[] } {
+  const { showHidden, sortMode } = options;
+
+  interface MutableFolder {
+    name: string;
+    path: string;
+    subfolders: Map<string, MutableFolder>;
+    files: FileEntry[];
+  }
+
+  const root: MutableFolder = { name: "", path: "", subfolders: new Map(), files: [] };
+
+  const ensureFolder = (folderPath: string): MutableFolder => {
+    if (!folderPath) return root;
+    const parts = folderPath.split("/").filter(Boolean);
+    let curr = root;
+    let acc = "";
+    for (const part of parts) {
+      acc = acc ? `${acc}/${part}` : part;
+      let next = curr.subfolders.get(part);
+      if (!next) {
+        next = { name: part, path: acc, subfolders: new Map(), files: [] };
+        curr.subfolders.set(part, next);
+      }
+      curr = next;
+    }
+    return curr;
+  };
+
+  for (const dir of directories) {
+    const clean = dir.path.replace(/^\/+|\/+$/g, "");
+    if (!clean) continue;
+    if (!showHidden && clean.split("/").some((seg) => seg.startsWith("."))) continue;
+    ensureFolder(clean);
+  }
+
+  let hiddenCount = 0;
+  let visibleFileCount = 0;
+
+  for (const f of files) {
+    const clean = f.path.replace(/^\/+/, "");
+    const parts = clean.split("/");
+    const hasHiddenSegment = parts.slice(0, -1).some((seg) => seg.startsWith("."));
+    const hidden = hasHiddenSegment || isBuildOrHiddenFile(clean);
+    if (hidden) {
+      hiddenCount += 1;
+      if (!showHidden) continue;
+    }
+    visibleFileCount += 1;
+    const parent = ensureFolder(getParentDir(clean));
+    parent.files.push({ ...f, path: clean });
+  }
+
+  const folderPaths: string[] = [];
+
+  const compareFiles = (a: FileEntry, b: FileEntry): number => {
+    if (sortMode === "size") {
+      if (b.size !== a.size) return b.size - a.size;
+    } else if (sortMode === "modified") {
+      const am = a.mtime ?? "";
+      const bm = b.mtime ?? "";
+      if (bm !== am) return bm.localeCompare(am);
+    }
+    return getBaseName(a.path).localeCompare(getBaseName(b.path), undefined, {
+      sensitivity: "base",
+      numeric: true,
+    });
+  };
+
+  const finalize = (folder: MutableFolder, depth: number): TreeNode[] => {
+    const dirNodes: FolderNode[] = [];
+    const sortedDirs = Array.from(folder.subfolders.values()).sort((a, b) =>
+      a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true })
+    );
+    for (const sf of sortedDirs) {
+      folderPaths.push(sf.path);
+      const children = finalize(sf, depth + 1);
+      let fileCount = 0;
+      let openCommentCount = 0;
+      let staleCommentCount = 0;
+      for (const ch of children) {
+        if (ch.type === "folder") {
+          fileCount += ch.fileCount;
+          openCommentCount += ch.openCommentCount;
+          staleCommentCount += ch.staleCommentCount;
+        } else {
+          fileCount += 1;
+          openCommentCount += ch.openCommentCount;
+          staleCommentCount += ch.staleCommentCount;
+        }
+      }
+      dirNodes.push({
+        type: "folder",
+        name: sf.name,
+        path: sf.path,
+        depth,
+        children,
+        fileCount,
+        openCommentCount,
+        staleCommentCount,
+      });
+    }
+
+    const fileNodes: FileNode[] = folder.files.sort(compareFiles).map((entry) => {
+      const st = commentStatsByPath[entry.path];
+      return {
+        type: "file",
+        name: getBaseName(entry.path),
+        path: entry.path,
+        depth,
+        entry,
+        kind: classifyFile(entry.path, entry.ext),
+        openCommentCount: st?.open ?? 0,
+        staleCommentCount: st?.stale ?? 0,
+      };
+    });
+
+    return [...dirNodes, ...fileNodes];
+  };
+
+  return {
+    nodes: finalize(root, 0),
+    hiddenCount,
+    visibleFileCount,
+    folderPaths,
+  };
+}
+
+export function filterFileTree(
+  nodes: TreeNode[],
+  query: string
+): { nodes: TreeNode[]; expandedPaths: Set<string> } {
+  const q = query.trim().toLowerCase();
+  if (!q) return { nodes, expandedPaths: new Set() };
+  const expandedPaths = new Set<string>();
+
+  const walk = (list: TreeNode[]): TreeNode[] => {
+    const out: TreeNode[] = [];
+    for (const node of list) {
+      if (node.type === "file") {
+        if (node.path.toLowerCase().includes(q) || node.name.toLowerCase().includes(q)) {
+          out.push(node);
+        }
+      } else {
+        const folderMatches = node.name.toLowerCase().includes(q) || node.path.toLowerCase().includes(q);
+        const filteredChildren = walk(node.children);
+        if (filteredChildren.length > 0) {
+          expandedPaths.add(node.path);
+          out.push({ ...node, children: filteredChildren });
+        } else if (folderMatches) {
+          expandedPaths.add(node.path);
+          out.push(node);
+        }
+      }
+    }
+    return out;
+  };
+
+  return { nodes: walk(nodes), expandedPaths };
+}
+
+export function flattenVisibleNodes(
+  nodes: TreeNode[],
+  expanded: Set<string>
+): TreeNode[] {
+  const out: TreeNode[] = [];
+  const walk = (list: TreeNode[]) => {
+    for (const node of list) {
+      out.push(node);
+      if (node.type === "folder" && expanded.has(node.path)) {
+        walk(node.children);
+      }
+    }
+  };
+  walk(nodes);
+  return out;
+}
+
+export function pickInitialFile(files: FileEntry[]): string {
+  if (files.length === 0) return "";
+  const preferred = [
+    "notes/00_brief.md",
+    "HANDOFF.md",
+    "AGENTS.md",
+    "manuscript/main.tex",
+    "README.md",
+  ];
+  for (const p of preferred) {
+    if (files.some((f) => f.path === p)) return p;
+  }
+  const firstMd = files.find((f) => !isBuildOrHiddenFile(f.path) && f.ext === ".md");
+  if (firstMd) return firstMd.path;
+  const firstVisible = files.find((f) => !isBuildOrHiddenFile(f.path));
+  return firstVisible?.path ?? files[0].path;
+}
+
+export function parseCsv(
+  text: string,
+  maxRows = 300
+): { headers: string[]; rows: string[][]; totalRows: number; delimiter: string } {
+  const lines = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  if (!lines.trim()) return { headers: [], rows: [], totalRows: 0, delimiter: "," };
+
+  const firstLine = lines.split("\n", 1)[0] ?? "";
+  const tabCount = (firstLine.match(/\t/g) ?? []).length;
+  const commaCount = (firstLine.match(/,/g) ?? []).length;
+  const delimiter = tabCount > commaCount ? "\t" : ",";
+
+  const parsed: string[][] = [];
+  let row: string[] = [];
+  let field = "";
+  let inQuotes = false;
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const ch = lines[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (lines[i + 1] === '"') {
+          field += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === delimiter) {
+      row.push(field);
+      field = "";
+    } else if (ch === "\n") {
+      row.push(field);
+      if (row.length > 1 || row[0] !== "") parsed.push(row);
+      row = [];
+      field = "";
+    } else {
+      field += ch;
+    }
+  }
+  if (field.length > 0 || row.length > 0) {
+    row.push(field);
+    if (row.length > 1 || row[0] !== "") parsed.push(row);
+  }
+
+  const headers = parsed[0] ?? [];
+  const dataRows = parsed.slice(1);
+  return {
+    headers,
+    rows: dataRows.slice(0, maxRows),
+    totalRows: dataRows.length,
+    delimiter,
+  };
+}
+
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+export interface MarkdownRenderOptions {
+  projectSlug?: string;
+  filePath?: string;
+}
+
+function encodeBase64Utf8(raw: string): string {
+  const bytes = new TextEncoder().encode(raw);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 1) {
+    bin += String.fromCharCode(bytes[i]);
+  }
+  return btoa(bin);
+}
+
+/**
+ * Resolve a relative Markdown image path against `fromFilePath` within a
+ * project workspace. Returns null for absolute URLs, unsafe schemes, or paths
+ * that traverse above the project root.
+ */
+export function resolveRelativeProjectPath(
+  fromFilePath: string,
+  relTarget: string
+): string | null {
+  const stripped = relTarget.trim().split(/[?#]/)[0] ?? "";
+  if (!stripped) return null;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(stripped)) return null;
+  if (stripped.startsWith("/") || stripped.startsWith("//") || stripped.includes("\\")) {
+    return null;
+  }
+  const baseDir = getParentDir(fromFilePath);
+  const parts = baseDir ? baseDir.split("/").filter(Boolean) : [];
+  for (const seg of stripped.split("/")) {
+    if (!seg || seg === ".") continue;
+    if (seg === "..") {
+      if (parts.length === 0) return null;
+      parts.pop();
+    } else {
+      parts.push(seg);
+    }
+  }
+  return parts.length > 0 ? parts.join("/") : null;
+}
+
+function renderKatexSafe(expr: string, displayMode: boolean): string {
+  try {
+    return katex.renderToString(expr.trim(), {
+      displayMode,
+      throwOnError: false,
+      trust: false,
+      strict: "ignore",
+    });
+  } catch {
+    return `<code>${escapeHtml(expr)}</code>`;
+  }
+}
+
+function renderInline(raw: string, opts?: MarkdownRenderOptions): string {
+  const tokens: string[] = [];
+  const stash = (html: string) => {
+    const idx = tokens.length;
+    tokens.push(html);
+    return `\u0000TOK${idx}\u0000`;
+  };
+
+  // 1. Protect inline code spans before escaping / math / emphasis
+  let working = raw.replace(/`([^`]+)`/g, (_m, code: string) => stash(`<code>${escapeHtml(code)}</code>`));
+
+  // 2. Protect escaped literal dollar signs (\$)
+  working = working.replace(/\\\$/g, () => stash("$"));
+
+  // 3. Inline LaTeX math $...$ (non-whitespace inner edges, not currency like "$5 and $10")
+  working = working.replace(
+    /(^|[^\\A-Za-z0-9])\$([^\s$](?:[^$\n]*?[^\s$])?)\$(?![0-9A-Za-z])/g,
+    (_m, prefix: string, expr: string) => `${prefix}${stash(renderKatexSafe(expr, false))}`
+  );
+
+  // 4. Markdown images ![alt](src) — external http(s) or safe project-relative paths
+  working = working.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_m, alt: string, src: string) => {
+    const safeAlt = escapeHtml(alt);
+    if (/^https?:\/\//i.test(src)) {
+      return stash(
+        `<img class="ors-md-img" src="${escapeHtml(src)}" alt="${safeAlt}" loading="lazy" />`
+      );
+    }
+    if (opts?.projectSlug) {
+      const resolved = resolveRelativeProjectPath(opts.filePath ?? "", src);
+      if (resolved) {
+        const url = `/api/v1/studio/projects/${encodeURIComponent(opts.projectSlug)}/file-raw?path=${encodeURIComponent(resolved)}`;
+        return stash(
+          `<img class="ors-md-img" src="${escapeHtml(url)}" alt="${safeAlt}" loading="lazy" />`
+        );
+      }
+    }
+    return stash(safeAlt ? `[image: ${safeAlt}]` : "[image]");
+  });
+
+  let s = escapeHtml(working);
+  // Safe http/https links only
+  s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_m, label: string, url: string) => {
+    return `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+  });
+  s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  s = s.replace(/__([^_]+)__/g, "<strong>$1</strong>");
+  s = s.replace(/~~([^~]+)~~/g, "<del>$1</del>");
+  s = s.replace(/\*([^*]+)\*/g, "<em>$1</em>");
+  s = s.replace(/(^|\s)_([^_]+)_(?=\s|$|[.,;:!?])/g, "$1<em>$2</em>");
+  s = s.replace(/\u0000TOK(\d+)\u0000/g, (_m, idxStr: string) => tokens[Number(idxStr)] ?? "");
+  return s;
+}
+
+function splitTableRow(line: string): string[] {
+  return line
+    .trim()
+    .replace(/^\|/, "")
+    .replace(/\|$/, "")
+    .split("|")
+    .map((c) => c.trim());
+}
+
+export function renderMarkdownHtml(md: string, opts?: MarkdownRenderOptions): string {
+  const lines = md.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
+  const out: string[] = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const line = lines[i];
+
+    // Fenced code block (including Mermaid diagrams)
+    if (/^```/.test(line.trim())) {
+      const lang = line.trim().slice(3).trim();
+      const rawLines: string[] = [];
+      i += 1;
+      while (i < lines.length && !/^```/.test(lines[i].trim())) {
+        rawLines.push(lines[i]);
+        i += 1;
+      }
+      i += 1;
+      const rawContent = rawLines.join("\n");
+      if (lang.toLowerCase() === "mermaid") {
+        const b64 = encodeBase64Utf8(rawContent);
+        out.push(
+          `<div class="ors-mermaid" data-mermaid-b64="${b64}" data-mermaid-raw="${escapeHtml(rawContent)}"><pre class="ors-mermaid-fallback"><code>${escapeHtml(rawContent)}</code></pre></div>`
+        );
+      } else {
+        const cls = lang ? ` class="language-${escapeHtml(lang)}"` : "";
+        out.push(`<pre><code${cls}>${escapeHtml(rawContent)}</code></pre>`);
+      }
+      continue;
+    }
+
+    // Display math block ($$ ... $$ single-line or multi-line)
+    if (/^\s*\$\$/.test(line)) {
+      const trimmed = line.trim();
+      const singleLineMatch = /^\$\$(.+?)\$\$\s*$/.exec(trimmed);
+      if (singleLineMatch) {
+        out.push(`<div class="ors-math-display">${renderKatexSafe(singleLineMatch[1], true)}</div>`);
+        i += 1;
+        continue;
+      }
+      const mathLines: string[] = [];
+      const firstRest = trimmed.slice(2).trim();
+      if (firstRest) mathLines.push(firstRest);
+      i += 1;
+      while (i < lines.length && !/\$\$\s*$/.test(lines[i].trim())) {
+        mathLines.push(lines[i]);
+        i += 1;
+      }
+      if (i < lines.length) {
+        const endText = lines[i].trim().replace(/\$\$\s*$/, "").trim();
+        if (endText) mathLines.push(endText);
+        i += 1;
+      }
+      out.push(`<div class="ors-math-display">${renderKatexSafe(mathLines.join("\n"), true)}</div>`);
+      continue;
+    }
+
+    if (!line.trim()) {
+      i += 1;
+      continue;
+    }
+
+    // Horizontal rule
+    if (/^(\*{3,}|-{3,}|_{3,})\s*$/.test(line.trim())) {
+      out.push("<hr />");
+      i += 1;
+      continue;
+    }
+
+    // Headings
+    const hm = /^(#{1,6})\s+(.*)$/.exec(line);
+    if (hm) {
+      const level = hm[1].length;
+      out.push(`<h${level}>${renderInline(hm[2], opts)}</h${level}>`);
+      i += 1;
+      continue;
+    }
+
+    // Blockquote / GitHub-style Callout
+    if (/^>\s?/.test(line)) {
+      const buf: string[] = [];
+      while (i < lines.length && /^>\s?/.test(lines[i])) {
+        buf.push(lines[i].replace(/^>\s?/, ""));
+        i += 1;
+      }
+      const calloutMatch = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*(.*)$/i.exec(
+        (buf[0] ?? "").trim()
+      );
+      if (calloutMatch) {
+        const kind = calloutMatch[1].toLowerCase();
+        const label = calloutMatch[1].toUpperCase();
+        const rest = [calloutMatch[2].trim(), ...buf.slice(1)].filter((l, idx) => idx > 0 || l);
+        out.push(
+          `<div class="ors-callout ors-callout-${kind}"><div class="ors-callout-title">${label}</div><div class="ors-callout-body">${renderMarkdownHtml(rest.join("\n"), opts)}</div></div>`
+        );
+      } else {
+        out.push(`<blockquote>${renderMarkdownHtml(buf.join("\n"), opts)}</blockquote>`);
+      }
+      continue;
+    }
+
+    // Table
+    if (
+      line.includes("|") &&
+      i + 1 < lines.length &&
+      /^\s*\|?[\s:-]+\|[\s|:-]+\|?\s*$/.test(lines[i + 1])
+    ) {
+      const headers = splitTableRow(line);
+      i += 2;
+      const bodyRows: string[][] = [];
+      while (i < lines.length && lines[i].includes("|") && lines[i].trim() !== "") {
+        bodyRows.push(splitTableRow(lines[i]));
+        i += 1;
+      }
+      const thead = `<thead><tr>${headers.map((h) => `<th>${renderInline(h, opts)}</th>`).join("")}</tr></thead>`;
+      const tbody = `<tbody>${bodyRows
+        .map((r) => `<tr>${headers.map((_, ci) => `<td>${renderInline(r[ci] ?? "", opts)}</td>`).join("")}</tr>`)
+        .join("")}</tbody>`;
+      out.push(`<div class="ors-table-wrap"><table>${thead}${tbody}</table></div>`);
+      continue;
+    }
+
+    // Unordered / task list
+    if (/^\s*[-*+]\s+/.test(line)) {
+      const items: string[] = [];
+      while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) {
+        const text = lines[i].replace(/^\s*[-*+]\s+/, "");
+        const task = /^\[([ xX])\]\s+(.*)$/.exec(text);
+        if (task) {
+          const checked = task[1].toLowerCase() === "x";
+          items.push(
+            `<li class="ors-task"><input type="checkbox" disabled ${checked ? "checked" : ""} /><span>${renderInline(task[2], opts)}</span></li>`
+          );
+        } else {
+          items.push(`<li>${renderInline(text, opts)}</li>`);
+        }
+        i += 1;
+      }
+      out.push(`<ul>${items.join("")}</ul>`);
+      continue;
+    }
+
+    // Ordered list
+    if (/^\s*\d+\.\s+/.test(line)) {
+      const items: string[] = [];
+      while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
+        items.push(`<li>${renderInline(lines[i].replace(/^\s*\d+\.\s+/, ""), opts)}</li>`);
+        i += 1;
+      }
+      out.push(`<ol>${items.join("")}</ol>`);
+      continue;
+    }
+
+    // Paragraph
+    const pbuf: string[] = [];
+    while (
+      i < lines.length &&
+      lines[i].trim() !== "" &&
+      !/^(#{1,6}\s|```|\s*\$\$|>\s?|\s*[-*+]\s|\s*\d+\.\s|(\*{3,}|-{3,}|_{3,})\s*$)/.test(lines[i])
+    ) {
+      pbuf.push(renderInline(lines[i], opts));
+      i += 1;
+    }
+    out.push(`<p>${pbuf.join("<br />")}</p>`);
+  }
+
+  return out.join("\n");
+}

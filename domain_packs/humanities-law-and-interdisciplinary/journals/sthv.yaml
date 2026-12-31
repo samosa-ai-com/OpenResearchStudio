@@ -1,0 +1,24 @@
+id: sthv
+name: Science, Technology, & Human Values
+short_name: ST&HV
+publisher: SAGE / 4S
+formats:
+- docx
+- latex
+template_hint: Chicago author-date style with qualitative/archival provenance notes
+official_url: https://journals.sagepub.com/author-instructions/STH
+abstract_max_words: 200
+abstract_style: unstructured
+citation_style: chicago
+checklists:
+- primary_source_citation_audit
+- argument_and_ethics_review
+keywords:
+- sts
+- science studies
+- technology governance
+- ai ethics
+- history of science
+- law
+- sociology of science
+scope: Interdisciplinary scholarship on science, technology, society, ethics, regulation, and knowledge production.

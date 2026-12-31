@@ -1,0 +1,7 @@
+id: social-sciences-and-policy
+group: social_humanities
+label: Social Sciences & Public Policy
+short_label: Social & Policy
+description: Sociology, political science, education, survey design & weighting, qualitative/mixed methods, and COREQ/SRQR/AAPOR reporting.
+skill_preset: social_policy_core
+order: 70

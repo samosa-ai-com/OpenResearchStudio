@@ -1,0 +1,15 @@
+id: claim
+title: CLAIM
+items:
+- id: claim_1
+  label: Imaging/video acquisition protocol & hardware reported
+  checked: false
+- id: claim_2
+  label: De-identification/privacy method documented
+  checked: false
+- id: claim_3
+  label: Ground-truth annotation & inter-rater reliability
+  checked: false
+- id: claim_4
+  label: External/grouped validation & failure cases
+  checked: false

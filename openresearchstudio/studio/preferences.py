@@ -1,0 +1,245 @@
+"""Persistent Studio preferences backed by `studio_preferences` SQLite table."""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime
+from typing import Any
+
+import aiosqlite
+
+DEFAULT_ENABLED_DOMAIN_PACKS: tuple[str, ...] = (
+    "biomedical-engineering",
+    "mathematics",
+    "computer-science-ai",
+)
+
+# Cross-domain curated OpenResearchStudio skills that stay active regardless of field toggles
+UNIVERSAL_ORS_SKILL_IDS: tuple[str, ...] = (
+    "ors:author-voice-and-minimal-edit",
+    "ors:baseline-comparison-and-replication",
+    "ors:comprehensive-literature-review",
+    "ors:dataset-independent-verification",
+    "ors:journal-template-migration",
+    "ors:method-and-parameter-justification",
+    "ors:visual-research-briefs",
+)
+
+DEFAULT_STUDIO_PREFERENCES: dict[str, Any] = {
+    "active_model_preset": "byok",
+    "preset_base_urls": {},
+    "include_non_english_skills": False,
+    "default_domain_pack": "biomedical-engineering",
+    "enabled_domain_packs": list(DEFAULT_ENABLED_DOMAIN_PACKS),
+    "fields_onboarding_completed": False,
+    "default_mcps_seeded": False,
+    "allow_remote_job_exec": False,
+    "allowed_data_roots": [],
+}
+
+ALLOWED_PREFERENCE_KEYS = frozenset(DEFAULT_STUDIO_PREFERENCES.keys())
+
+
+def _utc_now_iso() -> str:
+    return datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+async def get_studio_preferences(conn: aiosqlite.Connection) -> dict[str, Any]:
+    """Return merged Studio preferences with defaults for unset keys."""
+    prefs: dict[str, Any] = {
+        "active_model_preset": DEFAULT_STUDIO_PREFERENCES["active_model_preset"],
+        "preset_base_urls": {},
+        "include_non_english_skills": DEFAULT_STUDIO_PREFERENCES["include_non_english_skills"],
+        "default_domain_pack": DEFAULT_STUDIO_PREFERENCES["default_domain_pack"],
+        "enabled_domain_packs": list(DEFAULT_ENABLED_DOMAIN_PACKS),
+        "fields_onboarding_completed": DEFAULT_STUDIO_PREFERENCES["fields_onboarding_completed"],
+        "default_mcps_seeded": DEFAULT_STUDIO_PREFERENCES["default_mcps_seeded"],
+        "allow_remote_job_exec": DEFAULT_STUDIO_PREFERENCES["allow_remote_job_exec"],
+        "allowed_data_roots": [],
+    }
+    cur = await conn.execute("SELECT key, value_json FROM studio_preferences")
+    try:
+        rows = await cur.fetchall()
+    finally:
+        await cur.close()
+    for row in rows:
+        key = str(row["key"])
+        if key not in ALLOWED_PREFERENCE_KEYS:
+            continue
+        try:
+            prefs[key] = json.loads(row["value_json"])
+        except json.JSONDecodeError:
+            continue
+    if not isinstance(prefs["preset_base_urls"], dict):
+        prefs["preset_base_urls"] = {}
+    prefs["include_non_english_skills"] = bool(prefs["include_non_english_skills"])
+    prefs["fields_onboarding_completed"] = bool(prefs["fields_onboarding_completed"])
+    prefs["default_mcps_seeded"] = bool(prefs["default_mcps_seeded"])
+    prefs["allow_remote_job_exec"] = bool(prefs["allow_remote_job_exec"])
+    if not isinstance(prefs["enabled_domain_packs"], list):
+        prefs["enabled_domain_packs"] = list(DEFAULT_ENABLED_DOMAIN_PACKS)
+    else:
+        seen_dp: set[str] = set()
+        clean_dp: list[str] = []
+        for item in prefs["enabled_domain_packs"]:
+            if not isinstance(item, str):
+                continue
+            pid = item.strip()
+            if not pid or pid.lower() in {"general", "all", "auto", "*"} or pid in seen_dp:
+                continue
+            seen_dp.add(pid)
+            clean_dp.append(pid)
+        prefs["enabled_domain_packs"] = clean_dp
+    if not isinstance(prefs["allowed_data_roots"], list):
+        prefs["allowed_data_roots"] = []
+    else:
+        prefs["allowed_data_roots"] = [
+            str(p).strip() for p in prefs["allowed_data_roots"] if isinstance(p, str) and p.strip()
+        ]
+    return prefs
+
+
+async def update_studio_preferences(
+    conn: aiosqlite.Connection,
+    updates: dict[str, Any],
+) -> dict[str, Any]:
+    """Validate and persist updates to `studio_preferences`.
+
+    When `include_non_english_skills` changes, immediately updates `skills.enabled`
+    for all non-English skills that do not have an explicit row in `skill_preferences`.
+    """
+    unknown = set(updates.keys()) - ALLOWED_PREFERENCE_KEYS
+    if unknown:
+        raise ValueError(f"Unsupported studio preference keys: {sorted(unknown)}")
+
+    now = _utc_now_iso()
+    non_english_changed: bool | None = None
+    enabled_packs_changed: list[str] | None = None
+
+    for key, val in updates.items():
+        if key == "active_model_preset":
+            if not isinstance(val, str) or not val.strip():
+                raise ValueError("active_model_preset must be a non-empty string")
+            clean_val: Any = val.strip()
+        elif key == "default_domain_pack":
+            if not isinstance(val, str) or not val.strip():
+                raise ValueError("default_domain_pack must be a non-empty string")
+            clean_val = val.strip()
+        elif key == "enabled_domain_packs":
+            if not isinstance(val, list) or not all(isinstance(item, str) for item in val):
+                raise ValueError("enabled_domain_packs must be a list of domain pack ID strings")
+            seen_dp: set[str] = set()
+            clean_dp: list[str] = []
+            for item in val:
+                pid = item.strip()
+                if not pid or pid.lower() in {"general", "all", "auto", "*"} or pid in seen_dp:
+                    continue
+                seen_dp.add(pid)
+                clean_dp.append(pid)
+            clean_val = clean_dp
+            enabled_packs_changed = clean_dp
+        elif key == "fields_onboarding_completed":
+            if not isinstance(val, bool):
+                raise ValueError("fields_onboarding_completed must be a boolean")
+            clean_val = val
+        elif key == "include_non_english_skills":
+            if not isinstance(val, bool):
+                raise ValueError("include_non_english_skills must be a boolean")
+            clean_val = val
+            non_english_changed = val
+        elif key == "default_mcps_seeded":
+            if not isinstance(val, bool):
+                raise ValueError("default_mcps_seeded must be a boolean")
+            clean_val = val
+        elif key == "allow_remote_job_exec":
+            if not isinstance(val, bool):
+                raise ValueError("allow_remote_job_exec must be a boolean")
+            clean_val = val
+        elif key == "allowed_data_roots":
+            if not isinstance(val, list) or not all(isinstance(item, str) for item in val):
+                raise ValueError("allowed_data_roots must be a list of directory path strings")
+            clean_val = [item.strip() for item in val if item.strip()]
+        elif key == "preset_base_urls":
+            if not isinstance(val, dict):
+                raise ValueError("preset_base_urls must be an object mapping preset_id -> base_url")
+            clean_map: dict[str, str] = {}
+            for pk, pv in val.items():
+                if not isinstance(pk, str) or not isinstance(pv, str):
+                    raise ValueError("preset_base_urls entries must be string -> string")
+                clean_map[pk.strip()] = pv.strip()
+            clean_val = clean_map
+        else:
+            continue
+
+        await conn.execute(
+            """
+            INSERT INTO studio_preferences (key, value_json, updated_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT(key) DO UPDATE SET
+                value_json = excluded.value_json,
+                updated_at = excluded.updated_at
+            """,
+            (key, json.dumps(clean_val), now),
+        )
+
+    if enabled_packs_changed is not None:
+        cur_p = await conn.execute("SELECT value_json FROM studio_preferences WHERE key = 'include_non_english_skills'")
+        p_row = await cur_p.fetchone()
+        await cur_p.close()
+        include_non_en = bool(json.loads(p_row["value_json"])) if p_row else False
+
+        uni_ph = ",".join("?" for _ in UNIVERSAL_ORS_SKILL_IDS)
+        lang_sql = "" if include_non_en else "AND language = 'en'"
+        if enabled_packs_changed:
+            en_ph = ",".join("?" for _ in enabled_packs_changed)
+            # Enable skills in newly active packs (unless quarantined or explicitly overridden)
+            await conn.execute(
+                f"""
+                UPDATE skills
+                SET enabled = 1, updated_at = ?
+                WHERE domain IN ({en_ph})
+                  AND audit_status != 'quarantined'
+                  AND origin NOT IN ('lab_overlay', 'project_overlay')
+                  AND id NOT IN (SELECT skill_id FROM skill_preferences)
+                  {lang_sql}
+                """,
+                [now, *enabled_packs_changed],
+            )
+            # Disable subject-pack skills NOT in enabled_domain_packs
+            await conn.execute(
+                f"""
+                UPDATE skills
+                SET enabled = 0, updated_at = ?
+                WHERE domain NOT IN ({en_ph}, 'general', 'lab', 'project')
+                  AND origin NOT IN ('lab_overlay', 'project_overlay')
+                  AND id NOT IN ({uni_ph})
+                  AND id NOT IN (SELECT skill_id FROM skill_preferences)
+                """,
+                [now, *enabled_packs_changed, *UNIVERSAL_ORS_SKILL_IDS],
+            )
+        else:
+            await conn.execute(
+                f"""
+                UPDATE skills
+                SET enabled = 0, updated_at = ?
+                WHERE domain NOT IN ('general', 'lab', 'project')
+                  AND origin NOT IN ('lab_overlay', 'project_overlay')
+                  AND id NOT IN ({uni_ph})
+                  AND id NOT IN (SELECT skill_id FROM skill_preferences)
+                """,
+                [now, *UNIVERSAL_ORS_SKILL_IDS],
+            )
+
+    if non_english_changed is not None:
+        await conn.execute(
+            """
+            UPDATE skills
+            SET enabled = ?, updated_at = ?
+            WHERE language != 'en'
+              AND id NOT IN (SELECT skill_id FROM skill_preferences)
+            """,
+            (1 if non_english_changed else 0, now),
+        )
+
+    await conn.commit()
+    return await get_studio_preferences(conn)

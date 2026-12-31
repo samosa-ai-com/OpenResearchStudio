@@ -1,0 +1,18 @@
+id: geospatial_climate_validation
+title: Geospatial & Climate Model Validation Checklist
+items:
+- id: geospatial_climate_validation_1
+  label: CRS/EPSG, vertical datum, UTC time zone, and calendar conventions aligned
+  checked: false
+- id: geospatial_climate_validation_2
+  label: Spatial block or leave-one-region/station-out CV used (no random spatial leakage)
+  checked: false
+- id: geospatial_climate_validation_3
+  label: Gridded metrics area-weighted and evaluated on anomalies vs. stated baseline period
+  checked: false
+- id: geospatial_climate_validation_4
+  label: Trend tests adjust for serial/spatial autocorrelation (HAC or effective df)
+  checked: false
+- id: geospatial_climate_validation_5
+  label: Internal variability, model spread, and scenario uncertainty separated cleanly
+  checked: false

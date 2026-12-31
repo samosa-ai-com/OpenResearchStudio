@@ -1,0 +1,24 @@
+id: neurips_paper_checklist
+title: NeurIPS-Style Paper Checklist
+items:
+- id: neurips_paper_checklist_1
+  label: Main claims accurately reflect scope, assumptions, and experimental results
+  checked: false
+- id: neurips_paper_checklist_2
+  label: Dedicated Limitations section discusses failure regimes and assumptions
+  checked: false
+- id: neurips_paper_checklist_3
+  label: Theoretical assumptions and full proofs verified (main text or appendix)
+  checked: false
+- id: neurips_paper_checklist_4
+  label: Error bars, multi-seed variance, and statistical significance reported for key tables
+  checked: false
+- id: neurips_paper_checklist_5
+  label: Total compute budget, hardware model, and hyperparameter search effort disclosed
+  checked: false
+- id: neurips_paper_checklist_6
+  label: Code, configs, seeds, and exact data-split instructions documented for reproducibility
+  checked: false
+- id: neurips_paper_checklist_7
+  label: Broader impacts, dataset licenses, and anonymization compliance verified
+  checked: false

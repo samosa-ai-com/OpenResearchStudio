@@ -1,0 +1,24 @@
+id: review_of_educational_research
+name: Review of Educational Research
+short_name: Rev Educ Res
+publisher: SAGE / AERA
+formats:
+- docx
+- latex
+template_hint: APA 7th format for integrative reviews and meta-analyses
+official_url: https://journals.sagepub.com/author-instructions/RER
+abstract_max_words: 150
+abstract_style: unstructured
+citation_style: apa
+checklists:
+- coreq_srqr_qualitative
+- aapor_survey_disclosure
+keywords:
+- education
+- pedagogy
+- learning
+- curriculum
+- meta-analysis
+- mixed methods
+- educational policy
+scope: Comprehensive integrative reviews, syntheses, and meta-analyses across education and learning sciences.

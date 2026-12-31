@@ -1,0 +1,18 @@
+id: argument_and_ethics_review
+title: Conceptual Argument, Governance & Ethics Checklist
+items:
+- id: argument_and_ethics_review_1
+  label: Key contested terms defined consistently up front without equivocation or anachronism
+  checked: false
+- id: argument_and_ethics_review_2
+  label: Thesis premises mapped explicitly separating descriptive claims from normative claims
+  checked: false
+- id: argument_and_ethics_review_3
+  label: Strongest rival positions steel-manned with substantive objections and replies
+  checked: false
+- id: argument_and_ethics_review_4
+  label: Scope limits, interpretive caveats, and AI/translation assistance disclosures stated
+  checked: false
+- id: argument_and_ethics_review_5
+  label: Legal reform proposals (lex ferenda) separated from existing law (lex lata)
+  checked: false

@@ -1,0 +1,1623 @@
+import { useEffect, useMemo, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  Download,
+  ExternalLink,
+  FileArchive,
+  ShieldAlert,
+  Upload,
+  Users,
+} from "lucide-react";
+import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { InfoTooltip } from "@/components/ui/InfoTooltip";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { pushToast } from "@/components/ui/toast";
+import { cn } from "@/lib/utils";
+import { agentPrompts } from "./agentPrompts";
+import { formatBytes, studioApi, type DomainPackInfo, type ProjectSummary } from "./studioApi";
+
+interface JournalSpec {
+  id: string;
+  name: string;
+  short_name: string;
+  publisher: string;
+  domain_pack?: string;
+  formats: string[];
+  abstract_max_words: number;
+  checklists: string[];
+  official_url: string;
+}
+
+interface AuditorFinding {
+  severity?: string;
+  kind?: string;
+  file?: string;
+  line?: number;
+  citation_key?: string;
+  label?: string;
+  source?: string;
+  excerpt?: string;
+  offset?: number;
+  expected?: string | number;
+  actual?: string | number;
+  reported?: string | number;
+  finding_hash?: string;
+  detail?: string;
+  message?: string;
+}
+
+interface SingleAuditorResult {
+  passed: boolean;
+  checked_count?: number;
+  abstract_words?: number;
+  abstract_limit?: number;
+  findings: AuditorFinding[];
+  waived_findings?: AuditorFinding[];
+}
+
+interface AuditorResult {
+  all_passed: boolean;
+  auditors: Record<string, SingleAuditorResult>;
+}
+
+interface ChecklistItem {
+  id: string;
+  label: string;
+  checked: boolean;
+  note?: string;
+}
+
+interface ChecklistSpec {
+  id: string;
+  title: string;
+  items: ChecklistItem[];
+  completed_count: number;
+  total_count: number;
+}
+
+interface ChecklistsResponse {
+  checklists: ChecklistSpec[];
+  completed_count: number;
+  total_count: number;
+  target_journal_id: string | null;
+  reporting_standard: string | null;
+}
+
+interface SubmissionBundleItem {
+  filename: string;
+  rel_path: string;
+  size_bytes: number;
+  modified_at: string;
+  download_url: string;
+}
+
+const AUDITOR_LABELS: Record<string, string> = {
+  citation_verifier: "Citation Verifier",
+  numeric_diff: "Numeric Diff",
+  integrity_auditor: "Integrity Auditor",
+  phi_scanner: "PHI Scanner",
+  style_lint: "Style Lint",
+  dual_consistency: "Dual Consistency",
+};
+
+function normalizeStandardId(std: string | null | undefined): string {
+  if (!std) return "";
+  return std.toLowerCase().replace(/\+/g, "_plus_").replace(/[-\s]+/g, "_");
+}
+
+function formatShortTimestamp(iso: string): string {
+  if (!iso) return "";
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return iso;
+  return dt.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+export default function SubmissionPage() {
+  const { slug } = useParams();
+  const qc = useQueryClient();
+
+  const [auditRes, setAuditRes] = useState<AuditorResult | null>(null);
+  const [expandedAuditor, setExpandedAuditor] = useState<string | null>(null);
+  const [latestExport, setLatestExport] = useState<{
+    rel_path: string;
+    included_files: number;
+    download_url: string;
+  } | null>(null);
+  const [tplJournal, setTplJournal] = useState("");
+  const [tplUrl, setTplUrl] = useState("");
+  const [activeChecklistId, setActiveChecklistId] = useState<string>("");
+  const [showAllChecklists, setShowAllChecklists] = useState(false);
+  const [expandedPacketId, setExpandedPacketId] = useState<string | null>(null);
+  const [showPersonasByPacket, setShowPersonasByPacket] = useState<Record<string, boolean>>({});
+  const [templateDragId, setTemplateDragId] = useState<string | null>(null);
+  const [uploadingTemplateId, setUploadingTemplateId] = useState<string | null>(null);
+
+  const [includeAiPub, setIncludeAiPub] = useState(true);
+  const [includeReproCode, setIncludeReproCode] = useState(false);
+  const [verifyResult, setVerifyResult] = useState<Record<string, unknown> | null>(null);
+  const [showCustomJournal, setShowCustomJournal] = useState(false);
+  const [showAllSubjects, setShowAllSubjects] = useState(false);
+  const [includeInactiveSubjects, setIncludeInactiveSubjects] = useState(false);
+  const [cjName, setCjName] = useState("");
+  const [cjPub, setCjPub] = useState("");
+  const [cjAbsMax, setCjAbsMax] = useState("250");
+  const [cjUrl, setCjUrl] = useState("");
+
+  useEffect(() => {
+    setAuditRes(null);
+    setExpandedAuditor(null);
+    setLatestExport(null);
+    setTplJournal("");
+    setTplUrl("");
+    setActiveChecklistId("");
+    setExpandedPacketId(null);
+    setShowPersonasByPacket({});
+    setTemplateDragId(null);
+    setUploadingTemplateId(null);
+    setVerifyResult(null);
+    setShowCustomJournal(false);
+    setCjName("");
+    setCjPub("");
+    setCjAbsMax("250");
+    setCjUrl("");
+  }, [slug]);
+
+  const aiTwinQ = useQuery({
+    queryKey: ["studio", "ai-twin", slug],
+    enabled: Boolean(slug),
+    queryFn: () =>
+      studioApi.get<{
+        manifest: Record<string, unknown>;
+        manifest_chars: number;
+        manifest_tokens_est: number;
+        budget_chars: number;
+        claims_count: number;
+        repro_recipe: { step_count: number; steps: Array<{ id: string; kind: string; freshness?: string; script_path?: string }> };
+        signing_key_fingerprint: string;
+      }>(`/projects/${slug}/ai-twin`),
+  });
+
+  const rebuildTwinM = useMutation({
+    mutationFn: () => studioApi.post(`/projects/${slug}/ai-twin/rebuild`, {}),
+    onSuccess: () => {
+      pushToast("Rebuilt .ors/ AI Twin state graph");
+      void qc.invalidateQueries({ queryKey: ["studio", "ai-twin", slug] });
+    },
+    onError: (e: Error) => pushToast(e.message, "destructive"),
+  });
+
+  const verifyBundleM = useMutation({
+    mutationFn: () => studioApi.post<Record<string, unknown>>(`/projects/${slug}/ai-twin/verify-bundle`, {}),
+    onSuccess: (d) => {
+      setVerifyResult(d);
+      pushToast(d.ok ? "Bundle SHA-256 & Ed25519 signature verified!" : "Bundle verification failed", d.ok ? "default" : "destructive");
+    },
+    onError: (e: Error) => pushToast(e.message, "destructive"),
+  });
+
+  const waiveFindingM = useMutation({
+    mutationFn: ({ auditorName, findingHash, rationale }: { auditorName: string; findingHash: string; rationale: string }) =>
+      studioApi.post(`/projects/${slug}/auditors/waivers`, { auditor_name: auditorName, finding_hash: findingHash, rationale }),
+    onSuccess: () => {
+      pushToast("Waiver recorded — re-running auditors");
+      auditM.mutate();
+    },
+    onError: (e: Error) => pushToast(e.message, "destructive"),
+  });
+
+  const compilePdfM = useMutation({
+    mutationFn: () => studioApi.post<{ ok: boolean; pdf_rel_path?: string; warnings?: string[] }>(`/projects/${slug}/manuscript/compile-pdf`, { tex_rel_path: "manuscript/main.tex" }),
+    onSuccess: (d) => pushToast(d.ok ? `Compiled ${d.pdf_rel_path}` : "LaTeX build failed — check logs", d.ok ? "default" : "destructive"),
+    onError: (e: Error) => pushToast(e.message, "destructive"),
+  });
+
+  const exportDocxM = useMutation({
+    mutationFn: () => studioApi.post<{ ok: boolean; docx_rel_path?: string }>(`/projects/${slug}/manuscript/export-docx`, { source_rel_path: "manuscript/main.tex" }),
+    onSuccess: (d) => pushToast(d.ok ? `Exported ${d.docx_rel_path}` : "DOCX export failed", d.ok ? "default" : "destructive"),
+    onError: (e: Error) => pushToast(e.message, "destructive"),
+  });
+
+  const addCustomJournalM = useMutation({
+    mutationFn: () =>
+      studioApi.post("/journals", {
+        name: cjName.trim(),
+        publisher: cjPub.trim(),
+        abstract_max_words: Number(cjAbsMax) || 250,
+        author_guidelines_url: cjUrl.trim(),
+      }),
+    onSuccess: () => {
+      setShowCustomJournal(false);
+      setCjName("");
+      setCjPub("");
+      setCjUrl("");
+      pushToast("Custom journal saved");
+      void qc.invalidateQueries({ queryKey: ["studio", "journals"] });
+    },
+    onError: (e: Error) => pushToast(e.message, "destructive"),
+  });
+
+  const deleteTemplateM = useMutation({
+    mutationFn: (id: string) => studioApi.del(`/projects/${slug}/templates/${id}`),
+    onSuccess: () => {
+      pushToast("Removed template request");
+      void qc.invalidateQueries({ queryKey: ["studio", "templates", slug] });
+    },
+    onError: (e: Error) => pushToast(e.message, "destructive"),
+  });
+
+  const projectDetailQ = useQuery({
+    queryKey: ["studio", "project", slug],
+    enabled: Boolean(slug),
+    queryFn: () => studioApi.get<{ project: ProjectSummary }>(`/projects/${slug}`),
+  });
+
+  const domainPacksQ = useQuery({
+    queryKey: ["studio", "domain-packs"],
+    queryFn: () => studioApi.get<{ domain_packs: DomainPackInfo[] }>("/domain-packs"),
+  });
+
+  const projectDomainPack = projectDetailQ.data?.project?.domain_pack ?? "general";
+  const projectSecondaryPacks = useMemo(
+    () => projectDetailQ.data?.project?.secondary_domain_packs ?? [],
+    [projectDetailQ.data?.project?.secondary_domain_packs]
+  );
+  const effectiveJournalDomain = showAllSubjects
+    ? "all"
+    : [projectDomainPack, ...projectSecondaryPacks].filter(Boolean).join(",") || "all";
+
+  const packShortLabels = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const dp of domainPacksQ.data?.domain_packs ?? []) {
+      m.set(dp.id, dp.short_label || dp.label);
+    }
+    return m;
+  }, [domainPacksQ.data?.domain_packs]);
+
+  const journalsQ = useQuery({
+    queryKey: ["studio", "journals", effectiveJournalDomain, showAllSubjects, includeInactiveSubjects],
+    queryFn: () =>
+      studioApi.get<{ journals: JournalSpec[] }>(
+        `/journals?domain_pack=${encodeURIComponent(effectiveJournalDomain)}${
+          showAllSubjects && !includeInactiveSubjects ? "&only_enabled=true" : ""
+        }`
+      ),
+  });
+
+  const checklistsQ = useQuery({
+    queryKey: ["studio", "checklists", slug],
+    enabled: Boolean(slug),
+    queryFn: () => studioApi.get<ChecklistsResponse>(`/projects/${slug}/checklists`),
+  });
+
+  const bundlesQ = useQuery({
+    queryKey: ["studio", "bundles", slug],
+    enabled: Boolean(slug),
+    queryFn: () =>
+      studioApi.get<{ bundles: SubmissionBundleItem[] }>(`/projects/${slug}/submission/bundles`),
+  });
+
+  const templatesQ = useQuery({
+    queryKey: ["studio", "templates", slug],
+    enabled: Boolean(slug),
+    queryFn: () =>
+      studioApi.get<{
+        templates: Array<{
+          id: string;
+          journal_name: string;
+          official_url: string;
+          status: string;
+        }>;
+      }>(`/projects/${slug}/templates`),
+  });
+
+  const reviewsQ = useQuery({
+    queryKey: ["studio", "reviews", slug],
+    enabled: Boolean(slug),
+    queryFn: () =>
+      studioApi.get<{
+        packets: Array<{
+          id: string;
+          round_num: number;
+          status?: string;
+          created_at?: string;
+          roles: Array<{ role?: string; title: string; focus?: string; prompt: string }>;
+          reports: Array<{
+            id: string;
+            reviewer_role: string;
+            verdict: string;
+            summary?: string;
+            findings?: Array<{
+              severity?: string;
+              section?: string;
+              finding?: string;
+              issue?: string;
+              detail?: string;
+              recommendation?: string;
+            }>;
+          }>;
+        }>;
+      }>(`/projects/${slug}/reviews`),
+  });
+
+  const selectJournalM = useMutation({
+    mutationFn: (j: JournalSpec) =>
+      studioApi.post(`/projects/${slug}/journal`, {
+        journal_id: j.id,
+        reporting_standard: j.checklists[0] ?? null,
+      }),
+    onSuccess: (_, j) => {
+      pushToast(`Selected target journal: ${j.short_name}`);
+      void qc.invalidateQueries({ queryKey: ["studio", "checklists", slug] });
+    },
+    onError: (e: Error) => pushToast(e.message, "destructive"),
+  });
+
+  const toggleChecklistM = useMutation({
+    mutationFn: ({
+      checklistId,
+      itemId,
+      checked,
+    }: {
+      checklistId: string;
+      itemId: string;
+      checked: boolean;
+    }) =>
+      studioApi.patch(`/projects/${slug}/checklists/${checklistId}/${itemId}`, { checked }),
+    onMutate: async ({ checklistId, itemId, checked }) => {
+      await qc.cancelQueries({ queryKey: ["studio", "checklists", slug] });
+      const prev = qc.getQueryData<ChecklistsResponse>(["studio", "checklists", slug]);
+      if (prev) {
+        const nextChecklists = prev.checklists.map((cl) => {
+          if (cl.id !== checklistId) return cl;
+          const nextItems = cl.items.map((it) => (it.id === itemId ? { ...it, checked } : it));
+          return {
+            ...cl,
+            items: nextItems,
+            completed_count: nextItems.filter((it) => it.checked).length,
+          };
+        });
+        qc.setQueryData<ChecklistsResponse>(["studio", "checklists", slug], {
+          ...prev,
+          checklists: nextChecklists,
+          completed_count: nextChecklists.reduce((acc, c) => acc + c.completed_count, 0),
+        });
+      }
+      return { prev };
+    },
+    onError: (e: Error, _vars, ctx) => {
+      if (ctx?.prev) qc.setQueryData(["studio", "checklists", slug], ctx.prev);
+      pushToast(e.message, "destructive");
+    },
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["studio", "checklists", slug] });
+    },
+  });
+
+  const auditM = useMutation({
+    mutationFn: () => studioApi.post<AuditorResult>(`/projects/${slug}/auditors/run`),
+    onSuccess: (d) => {
+      setAuditRes(d);
+      const firstFailing = Object.entries(d.auditors).find(([, v]) => !v.passed)?.[0];
+      if (firstFailing) setExpandedAuditor(firstFailing);
+      pushToast(
+        d.all_passed ? "All 6 auditors passed!" : "Auditor blockers detected",
+        d.all_passed ? "default" : "destructive"
+      );
+    },
+    onError: (e: Error) => pushToast(e.message, "destructive"),
+  });
+
+  const packetM = useMutation({
+    mutationFn: () => studioApi.post(`/projects/${slug}/reviews`),
+    onSuccess: () => {
+      pushToast("Generated 3-reviewer read-only packet");
+      void qc.invalidateQueries({ queryKey: ["studio", "reviews", slug] });
+    },
+    onError: (e: Error) => pushToast(e.message, "destructive"),
+  });
+
+  const bundleM = useMutation({
+    mutationFn: () =>
+      studioApi.post<{ rel_path: string; included_files: number; download_url: string }>(
+        `/projects/${slug}/export-bundle`,
+        {
+          include_ai_publication: includeAiPub,
+          include_reproducibility_code: includeReproCode,
+        }
+      ),
+    onSuccess: (d) => {
+      setLatestExport(d);
+      pushToast(`Exported ${d.rel_path} (${d.included_files} files)`);
+      void qc.invalidateQueries({ queryKey: ["studio", "bundles", slug] });
+      const a = document.createElement("a");
+      a.href = d.download_url;
+      a.download = "";
+      a.style.display = "none";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    },
+    onError: (e: Error) => pushToast(e.message, "destructive"),
+  });
+
+  const queueTplM = useMutation({
+    mutationFn: () =>
+      studioApi.post(`/projects/${slug}/templates`, {
+        journal_id: tplJournal.toLowerCase().replace(/\s+/g, "_"),
+        journal_name: tplJournal,
+        official_url: tplUrl,
+      }),
+    onSuccess: () => {
+      setTplJournal("");
+      setTplUrl("");
+      void qc.invalidateQueries({ queryKey: ["studio", "templates", slug] });
+    },
+    onError: (e: Error) => pushToast(e.message, "destructive"),
+  });
+
+  const uploadMultipleTemplateFiles = async (id: string, files: File[]) => {
+    if (files.length === 0 || uploadingTemplateId) return;
+    setUploadingTemplateId(id);
+    let okCount = 0;
+    try {
+      for (const file of files) {
+        const fd = new FormData();
+        fd.append("file", file);
+        try {
+          await studioApi.post(`/projects/${slug}/templates/${id}/upload`, fd);
+          okCount += 1;
+        } catch (e) {
+          pushToast(`Upload failed (${file.name}): ${(e as Error).message}`, "destructive");
+        }
+      }
+      if (okCount > 0) {
+        pushToast(
+          files.length === 1
+            ? "Template uploaded into manuscript/template/"
+            : `Uploaded ${okCount}/${files.length} template file(s) into manuscript/template/`
+        );
+        await qc.invalidateQueries({ queryKey: ["studio", "templates", slug] });
+        await qc.invalidateQueries({ queryKey: ["studio", "live-status"] });
+      }
+    } finally {
+      setUploadingTemplateId(null);
+    }
+  };
+
+  const journals = journalsQ.data?.journals ?? [];
+  const checklists = useMemo(
+    () => checklistsQ.data?.checklists ?? [],
+    [checklistsQ.data?.checklists]
+  );
+  const bundles = bundlesQ.data?.bundles ?? [];
+  const templates = templatesQ.data?.templates ?? [];
+  const packets = reviewsQ.data?.packets ?? [];
+  const targetJournalId = checklistsQ.data?.target_journal_id ?? null;
+  const reportingStandard = checklistsQ.data?.reporting_standard ?? null;
+  const recommendedId = normalizeStandardId(reportingStandard);
+
+  const effectiveActiveChecklistId = useMemo(() => {
+    if (activeChecklistId && checklists.some((c) => c.id === activeChecklistId)) {
+      return activeChecklistId;
+    }
+    if (recommendedId && checklists.some((c) => c.id === recommendedId)) {
+      return recommendedId;
+    }
+    return checklists[0]?.id ?? "";
+  }, [activeChecklistId, checklists, recommendedId]);
+
+  const visibleChecklists = showAllChecklists
+    ? checklists
+    : checklists.filter((c) => c.id === effectiveActiveChecklistId);
+
+  const expandedAuditEntry =
+    auditRes && expandedAuditor && auditRes.auditors[expandedAuditor]
+      ? { name: expandedAuditor, data: auditRes.auditors[expandedAuditor] }
+      : null;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-semibold tracking-tight">
+              Journal & Submission Readiness
+            </h1>
+            <InfoTooltip
+              title="Deterministic Pre-Submission Auditors"
+              content="Before export, 6 non-LLM Python auditors deterministically verify citations against SQLite papers/DOIs, diff reported numbers with Decimal math, check integrity, scan for PHI/secrets, run journal-aware style lint, and validate Human <-> AI dual-format consistency."
+            />
+          </div>
+          <p className="max-w-2xl text-sm text-muted-foreground">
+            Multi-domain journal &amp; venue starter packs, persisted reporting checklists, expandable deterministic auditors, and direct ZIP downloads.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <AgentPromptButton
+            prompt={agentPrompts.runAuditors(slug ?? "")}
+            label="Ask Agent to Audit"
+            testId="ask-agent-run-auditors"
+          />
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={compilePdfM.isPending}
+            onClick={() => compilePdfM.mutate()}
+          >
+            {compilePdfM.isPending ? "Compiling..." : "Build PDF"}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={exportDocxM.isPending}
+            onClick={() => exportDocxM.mutate()}
+          >
+            {exportDocxM.isPending ? "Exporting..." : "Export DOCX"}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={auditM.isPending}
+            onClick={() => auditM.mutate()}
+          >
+            {auditM.isPending ? "Running..." : "Run 6 Auditors"}
+          </Button>
+          <Button size="sm" disabled={bundleM.isPending} onClick={() => bundleM.mutate()}>
+            <Download className="h-3.5 w-3.5" />
+            {bundleM.isPending ? "Exporting..." : "Export Bundle"}
+          </Button>
+          {latestExport && (
+            <a
+              href={latestExport.download_url}
+              download
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2.5 text-xs font-medium text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-400"
+            >
+              <FileArchive className="h-3.5 w-3.5" aria-hidden="true" />
+              Download Latest ZIP
+            </a>
+          )}
+        </div>
+      </div>
+
+      {/* Deterministic Auditor Results (Expandable Inline Findings) */}
+      {auditRes && (
+        <div className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
+            {Object.entries(auditRes.auditors).map(([name, res]) => {
+              const isOpen = expandedAuditor === name;
+              const metric =
+                typeof res.checked_count === "number"
+                  ? `${res.checked_count} checked`
+                  : typeof res.abstract_words === "number"
+                    ? `${res.abstract_words}w abstract`
+                    : `${res.findings.length} finding(s)`;
+              return (
+                <button
+                  key={name}
+                  type="button"
+                  aria-expanded={isOpen}
+                  onClick={() => setExpandedAuditor((cur) => (cur === name ? null : name))}
+                  className={cn(
+                    "rounded-lg border bg-card p-3.5 text-left text-xs transition-colors hover:bg-accent/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    res.passed ? "border-emerald-500/40" : "border-rose-500/40",
+                    isOpen && "ring-2 ring-primary/40"
+                  )}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-semibold text-foreground">
+                        {AUDITOR_LABELS[name] ?? name}
+                      </div>
+                      <div className="truncate font-mono text-[10px] text-muted-foreground">
+                        {name}
+                      </div>
+                    </div>
+                    {res.passed ? (
+                      <CheckCircle2
+                        className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <ShieldAlert
+                        className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400"
+                        aria-hidden="true"
+                      />
+                    )}
+                  </div>
+                  <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground tabular-nums">
+                    <span>
+                      {res.findings.length} finding(s)
+                      {metric !== `${res.findings.length} finding(s)` ? ` · ${metric}` : ""}
+                    </span>
+                    {isOpen ? (
+                      <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {expandedAuditEntry && (
+            <Card className="border-border bg-card">
+              <CardHeader className="flex-row items-center justify-between space-y-0 pb-3">
+                <CardTitle className="text-sm font-semibold">
+                  {AUDITOR_LABELS[expandedAuditEntry.name] ?? expandedAuditEntry.name} — Detailed Findings
+                </CardTitle>
+                <Badge variant={expandedAuditEntry.data.passed ? "healthy" : "failed"}>
+                  {expandedAuditEntry.data.passed ? "passed" : "issues found"}
+                </Badge>
+              </CardHeader>
+              <CardContent className="pt-0 text-xs">
+                {expandedAuditEntry.data.findings.length === 0 ? (
+                  <p className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-emerald-700 dark:text-emerald-400">
+                    No issues reported by {expandedAuditEntry.name}
+                    {typeof expandedAuditEntry.data.checked_count === "number"
+                      ? ` (${expandedAuditEntry.data.checked_count} item(s) verified).`
+                      : typeof expandedAuditEntry.data.abstract_words === "number"
+                        ? ` (abstract length: ${expandedAuditEntry.data.abstract_words} words).`
+                        : "."}
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {expandedAuditEntry.data.findings.map((f, idx) => (
+                      <div
+                        key={idx}
+                        className="rounded-md border border-border bg-background p-2.5"
+                      >
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {f.severity && (
+                            <Badge
+                              variant={
+                                f.severity === "high" || f.severity === "error"
+                                  ? "failed"
+                                  : "degraded"
+                              }
+                              className="px-1.5 py-0 text-[10px]"
+                            >
+                              {f.severity}
+                            </Badge>
+                          )}
+                          {f.kind && (
+                            <span className="font-mono text-[11px] font-medium text-foreground">
+                              {f.kind}
+                            </span>
+                          )}
+                          {f.citation_key && (
+                            <Badge variant="outline" className="font-mono text-[10px]">
+                              {f.citation_key}
+                            </Badge>
+                          )}
+                          {(f.file || f.line !== undefined) && (
+                            <span className="font-mono text-[10.5px] text-muted-foreground tabular-nums">
+                              {f.file ?? ""}
+                              {f.line !== undefined ? `:${f.line}` : ""}
+                            </span>
+                          )}
+                        </div>
+                        {(f.expected !== undefined || f.actual !== undefined || f.reported !== undefined) && (
+                          <div className="mt-1 font-mono text-[11px] text-muted-foreground">
+                            expected: <span className="text-foreground">{String(f.expected ?? "—")}</span> · reported:{" "}
+                            <span className="text-rose-600 dark:text-rose-400">{String(f.reported ?? f.actual ?? "—")}</span>
+                          </div>
+                        )}
+                        {(f.excerpt || f.source || f.label) && (
+                          <div className="mt-1 font-mono text-[10.5px] text-muted-foreground">
+                            {f.label ? `${f.label} · ` : ""}
+                            {f.source ? `source: ${f.source} · ` : ""}
+                            {f.excerpt ? `excerpt: ${f.excerpt}` : ""}
+                            {f.offset !== undefined ? ` @${f.offset}` : ""}
+                          </div>
+                        )}
+                        {(f.detail || f.message) && (
+                          <p className="mt-1 text-muted-foreground">{f.detail || f.message}</p>
+                        )}
+                        {f.finding_hash && expandedAuditEntry.name !== "phi_scanner" && (
+                          <div className="mt-1.5">
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-6 px-2 text-[10px]"
+                              onClick={() => {
+                                const rat = window.prompt("1-line rationale for dismissing/waiving this finding:");
+                                if (rat && rat.trim()) {
+                                  waiveFindingM.mutate({
+                                    auditorName: expandedAuditEntry.name,
+                                    findingHash: f.finding_hash!,
+                                    rationale: rat.trim(),
+                                  });
+                                }
+                              }}
+                            >
+                              Dismiss with Rationale
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {expandedAuditEntry.data.waived_findings && expandedAuditEntry.data.waived_findings.length > 0 && (
+                  <div className="mt-3 space-y-1.5 border-t border-border/60 pt-3">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Waived / Dismissed Findings ({expandedAuditEntry.data.waived_findings.length})
+                    </div>
+                    {expandedAuditEntry.data.waived_findings.map((wf, wIdx) => (
+                      <div
+                        key={`waived-${wIdx}`}
+                        className="rounded-md border border-border/70 bg-muted/30 p-2 text-[11px] text-muted-foreground"
+                      >
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge variant="secondary" className="px-1.5 py-0 text-[9.5px]">
+                            waived
+                          </Badge>
+                          {wf.kind && <span className="font-mono">{wf.kind}</span>}
+                          {(wf.file || wf.line !== undefined) && (
+                            <span className="font-mono tabular-nums">
+                              {wf.file ?? ""}
+                              {wf.line !== undefined ? `:${wf.line}` : ""}
+                            </span>
+                          )}
+                        </div>
+                        {(wf.detail || wf.message) && (
+                          <p className="mt-1">{wf.detail || wf.message}</p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      )}
+
+      {/* AI Twin — Dual-Format Machine-Readable Publication & Cross-Harness Continuity */}
+      <Card>
+        <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
+          <div className="flex items-center gap-2">
+            <CardTitle className="text-base">AI Twin (Machine-Readable Spec &amp; .ors/ Graph)</CardTitle>
+            <InfoTooltip
+              title="Dual-Format Publishing"
+              content="Compiles a parallel AI-native companion bundle (RO-Crate 1.1, Croissant 1.0 schema/0-row PHI stubs, JSON-LD Claim-Evidence Graph, Repro DAG, CITATION.cff, Ed25519 signature) plus a <1,700-token live .ors/manifest.json for instant cross-harness switching."
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                navigator.clipboard
+                  .writeText(
+                    [
+                      `Resume OpenResearchStudio project "${slug}".`,
+                      `1. Read \`.ors/manifest.json\` (or call \`studio__project_overview("${slug}")\`) and search Second Brain memory with \`studio__memory_search\` first, then follow \`.ors/claims_index.json\` and \`.ors/repro_recipe.json\`.`,
+                      "2. Keep literature reviews comprehensive (>=50-100+ screened papers where warranted), read/fetch full-text PDFs instead of abstract-only summaries (queue paywalled papers for human retrieval), and verify dataset provenance independently.",
+                      "3. Delegate independent parallel tasks (screening, baseline comparisons, 3-persona peer reviews) to sub-agents when supported, and record durable lessons learned via `studio__memory_record` (`lab_context`, `lessons_learned`, `preferences`, or `study_summaries`).",
+                    ].join("\n")
+                  )
+                  .then(() => pushToast("Copied cross-harness resume prompt"))
+                  .catch(() => pushToast("Clipboard unavailable", "destructive"));
+              }}
+            >
+              Copy Resume Prompt
+            </Button>
+            <Button size="sm" variant="outline" disabled={rebuildTwinM.isPending} onClick={() => rebuildTwinM.mutate()}>
+              {rebuildTwinM.isPending ? "Rebuilding..." : "Rebuild .ors/"}
+            </Button>
+            <Button size="sm" variant="outline" disabled={verifyBundleM.isPending} onClick={() => verifyBundleM.mutate()}>
+              {verifyBundleM.isPending ? "Verifying..." : "Verify Latest Bundle"}
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-3 text-xs">
+          <div className="grid gap-2 sm:grid-cols-4">
+            <div className="rounded-md border border-border bg-background p-2.5">
+              <div className="text-[10px] uppercase text-muted-foreground">Manifest Token Budget</div>
+              <div className="mt-0.5 font-mono text-sm font-semibold tabular-nums">
+                {aiTwinQ.data ? `${aiTwinQ.data.manifest_tokens_est} / 1,625 tok` : "—"}
+              </div>
+              <div className="text-[10px] text-muted-foreground tabular-nums">
+                {aiTwinQ.data ? `${aiTwinQ.data.manifest_chars} / ${aiTwinQ.data.budget_chars} chars` : ""}
+              </div>
+            </div>
+            <div className="rounded-md border border-border bg-background p-2.5">
+              <div className="text-[10px] uppercase text-muted-foreground">Indexed Claims</div>
+              <div className="mt-0.5 font-mono text-sm font-semibold tabular-nums">
+                {aiTwinQ.data?.claims_count ?? 0}
+              </div>
+            </div>
+            <div className="rounded-md border border-border bg-background p-2.5">
+              <div className="text-[10px] uppercase text-muted-foreground">Repro DAG Steps</div>
+              <div className="mt-0.5 font-mono text-sm font-semibold tabular-nums">
+                {aiTwinQ.data?.repro_recipe?.step_count ?? 0}
+              </div>
+            </div>
+            <div className="rounded-md border border-border bg-background p-2.5">
+              <div className="text-[10px] uppercase text-muted-foreground">Ed25519 Signing Key</div>
+              <div className="mt-0.5 font-mono text-xs font-semibold">
+                {aiTwinQ.data?.signing_key_fingerprint ?? "—"}
+              </div>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-4 text-[11px] text-muted-foreground">
+            <label className="flex items-center gap-1.5">
+              <input type="checkbox" checked={includeAiPub} onChange={(e) => setIncludeAiPub(e.target.checked)} />
+              Include AI Publication (RO-Crate + Croissant + JSON-LD + CITATION.cff + Ed25519)
+            </label>
+            <label className="flex items-center gap-1.5">
+              <input type="checkbox" checked={includeReproCode} onChange={(e) => setIncludeReproCode(e.target.checked)} />
+              Include non-PHI reproducibility code (src/, protocol/, results/)
+            </label>
+          </div>
+          {verifyResult && (
+            <div className="rounded border border-border bg-muted/30 p-2 font-mono text-[11px]">
+              Bundle verify ({String(verifyResult.bundle)}):{" "}
+              <strong className={verifyResult.ok ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600"}>
+                {verifyResult.ok ? "VERIFIED" : "FAILED"}
+              </strong>{" "}
+              · checked={String(verifyResult.checked_files)} · sig={String(verifyResult.signature_verified ?? "unsigned")}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Target Journals + Template Queue + Peer Review + Exported Bundles */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-4">
+            <div className="flex items-center gap-2">
+              <CardTitle className="text-base">
+                Target Journal &amp; Venue Pack ({journals.length})
+              </CardTitle>
+              <InfoTooltip
+                title="Journal Matching & Standards"
+                content="Starter pack entries carry word limits, supported formats, and required reporting checklists across Biomedical, Mathematics, CS & AI/ML, and Physics & Engineering. Toggle All Subjects to browse cross-disciplinary venues."
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button
+                size="sm"
+                variant={showAllSubjects ? "secondary" : "outline"}
+                onClick={() => {
+                  setShowAllSubjects((v) => !v);
+                  if (showAllSubjects) setIncludeInactiveSubjects(false);
+                }}
+                data-testid="toggle-all-subjects-journals"
+              >
+                {showAllSubjects
+                  ? "Show Project Subject"
+                  : "All Active Fields"}
+              </Button>
+              {showAllSubjects && (
+                <Button
+                  size="sm"
+                  variant={includeInactiveSubjects ? "secondary" : "ghost"}
+                  onClick={() => setIncludeInactiveSubjects((v) => !v)}
+                >
+                  {includeInactiveSubjects ? "Active Fields Only" : "Include All 12"}
+                </Button>
+              )}
+              <Button size="sm" variant="outline" onClick={() => setShowCustomJournal((v) => !v)}>
+                + Custom Journal
+              </Button>
+              <AgentPromptButton
+                prompt={agentPrompts.matchJournal(slug ?? "")}
+                label="Match via Agent"
+                size="xs"
+                testId="ask-agent-match-journal"
+              />
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-2.5">
+            {showCustomJournal && (
+              <form
+                className="grid gap-2 rounded-md border border-border bg-muted/30 p-3 text-xs sm:grid-cols-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (cjName.trim()) addCustomJournalM.mutate();
+                }}
+              >
+                <Input placeholder="Journal Name *" value={cjName} onChange={(e) => setCjName(e.target.value)} />
+                <Input placeholder="Publisher" value={cjPub} onChange={(e) => setCjPub(e.target.value)} />
+                <Input type="number" placeholder="Abstract max words" value={cjAbsMax} onChange={(e) => setCjAbsMax(e.target.value)} />
+                <Input placeholder="Author guidelines URL" value={cjUrl} onChange={(e) => setCjUrl(e.target.value)} />
+                <div className="flex gap-2 sm:col-span-2">
+                  <Button size="sm" type="submit" disabled={!cjName.trim() || addCustomJournalM.isPending}>
+                    Save Custom Journal
+                  </Button>
+                  <Button size="sm" type="button" variant="ghost" onClick={() => setShowCustomJournal(false)}>
+                    Cancel
+                  </Button>
+                </div>
+              </form>
+            )}
+            {journalsQ.isPending ? (
+              <div className="space-y-2" aria-busy="true">
+                {Array.from({ length: 4 }).map((_, idx) => (
+                  <Skeleton key={idx} className="h-14 w-full" />
+                ))}
+              </div>
+            ) : (
+              journals.map((j) => {
+                const isSelected = targetJournalId === j.id;
+                return (
+                  <div
+                    key={j.id}
+                    className={cn(
+                      "flex flex-wrap items-center justify-between gap-3 rounded-md border bg-background p-3 text-xs",
+                      isSelected ? "border-primary/60 bg-primary/5" : "border-border"
+                    )}
+                  >
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5 font-semibold text-foreground">
+                        <span>
+                          {j.short_name} — {j.publisher}
+                        </span>
+                        {j.domain_pack && (
+                          <Badge variant="outline" className="px-1.5 py-0 text-[10px] font-normal">
+                            {packShortLabels.get(j.domain_pack) ?? j.domain_pack}
+                          </Badge>
+                        )}
+                        {j.official_url && (
+                          <a
+                            href={j.official_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={`Open ${j.short_name} author guidelines`}
+                            className="text-muted-foreground hover:text-primary"
+                          >
+                            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                          </a>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-muted-foreground">
+                        {j.formats.join(", ")} · Abstract ≤{j.abstract_max_words}w · Checklists:{" "}
+                        {j.checklists.join(", ")}
+                      </div>
+                    </div>
+                    {isSelected ? (
+                      <Badge variant="healthy" className="gap-1 px-2 py-0.5 text-[11px]">
+                        <Check className="h-3 w-3" aria-hidden="true" />
+                        Selected
+                      </Badge>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={selectJournalM.isPending}
+                        onClick={() => selectJournalM.mutate(j)}
+                      >
+                        Select
+                      </Button>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </CardContent>
+        </Card>
+
+        <div className="space-y-4">
+          {/* Exported Submission Bundles */}
+          <Card>
+            <CardHeader className="flex-row items-center justify-between gap-2 space-y-0 pb-3">
+              <div className="flex items-center gap-2">
+                <FileArchive className="h-4 w-4 text-primary" aria-hidden="true" />
+                <CardTitle className="text-base">Exported Submission Bundles</CardTitle>
+              </div>
+              <Badge variant="secondary" className="tabular-nums text-[11px]">
+                {bundles.length}
+              </Badge>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {bundlesQ.isPending ? (
+                <Skeleton className="h-12 w-full" />
+              ) : bundles.length === 0 ? (
+                <p className="rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
+                  No submission ZIP bundles exported yet. Click <strong>Export Bundle</strong> above to package your manuscript, figures, cover letter, and provenance manifest.
+                </p>
+              ) : (
+                bundles.slice(0, 5).map((b) => (
+                  <div
+                    key={b.rel_path}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-background px-3 py-2 text-xs"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-mono text-[11px] font-medium text-foreground" title={b.filename}>
+                        {b.filename}
+                      </div>
+                      <div className="text-[10.5px] text-muted-foreground tabular-nums">
+                        {formatBytes(b.size_bytes)} · {formatShortTimestamp(b.modified_at)}
+                      </div>
+                    </div>
+                    <a
+                      href={b.download_url}
+                      download
+                      className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-border bg-background px-2.5 text-[11px] font-medium transition-colors hover:bg-accent"
+                    >
+                      <Download className="h-3 w-3" aria-hidden="true" />
+                      Download ZIP
+                    </a>
+                  </div>
+                ))
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="flex-row items-center justify-between gap-2 space-y-0 pb-4">
+              <div className="flex items-center gap-2">
+                <CardTitle className="text-base">Template Request Queue</CardTitle>
+                <InfoTooltip
+                  title="Official Journal Templates"
+                  side="left"
+                  content="Queue a target journal's official LaTeX or Word template URL, then upload the downloaded archive directly into manuscript/template/."
+                />
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <form
+                className="flex flex-wrap gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (tplJournal.trim()) queueTplM.mutate();
+                }}
+              >
+                <Input
+                  className="min-w-[140px] flex-1"
+                  placeholder="Journal name"
+                  value={tplJournal}
+                  onChange={(e) => setTplJournal(e.target.value)}
+                />
+                <Input
+                  className="min-w-[180px] flex-1"
+                  placeholder="Official template URL"
+                  value={tplUrl}
+                  onChange={(e) => setTplUrl(e.target.value)}
+                />
+                <Button size="sm" type="submit" disabled={!tplJournal.trim() || queueTplM.isPending}>
+                  Queue
+                </Button>
+              </form>
+
+              {templates.length === 0 ? (
+                <p className="rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
+                  No template requests queued yet.
+                </p>
+              ) : (
+                templates.map((t) => {
+                  const isUploaded = t.status === "uploaded";
+                  const isDragTarget = templateDragId === t.id;
+                  const isUploading = uploadingTemplateId === t.id;
+                  return (
+                    <div
+                      key={t.id}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setTemplateDragId(t.id);
+                      }}
+                      onDragLeave={(e) => {
+                        if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+                        setTemplateDragId((cur) => (cur === t.id ? null : cur));
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        setTemplateDragId(null);
+                        const dropped = Array.from(e.dataTransfer.files);
+                        if (dropped.length > 0) void uploadMultipleTemplateFiles(t.id, dropped);
+                      }}
+                      className={cn(
+                        "flex flex-wrap items-center justify-between gap-2 rounded-md border bg-background p-2.5 text-xs transition-colors",
+                        isDragTarget
+                          ? "border-primary bg-primary/5 ring-2 ring-primary/25"
+                          : "border-border"
+                      )}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5 font-medium text-foreground">
+                          {t.official_url ? (
+                            <a
+                              href={t.official_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 hover:text-primary hover:underline"
+                            >
+                              <span>{t.journal_name}</span>
+                              <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            </a>
+                          ) : (
+                            <span>{t.journal_name}</span>
+                          )}
+                        </div>
+                        <div className="mt-1 flex flex-wrap items-center gap-2">
+                          <Badge
+                            variant={isUploaded ? "healthy" : "outline"}
+                            className="text-[10px]"
+                          >
+                            {t.status}
+                          </Badge>
+                          {isUploaded && (
+                            <Link
+                              to={`/projects/${encodeURIComponent(slug ?? "")}/files?dir=manuscript%2Ftemplate`}
+                              className="inline-flex items-center gap-0.5 text-[10.5px] font-medium text-primary hover:underline"
+                            >
+                              Open template files
+                              <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
+                            </Link>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <label className={cn("cursor-pointer", isUploading && "pointer-events-none opacity-60")}>
+                          <input
+                            type="file"
+                            multiple
+                            className="hidden"
+                            disabled={isUploading}
+                            onChange={(e) => {
+                              const files = Array.from(e.target.files ?? []);
+                              if (files.length > 0) void uploadMultipleTemplateFiles(t.id, files);
+                              e.target.value = "";
+                            }}
+                          />
+                          <span
+                            className={cn(
+                              "inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-[11px] font-medium transition-colors",
+                              isUploaded
+                                ? "border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground"
+                                : "border-border bg-background text-foreground hover:bg-accent"
+                            )}
+                          >
+                            <Upload className="h-3 w-3" aria-hidden="true" />
+                            {isUploading ? "Uploading..." : isUploaded ? "Replace" : "Upload"}
+                          </span>
+                        </label>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 px-2 text-[11px] text-rose-600"
+                          onClick={() => deleteTemplateM.mutate(t.id)}
+                        >
+                          Delete
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-4">
+              <div className="flex items-center gap-2">
+                <Users className="h-4 w-4 text-primary" aria-hidden="true" />
+                <CardTitle className="text-base">Multi-Agent Peer Review Packets</CardTitle>
+                <InfoTooltip
+                  title="Read-Only Reviewer Packets"
+                  side="left"
+                  content="Generates isolated, read-only packets for 3 reviewer personas (methods/stats, domain expert, editor). Reviewers inspect snapshots without write access to your manuscript or datasets."
+                />
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <AgentPromptButton
+                  prompt={agentPrompts.preparePeerReview(slug ?? "")}
+                  label="Review via Agent"
+                  size="xs"
+                  variant="secondary"
+                  testId="ask-agent-peer-review"
+                />
+                <Button size="sm" disabled={packetM.isPending} onClick={() => packetM.mutate()}>
+                  Prepare Round
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-2.5">
+              {packets.length === 0 ? (
+                <p className="rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
+                  No peer-review rounds created yet. Prepare a read-only 3-reviewer packet or ask your agent to simulate review.
+                </p>
+              ) : (
+                packets.map((p) => {
+                  const isOpen = expandedPacketId === p.id;
+                  const verdictClass = (verdict: string) => {
+                    if (verdict === "accept") {
+                      return "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400";
+                    }
+                    if (verdict === "minor_revision") {
+                      return "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400";
+                    }
+                    if (verdict === "major_revision" || verdict === "reject") {
+                      return "border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-400";
+                    }
+                    return "";
+                  };
+                  return (
+                    <div
+                      key={p.id}
+                      className="rounded-md border border-border bg-background text-xs"
+                    >
+                      <button
+                        type="button"
+                        aria-expanded={isOpen}
+                        onClick={() => setExpandedPacketId(isOpen ? null : p.id)}
+                        className="flex w-full items-center justify-between gap-2 p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md"
+                      >
+                        <div className="flex items-center gap-2 font-medium text-foreground tabular-nums">
+                          {isOpen ? (
+                            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                          ) : (
+                            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                          )}
+                          <span>Round {p.round_num}</span>
+                        </div>
+                        <span className="text-muted-foreground tabular-nums">
+                          {p.reports.length}/{p.roles.length} submitted
+                        </span>
+                      </button>
+
+                      {!isOpen && (
+                        <div className="flex flex-wrap gap-1.5 px-3 pb-3">
+                          {p.roles.map((r) => (
+                            <Badge key={r.title} variant="outline" className="text-[10px]">
+                              {r.title}
+                            </Badge>
+                          ))}
+                        </div>
+                      )}
+
+                      {isOpen && (() => {
+                        const matchReportForRole = (r: { role?: string; title: string }) =>
+                          p.reports.find(
+                            (rep) =>
+                              (r.role && rep.reviewer_role === r.role) ||
+                              rep.reviewer_role === r.title
+                          );
+                        const allSubmitted =
+                          p.roles.length > 0 && p.roles.every((r) => Boolean(matchReportForRole(r)));
+                        const personasExpanded =
+                          showPersonasByPacket[p.id] !== undefined
+                            ? showPersonasByPacket[p.id]
+                            : !allSubmitted;
+
+                        return (
+                          <div className="space-y-4 border-t border-border/70 p-3">
+                            <div className="space-y-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                                  Reviewer Personas ({p.roles.length})
+                                  {allSubmitted && " · All submitted"}
+                                </div>
+                                {allSubmitted && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setShowPersonasByPacket((prev) => ({
+                                        ...prev,
+                                        [p.id]: !personasExpanded,
+                                      }))
+                                    }
+                                    className="text-[11px] font-medium text-primary hover:underline"
+                                  >
+                                    {personasExpanded ? "Hide personas" : "Show personas"}
+                                  </button>
+                                )}
+                              </div>
+                              {personasExpanded &&
+                                p.roles.map((r) => {
+                                  const matchedReport = matchReportForRole(r);
+                                  return (
+                                    <div
+                                      key={r.title}
+                                      className="space-y-1.5 rounded-md border border-border/80 bg-muted/20 p-2.5"
+                                    >
+                                      <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <span className="font-semibold text-foreground">{r.title}</span>
+                                        {matchedReport ? (
+                                          <div className="flex items-center gap-1.5">
+                                            <Badge variant="healthy" className="px-1.5 py-0 text-[10px]">
+                                              Submitted
+                                            </Badge>
+                                            <Badge
+                                              variant="outline"
+                                              className={cn(
+                                                "text-[10px] capitalize",
+                                                verdictClass(matchedReport.verdict)
+                                              )}
+                                            >
+                                              {matchedReport.verdict.replace(/_/g, " ")}
+                                            </Badge>
+                                          </div>
+                                        ) : (
+                                          <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="outline"
+                                            className="h-6 gap-1 px-2 text-[10.5px]"
+                                            onClick={() => {
+                                              void navigator.clipboard.writeText(r.prompt).then(
+                                                () => pushToast(`Copied prompt for ${r.title}`),
+                                                () => pushToast("Copy failed", "destructive")
+                                              );
+                                            }}
+                                          >
+                                            <Copy className="h-3 w-3" aria-hidden="true" />
+                                            Copy Reviewer Prompt
+                                          </Button>
+                                        )}
+                                      </div>
+                                      {r.focus && (
+                                        <p className="text-[11px] leading-relaxed text-muted-foreground">
+                                          {r.focus}
+                                        </p>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                            </div>
+
+                            <div className="space-y-2">
+                              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                                Submitted Reports ({p.reports.length})
+                              </div>
+                              {p.reports.length === 0 ? (
+                                <p className="rounded-md border border-dashed border-border p-3 text-center text-[11px] text-muted-foreground">
+                                  No reviewer reports submitted yet for Round {p.round_num}. Copy a persona prompt above to run an independent read-only review.
+                                </p>
+                              ) : (
+                                p.reports.map((rep) => (
+                                  <div
+                                    key={rep.id}
+                                    className="space-y-2 rounded-md border border-border bg-card p-3"
+                                  >
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <span className="font-mono text-[11px] font-semibold text-foreground">
+                                        {rep.reviewer_role}
+                                      </span>
+                                      <Badge
+                                        variant="outline"
+                                        className={cn(
+                                          "text-[10px] capitalize",
+                                          verdictClass(rep.verdict)
+                                        )}
+                                      >
+                                        {rep.verdict.replace(/_/g, " ")}
+                                      </Badge>
+                                    </div>
+                                    {rep.summary && (
+                                      <p className="text-[11px] leading-relaxed text-muted-foreground">
+                                        {rep.summary}
+                                      </p>
+                                    )}
+                                    {rep.findings && rep.findings.length > 0 && (
+                                      <div className="space-y-1.5 border-t border-border/60 pt-2">
+                                        {rep.findings.map((f, fIdx) => (
+                                          <div
+                                            key={fIdx}
+                                            className="rounded border border-border/60 bg-background px-2.5 py-1.5 text-[11px]"
+                                          >
+                                            <div className="flex flex-wrap items-center gap-1.5">
+                                              {f.severity && (
+                                                <Badge
+                                                  variant={
+                                                    f.severity === "high" ||
+                                                    f.severity === "major" ||
+                                                    f.severity === "critical"
+                                                      ? "failed"
+                                                      : "degraded"
+                                                  }
+                                                  className="px-1.5 py-0 text-[9.5px]"
+                                                >
+                                                  {f.severity}
+                                                </Badge>
+                                              )}
+                                              {f.section && (
+                                                <span className="font-mono text-[10.5px] text-muted-foreground">
+                                                  {f.section}
+                                                </span>
+                                              )}
+                                            </div>
+                                            {(f.finding || f.issue || f.detail) && (
+                                              <p className="mt-1 text-foreground">
+                                                {f.finding || f.issue || f.detail}
+                                              </p>
+                                            )}
+                                            {f.recommendation && (
+                                              <p className="mt-0.5 text-muted-foreground">
+                                                Recommendation: {f.recommendation}
+                                              </p>
+                                            )}
+                                          </div>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </div>
+                                ))
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  );
+                })
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+
+      {/* Persisted 8/8 Reporting Checklists */}
+      <Card>
+        <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 space-y-0 pb-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <CardTitle className="text-base">
+              Reporting Checklists ({checklists.length})
+            </CardTitle>
+            {checklistsQ.data && (
+              <Badge variant="secondary" className="tabular-nums text-[11px]">
+                {checklistsQ.data.completed_count}/{checklistsQ.data.total_count} saved
+              </Badge>
+            )}
+            <InfoTooltip
+              title="Persisted Reporting Standards"
+              content="Reporting checklists for the project's subject pack are persisted in SQLite per project. Ticks survive page reloads and can be reviewed alongside your target journal requirement."
+            />
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setShowAllChecklists((v) => !v)}
+          >
+            {showAllChecklists ? "Focus Active Checklist" : `Show All ${checklists.length}`}
+          </Button>
+        </CardHeader>
+
+        <CardContent className="space-y-4">
+          {/* Selector strip for all 8 checklists */}
+          {checklists.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {checklists.map((cl) => {
+                const isActive = !showAllChecklists && cl.id === effectiveActiveChecklistId;
+                const isRecommended = cl.id === recommendedId;
+                const complete = cl.total_count > 0 && cl.completed_count === cl.total_count;
+                return (
+                  <button
+                    key={cl.id}
+                    type="button"
+                    onClick={() => {
+                      setShowAllChecklists(false);
+                      setActiveChecklistId(cl.id);
+                    }}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                      isActive
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-background text-foreground hover:bg-accent"
+                    )}
+                  >
+                    <span>{cl.title}</span>
+                    {isRecommended && (
+                      <span
+                        className={cn(
+                          "rounded px-1 py-0 text-[9.5px] font-semibold",
+                          isActive
+                            ? "bg-primary-foreground/20 text-primary-foreground"
+                            : "bg-primary/12 text-primary"
+                        )}
+                      >
+                        Recommended
+                      </span>
+                    )}
+                    <span
+                      className={cn(
+                        "rounded px-1 text-[10px] tabular-nums",
+                        isActive
+                          ? "bg-primary-foreground/20 text-primary-foreground"
+                          : complete
+                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                            : "bg-muted text-muted-foreground"
+                      )}
+                    >
+                      {cl.completed_count}/{cl.total_count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {checklistsQ.isPending ? (
+            <div className="grid gap-4 md:grid-cols-2">
+              <Skeleton className="h-36 w-full" />
+              <Skeleton className="h-36 w-full" />
+            </div>
+          ) : (
+            <div className={cn("grid gap-4", showAllChecklists ? "md:grid-cols-2" : "grid-cols-1")}>
+              {visibleChecklists.map((cl) => (
+                <div
+                  key={cl.id}
+                  className="rounded-md border border-border bg-background p-4 text-xs"
+                >
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 font-semibold text-foreground">
+                      <span>{cl.title}</span>
+                      {cl.id === recommendedId && (
+                        <Badge variant="outline" className="text-[10px] text-primary">
+                          Recommended for {reportingStandard}
+                        </Badge>
+                      )}
+                    </div>
+                    <span className="text-[11px] text-muted-foreground tabular-nums">
+                      {cl.completed_count}/{cl.total_count}
+                    </span>
+                  </div>
+                  <div className="grid gap-2 md:grid-cols-2">
+                    {cl.items.map((it) => (
+                      <div key={it.id} className="space-y-1 rounded border border-border/60 bg-card/50 p-2">
+                        <label className="flex cursor-pointer items-start gap-2.5 leading-snug">
+                          <input
+                            type="checkbox"
+                            checked={it.checked}
+                            onChange={(e) =>
+                              toggleChecklistM.mutate({
+                                checklistId: cl.id,
+                                itemId: it.id,
+                                checked: e.target.checked,
+                              })
+                            }
+                            className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-border accent-primary"
+                          />
+                          <span
+                            className={
+                              it.checked ? "text-muted-foreground line-through" : "text-foreground"
+                            }
+                          >
+                            {it.label}
+                          </span>
+                        </label>
+                        <input
+                          type="text"
+                          defaultValue={it.note ?? ""}
+                          placeholder="Evidence note / section ref..."
+                          onBlur={(e) => {
+                            if (e.target.value !== (it.note ?? "")) {
+                              void studioApi.patch(`/projects/${slug}/checklists/${cl.id}/${it.id}`, {
+                                checked: it.checked,
+                                note: e.target.value,
+                              });
+                            }
+                          }}
+                          className="h-6 w-full rounded border border-border bg-background px-2 text-[10.5px] text-muted-foreground focus:text-foreground focus:outline-none"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

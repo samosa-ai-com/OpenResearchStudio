@@ -1,0 +1,18 @@
+id: bayesian_wambs_checklist
+title: Bayesian Workflow (WAMBS) & Causal Inference Checklist
+items:
+- id: bayesian_wambs_checklist_1
+  label: Prior predictive checks and prior sensitivity analyses documented
+  checked: false
+- id: bayesian_wambs_checklist_2
+  label: Convergence checked (R-hat < 1.01, ESS >= 400, zero/explained divergences)
+  checked: false
+- id: bayesian_wambs_checklist_3
+  label: Posterior predictive checks and PSIS-LOO/WAIC Pareto-k diagnostics reported
+  checked: false
+- id: bayesian_wambs_checklist_4
+  label: Causal DAG separates confounders, mediators, colliders, and instruments
+  checked: false
+- id: bayesian_wambs_checklist_5
+  label: Positivity/overlap checked and unmeasured-confounding sensitivity (E-value/bounds) reported
+  checked: false

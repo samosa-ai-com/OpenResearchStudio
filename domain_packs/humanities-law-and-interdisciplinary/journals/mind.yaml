@@ -1,0 +1,24 @@
+id: mind
+name: Mind
+short_name: Mind
+publisher: Oxford University Press
+formats:
+- latex
+- docx
+template_hint: OUP Mind anonymized submission with author-date pinpoint references
+official_url: https://academic.oup.com/mind/pages/General_Instructions
+abstract_max_words: 200
+abstract_style: unstructured
+citation_style: author-year
+checklists:
+- primary_source_citation_audit
+- argument_and_ethics_review
+keywords:
+- philosophy
+- epistemology
+- metaphysics
+- philosophy of mind
+- logic
+- ethics
+- philosophy of science
+scope: Analytic philosophy spanning epistemology, metaphysics, philosophy of language, mind, logic, and ethics.

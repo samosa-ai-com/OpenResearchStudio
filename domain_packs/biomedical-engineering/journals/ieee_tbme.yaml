@@ -1,0 +1,25 @@
+id: ieee_tbme
+name: IEEE Transactions on Biomedical Engineering
+short_name: IEEE TBME
+publisher: IEEE
+formats:
+- latex
+template_hint: IEEEtran.cls (double-column)
+official_url: https://www.embs.org/tbme/authors/
+abstract_max_words: 250
+abstract_style: unstructured
+citation_style: ieee
+checklists:
+- tripod_plus_ai
+- claim
+keywords:
+- signal processing
+- biosignal
+- psg
+- ecg
+- eeg
+- imaging
+- biomedical
+- sensors
+- uncertainty
+scope: Broad biomedical engineering, biosignal processing, modeling, and instrumentation.

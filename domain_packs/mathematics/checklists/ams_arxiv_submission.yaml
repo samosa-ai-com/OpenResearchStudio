@@ -1,0 +1,18 @@
+id: ams_arxiv_submission
+title: AMS-LaTeX & arXiv Submission Standards
+items:
+- id: ams_arxiv_submission_1
+  label: MSC2020 subject classification codes and keywords specified
+  checked: false
+- id: ams_arxiv_submission_2
+  label: Shared macro file and notation table avoid overloaded symbols
+  checked: false
+- id: ams_arxiv_submission_3
+  label: Zero undefined references, duplicate labels, or unresolved BibTeX keys
+  checked: false
+- id: ams_arxiv_submission_4
+  label: Vector figures included without shell-escape dependencies (clean arXiv compile)
+  checked: false
+- id: ams_arxiv_submission_5
+  label: Self-contained .bbl included alongside .tex source and data/code availability note
+  checked: false

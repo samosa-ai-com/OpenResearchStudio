@@ -1,0 +1,24 @@
+id: physical_review_letters
+name: Physical Review Letters
+short_name: PRL
+publisher: American Physical Society
+formats:
+- latex
+template_hint: APS REVTeX 4.2 two-column letter (3,750-word equivalent limit)
+official_url: https://journals.aps.org/prl/authors
+abstract_max_words: 100
+abstract_style: unstructured
+citation_style: aps
+checklists:
+- aps_ieee_manuscript_standards
+- gum_uncertainty_budget
+keywords:
+- physics
+- condensed matter
+- quantum
+- statistical physics
+- fluid dynamics
+- photonics
+- plasma
+- scaling
+scope: High-impact, concise letters reporting major advances across all branches of fundamental and applied physics.

@@ -1,0 +1,82 @@
+[project]
+name = "openresearchstudio"
+dynamic = ["version"]
+description = "Local-first, harness-agnostic AI Research Studio controlled via MCP (AGPL-3.0)"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE", "NOTICE"]
+dependencies = [
+    "fastmcp>=4.2.0,<5",
+    "mcp>=2.0.0",
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "aiosqlite>=0.20.0",
+    "pydantic>=2.0.0",
+    "cryptography>=43.0.0",
+    "argon2-cffi>=23.1.0",
+    "keyring>=25.0.0",
+    "structlog>=24.4.0",
+    "httpx>=0.27.0",
+    "pyyaml>=6.0",
+    "python-multipart>=0.0.9",
+    "psutil>=6.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "pytest-cov>=6.0.0",
+    "ruff>=0.8.0",
+    "pyright>=1.1.390",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "pytest-cov>=6.0.0",
+    "ruff>=0.8.0",
+    "pyright>=1.1.390",
+]
+
+[project.scripts]
+ors = "openresearchstudio.cli.main:main"
+openresearchstudio = "openresearchstudio.cli.main:main"
+
+[build-system]
+requires = ["hatchling>=1.26.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "openresearchstudio/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["openresearchstudio"]
+artifacts = ["openresearchstudio/ui_dist/**"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"domain_packs" = "openresearchstudio/_data/domain_packs"
+"skill_index" = "openresearchstudio/_data/skill_index"
+"bundled_skills" = "openresearchstudio/_data/bundled_skills"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+exclude = ["references", ".venv", "web", "openresearchstudio/ui_dist"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501", "B008", "B904", "UP007"]
+
+[tool.pyright]
+pythonVersion = "3.12"
+include = ["openresearchstudio"]
+exclude = ["references", ".venv", "web", "openresearchstudio/ui_dist"]
+typeCheckingMode = "basic"

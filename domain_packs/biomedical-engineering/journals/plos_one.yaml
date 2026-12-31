@@ -1,0 +1,25 @@
+id: plos_one
+name: PLOS ONE
+short_name: PLOS ONE
+publisher: PLOS
+formats:
+- latex
+- docx
+template_hint: PLOS LaTeX/Word template with strict data sharing statement
+official_url: https://journals.plos.org/plosone/s/submission-guidelines
+abstract_max_words: 300
+abstract_style: unstructured
+citation_style: vancouver
+checklists:
+- strobe
+- arrive
+- prisma_2020
+keywords:
+- open science
+- reproducibility
+- biomedical
+- eeg
+- clinical
+- methods
+- validation
+scope: Broad open-access science prioritizing methodological rigor and data transparency.

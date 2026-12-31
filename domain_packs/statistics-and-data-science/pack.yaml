@@ -1,0 +1,7 @@
+id: statistics-and-data-science
+group: math_computing
+label: Statistics & Data Science
+short_label: Stats & DS
+description: Theoretical and applied statistics, Bayesian workflows, causal estimands, survival modeling, ADEMP simulations, and operations research.
+skill_preset: stats_ds_core
+order: 35

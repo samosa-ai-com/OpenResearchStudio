@@ -1,0 +1,19 @@
+# Run OpenResearchStudio in Docker, reachable from this computer only.
+#
+#   docker compose run --rm studio ors set-password    # once, before the first start
+#   docker compose up -d
+#
+# Then open http://localhost:8790. Your data is kept in the "studio-data" volume.
+services:
+  studio:
+    build: .
+    image: openresearchstudio
+    init: true
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8790:8790"
+    volumes:
+      - studio-data:/data
+
+volumes:
+  studio-data:

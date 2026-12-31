@@ -1,0 +1,24 @@
+id: icml
+name: ICML (International Conference on Machine Learning)
+short_name: ICML
+publisher: PMLR
+formats:
+- latex
+template_hint: icml2025.sty 8-page main text with Impact Statement and appendix
+official_url: https://icml.cc/Conferences/2025/CallForPapers
+abstract_max_words: 250
+abstract_style: unstructured
+citation_style: author-year
+checklists:
+- neurips_paper_checklist
+- ml_reproducibility_checklist
+keywords:
+- machine learning
+- optimization
+- generalization
+- representation learning
+- deep learning
+- probabilistic
+- statistical learning
+- llm
+scope: Broad machine learning theory, algorithms, statistical foundations, optimization, and rigorously evaluated empirical systems.

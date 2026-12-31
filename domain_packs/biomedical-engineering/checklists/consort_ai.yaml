@@ -1,0 +1,18 @@
+id: consort_ai
+title: CONSORT-AI
+items:
+- id: consort_ai_1
+  label: AI intervention version & clinical workflow integration
+  checked: false
+- id: consort_ai_2
+  label: Input data quality/exclusion criteria before inference
+  checked: false
+- id: consort_ai_3
+  label: Human-AI interaction & error handling
+  checked: false
+- id: consort_ai_4
+  label: Primary/secondary endpoints & randomization/blinding
+  checked: false
+- id: consort_ai_5
+  label: Performance errors & harm analysis
+  checked: false

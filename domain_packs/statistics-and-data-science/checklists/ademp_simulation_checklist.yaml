@@ -1,0 +1,18 @@
+id: ademp_simulation_checklist
+title: ADEMP Statistical Simulation Study Checklist
+items:
+- id: ademp_simulation_checklist_1
+  label: Aims, DGMs, Estimands, Methods, and Performance Measures explicitly defined
+  checked: false
+- id: ademp_simulation_checklist_2
+  label: Realistic and adversarial DGMs included (misspecification, heavy tails, missingness)
+  checked: false
+- id: ademp_simulation_checklist_3
+  label: Monte Carlo Standard Errors (MCSE) reported for bias, RMSE, and coverage
+  checked: false
+- id: ademp_simulation_checklist_4
+  label: Parallel-safe RNG streams used and non-convergence/failure counts reported
+  checked: false
+- id: ademp_simulation_checklist_5
+  label: Regularity conditions and asymptotic regime match real-data application
+  checked: false

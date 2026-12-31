@@ -1,0 +1,25 @@
+id: aer
+name: American Economic Review
+short_name: AER
+publisher: American Economic Association
+formats:
+- latex
+- docx
+template_hint: AEA submission template with JEL codes and Data Editor replication package
+official_url: https://www.aeaweb.org/journals/aer/submissions/accepted-articles/styleguide
+abstract_max_words: 100
+abstract_style: unstructured
+citation_style: aea
+checklists:
+- aea_replication_package
+- causal_identification_audit
+keywords:
+- economics
+- econometrics
+- causal inference
+- difference-in-differences
+- macroeconomics
+- microeconomics
+- labor economics
+- public economics
+scope: General-interest economics journal publishing empirical, theoretical, and experimental breakthroughs.

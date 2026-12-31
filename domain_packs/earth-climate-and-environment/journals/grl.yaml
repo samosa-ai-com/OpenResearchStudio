@@ -1,0 +1,25 @@
+id: grl
+name: Geophysical Research Letters
+short_name: GRL
+publisher: AGU / Wiley
+formats:
+- latex
+- docx
+template_hint: AGU journal template (12 publication units) with mandatory Open Research section
+official_url: https://www.agu.org/publish-with-agu/publish/author-resources/text-requirements
+abstract_max_words: 150
+abstract_style: unstructured
+citation_style: agu
+checklists:
+- agu_fair_data_software
+- geospatial_climate_validation
+keywords:
+- geophysics
+- climate
+- hydrology
+- atmosphere
+- oceanography
+- cryosphere
+- earth science
+- reanalysis
+scope: Concise, high-impact communications across Earth, ocean, atmospheric, planetary, and hydrological sciences.

@@ -1,0 +1,25 @@
+id: nature_methods
+name: Nature Methods
+short_name: Nat Methods
+publisher: Nature Portfolio
+formats:
+- latex
+- docx
+template_hint: Nature Portfolio Article with Reporting Summary and open-source software link
+official_url: https://www.nature.com/nmeth/submission-guidelines
+abstract_max_words: 150
+abstract_style: unstructured
+citation_style: nature
+checklists:
+- mdar_life_sciences
+- omics_minseqe_miame
+keywords:
+- microscopy
+- sequencing
+- bioinformatics
+- assay
+- proteomics
+- single-cell
+- computational biology
+- benchmark
+scope: Novel experimental and computational techniques enabling major advances in biological research.

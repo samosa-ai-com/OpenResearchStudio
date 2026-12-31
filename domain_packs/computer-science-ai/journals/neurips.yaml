@@ -1,0 +1,25 @@
+id: neurips
+name: NeurIPS (Advances in Neural Information Processing Systems)
+short_name: NeurIPS
+publisher: Curran Associates / NeurIPS Foundation
+formats:
+- latex
+template_hint: neurips_2025.sty 9-page main text with mandatory NeurIPS Paper Checklist
+official_url: https://neurips.cc/Conferences/2025/CallForPapers
+abstract_max_words: 250
+abstract_style: unstructured
+citation_style: numeric
+checklists:
+- neurips_paper_checklist
+- ml_reproducibility_checklist
+keywords:
+- machine learning
+- deep learning
+- foundation model
+- reinforcement learning
+- optimization
+- theory
+- benchmark
+- fairness
+- safety
+scope: Premier venue covering machine learning foundations, deep learning, RL, probabilistic modeling, optimization, and empirical AI science.

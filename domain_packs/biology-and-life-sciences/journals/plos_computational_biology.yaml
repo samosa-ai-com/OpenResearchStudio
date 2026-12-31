@@ -1,0 +1,25 @@
+id: plos_computational_biology
+name: PLOS Computational Biology
+short_name: PLOS Comput Biol
+publisher: PLOS
+formats:
+- latex
+- docx
+template_hint: PLOS template with Author Summary and mandatory code/data deposit
+official_url: https://journals.plos.org/ploscompbiol/s/submission-guidelines
+abstract_max_words: 300
+abstract_style: unstructured
+citation_style: vancouver
+checklists:
+- omics_minseqe_miame
+- mdar_life_sciences
+keywords:
+- computational biology
+- bioinformatics
+- systems biology
+- phylogenetics
+- rnaseq
+- genomics
+- protein
+- open source
+scope: Open-access computational modeling, algorithms, and software transforming quantitative biology.

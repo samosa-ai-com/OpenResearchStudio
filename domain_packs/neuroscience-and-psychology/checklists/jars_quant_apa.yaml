@@ -1,0 +1,18 @@
+id: jars_quant_apa
+title: APA JARS-Quant Behavioral & Psychology Reporting
+items:
+- id: jars_quant_apa_1
+  label: Sample size justified by power / SESOI and all participant exclusions disclosed
+  checked: false
+- id: jars_quant_apa_2
+  label: Instrument reliability (omega/alpha/ICC) and counterbalancing documented
+  checked: false
+- id: jars_quant_apa_3
+  label: Exact test statistics, df, exact p-values, effect sizes, and 95% CIs reported
+  checked: false
+- id: jars_quant_apa_4
+  label: Crossed subject/item random effects modeled where applicable
+  checked: false
+- id: jars_quant_apa_5
+  label: Preregistration deviations, IRB approval, and open materials/data links disclosed
+  checked: false

@@ -1,0 +1,7 @@
+id: biomedical-engineering
+group: health_life
+label: Biomedical Engineering & Clinical AI
+short_label: Biomedical
+description: Clinical studies, biosignals, medical imaging, biostatistics, and TRIPOD+AI, CONSORT, STROBE, and PRISMA reporting.
+skill_preset: biomedical_core
+order: 10

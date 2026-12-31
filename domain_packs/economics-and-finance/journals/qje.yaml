@@ -1,0 +1,25 @@
+id: qje
+name: Quarterly Journal of Economics
+short_name: QJE
+publisher: Oxford University Press
+formats:
+- latex
+- docx
+template_hint: OUP QJE submission format with JEL codes and replication deposit
+official_url: https://academic.oup.com/qje/pages/General_Instructions
+abstract_max_words: 150
+abstract_style: unstructured
+citation_style: author-year
+checklists:
+- aea_replication_package
+- causal_identification_audit
+keywords:
+- economics
+- macroeconomics
+- development economics
+- labor
+- quasi-experiment
+- finance
+- inequality
+- public policy
+scope: Broadly influential empirical and theoretical economics across micro, macro, finance, and development.

@@ -1,0 +1,24 @@
+id: siam_review
+name: SIAM Review
+short_name: SIREV
+publisher: SIAM
+formats:
+- latex
+template_hint: SIAM siamart macro class (Survey & Review / Research Spotlights)
+official_url: https://www.siam.org/publications/siam-journals/siam-review/instructions-for-authors/
+abstract_max_words: 250
+abstract_style: unstructured
+citation_style: numeric
+checklists:
+- math_proof_verification
+- computational_math_repro
+- ams_arxiv_submission
+keywords:
+- applied mathematics
+- survey
+- review
+- modeling
+- numerical analysis
+- optimization
+- scientific computing
+scope: Broadly accessible surveys, exposition, and spotlight papers spanning applied and computational mathematics.

@@ -1,0 +1,18 @@
+id: omics_minseqe_miame
+title: Omics / MINSEQE & Bioinformatics Reproducibility
+items:
+- id: omics_minseqe_miame_1
+  label: Exact genome build, annotation version, pipeline commit, and container tags pinned
+  checked: false
+- id: omics_minseqe_miame_2
+  label: Sample QC metrics (depth, mapping, doublets, batch PCA) logged and outliers justified
+  checked: false
+- id: omics_minseqe_miame_3
+  label: Count-aware or pseudobulk biological-replicate DE model used with BH/FDR correction
+  checked: false
+- id: omics_minseqe_miame_4
+  label: Background gene universe specified for pathway/enrichment analyses
+  checked: false
+- id: omics_minseqe_miame_5
+  label: Raw reads/matrices prepared for GEO, SRA, ENA, or Zenodo accession deposit
+  checked: false

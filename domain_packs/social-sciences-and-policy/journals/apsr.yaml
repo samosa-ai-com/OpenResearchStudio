@@ -1,0 +1,24 @@
+id: apsr
+name: American Political Science Review
+short_name: APSR
+publisher: Cambridge University Press / APSA
+formats:
+- latex
+- docx
+template_hint: APSA submission style with Dataverse replication archive
+official_url: https://www.cambridge.org/core/journals/american-political-science-review/information/author-instructions
+abstract_max_words: 150
+abstract_style: unstructured
+citation_style: apsa
+checklists:
+- aapor_survey_disclosure
+- coreq_srqr_qualitative
+keywords:
+- political science
+- comparative politics
+- international relations
+- governance
+- democracy
+- survey experiment
+- public policy
+scope: Flagship journal spanning political theory, American/comparative politics, IR, and political methodology.

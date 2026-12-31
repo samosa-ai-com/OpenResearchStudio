@@ -1,0 +1,23 @@
+id: econometrica
+name: Econometrica
+short_name: Econometrica
+publisher: Econometric Society / Wiley
+formats:
+- latex
+template_hint: Econometrica LaTeX class with formal proofs and replication supplement
+official_url: https://www.econometricsociety.org/publications/econometrica/information-authors
+abstract_max_words: 150
+abstract_style: unstructured
+citation_style: author-year
+checklists:
+- aea_replication_package
+- causal_identification_audit
+keywords:
+- econometrics
+- economic theory
+- game theory
+- structural estimation
+- instrumental variables
+- identification
+- panel data
+scope: Rigorous economic theory, game theory, econometric theory, and structural empirical economics.

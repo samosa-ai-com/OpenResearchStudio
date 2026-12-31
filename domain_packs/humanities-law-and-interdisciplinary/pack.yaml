@@ -1,0 +1,7 @@
+id: humanities-law-and-interdisciplinary
+group: social_humanities
+label: Humanities, Law & Ethics
+short_label: Humanities & Law
+description: History, philosophy, bioethics/AI governance, legal scholarship, archival provenance, primary-source citations, and STS research.
+skill_preset: humanities_law_core
+order: 80
