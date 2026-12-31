@@ -243,7 +243,7 @@ export interface ProjectLiveState {
   detail?: string;
 }
 
-/** The state of the current project from its own calls, agents and gates, never from other projects. */
+/** The state of the most recently active project from its own calls, agents and gates, never from other projects. */
 export function activeProjectState(status: LiveStudioStatusResponse): ProjectLiveState | null {
   const project = status.active_project;
   if (!project) return null;
@@ -259,7 +259,7 @@ export function activeProjectState(status: LiveStudioStatusResponse): ProjectLiv
       detail: `${plural(project.pending_gates_count, "gate")} awaiting approval`,
     };
   }
-  return { tone: "neutral", heading: "Current project" };
+  return { tone: "neutral", heading: "Recent project" };
 }
 
 export function useLiveStudioStatus(enabled = true) {

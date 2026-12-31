@@ -95,8 +95,8 @@ describe("waitingForYou", () => {
 });
 
 describe("activeProjectState", () => {
-  it("does not blame the current project for work waiting in another one", () => {
-    expect(activeProjectState(liveStatus())?.heading).toBe("Current project");
+  it("does not blame the project for work waiting in another one", () => {
+    expect(activeProjectState(liveStatus())?.heading).toBe("Recent project");
   });
 
   it("asks for a review only when the project has a gate of its own", () => {

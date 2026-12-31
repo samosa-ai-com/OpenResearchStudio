@@ -146,18 +146,18 @@ function getGatewayHealthSummary(
       case "degraded":
         return { status: "degraded", label: "Gateway Degraded" };
       case "initializing":
-        return { status: "initializing", label: "Initializing" };
+        return { status: "initializing", label: "Gateway Starting" };
       case "unavailable":
-        return { status: "unavailable", label: "Unavailable" };
+        return { status: "unavailable", label: "Gateway Unavailable" };
     }
   }
   if (healthz?.status === "ok") {
     return { status: "ok", label: "Gateway Healthy" };
   }
   if (isError) {
-    return { status: "unavailable", label: "Unreachable" };
+    return { status: "unavailable", label: "Gateway Unreachable" };
   }
-  return { status: "initializing", label: "Checking..." };
+  return { status: "initializing", label: "Checking gateway…" };
 }
 
 const NAV_COLLAPSED_KEY = "ors.nav.collapsed";

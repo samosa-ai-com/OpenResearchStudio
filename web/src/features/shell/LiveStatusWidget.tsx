@@ -254,11 +254,11 @@ export function LiveStatusWidget({ enabled }: { enabled: boolean }) {
                 </div>
               )}
 
-              {/* Current project */}
+              {/* Recent project */}
               {data?.active_project && (
                 <div className="space-y-1 p-3.5">
                   <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    Current Project
+                    Recent Project
                   </div>
                   <Link
                     to={`/projects/${encodeURIComponent(data.active_project.slug)}/${data.active_project.suggested_tab}`}
