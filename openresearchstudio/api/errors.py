@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import sqlite3
+from contextlib import suppress
 from typing import Any
 
+import aiosqlite
 import structlog
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -117,11 +120,57 @@ def _json_error_response(
     return JSONResponse(status_code=status_code, content=payload, headers=headers)
 
 
+def _classify_error_telemetry(request: Request, exc: Exception | None) -> tuple[str, str]:
+    """Map an error response to closed-vocabulary `(component, error_kind)` enums."""
+    path = request.url.path or ""
+    if exc is not None and isinstance(exc, (aiosqlite.Error, sqlite3.Error)):
+        component = "db"
+    elif path.startswith(("/mcp", "/p/", "/sse")):
+        component = "mcp"
+    elif path.startswith("/api/v1/studio"):
+        component = "studio"
+    else:
+        component = "api"
+
+    if exc is None:
+        error_kind = "unexpected"
+    elif isinstance(exc, TimeoutError):
+        error_kind = "timeout"
+    elif isinstance(exc, PermissionError):
+        error_kind = "permission"
+    elif isinstance(exc, ConnectionError):
+        error_kind = "network"
+    elif isinstance(exc, OSError):
+        error_kind = "io"
+    elif isinstance(exc, ValueError):
+        error_kind = "validation"
+    else:
+        error_kind = "unexpected"
+    return component, error_kind
+
+
+async def _record_error_telemetry(
+    request: Request,
+    *,
+    status_code: int,
+    exc: Exception | None = None,
+) -> None:
+    if status_code < 500:
+        return
+    tel = getattr(request.app.state, "telemetry", None)
+    if tel is None:
+        return
+    with suppress(Exception):
+        component, error_kind = _classify_error_telemetry(request, exc)
+        await tel.record_event("app_error", {"component": component, "error_kind": error_kind})
+
+
 def register_api_exception_handlers(app: FastAPI) -> None:
     """Register canonical `/api/v1/*` exception handlers on the FastAPI app."""
 
     @app.exception_handler(ApiError)
     async def _handle_api_error(request: Request, exc: ApiError) -> JSONResponse:
+        await _record_error_telemetry(request, status_code=exc.status_code, exc=exc)
         return _json_error_response(
             request,
             status_code=exc.status_code,
@@ -163,6 +212,7 @@ def register_api_exception_handlers(app: FastAPI) -> None:
             status_code, code = 503, "VAULT_UNAVAILABLE"
         else:
             status_code, code = 500, "INTERNAL_ERROR"
+        await _record_error_telemetry(request, status_code=status_code, exc=exc)
         return _json_error_response(
             request,
             status_code=status_code,
@@ -217,6 +267,7 @@ def register_api_exception_handlers(app: FastAPI) -> None:
             method=request.method,
             error=redactor.scrub_str(repr(exc)),
         )
+        await _record_error_telemetry(request, status_code=500, exc=exc)
         return _json_error_response(
             request,
             status_code=500,

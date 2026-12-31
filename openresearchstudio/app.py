@@ -84,6 +84,7 @@ from openresearchstudio.studio.skill_librarian import sync_skill_catalog
 from openresearchstudio.supervisor.health import PoolHealthAdapter
 from openresearchstudio.supervisor.pool import StdioProcessPool
 from openresearchstudio.supervisor.reconnector import UpstreamSupervisor
+from openresearchstudio.telemetry import TelemetryService
 from openresearchstudio.vault.redactor import SecretRedactor, global_redactor
 from openresearchstudio.vault.resolver import VaultResolver, create_vault
 
@@ -386,6 +387,12 @@ def create_gateway_app(
     phi_guard_mw = UpstreamPhiGuardMiddleware(alias_table=active_registry.alias_table)
     lifecycle_mw = active_registry.build_middleware()
 
+    telemetry_service = TelemetryService(
+        conn=db_conn,
+        config=resolved_config,
+        app_version=__version__,
+        bind_scope="loopback" if is_loopback_host(bind_host) else "lan_tailnet",
+    )
     studio_ctx = StudioContext(
         data_dir=resolved_config.data_dir,
         domain_packs_dir=resolve_domain_packs_dir(),
@@ -401,6 +408,7 @@ def create_gateway_app(
         diagnostics_logger=diagnostics_logger,
         activity_tracker=activity_tracker,
         event_bus=active_event_bus,
+        telemetry=telemetry_service,
     )
     studio_mcp = build_studio_mcp_server(studio_ctx)
     active_registry.aggregate.add_provider(studio_mcp)
@@ -463,6 +471,10 @@ def create_gateway_app(
 
             fastapi_app.state.db_conn = active_conn
             studio_ctx.db_conn = active_conn
+            if owns_db:
+                await telemetry_service.open_dedicated_connection(resolved_config.db_path)
+            else:
+                telemetry_service.set_connection(active_conn)
             phi_guard_mw.set_db_conn(active_conn)
             token_verifier.set_db_conn(active_conn)
             token_verifier.set_event_bus(active_event_bus)
@@ -563,6 +575,10 @@ def create_gateway_app(
             if on_startup is not None:
                 await on_startup(fastapi_app)
 
+            telemetry_service.start()
+            with suppress(Exception):
+                await telemetry_service.record_app_start()
+
             gw_health.initializing = False
             try:
                 yield
@@ -570,6 +586,7 @@ def create_gateway_app(
                 gw_health.shutting_down = True
                 if on_shutdown is not None:
                     await on_shutdown(fastapi_app)
+                await telemetry_service.close()
                 await active_registry.close()
                 if active_pool_adapter is not None:
                     with suppress(Exception):
@@ -676,6 +693,7 @@ def create_gateway_app(
     app.state.db_conn = db_conn
     app.state.redactor = active_redactor
     app.state.studio_ctx = studio_ctx
+    app.state.telemetry = telemetry_service
 
     return app
 

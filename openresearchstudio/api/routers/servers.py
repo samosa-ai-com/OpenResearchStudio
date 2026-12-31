@@ -704,6 +704,10 @@ async def create_server(
             redactor=get_redactor(request),
         )
 
+    tel = getattr(request.app.state, "telemetry", None)
+    if tel is not None:
+        with suppress(Exception):
+            await tel.record_event("feature_used", {"feature": "upstream_mcp_add"})
     return await _to_server_dto(request, created, include_stderr=False)
 
 

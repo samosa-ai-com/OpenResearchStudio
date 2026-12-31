@@ -8,6 +8,11 @@ from typing import Any
 
 import aiosqlite
 
+from openresearchstudio.studio.air_presets import (
+    ALLOWED_AIR_INTEREST_TIERS,
+    COMING_SOON_PRESET_IDS,
+)
+
 DEFAULT_ENABLED_DOMAIN_PACKS: tuple[str, ...] = (
     "biomedical-engineering",
     "mathematics",
@@ -35,6 +40,10 @@ DEFAULT_STUDIO_PREFERENCES: dict[str, Any] = {
     "default_mcps_seeded": False,
     "allow_remote_job_exec": False,
     "allowed_data_roots": [],
+    "telemetry_enabled": True,
+    "telemetry_terms_accepted": False,
+    "telemetry_terms_version": 0,
+    "requested_air_tiers": [],
 }
 
 ALLOWED_PREFERENCE_KEYS = frozenset(DEFAULT_STUDIO_PREFERENCES.keys())
@@ -56,6 +65,10 @@ async def get_studio_preferences(conn: aiosqlite.Connection) -> dict[str, Any]:
         "default_mcps_seeded": DEFAULT_STUDIO_PREFERENCES["default_mcps_seeded"],
         "allow_remote_job_exec": DEFAULT_STUDIO_PREFERENCES["allow_remote_job_exec"],
         "allowed_data_roots": [],
+        "telemetry_enabled": DEFAULT_STUDIO_PREFERENCES["telemetry_enabled"],
+        "telemetry_terms_accepted": DEFAULT_STUDIO_PREFERENCES["telemetry_terms_accepted"],
+        "telemetry_terms_version": DEFAULT_STUDIO_PREFERENCES["telemetry_terms_version"],
+        "requested_air_tiers": [],
     }
     cur = await conn.execute("SELECT key, value_json FROM studio_preferences")
     try:
@@ -76,6 +89,24 @@ async def get_studio_preferences(conn: aiosqlite.Connection) -> dict[str, Any]:
     prefs["fields_onboarding_completed"] = bool(prefs["fields_onboarding_completed"])
     prefs["default_mcps_seeded"] = bool(prefs["default_mcps_seeded"])
     prefs["allow_remote_job_exec"] = bool(prefs["allow_remote_job_exec"])
+    prefs["telemetry_enabled"] = bool(prefs["telemetry_enabled"])
+    prefs["telemetry_terms_accepted"] = bool(prefs["telemetry_terms_accepted"])
+    try:
+        prefs["telemetry_terms_version"] = max(0, int(prefs["telemetry_terms_version"] or 0))
+    except (TypeError, ValueError):
+        prefs["telemetry_terms_version"] = 0
+    if not isinstance(prefs["requested_air_tiers"], list):
+        prefs["requested_air_tiers"] = []
+    else:
+        seen_tiers: set[str] = set()
+        clean_tiers: list[str] = []
+        for t in prefs["requested_air_tiers"]:
+            if isinstance(t, str) and t.strip() in ALLOWED_AIR_INTEREST_TIERS and t.strip() not in seen_tiers:
+                seen_tiers.add(t.strip())
+                clean_tiers.append(t.strip())
+        prefs["requested_air_tiers"] = clean_tiers
+    if str(prefs.get("active_model_preset") or "") in COMING_SOON_PRESET_IDS:
+        prefs["active_model_preset"] = "byok"
     if not isinstance(prefs["enabled_domain_packs"], list):
         prefs["enabled_domain_packs"] = list(DEFAULT_ENABLED_DOMAIN_PACKS)
     else:
@@ -120,7 +151,12 @@ async def update_studio_preferences(
         if key == "active_model_preset":
             if not isinstance(val, str) or not val.strip():
                 raise ValueError("active_model_preset must be a non-empty string")
-            clean_val: Any = val.strip()
+            candidate_preset = val.strip()
+            if candidate_preset in COMING_SOON_PRESET_IDS:
+                raise ValueError(
+                    f"Model preset '{candidate_preset}' is coming soon and cannot be activated yet."
+                )
+            clean_val: Any = candidate_preset
         elif key == "default_domain_pack":
             if not isinstance(val, str) or not val.strip():
                 raise ValueError("default_domain_pack must be a non-empty string")
@@ -155,6 +191,31 @@ async def update_studio_preferences(
             if not isinstance(val, bool):
                 raise ValueError("allow_remote_job_exec must be a boolean")
             clean_val = val
+        elif key == "telemetry_enabled":
+            if not isinstance(val, bool):
+                raise ValueError("telemetry_enabled must be a boolean")
+            clean_val = val
+        elif key == "telemetry_terms_accepted":
+            if not isinstance(val, bool):
+                raise ValueError("telemetry_terms_accepted must be a boolean")
+            clean_val = val
+        elif key == "telemetry_terms_version":
+            if isinstance(val, bool) or not isinstance(val, int) or val < 0:
+                raise ValueError("telemetry_terms_version must be a non-negative integer")
+            clean_val = val
+        elif key == "requested_air_tiers":
+            if not isinstance(val, list) or not all(isinstance(item, str) for item in val):
+                raise ValueError("requested_air_tiers must be a list of tier strings")
+            seen_t: set[str] = set()
+            clean_t: list[str] = []
+            for item in val:
+                tid = item.strip()
+                if tid not in ALLOWED_AIR_INTEREST_TIERS:
+                    raise ValueError(f"Unsupported AIR interest tier: {tid!r}")
+                if tid not in seen_t:
+                    seen_t.add(tid)
+                    clean_t.append(tid)
+            clean_val = clean_t
         elif key == "allowed_data_roots":
             if not isinstance(val, list) or not all(isinstance(item, str) for item in val):
                 raise ValueError("allowed_data_roots must be a list of directory path strings")

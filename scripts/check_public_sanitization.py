@@ -24,7 +24,7 @@ SCAN_DIRS = (
     "docs",
     ".github",
 )
-SCAN_FILES = ("README.md", "NOTICE", "pyproject.toml", "Dockerfile", "compose.yaml")
+SCAN_FILES = ("README.md", "PRIVACY.md", "CONTRIBUTING.md", "NOTICE", "pyproject.toml", "Dockerfile", "compose.yaml")
 
 GENERIC_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
@@ -105,6 +105,17 @@ def main() -> int:
             for label, pat in patterns:
                 if pat.search(line):
                     hits.append(f"{fp.relative_to(ROOT)}:{lineno} [{label}]: {line.strip()[:120]}")
+
+    # Ensure committed telemetry build defaults remain blank (injected only at release build time).
+    build_cfg = ROOT / "openresearchstudio" / "telemetry" / "_build_config.py"
+    if build_cfg.is_file():
+        cfg_text = build_cfg.read_text(encoding="utf-8", errors="ignore")
+        for const_name in ("BUILD_TELEMETRY_URL", "BUILD_TELEMETRY_KEY"):
+            m = re.search(rf'^{const_name}\s*(?::\s*str)?\s*=\s*(["\'])(.*?)\1', cfg_text, re.M)
+            if m is None:
+                hits.append(f"openresearchstudio/telemetry/_build_config.py [telemetry_config_missing]: missing {const_name}")
+            elif m.group(2).strip():
+                hits.append(f"openresearchstudio/telemetry/_build_config.py [telemetry_config_populated]: {const_name} must remain blank in git")
 
     if hits:
         print("SANITIZATION FAILED — potential leaks detected:", file=sys.stderr)

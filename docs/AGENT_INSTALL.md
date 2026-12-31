@@ -58,9 +58,9 @@ If `http://127.0.0.1:8790/healthz` already responds `{"status":"ok",...}` and `o
 If not already answered in the user's prompt, ask concisely in one message:
 
 1. **Install method:**
-   - **Release installer (recommended once a release is published)** — single script, SHA-256 verified, no Node/Python required.
-   - **From source** — works right now before a release is published (needs `git`, `uv`, Node 20+).
-   - **Docker** — runs via `compose.yaml` (includes `pdftotext` + `pandoc`, excludes LaTeX).
+   - **Release installer (recommended)** — single script, SHA-256 verified, no Node/Python required.
+   - **Official Docker image** — `ghcr.io/samosa-ai-com/openresearchstudio:latest` (includes `pdftotext` + `pandoc`, excludes LaTeX).
+   - **From source (contributor fallback only)** — use only when explicitly requested or when no release is available.
 2. **Access & startup:**
    - **Local only (`127.0.0.1:8790`, default)** — zero password needed, fastest setup.
    - **LAN / Tailscale (`0.0.0.0:8790`)** — reachable from other devices; requires `ors set-password` interactively.
@@ -91,9 +91,9 @@ powershell -ExecutionPolicy Bypass -File ors-install.ps1
 
 Supported flags: `-Version X.Y.Z`, `-Wheel C:\path\to\openresearchstudio-*.whl`, `-NoModifyPath`.
 
-> Note: If you hit GitHub API rate limits, authenticate with `gh auth login` and use `gh release download --repo samosa-ai-com/OpenResearchStudio`. If a release has not been published yet (`404`), switch to **Path B — From Source**.
+> Note: If you hit GitHub API rate limits, authenticate with `gh auth login` and use `gh release download --repo samosa-ai-com/OpenResearchStudio`. For the official container image instead, pull `ghcr.io/samosa-ai-com/openresearchstudio:latest`.
 
-### Path B — From Source (Works Immediately)
+### Path B — From Source (Contributor Fallback Only)
 
 Requires `git`, [`uv`](https://docs.astral.sh/uv/), and Node **20+**.
 

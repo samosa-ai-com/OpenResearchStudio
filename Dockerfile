@@ -27,7 +27,13 @@ COPY bundled_skills/ ./bundled_skills/
 COPY scripts/build_release_wheel.py ./scripts/build_release_wheel.py
 COPY --from=web-builder /src/openresearchstudio/ui_dist/ ./openresearchstudio/ui_dist/
 
-RUN uv build --wheel --out-dir /dist \
+RUN --mount=type=secret,id=telemetry_url,required=false \
+    --mount=type=secret,id=telemetry_key,required=false \
+    sh -c 'if [ -f /run/secrets/telemetry_url ] && [ -f /run/secrets/telemetry_key ]; then \
+      export ORS_BUILD_TELEMETRY_URL="$(cat /run/secrets/telemetry_url)"; \
+      export ORS_BUILD_TELEMETRY_KEY="$(cat /run/secrets/telemetry_key)"; \
+    fi; \
+    python scripts/build_release_wheel.py --skip-ui --out-dir /dist' \
     && uv pip install --system --no-cache /dist/openresearchstudio-*.whl \
     && rm -rf /build /dist
 

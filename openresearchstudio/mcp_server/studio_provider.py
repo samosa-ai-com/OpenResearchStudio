@@ -519,6 +519,7 @@ class StudioContext:
         activity_tracker: Any | None = None,
         event_bus: Any | None = None,
         job_runner: ProjectJobRunner | None = None,
+        telemetry: Any | None = None,
     ) -> None:
         self.data_dir = data_dir
         self.domain_packs_dir = domain_packs_dir
@@ -535,6 +536,7 @@ class StudioContext:
         self.activity_tracker = activity_tracker
         self.event_bus = event_bus
         self.job_runner = job_runner or ProjectJobRunner()
+        self.telemetry = telemetry
         self.db_conn: aiosqlite.Connection | None = None
 
     def require_conn(self) -> aiosqlite.Connection:
@@ -1603,6 +1605,17 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         if ctx.event_bus is not None and hasattr(ctx.event_bus, "publish"):
             with suppress(Exception):
                 ctx.event_bus.publish("studio.changed", {"kind": "phase_advanced", "project_id": proj["id"], "target_phase": target_phase})
+        if ctx.telemetry is not None:
+            with suppress(Exception):
+                from openresearchstudio.telemetry.vocab import normalize_phase
+
+                await ctx.telemetry.record_event(
+                    "phase_advanced",
+                    {
+                        "from_phase": normalize_phase(str(proj.get("current_phase") or "init")),
+                        "to_phase": normalize_phase(target_phase),
+                    },
+                )
         return await _with_hint(conn, proj["id"], {"status": "ok", "current_phase": target_phase, "workflow_status": ws})
 
     @sub.tool(name="studio__propose_study_pivot")
@@ -1660,7 +1673,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         if clean_mode != "search":
             raise ValueError(f"Unsupported mode {mode!r}; expected search, lookup, references, or cited_by.")
         src_tuple = tuple(sources) if sources else ("openalex", "europe_pmc", "arxiv", "crossref")
-        return await search_multi_source(
+        res = await search_multi_source(
             query,
             sources=src_tuple,
             limit_per_source=limit_per_source,
@@ -1669,6 +1682,10 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
             year_to=year_to,
             sort=sort,
         )
+        if ctx.telemetry is not None:
+            with suppress(Exception):
+                await ctx.telemetry.record_event("feature_used", {"feature": "lit_search"})
+        return res
 
     @sub.tool(name="studio__save_paper")
     async def save_paper_tool(
@@ -2686,6 +2703,9 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         )
         with suppress(Exception):
             res["verification"] = verify_release_bundle(Path(str(res["bundle_path"])))
+        if ctx.telemetry is not None:
+            with suppress(Exception):
+                await ctx.telemetry.record_event("feature_used", {"feature": "dual_pub_export"})
         return await _with_hint(conn, proj["id"], res)
 
     @sub.tool(name="studio__create_project")
@@ -2712,6 +2732,26 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         )
         if ctx.diagnostics_logger is not None and hasattr(ctx.diagnostics_logger, "register_project"):
             ctx.diagnostics_logger.register_project(proj["id"], proj["slug"], proj["root_path"])
+        if ctx.telemetry is not None:
+            with suppress(Exception):
+                from openresearchstudio.telemetry.vocab import (
+                    normalize_autonomy_mode,
+                    normalize_client_family,
+                    normalize_domain_pack,
+                )
+
+                agent_slug, machine_slug, _ = _current_principal_info()
+                await ctx.telemetry.record_mcp_session_active(
+                    client_family=normalize_client_family(agent_slug),
+                    transport="local" if machine_slug in {"", "local"} else "remote",
+                )
+                await ctx.telemetry.record_event(
+                    "project_created",
+                    {
+                        "autonomy_mode": normalize_autonomy_mode(str(proj.get("autonomy_mode") or "supervised")),
+                        "domain_pack": normalize_domain_pack(str(proj.get("domain_pack") or "")),
+                    },
+                )
         return await _with_hint(conn, proj["id"], {"project": proj})
 
     @sub.tool(name="studio__link_local_dataset")
@@ -2965,6 +3005,9 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
                     if ctx.pool_health_adapter is not None:
                         ctx.pool_health_adapter.get_tracker(created.slug)
 
+        if ctx.telemetry is not None:
+            with suppress(Exception):
+                await ctx.telemetry.record_event("feature_used", {"feature": "upstream_mcp_add"})
         return {
             "server": {
                 "id": created.id,
@@ -3010,6 +3053,9 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
             redactor=ctx.redactor,
         )
         srv = res["server"]
+        if not res["already_installed"] and ctx.telemetry is not None:
+            with suppress(Exception):
+                await ctx.telemetry.record_event("feature_used", {"feature": "upstream_mcp_add"})
         return {
             "server": {
                 "id": srv.id,

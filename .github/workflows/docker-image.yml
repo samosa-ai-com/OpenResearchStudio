@@ -23,12 +23,22 @@ jobs:
           ref: ${{ github.event.release.tag_name }}
 
       - name: Build and push
+        env:
+          ORS_BUILD_TELEMETRY_URL: ${{ secrets.TELEMETRY_URL }}
+          ORS_BUILD_TELEMETRY_KEY: ${{ secrets.TELEMETRY_KEY }}
         run: |
           # Keep the registry sign-in out of the self-hosted machine's own Docker settings.
           DOCKER_CONFIG="$(mktemp -d)"
           export DOCKER_CONFIG
           trap 'rm -rf "$DOCKER_CONFIG"' EXIT
-          docker build --tag "$IMAGE:${TAG#v}" --tag "$IMAGE:latest" .
+          SECRET_ARGS=()
+          if [ -n "$ORS_BUILD_TELEMETRY_URL" ] && [ -n "$ORS_BUILD_TELEMETRY_KEY" ]; then
+            SECRET_ARGS=(
+              --secret id=telemetry_url,env=ORS_BUILD_TELEMETRY_URL
+              --secret id=telemetry_key,env=ORS_BUILD_TELEMETRY_KEY
+            )
+          fi
+          DOCKER_BUILDKIT=1 docker build "${SECRET_ARGS[@]}" --tag "$IMAGE:${TAG#v}" --tag "$IMAGE:latest" .
           echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           docker push "$IMAGE:${TAG#v}"
           docker push "$IMAGE:latest"

@@ -17,8 +17,13 @@ test("all OpenResearchStudio desktop screens & flows work end-to-end with zero c
     }
   });
 
-  // 1. Projects page + Ask Agent prompt + create project
+  // 1. Projects page + first-run Terms & Privacy dialog + Ask Agent prompt + create project
   await page.goto("/");
+  const firstRunDialog = page.getByTestId("first-run-privacy-dialog");
+  if (await firstRunDialog.isVisible({ timeout: 3000 }).catch(() => false)) {
+    await page.getByTestId("first-run-accept-btn").click();
+    await expect(firstRunDialog).toBeHidden();
+  }
   await expect(page.getByRole("heading", { name: "Research Projects", exact: true })).toBeVisible();
   await expect(page.getByTestId("ask-agent-create-project")).toBeVisible();
   await page.getByTestId("new-project-btn").click();
@@ -156,12 +161,15 @@ test("all OpenResearchStudio desktop screens & flows work end-to-end with zero c
   await expect(page.getByRole("heading", { name: /Live Logs & Audit Trail/i })).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/09b-logs-audit.png`, fullPage: true });
 
-  // 11. Settings — Desktop tabs + interactive Model Endpoint Presets
+  // 11. Settings — Desktop tabs + interactive Model Endpoint Presets + Coming Soon AIR cards
   await page.goto("/settings");
   await expect(page.getByRole("button", { name: /Model Endpoints & AIR/i }).or(page.getByRole("tab", { name: /Model Endpoints & AIR/i }))).toBeVisible();
-  await page.getByText("Samosa AI AIR — Zero Data Retention (ZDR)").first().click();
+  await page.getByText("Local-Only (Ollama / vLLM / ROCm / CUDA)").first().click();
   await expect(page.getByText("Editing", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: /Save & Set Active Preset/i }).first()).toBeVisible();
+  await page.getByText("Samosa AI AIR — Zero Data Retention (ZDR)").first().click();
+  await expect(page.getByTestId("preset-coming-soon-panel")).toBeVisible();
+  await expect(page.getByTestId("request-interest-zdr")).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/10-settings-presets.png`, fullPage: true });
 
   // Switch to Studio Defaults tab

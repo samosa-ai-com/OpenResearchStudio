@@ -1,0 +1,528 @@
+{
+  "app_version_code": 1,
+  "events": {
+    "app_error": {
+      "props": {
+        "component": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "api",
+              "db",
+              "mcp",
+              "startup",
+              "studio",
+              "upstream"
+            ]
+          }
+        },
+        "error_kind": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "auth",
+              "io",
+              "migration",
+              "network",
+              "permission",
+              "timeout",
+              "unexpected",
+              "validation"
+            ]
+          }
+        },
+        "platform": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "linux",
+              "macos",
+              "windows"
+            ]
+          }
+        }
+      }
+    },
+    "app_start": {
+      "props": {
+        "bind_scope": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "lan_tailnet",
+              "loopback"
+            ]
+          }
+        },
+        "has_projects": {
+          "optional": false,
+          "vocab": {
+            "kind": "bool"
+          }
+        },
+        "platform": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "linux",
+              "macos",
+              "windows"
+            ]
+          }
+        },
+        "runtime": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "container",
+              "source",
+              "wheel"
+            ]
+          }
+        }
+      }
+    },
+    "consent": {
+      "props": {
+        "platform": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "linux",
+              "macos",
+              "windows"
+            ]
+          }
+        },
+        "policy_version": {
+          "optional": false,
+          "vocab": {
+            "kind": "count",
+            "max": 999,
+            "min": 1
+          }
+        },
+        "surface": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "first_run",
+              "settings"
+            ]
+          }
+        },
+        "terms": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "accepted"
+            ]
+          }
+        },
+        "usage_data": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "accepted",
+              "declined"
+            ]
+          }
+        }
+      }
+    },
+    "dataset_registered": {
+      "props": {
+        "platform": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "linux",
+              "macos",
+              "windows"
+            ]
+          }
+        },
+        "source": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "local_link",
+              "open_download",
+              "upload"
+            ]
+          }
+        },
+        "tier": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "deidentified",
+              "public",
+              "restricted_phi"
+            ]
+          }
+        }
+      }
+    },
+    "endpoint_interest_requested": {
+      "props": {
+        "platform": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "linux",
+              "macos",
+              "windows"
+            ]
+          }
+        },
+        "primary_domain": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "biology-and-life-sciences",
+              "biomedical-engineering",
+              "chemistry-and-materials",
+              "computer-science-ai",
+              "earth-climate-and-environment",
+              "economics-and-finance",
+              "humanities-law-and-interdisciplinary",
+              "mathematics",
+              "neuroscience-and-psychology",
+              "none",
+              "other",
+              "physics-and-engineering",
+              "social-sciences-and-policy",
+              "statistics-and-data-science"
+            ]
+          }
+        },
+        "tier": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "hipaa_baa",
+              "standard",
+              "zdr"
+            ]
+          }
+        }
+      }
+    },
+    "feature_used": {
+      "props": {
+        "feature": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "auditor_run",
+              "dual_pub_export",
+              "journal_match",
+              "lit_search",
+              "paywall_resolve",
+              "pilot_run",
+              "second_brain_write",
+              "upstream_mcp_add"
+            ]
+          }
+        },
+        "platform": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "linux",
+              "macos",
+              "windows"
+            ]
+          }
+        }
+      }
+    },
+    "gate_decided": {
+      "props": {
+        "decision": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "approved",
+              "bypassed",
+              "rejected",
+              "revision_requested"
+            ]
+          }
+        },
+        "gate_id": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "gate_1",
+              "gate_2",
+              "gate_3",
+              "gate_4",
+              "gate_5",
+              "other"
+            ]
+          }
+        },
+        "platform": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "linux",
+              "macos",
+              "windows"
+            ]
+          }
+        }
+      }
+    },
+    "mcp_session_active": {
+      "props": {
+        "client_family": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "antigravity",
+              "claude_code",
+              "claude_desktop",
+              "codex",
+              "cursor",
+              "gemini_cli",
+              "opencode",
+              "other"
+            ]
+          }
+        },
+        "platform": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "linux",
+              "macos",
+              "windows"
+            ]
+          }
+        },
+        "transport": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "local",
+              "remote"
+            ]
+          }
+        }
+      }
+    },
+    "phase_advanced": {
+      "props": {
+        "from_phase": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "data_discovery",
+              "drafting",
+              "full_analysis",
+              "gap_hypothesis",
+              "init",
+              "journal_match",
+              "lit_review",
+              "live_data_collection",
+              "other",
+              "peer_review",
+              "study_and_protocol_design",
+              "submission_bundle"
+            ]
+          }
+        },
+        "platform": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "linux",
+              "macos",
+              "windows"
+            ]
+          }
+        },
+        "to_phase": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "data_discovery",
+              "drafting",
+              "full_analysis",
+              "gap_hypothesis",
+              "init",
+              "journal_match",
+              "lit_review",
+              "live_data_collection",
+              "other",
+              "peer_review",
+              "study_and_protocol_design",
+              "submission_bundle"
+            ]
+          }
+        }
+      }
+    },
+    "project_created": {
+      "props": {
+        "autonomy_mode": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "autopilot_to_submission",
+              "delegated_gates",
+              "other",
+              "supervised"
+            ]
+          }
+        },
+        "domain_pack": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "biology-and-life-sciences",
+              "biomedical-engineering",
+              "chemistry-and-materials",
+              "computer-science-ai",
+              "earth-climate-and-environment",
+              "economics-and-finance",
+              "humanities-law-and-interdisciplinary",
+              "mathematics",
+              "neuroscience-and-psychology",
+              "other",
+              "physics-and-engineering",
+              "social-sciences-and-policy",
+              "statistics-and-data-science"
+            ]
+          }
+        },
+        "platform": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "linux",
+              "macos",
+              "windows"
+            ]
+          }
+        }
+      }
+    },
+    "setting_changed": {
+      "props": {
+        "key": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "domain_packs",
+              "model_preset",
+              "remote_exec",
+              "telemetry"
+            ]
+          }
+        },
+        "platform": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "linux",
+              "macos",
+              "windows"
+            ]
+          }
+        },
+        "value": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "byok",
+              "changed",
+              "disabled",
+              "enabled",
+              "local_ollama"
+            ]
+          }
+        }
+      }
+    },
+    "setup_step": {
+      "props": {
+        "action": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "completed",
+              "shown",
+              "skipped"
+            ]
+          }
+        },
+        "platform": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "linux",
+              "macos",
+              "windows"
+            ]
+          }
+        },
+        "step": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "complete",
+              "connect_agent",
+              "fields",
+              "network",
+              "readiness",
+              "terms"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "generated_from": "openresearchstudio-v1",
+  "product": "openresearchstudio",
+  "schema": 1
+}

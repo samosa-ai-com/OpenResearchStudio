@@ -45,6 +45,7 @@ import { cn } from "@/lib/utils";
 import { studioApi, type ProjectSummary } from "@/features/studio/studioApi";
 import { useLiveStudioStatus } from "@/features/studio/useLiveStudioStatus";
 import { CommandPalette } from "./CommandPalette";
+import { FirstRunPrivacyDialog } from "./FirstRunPrivacyDialog";
 import { LiveStatusWidget } from "./LiveStatusWidget";
 import { LoginGate } from "./LoginGate";
 
@@ -876,6 +877,7 @@ export function AppShell() {
         onOpenChange={setPaletteOpen}
         enabled={isAuthenticated}
       />
+      <FirstRunPrivacyDialog enabled={isAuthenticated} />
     </div>
   );
 }
