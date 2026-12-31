@@ -15,6 +15,7 @@ import {
   GitBranch,
   Inbox,
   Laptop,
+  Palette,
   PenTool,
   RotateCw,
   ScrollText,
@@ -164,6 +165,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
     { label: "Setup Wizard", path: "/setup", keywords: "onboarding wizard install fields agent", Icon: Compass },
     { label: "Logs & Audit", path: "/logs", keywords: "stderr audit trail logs", Icon: ScrollText },
     { label: "Settings", path: "/settings", keywords: "preferences presets air defaults", Icon: Settings },
+    { label: "Appearance", path: "/settings?tab=appearance", keywords: "theme dark light colors graphite slate", Icon: Palette },
   ];
 
   const activeProjectLinks = activeSlug
