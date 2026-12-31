@@ -3,7 +3,7 @@ import { useEffect, useRef, type RefObject } from "react";
 /*
  * The keyboard contract of everything that opens on top of the page:
  * focus goes in, Tab stays in, Escape closes the topmost layer only, and focus goes back to
- * whatever opened it. Not built on <dialog>: help tips, prompt previews and toasts are portalled
+ * whatever opened it. Not built on <dialog>: prompt previews and toasts are portalled
  * to the body, and a native modal would make them unreachable.
  */
 
