@@ -12,7 +12,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
-import { Status } from "@/components/ui/status";
+import { Status, Tag } from "@/components/ui/status";
 import { FullscreenModal } from "@/components/ui/FullscreenModal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -544,9 +544,7 @@ export function GateReviewPacket({
                 )}
                 <span className="max-w-[180px] truncate">{tab.label}</span>
                 {tab.isBrief && !active && (
-                  <span className="rounded bg-hue-pink/20 px-1 text-xs font-semibold uppercase">
-                    Brief
-                  </span>
+                  <Tag>Brief</Tag>
                 )}
                 {!tab.isBrief && !tab.isFigures && (
                   tab.exists ? (

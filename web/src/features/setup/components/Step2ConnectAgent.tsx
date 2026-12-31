@@ -171,10 +171,8 @@ export function Step2ConnectAgent({ onBack, onNext }: Step2ConnectAgentProps) {
           <div
             data-testid="connection-pulse"
             className={cn(
-              "inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium",
-              isConnected
-                ? "border-success-fill/40 bg-success-fill/10 text-success"
-                : "border-warning-fill/30 bg-warning-fill/10 text-status-degraded"
+              "inline-flex items-center gap-2 text-xs font-medium",
+              isConnected ? "text-success" : "text-warning"
             )}
           >
             {isConnected ? (

@@ -23,7 +23,7 @@ import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pushToast } from "@/components/ui/toast";
-import { humanizeAutonomyMode, humanizeGate, humanizeGateStatus, humanizeStage } from "@/lib/labels";
+import { humanizeAutonomyMode, humanizeGate, humanizeGateStatus, humanizeStage, plural } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 import { agentPrompts } from "./agentPrompts";
 import { GateReviewPacket } from "./GateReviewPacket";
@@ -1077,18 +1077,18 @@ export default function PipelineGatesPage() {
                         {g.summary ? ` · ${g.summary}` : ""}
                       </p>
                       {((g.required_artifacts?.length ?? 0) > 0 || (g.missing_checks?.length ?? 0) > 0) && (
-                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-xs">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-xs">
                           {(g.required_artifacts ?? []).map((art) => (
                             <span
                               key={art}
-                              className="rounded border border-border bg-muted/40 px-1.5 py-0.5 font-mono text-muted-foreground"
+                              className="font-mono text-muted-foreground"
                             >
                               {art}
                             </span>
                           ))}
                           {(g.missing_checks?.length ?? 0) > 0 && (
                             <Status tone="warning">
-                              {g.missing_checks!.length} missing check(s)
+                              {plural(g.missing_checks!.length, "missing check")}
                             </Status>
                           )}
                         </div>
@@ -1470,13 +1470,13 @@ export default function PipelineGatesPage() {
                               <Tag className="capitalize">
                                 {t.owner}
                               </Tag>
-                              <span className="rounded bg-muted px-1.5 py-0 text-muted-foreground">
+                              <Tag>
                                 {humanizeStage(t.phase)}
-                              </span>
+                              </Tag>
                               {t.category && (
-                                <span className="rounded border border-border px-1.5 py-0 text-muted-foreground">
+                                <Tag>
                                   {t.category}
-                                </span>
+                                </Tag>
                               )}
                             </div>
                           </button>

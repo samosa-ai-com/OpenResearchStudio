@@ -694,10 +694,8 @@ export function SnippetViewer({
                     >
                       <span
                         className={cn(
-                          "rounded px-1.5 py-0.5 text-xs font-medium",
-                          (candidate.kind as string) === "tailscale"
-                            ? "bg-primary/15 text-primary"
-                            : "bg-muted text-muted-foreground"
+                          "font-medium",
+                          isSelected ? "text-primary" : "text-muted-foreground"
                         )}
                       >
                         {candidateKindBadge(candidate.kind)}
@@ -822,10 +820,8 @@ export function SnippetViewer({
                     >
                       <span
                         className={cn(
-                          "rounded px-1.5 py-0.5 text-xs font-medium",
-                          (candidate.kind as string) === "tailscale"
-                            ? "bg-primary/15 text-primary"
-                            : "bg-muted text-muted-foreground"
+                          "font-medium",
+                          isSelected ? "text-primary" : "text-muted-foreground"
                         )}
                       >
                         {candidateKindBadge(candidate.kind)}

@@ -49,7 +49,7 @@ function QuickToggle({
   if (preview.locked_by_machine_ceiling) {
     return (
       <span
-        className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/60 px-2 py-1 text-xs text-muted-foreground"
+        className="inline-flex items-center gap-1 text-xs text-muted-foreground"
         title={preview.reason || "Blocked by machine ceiling"}
       >
         <Lock className="h-3 w-3" />

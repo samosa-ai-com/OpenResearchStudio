@@ -95,7 +95,7 @@ export function CommentsInspector({
           <span className="text-xs font-semibold tracking-wider text-muted-foreground">
             COMMENTS
           </span>
-          <span className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
+          <span className="text-xs tabular-nums text-muted-foreground">
             {fileComments.length}
           </span>
           <InfoTooltip

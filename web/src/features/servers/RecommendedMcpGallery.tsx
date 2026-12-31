@@ -273,30 +273,19 @@ export function RecommendedMcpGallery({
                             {preset.requires_api_key ? (
                               <Tag>
                                 <KeyRound className="h-2.5 w-2.5" />
-                                API Key
+                                Needs an API key
                               </Tag>
                             ) : preset.needs_path_config ? (
-                              <Tag>
-                                Path Config
-                              </Tag>
+                              <Tag>Needs a path</Tag>
                             ) : (
-                              <Tag>
-                                Zero-Key
-                              </Tag>
+                              <Tag>No key needed</Tag>
                             )}
                           </div>
                         </div>
 
-                        <span
-                          className={cn(
-                            "shrink-0 rounded px-1.5 py-0.5 font-mono text-xs",
-                            preset.runtime_ready
-                              ? "bg-success-fill/10 text-success"
-                              : "bg-warning-fill/10 text-warning"
-                          )}
-                        >
+                        <Status tone={preset.runtime_ready ? "success" : "warning"} className="shrink-0">
                           {preset.runtime_detail}
-                        </span>
+                        </Status>
                       </div>
 
                       <p className="text-xs leading-relaxed text-muted-foreground">

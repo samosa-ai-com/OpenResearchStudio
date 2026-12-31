@@ -18,14 +18,13 @@ import {
   Plus,
   RotateCcw,
   Search,
-  ShieldCheck,
   Sparkles,
   Trash2,
   User,
   X,
 } from "lucide-react";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
-import { Tag } from "@/components/ui/status";
+import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
@@ -244,67 +243,30 @@ function toSkillMeta(skill: SkillRow): SkillDetailMeta {
   };
 }
 
-function AuditBadge({ status, notes }: { status: string; notes?: string }) {
-  if (status === "verified") {
-    return (
-      <span
-        title={notes || "Verified by skill audit"}
-        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-success-fill/30 bg-success-fill/10 px-2 py-0.5 text-xs font-medium text-success"
-      >
-        <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-        verified
-      </span>
-    );
-  }
+/** Nearly every skill passes its audit, so only the exceptions are marked. The skill panel shows the full result. */
+function AuditStatus({ status, notes }: { status: string; notes?: string }) {
+  if (status === "verified") return null;
   if (status === "patched") {
     return (
-      <span
-        title={notes || "Audited with warning / patch"}
-        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-warning-fill/30 bg-warning-fill/10 px-2 py-0.5 text-xs font-medium text-warning"
-      >
-        <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-        warn
-      </span>
+      <Status tone="warning" className="shrink-0" title={notes || "Audited with warning / patch"}>
+        Audit warning
+      </Status>
     );
   }
   if (status === "quarantined") {
     return (
-      <span
-        title={notes || "Quarantined — blocked from loading"}
-        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-danger-fill/30 bg-danger-fill/10 px-2 py-0.5 text-xs font-medium text-danger"
-      >
-        <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-        quarantined
-      </span>
+      <Status tone="danger" className="shrink-0" title={notes || "Quarantined — blocked from loading"}>
+        Quarantined
+      </Status>
     );
   }
-  return (
-    <Tag className="shrink-0">
-      {status}
-    </Tag>
-  );
+  return <Status className="shrink-0 capitalize">{status}</Status>;
 }
 
-function MemoryStatusBadge({ status }: { status: string }) {
-  if (status === "active") {
-    return (
-      <span className="inline-flex items-center rounded-full border border-success-fill/30 bg-success-fill/10 px-2 py-0.5 text-xs font-medium text-success">
-        Active
-      </span>
-    );
-  }
-  if (status === "proposed") {
-    return (
-      <span className="inline-flex items-center rounded-full border border-warning-fill/30 bg-warning-fill/10 px-2 py-0.5 text-xs font-medium text-warning">
-        Proposed
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex items-center rounded-full border border-border bg-muted/60 px-2 py-0.5 text-xs font-medium text-muted-foreground">
-      Archived
-    </span>
-  );
+function MemoryStatus({ status }: { status: string }) {
+  if (status === "active") return <Status tone="success">Active</Status>;
+  if (status === "proposed") return <Status tone="warning">Proposed</Status>;
+  return <Status>Archived</Status>;
 }
 
 export default function HubPage() {
@@ -745,12 +707,7 @@ export default function HubPage() {
           <Sparkles className="h-4 w-4" aria-hidden="true" />
           <span>Skills Catalog</span>
           <span
-            className={cn(
-              "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium tabular-nums",
-              activeTab === "skills"
-                ? "bg-primary/12 text-primary"
-                : "bg-muted text-muted-foreground"
-            )}
+            className="text-xs font-normal tabular-nums text-muted-foreground"
           >
             {counts.enabled} active
           </span>
@@ -771,22 +728,14 @@ export default function HubPage() {
           <Brain className="h-4 w-4" aria-hidden="true" />
           <span>Second-Brain Memory</span>
           <span
-            className={cn(
-              "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium tabular-nums",
-              activeTab === "memory"
-                ? "bg-primary/12 text-primary"
-                : "bg-muted text-muted-foreground"
-            )}
+            className="text-xs font-normal tabular-nums text-muted-foreground"
           >
             {memCounts.total}
           </span>
           {memCounts.proposed > 0 && (
-            <span
-              title={`${memCounts.proposed} proposed awaiting approval`}
-              className="inline-flex items-center rounded-full border border-warning-fill/30 bg-warning-fill/10 px-1.5 py-0.5 text-xs font-medium tabular-nums text-warning"
-            >
-              {memCounts.proposed} pending
-            </span>
+            <Status tone="warning" className="tabular-nums">
+              {memCounts.proposed} to approve
+            </Status>
           )}
         </button>
 
@@ -805,12 +754,7 @@ export default function HubPage() {
           <FilePlus2 className="h-4 w-4" aria-hidden="true" />
           <span>Custom Lab Skills</span>
           <span
-            className={cn(
-              "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium tabular-nums",
-              activeTab === "custom"
-                ? "bg-primary/12 text-primary"
-                : "bg-muted text-muted-foreground"
-            )}
+            className="text-xs font-normal tabular-nums text-muted-foreground"
           >
             {customSkills.length}
           </span>
@@ -873,30 +817,24 @@ export default function HubPage() {
             />
           </div>
 
-          {/* Compact Stats Pills */}
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-success-fill/30 bg-success-fill/10 px-2.5 py-1 font-medium tabular-nums text-success">
-              Active: {counts.enabled}
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/60 px-2.5 py-1 font-medium tabular-nums text-muted-foreground">
-              Ignored: {counts.disabled}
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-warning-fill/30 bg-warning-fill/10 px-2.5 py-1 font-medium tabular-nums text-warning">
-              <Languages className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Non-English (Optional): {counts.non_english}</span>
+          {/* Counts */}
+          <div className="flex flex-wrap items-center gap-x-1 gap-y-1.5 tabular-nums">
+            <Tag>{counts.enabled} active</Tag>
+            <Tag>{counts.disabled} ignored</Tag>
+            <Tag>
+              {counts.patched} with audit warnings
+              <InfoTooltip
+                title="Skill audit"
+                content="Every skill is audited before it ships. Only the ones with a warning are marked below; the rest passed. Open a skill to read its audit result."
+              />
+            </Tag>
+            <Tag>
+              {counts.non_english} not in English
               <InfoTooltip
                 title="Optional Non-English Skills"
                 content="Non-English skills (such as Mandarin) are disabled by default to keep agent prompts focused in English. Switch the Language filter to Non-English (Optional) to enable specific ones or open any skill to ask your agent to translate it into an English custom lab overlay."
               />
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 font-medium tabular-nums text-foreground">
-              <ShieldCheck className="h-3.5 w-3.5 text-success" aria-hidden="true" />
-              Verified: {counts.verified}
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 font-medium tabular-nums text-foreground">
-              <AlertTriangle className="h-3.5 w-3.5 text-warning" aria-hidden="true" />
-              Warn: {counts.patched}
-            </span>
+            </Tag>
           </div>
 
           {/* Filter & Sort Bar */}
@@ -1181,10 +1119,8 @@ export default function HubPage() {
                             onClick={(e) => e.stopPropagation()}
                             title="Check to keep active in MCP catalog; uncheck to ignore"
                             className={cn(
-                              "inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium transition-colors",
-                              skill.enabled
-                                ? "border-success-fill/30 bg-success-fill/10 text-success hover:bg-success-fill/15"
-                                : "border-border bg-muted text-muted-foreground hover:text-foreground"
+                              "inline-flex shrink-0 cursor-pointer items-center gap-1.5 text-xs font-medium hover:text-foreground",
+                              skill.enabled ? "text-foreground" : "text-muted-foreground"
                             )}
                           >
                             <input
@@ -1204,7 +1140,7 @@ export default function HubPage() {
                             <span>{skill.enabled ? "Active" : "Ignored"}</span>
                           </label>
 
-                          <AuditBadge status={skill.audit_status} notes={skill.audit_notes} />
+                          <AuditStatus status={skill.audit_status} notes={skill.audit_notes} />
                         </div>
 
                         <div className="min-w-0">
@@ -1231,19 +1167,12 @@ export default function HubPage() {
 
                       {/* Badges */}
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span
-                          className={cn(
-                            "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium",
-                            langInfo.isNonEnglish
-                              ? "border-warning-fill/30 bg-warning-fill/10 text-warning"
-                              : "border-border bg-muted/40 text-muted-foreground"
-                          )}
-                        >
-                          {langInfo.isNonEnglish && (
+                        {langInfo.isNonEnglish && (
+                          <Tag>
                             <Languages className="h-3 w-3" aria-hidden="true" />
-                          )}
-                          {langInfo.label}
-                        </span>
+                            {langInfo.label}
+                          </Tag>
+                        )}
                         {skill.category && (
                           <Tag>
                             {skill.category}
@@ -1525,25 +1454,12 @@ export default function HubPage() {
             </Card>
           )}
 
-          {/* Mini Count Badges */}
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="inline-flex items-center rounded-full border border-border bg-card px-2.5 py-1 font-medium tabular-nums text-foreground">
-              Total: {memCounts.total}
-            </span>
-            <span className="inline-flex items-center rounded-full border border-success-fill/30 bg-success-fill/10 px-2.5 py-1 font-medium tabular-nums text-success">
-              Active: {memCounts.active}
-            </span>
-            <span className="inline-flex items-center rounded-full border border-warning-fill/30 bg-warning-fill/10 px-2.5 py-1 font-medium tabular-nums text-warning">
-              Proposed: {memCounts.proposed}
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 font-medium tabular-nums text-foreground">
-              <Bot className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-              AI Agents: {memCounts.agent_authored}
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 font-medium tabular-nums text-foreground">
-              <User className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
-              You: {memCounts.human_authored}
-            </span>
+          {/* Counts */}
+          <div className="flex flex-wrap items-center gap-x-1 gap-y-1.5 tabular-nums">
+            <Tag>{memCounts.active} active</Tag>
+            <Tag>{memCounts.proposed} proposed</Tag>
+            <Tag>{memCounts.agent_authored} written by agents</Tag>
+            <Tag>{memCounts.human_authored} written by you</Tag>
           </div>
 
           {/* Memory Filter & Sort Bar */}
@@ -1731,28 +1647,21 @@ export default function HubPage() {
                           {m.title}
                         </h3>
                         <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                          <span
-                            className={cn(
-                              "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-medium",
-                              isAgent
-                                ? "border-primary/25 bg-primary/8 text-primary"
-                                : "border-border bg-muted/50 text-foreground"
-                            )}
-                          >
+                          <Tag>
                             {isAgent ? (
                               <Bot className="h-3 w-3" aria-hidden="true" />
                             ) : (
                               <User className="h-3 w-3" aria-hidden="true" />
                             )}
                             {isAgent ? `AI Agent · ${m.created_by}` : "You"}
-                          </span>
+                          </Tag>
                           <Tag>
                             {m.scope === "lab" ? "Lab-wide" : "Project"}
                           </Tag>
                           <Tag>
                             {formatCategoryLabel(m.category)}
                           </Tag>
-                          <MemoryStatusBadge status={m.status} />
+                          <MemoryStatus status={m.status} />
                         </div>
                       </div>
 
@@ -1855,15 +1764,10 @@ export default function HubPage() {
 
                     {/* Footer: tags + timestamp */}
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2 text-xs text-muted-foreground">
-                      <div className="flex flex-wrap items-center gap-1">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         {m.tags && m.tags.length > 0 ? (
                           m.tags.map((tag) => (
-                            <span
-                              key={tag}
-                              className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-xs text-muted-foreground"
-                            >
-                              #{tag}
-                            </span>
+                            <span key={tag}>#{tag}</span>
                           ))
                         ) : (
                           <span className="text-xs text-muted-foreground">No tags</span>
@@ -2017,9 +1921,7 @@ export default function HubPage() {
                 <h2 className="text-base font-semibold tracking-tight text-foreground">
                   Your Lab Skills
                 </h2>
-                <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
-                  {customSkills.length}
-                </span>
+                <Tag className="tabular-nums">{customSkills.length}</Tag>
               </div>
               <span className="text-xs text-muted-foreground">
                 Click any skill to inspect or copy its agent prompt
@@ -2109,11 +2011,9 @@ export default function HubPage() {
                               {skill.name}
                             </button>
                             {!skill.enabled && (
-                              <span className="inline-flex items-center rounded-full border border-border bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                                Ignored
-                              </span>
+                              <Status>Ignored</Status>
                             )}
-                            <AuditBadge status={skill.audit_status} notes={skill.audit_notes} />
+                            <AuditStatus status={skill.audit_status} notes={skill.audit_notes} />
                           </div>
                           <p className="line-clamp-2 text-xs text-muted-foreground">
                             {skill.description || "No description provided."}

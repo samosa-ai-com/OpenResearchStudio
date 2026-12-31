@@ -2,6 +2,7 @@ import { useContext, useEffect, useRef, useState } from "react";
 import { QueryClientContext } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, Lock, ShieldCheck } from "lucide-react";
 import { BrandLogo } from "@/components/brand/BrandLogo";
+import { Status } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { pushToast } from "@/components/ui/toast";
 import { studioApi } from "@/features/studio/studioApi";
@@ -220,10 +221,10 @@ export function FirstRunPrivacyDialog({ enabled }: FirstRunPrivacyDialogProps) {
                   <span className="text-sm font-semibold text-foreground">
                     Help improve OpenResearchStudio (anonymous usage &amp; crash counts)
                   </span>
-                  <span className="inline-flex items-center gap-1 rounded-full border border-success-fill/40 bg-success-fill/10 px-2 py-0.5 text-xs font-medium text-status-healthy">
+                  <Status tone="success">
                     <ShieldCheck className="h-3 w-3" aria-hidden="true" />
                     Zero research data
-                  </span>
+                  </Status>
                 </div>
                 <p className="text-xs leading-relaxed text-muted-foreground">
                   To make the app better for researchers — fixing crashes,

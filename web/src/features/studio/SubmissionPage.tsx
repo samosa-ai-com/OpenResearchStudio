@@ -1512,10 +1512,7 @@ export default function SubmissionPage() {
                     {isRecommended && (
                       <span
                         className={cn(
-                          "rounded px-1 py-0 text-xs font-semibold",
-                          isActive
-                            ? "bg-primary-foreground/10 text-primary-foreground"
-                            : "bg-primary/12 text-primary"
+                          "text-xs", isActive ? "text-primary-foreground" : "text-primary"
                         )}
                       >
                         Recommended
@@ -1523,12 +1520,8 @@ export default function SubmissionPage() {
                     )}
                     <span
                       className={cn(
-                        "rounded px-1 text-xs tabular-nums",
-                        isActive
-                          ? "bg-primary-foreground/10 text-primary-foreground"
-                          : complete
-                            ? "bg-success-fill/15 text-success"
-                            : "bg-muted text-muted-foreground"
+                        "text-xs tabular-nums",
+                        isActive ? "text-primary-foreground" : complete ? "text-success" : "text-muted-foreground"
                       )}
                     >
                       {cl.completed_count}/{cl.total_count}

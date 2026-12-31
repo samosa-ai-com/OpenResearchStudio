@@ -728,7 +728,7 @@ export default function DataOrganizerPage() {
                     {minedData.errors.map((err, idx) => (
                       <span
                         key={`${err.source}-${idx}`}
-                        className="rounded border border-warning-fill/30 bg-warning-fill/10 px-2 py-0.5"
+                        
                       >
                         {err.source}: {err.error}
                       </span>
@@ -908,7 +908,7 @@ export default function DataOrganizerPage() {
                     {discoverErrors.map((err) => (
                       <span
                         key={err.source}
-                        className="rounded border border-warning-fill/30 bg-warning-fill/10 px-2 py-0.5"
+                        
                       >
                         {err.source}: {err.error}
                       </span>

@@ -19,7 +19,7 @@ import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pushToast } from "@/components/ui/toast";
 import { agentPrompts } from "@/features/studio/agentPrompts";
-import { studioApi, TIER_STYLES } from "@/features/studio/studioApi";
+import { studioApi } from "@/features/studio/studioApi";
 
 interface StudioPreferences {
   active_model_preset: string;
@@ -339,16 +339,7 @@ export function ModelPresetsSection() {
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center gap-1.5">
                         {preset.allowed_data_tiers.map((tier) => (
-                          <span
-                            key={tier}
-                            className={cn(
-                              "inline-flex rounded-full border px-2 py-0.5 font-mono text-xs font-medium",
-                              TIER_STYLES[tier] ??
-                                "border-border bg-muted text-muted-foreground"
-                            )}
-                          >
-                            {tier}
-                          </span>
+                          <Tag key={tier}>{tier}</Tag>
                         ))}
                       </div>
                       <div className="truncate font-mono text-xs text-muted-foreground">
@@ -466,16 +457,7 @@ export function ModelPresetsSection() {
                         Allowed data tiers:
                       </span>
                       {selectedPreset.allowed_data_tiers.map((tier) => (
-                        <span
-                          key={tier}
-                          className={cn(
-                            "inline-flex rounded-full border px-2 py-0.5 font-mono text-xs font-medium",
-                            TIER_STYLES[tier] ??
-                              "border-border bg-muted text-muted-foreground"
-                          )}
-                        >
-                          {tier}
-                        </span>
+                        <Tag key={tier}>{tier}</Tag>
                       ))}
                       <InfoTooltip
                         title="HIPAA & PHI Data Tier Rules"

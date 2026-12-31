@@ -18,7 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
-import { Status, Tag } from "@/components/ui/status";
+import { factLinkClass, Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
@@ -912,9 +912,9 @@ export default function LiteraturePage() {
                       {p.symlink_path && (
                         <Link
                           to={`/projects/${slug}/files?path=${encodeURIComponent(p.symlink_path)}`}
-                          className="inline-flex items-center rounded-full border border-success-fill/40 bg-success-fill/15 px-1.5 py-0 text-xs font-medium text-success hover:bg-success-fill/25"
+                          className={factLinkClass}
                         >
-                          PDF linked
+                          Open PDF
                         </Link>
                       )}
                     </div>

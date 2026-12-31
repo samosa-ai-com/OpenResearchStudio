@@ -14,14 +14,13 @@ import {
   KeyRound,
   Lock,
   MessageSquare,
-  ShieldAlert,
   ShieldCheck,
   Sparkles,
   Wrench,
   X,
 } from "lucide-react";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
-import { Status, Tag } from "@/components/ui/status";
+import { factLinkClass, Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
@@ -362,7 +361,7 @@ function OpenRequestCard({
             {req.project_slug && (
               <Link
                 to={`/projects/${encodeURIComponent(req.project_slug)}/${projectTabForKind}`}
-                className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-xs font-medium text-foreground hover:text-primary hover:underline"
+                className={cn(factLinkClass, "text-xs font-medium text-foreground")}
               >
                 {req.project_name || req.project_slug}
               </Link>
@@ -794,7 +793,7 @@ function PivotDecisionCard({
           </Tag>
           <Link
             to={`/projects/${encodeURIComponent(pivot.project_slug)}/pipeline`}
-            className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-xs font-medium hover:text-primary hover:underline"
+            className={cn(factLinkClass, "text-xs font-medium text-foreground")}
           >
             {pivot.project_name}
           </Link>
@@ -1024,38 +1023,6 @@ export default function ActionInboxPage() {
           ))}
         </select>
       </div>
-
-      {/* Unified Interactive KPI Strip */}
-      {data && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
-          {[
-            { id: "requests" as const, label: "Agent Requests", val: data.counts.open, tone: "text-warning", Icon: Inbox },
-            { id: "gates" as const, label: "Gates", val: data.pending_gates.length, tone: "text-primary", Icon: ShieldAlert },
-            { id: "pivots" as const, label: "Study Pivots", val: openPivots.length, tone: "text-hue-orange", Icon: GitBranch },
-            { id: "tasks" as const, label: "My Tasks", val: openHumanTasks.length, tone: "text-hue-violet", Icon: CheckCircle2 },
-            { id: "media" as const, label: "PDFs & Templates", val: mediaCount, tone: "text-info", Icon: FileText },
-            { id: "alerts" as const, label: "Alerts & PHI", val: alertsCount, tone: "text-destructive", Icon: AlertTriangle },
-          ].map(({ id, label, val, tone, Icon }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setActiveTab(tab === id ? "all" : id)}
-              className={cn(
-                "rounded-lg border bg-card p-3.5 text-left transition-colors hover:bg-muted/40",
-                tab === id ? "border-primary ring-2 ring-primary/20" : "border-border",
-              )}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-xs text-muted-foreground">{label}</div>
-                  <div className="text-xl font-semibold tabular-nums">{val}</div>
-                </div>
-                <Icon className={cn("h-4 w-4 shrink-0", tone)} aria-hidden="true" />
-              </div>
-            </button>
-          ))}
-        </div>
-      )}
 
       {/* Filter Tabs */}
       <div className="flex flex-wrap items-center gap-1 rounded-lg border border-border bg-muted p-0.5 text-xs w-fit">

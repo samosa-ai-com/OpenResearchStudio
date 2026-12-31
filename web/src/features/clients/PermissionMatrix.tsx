@@ -830,14 +830,12 @@ function CapabilitySection({
                   </Tag>
                 )}
                 {locked && (
-                  <span
-                    className="inline-flex items-center gap-1 rounded border border-warning-fill/40 bg-warning-fill/10 px-1.5 py-0.5 text-xs font-medium text-warning"
+                  <Tag className="text-warning"
                     title="Locked by machine ceiling"
-                    aria-label={`Locked by machine ceiling for ${key}`}
-                  >
+                    aria-label={`Locked by machine ceiling for ${key}`}>
                     <Lock className="h-3 w-3" />
                     Locked
-                  </span>
+                  </Tag>
                 )}
               </div>
             </label>

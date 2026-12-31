@@ -21,6 +21,7 @@ import { pushToast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
 import { useSseEvent } from "@/lib/sse";
 import { downloadFileFromApi, formatTimestamp } from "./utils";
+import { plural } from "@/lib/labels";
 
 interface DiagnosticIncident {
   id: string;
@@ -233,21 +234,15 @@ export function DiagnosticsPanel() {
       </CardHeader>
 
       <CardContent className="space-y-4">
-        {/* KPI pills & severity filter */}
+        {/* Counts & severity filter */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-danger-fill/30 bg-danger-fill/10 px-2.5 py-1 font-medium text-danger">
-              Errors: <strong>{errCount}</strong>
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-warning-fill/30 bg-warning-fill/10 px-2.5 py-1 font-medium text-warning">
-              Warnings: <strong>{warnCount}</strong>
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-info-fill/30 bg-info-fill/10 px-2.5 py-1 font-medium text-info">
-              Behavioral Flags: <strong>{behavioralCount}</strong>
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/60 px-2.5 py-1 font-medium text-foreground">
-              Total Incidents: <strong>{totalCount}</strong>
-            </span>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums">
+            <Status tone={errCount > 0 ? "danger" : "neutral"}>{plural(errCount, "error")}</Status>
+            <Status tone={warnCount > 0 ? "warning" : "neutral"}>{plural(warnCount, "warning")}</Status>
+            <Status tone={behavioralCount > 0 ? "info" : "neutral"}>
+              {plural(behavioralCount, "behavioral flag")}
+            </Status>
+            <span className="text-muted-foreground">{totalCount} in total</span>
           </div>
 
           <select

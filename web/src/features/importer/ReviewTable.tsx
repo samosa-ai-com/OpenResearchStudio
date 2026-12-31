@@ -221,11 +221,11 @@ export function ReviewTable({
 
                       {/* Env & Headers refs */}
                       {(envEntries.length > 0 || headerEntries.length > 0) && (
-                        <div className="flex flex-wrap gap-1.5 pt-0.5">
+                        <div className="flex flex-wrap gap-x-3 gap-y-1 pt-0.5">
                           {envEntries.map(([k, v]) => (
                             <span
                               key={`env-${k}`}
-                              className="inline-flex items-center gap-1 rounded border border-border bg-muted/40 px-2 py-0.5 font-mono text-xs text-muted-foreground"
+                              className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground"
                             >
                               <span className="font-medium text-foreground">
                                 {k}
@@ -237,7 +237,7 @@ export function ReviewTable({
                           {headerEntries.map(([k, v]) => (
                             <span
                               key={`hdr-${k}`}
-                              className="inline-flex items-center gap-1 rounded border border-border bg-muted/40 px-2 py-0.5 font-mono text-xs text-muted-foreground"
+                              className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground"
                             >
                               <span className="font-medium text-foreground">
                                 {k}

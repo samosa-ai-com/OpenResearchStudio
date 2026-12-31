@@ -190,7 +190,7 @@ export function CsvQuickChart({
 
         <div className="text-xs tabular-nums text-muted-foreground">
           {activePoint ? (
-            <span className="rounded bg-primary/10 px-2 py-0.5 font-medium text-primary">
+            <span className="font-medium text-foreground">
               {activePoint.label}: {fmtNum(activePoint.value)}
             </span>
           ) : rows.length > 40 ? (

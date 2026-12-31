@@ -77,7 +77,8 @@ export function ServersTable({
               </div>
               <div className="mt-0.5 flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
                 <span>{srv.slug}</span>
-                <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-foreground/80">
+                <span aria-hidden="true">·</span>
+                <span>
                   {nsPrefix}
                 </span>
               </div>

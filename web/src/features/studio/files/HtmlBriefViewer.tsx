@@ -121,7 +121,7 @@ export function HtmlBriefViewer({
               <div className="flex min-w-0 items-center gap-2">
                 <ShieldCheck className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
                 <span className="truncate text-sm font-semibold">{title}</span>
-                <span className="hidden rounded border border-border bg-muted/40 px-1.5 py-0.5 text-xs text-muted-foreground sm:inline">
+                <span className="hidden text-xs text-muted-foreground sm:inline">
                   Offline Sandbox · No network
                 </span>
               </div>
