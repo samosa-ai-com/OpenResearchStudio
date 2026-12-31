@@ -6,10 +6,18 @@ import { buttonVariants } from "@/components/ui/buttonVariants";
 import { Fold } from "@/components/ui/Fold";
 import { Input } from "@/components/ui/input";
 import { pushToast } from "@/components/ui/toast";
-import { humanizeGate } from "@/lib/labels";
+import { humanizeGate, joinWords } from "@/lib/labels";
 import { studioApi } from "../studioApi";
 import { projectPath } from "./items";
 import type { HumanRequestDTO } from "./types";
+
+/** The gates the server lets a person hand over. Gate 5 is never one of them. */
+const DELEGABLE_GATES = [
+  "gate_1_direction",
+  "gate_2_data_prereg",
+  "gate_3_analysis_lock",
+  "gate_4_journal",
+];
 
 /** Permission for an agent to pass some gates on its own. */
 export function GrantAnswer({
@@ -33,14 +41,34 @@ export function GrantAnswer({
     onError: (e: Error) => pushToast(e.message, "destructive"),
   });
 
-  const gates = (req.expected_artifact || "gate_1_direction..gate_4_journal")
-    .replace(/gate_\d_[a-z_]+/g, (key) => humanizeGate(key, true))
-    .replace("..", " to ");
+  const asked = [...new Set(req.expected_artifact.split(",").map((g) => g.trim()).filter(Boolean))];
+  // The server refuses the whole request when one gate in it cannot be handed over.
+  const canGrant = asked.length > 0 && asked.every((gate) => DELEGABLE_GATES.includes(gate));
+
+  if (!canGrant) {
+    return (
+      <div className="space-y-3">
+        <p>
+          This request does not name gates that an agent may pass. Skip it, and ask your agent to
+          send a new one.
+        </p>
+        {req.project_slug && (
+          <Link
+            to={projectPath(req.project_slug, "pipeline")}
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            Look at the gates
+          </Link>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-3">
       <p>
-        An agent asks to pass {gates} without waiting for you.
+        An agent asks to pass {joinWords(asked.map((gate) => humanizeGate(gate, true)))} without
+        waiting for you.
       </p>
       <p className="text-sm text-muted-foreground">
         Gate 5, patient data leaving the studio, retracted citations, a locked preregistration and

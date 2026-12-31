@@ -441,6 +441,24 @@ describe("ActionInboxPage", () => {
     expect(screen.getByRole("button", { name: "Show less" })).toHaveAttribute("aria-expanded", "true");
   });
 
+  it.each([
+    ["gate_1_direction,gate_2_data_prereg", /asks to pass Gate 1 and Gate 2 without waiting/, true],
+    ["gate_1_direction,gate_5_presubmission", /does not name gates that an agent may pass/, false],
+    ["", /does not name gates that an agent may pass/, false],
+  ])("offers to hand over exactly the gates asked for: %s", async (gates, text, offered) => {
+    serveInbox((state) => {
+      state.requests[2].kind = "gate_autonomy_grant";
+      state.requests[2].expected_artifact = gates;
+    });
+    renderInbox("/inbox?id=req-dec");
+    await heading("Choose primary CV split");
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.queryAllByRole("button", { name: "Let agents pass these gates" })).toHaveLength(
+      offered ? 1 : 0
+    );
+    expect(screen.queryByText(/answer in the chat/)).toBeNull();
+  });
+
   it("speaks plainly", async () => {
     serveInbox();
     renderInbox("/inbox?id=req-ds");

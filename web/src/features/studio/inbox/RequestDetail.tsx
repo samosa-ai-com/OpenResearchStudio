@@ -70,6 +70,9 @@ export function RequestDetail({ req, onDone }: { req: HumanRequestDTO; onDone: (
     req.kind !== "credential_or_secret" &&
     req.kind !== "gate_autonomy_grant";
 
+  // A grant has to be signed here, and a secret does not belong in a chat.
+  const chatWorks = req.kind !== "credential_or_secret" && req.kind !== "gate_autonomy_grant";
+
   return (
     <div data-testid={`human-request-card-${req.id}`} className="space-y-5 text-sm">
       {req.reason && <p className="whitespace-pre-line text-foreground">{req.reason}</p>}
@@ -243,9 +246,11 @@ export function RequestDetail({ req, onDone }: { req: HumanRequestDTO; onDone: (
             </Button>
           </div>
         )}
-        <span className="text-sm text-muted-foreground">
-          You can also answer in the chat with your agent.
-        </span>
+        {chatWorks && (
+          <span className="text-sm text-muted-foreground">
+            You can also answer in the chat with your agent.
+          </span>
+        )}
       </div>
     </div>
   );
