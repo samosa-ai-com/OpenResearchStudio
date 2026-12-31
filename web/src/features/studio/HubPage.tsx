@@ -23,6 +23,7 @@ import {
   User,
   X,
 } from "lucide-react";
+import { askToConfirm } from "@/components/ui/ask";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
 import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
@@ -2038,9 +2039,13 @@ export default function HubPage() {
                         className="h-7 shrink-0 px-2 text-xs text-danger"
                         onClick={(e) => {
                           e.stopPropagation();
-                          if (window.confirm(`Delete custom skill "${skill.name}"?`)) {
-                            delSkillM.mutate(skill.id);
-                          }
+                          void askToConfirm({
+                            title: `Delete custom skill "${skill.name}"?`,
+                            confirmLabel: "Delete",
+                            danger: true,
+                          }).then((confirmed) => {
+                            if (confirmed) delSkillM.mutate(skill.id);
+                          });
                         }}
                       >
                         Delete

@@ -35,7 +35,7 @@ import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { plural } from "@/lib/labels";
-import { askToDiscard } from "@/components/ui/ask";
+import { askForText, askToDiscard } from "@/components/ui/ask";
 import { pushToast } from "@/components/ui/toast";
 import { useDialog } from "@/lib/useDialog";
 import { cn } from "@/lib/utils";
@@ -1118,15 +1118,19 @@ export default function DataOrganizerPage() {
                         aria-label={`Privacy tier for ${ds.name}`}
                         value={ds.privacy_tier}
                         disabled={patchDsM.isPending}
-                        onChange={(e) => {
+                        onChange={async (e) => {
                           const next = e.target.value as PrivacyTier;
                           let rationale = "";
                           if (ds.privacy_tier === "restricted-phi" && next !== "restricted-phi") {
-                            const r = window.prompt(
-                              `Confirm downgrading "${ds.name}" from restricted-phi to ${next}. Enter brief rationale (logged in audit attestations):`
-                            );
-                            if (r === null) return;
-                            rationale = r.trim();
+                            const answer = await askForText({
+                              title: `Downgrade "${ds.name}" to ${next}?`,
+                              body: "It is marked restricted-phi now. Your rationale is logged in the audit attestations.",
+                              confirmLabel: "Downgrade",
+                              danger: true,
+                              input: { label: "Brief rationale" },
+                            });
+                            if (answer === null) return;
+                            rationale = answer;
                           }
                           patchDsM.mutate({
                             datasetId: ds.id,

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Database, Download, Upload } from "lucide-react";
 import { api } from "@/lib/api";
+import { askToConfirm } from "@/components/ui/ask";
 import { Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -76,9 +77,13 @@ export function BackupSection() {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
-    if (!window.confirm(`Restore SQLite database from "${file.name}"? A timestamped .bak rollback copy will be saved first.`)) {
-      return;
-    }
+    const confirmed = await askToConfirm({
+      title: `Restore the database from "${file.name}"?`,
+      body: "This replaces the current database. A timestamped .bak rollback copy is saved first.",
+      confirmLabel: "Restore",
+      danger: true,
+    });
+    if (!confirmed) return;
     setRestoring(true);
     try {
       const fd = new FormData();

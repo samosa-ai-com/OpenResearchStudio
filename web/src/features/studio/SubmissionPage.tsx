@@ -14,6 +14,7 @@ import {
   Upload,
   Users,
 } from "lucide-react";
+import { askForText } from "@/components/ui/ask";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
 import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
@@ -737,14 +738,19 @@ export default function SubmissionPage() {
                               variant="ghost"
                               className="h-6 px-2 text-xs"
                               onClick={() => {
-                                const rat = window.prompt("1-line rationale for dismissing/waiving this finding:");
-                                if (rat && rat.trim()) {
+                                void askForText({
+                                  title: "Dismiss this finding?",
+                                  body: f.detail || f.message,
+                                  confirmLabel: "Dismiss finding",
+                                  input: { label: "One-line rationale", required: true },
+                                }).then((rationale) => {
+                                  if (!rationale) return;
                                   waiveFindingM.mutate({
                                     auditorName: expandedAuditEntry.name,
                                     findingHash: f.finding_hash!,
-                                    rationale: rat.trim(),
+                                    rationale,
                                   });
-                                }
+                                });
                               }}
                             >
                               Dismiss with Rationale
