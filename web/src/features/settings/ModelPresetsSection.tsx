@@ -12,7 +12,7 @@ import {
 import { copyToClipboard } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
@@ -312,26 +312,23 @@ export function ModelPresetsSection() {
                         </span>
                         <div className="flex shrink-0 items-center gap-1.5">
                           {isComingSoon && (
-                            <Badge variant="secondary" className="text-xs">
+                            <Tag>
                               Coming Soon
-                            </Badge>
+                            </Tag>
                           )}
                           {isActive && (
-                            <Badge variant="healthy" className="text-xs">
+                            <Status tone="success">
                               Active
-                            </Badge>
+                            </Status>
                           )}
                           {isEditing && (
-                            <Badge
-                              variant="outline"
-                              className="border-primary/50 bg-primary/10 text-xs text-primary"
-                            >
+                            <Tag className="text-primary">
                               Editing
-                            </Badge>
+                            </Tag>
                           )}
-                          <Badge variant="outline" className="text-xs">
+                          <Tag>
                             {TIER_LABELS[preset.tier] ?? preset.tier}
-                          </Badge>
+                          </Tag>
                         </div>
                       </div>
                       <p className="text-xs leading-relaxed text-muted-foreground">
@@ -379,9 +376,9 @@ export function ModelPresetsSection() {
                       <h3 className="text-sm font-semibold text-foreground">
                         {selectedPreset.label}
                       </h3>
-                      <Badge variant="secondary" className="text-xs">
+                      <Tag>
                         Coming Soon
-                      </Badge>
+                      </Tag>
                     </div>
                     <p className="max-w-2xl text-xs leading-relaxed text-muted-foreground">
                       {selectedPreset.notes}
@@ -455,16 +452,13 @@ export function ModelPresetsSection() {
                         {selectedPreset.label}
                       </h3>
                       {selectedPreset.id === activePresetId ? (
-                        <Badge variant="healthy" className="text-xs">
+                        <Status tone="success">
                           Active Preset
-                        </Badge>
+                        </Status>
                       ) : (
-                        <Badge
-                          variant="outline"
-                          className="border-primary/50 bg-primary/10 text-xs text-primary"
-                        >
+                        <Tag className="text-primary">
                           Editing
-                        </Badge>
+                        </Tag>
                       )}
                     </div>
                     <div className="flex flex-wrap items-center gap-2 pt-0.5">

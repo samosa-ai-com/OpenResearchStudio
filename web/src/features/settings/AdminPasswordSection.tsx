@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Lock, ShieldAlert } from "lucide-react";
 import { api } from "@/lib/api";
-import { Badge } from "@/components/ui/badge";
+import { Status } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
@@ -118,9 +118,9 @@ export function AdminPasswordSection() {
                   content="On localhost (127.0.0.1), the UI can remain unlocked for convenience. Setting an admin password protects the dashboard and APIs from other local or network users, and is mandatory when LAN mode is enabled."
                   side="top"
                 />
-                <Badge variant={passwordSet ? "healthy" : "outline"}>
+                <Status tone={passwordSet ? "success" : "neutral"}>
                   {passwordSet ? "Password Set" : "Loopback Unlocked"}
-                </Badge>
+                </Status>
               </div>
               <p className="text-xs text-muted-foreground">
                 Protect the Control Plane UI &amp; Admin API. Mandatory when LAN

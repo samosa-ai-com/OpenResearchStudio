@@ -1,5 +1,5 @@
 import { AlertTriangle, Eye, EyeOff, Lock, Wrench } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type {
@@ -181,19 +181,15 @@ export function CatalogList({
                           {tool.exposed_name}
                         </span>
                         {over64 && (
-                          <Badge variant="degraded" className="text-xs">
+                          <Status tone="warning">
                             <AlertTriangle className="h-3 w-3" />
                             &gt;64-char aliased
-                          </Badge>
+                          </Status>
                         )}
                         {annotationBadges.map((b) => (
-                          <Badge
-                            key={b.key}
-                            variant={b.variant}
-                            className="text-xs"
-                          >
+                          <Status key={b.key} tone={b.variant}>
                             {b.label}
-                          </Badge>
+                          </Status>
                         ))}
                       </div>
                       {tool.description ? (
@@ -289,14 +285,14 @@ export function CatalogList({
                           {res.exposed_uri}
                         </span>
                         {res.is_template && (
-                          <Badge variant="outline" className="text-xs">
+                          <Tag>
                             template
-                          </Badge>
+                          </Tag>
                         )}
                         {res.mime_type && (
-                          <Badge variant="secondary" className="text-xs">
+                          <Tag>
                             {res.mime_type}
-                          </Badge>
+                          </Tag>
                         )}
                       </div>
                       <p className="line-clamp-1 text-xs text-muted-foreground">
@@ -382,9 +378,9 @@ export function CatalogList({
                         {prompt.exposed_name}
                       </span>
                       {prompt.arguments && prompt.arguments.length > 0 && (
-                        <Badge variant="outline" className="text-xs">
+                        <Tag>
                           {prompt.arguments.length} args
-                        </Badge>
+                        </Tag>
                       )}
                     </div>
                     <p className="line-clamp-1 text-xs text-muted-foreground">

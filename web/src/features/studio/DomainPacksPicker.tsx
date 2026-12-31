@@ -1,5 +1,5 @@
 import { Check, Sparkles } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { DomainPackInfo } from "./studioApi";
@@ -191,19 +191,19 @@ export function DomainPacksPicker({
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                       {typeof pack.skills_count === "number" && (
-                        <Badge variant="outline" className="px-1.5 py-0 text-xs font-normal tabular-nums">
+                        <Tag className="tabular-nums">
                           {pack.skills_count} skills
-                        </Badge>
+                        </Tag>
                       )}
                       {typeof pack.journals_count === "number" && (
-                        <Badge variant="outline" className="px-1.5 py-0 text-xs font-normal tabular-nums">
+                        <Tag className="tabular-nums">
                           {pack.journals_count} venues
-                        </Badge>
+                        </Tag>
                       )}
                       {typeof pack.checklists_count === "number" && (
-                        <Badge variant="outline" className="px-1.5 py-0 text-xs font-normal tabular-nums">
+                        <Tag className="tabular-nums">
                           {pack.checklists_count} checklists
-                        </Badge>
+                        </Tag>
                       )}
                     </div>
                   </button>

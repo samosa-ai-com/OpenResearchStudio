@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
@@ -471,12 +471,9 @@ export default function ClientsPage() {
                   <code className="font-mono text-xs text-muted-foreground">
                     {selectedMachine.slug}
                   </code>
-                  <Badge
-                    variant={selectedMachine.enabled ? "healthy" : "failed"}
-                    className="px-2 py-0 text-xs"
-                  >
+                  <Status tone={selectedMachine.enabled ? "success" : "danger"}>
                     {selectedMachine.enabled ? "Active" : "Killed"}
-                  </Badge>
+                  </Status>
                 </div>
 
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -643,20 +640,14 @@ export default function ClientsPage() {
                           />
                           <span>{agent.display_name}</span>
                           {isPrimary && (
-                            <Badge
-                              variant="healthy"
-                              className="px-1.5 py-0 text-xs"
-                            >
+                            <Tag>
                               Primary (All-in-One)
-                            </Badge>
+                            </Tag>
                           )}
                           {isScoped && (
-                            <Badge
-                              variant="secondary"
-                              className="px-1.5 py-0 text-xs"
-                            >
+                            <Tag>
                               Optional Scoped Role
-                            </Badge>
+                            </Tag>
                           )}
                         </button>
                       );
@@ -676,20 +667,20 @@ export default function ClientsPage() {
                                 {selectedAgent.slug}
                               </code>
                               {selectedAgent.slug === "lead-researcher" && (
-                                <Badge variant="healthy">
+                                <Tag>
                                   Primary (All-in-One)
-                                </Badge>
+                                </Tag>
                               )}
                               {SCOPED_ROLE_SLUGS.has(selectedAgent.slug) && (
-                                <Badge variant="secondary">
+                                <Tag>
                                   Optional Scoped Role
-                                </Badge>
+                                </Tag>
                               )}
-                              <Badge variant="outline">
+                              <Tag>
                                 {CLIENT_TYPE_LABELS[selectedAgent.client_type]}
-                              </Badge>
+                              </Tag>
                               {!selectedAgent.enabled && (
-                                <Badge variant="failed">Disabled</Badge>
+                                <Status tone="danger">Disabled</Status>
                               )}
                             </div>
 
@@ -804,13 +795,9 @@ export default function ClientsPage() {
                             <span className="text-muted-foreground">None</span>
                           ) : (
                             selectedAgent.pinned_tools.map((toolName) => (
-                              <Badge
-                                key={toolName}
-                                variant="secondary"
-                                className="font-mono text-xs"
-                              >
+                              <Tag key={toolName} className="font-mono">
                                 {toolName}
-                              </Badge>
+                              </Tag>
                             ))
                           )}
                         </div>

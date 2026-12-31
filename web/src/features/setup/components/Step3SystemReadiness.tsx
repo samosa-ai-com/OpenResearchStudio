@@ -8,7 +8,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -174,9 +174,9 @@ export function Step3SystemReadiness({
                           — {tool.needed_for}
                         </span>
                       </div>
-                      <Badge variant={tool.installed ? "healthy" : "degraded"}>
+                      <Status tone={tool.installed ? "success" : "neutral"}>
                         {tool.installed ? "Ready" : "Optional — Not Installed"}
-                      </Badge>
+                      </Status>
                     </div>
 
                     {!tool.installed && (
@@ -210,9 +210,9 @@ export function Step3SystemReadiness({
                   Core Runtime Checks
                 </h4>
                 {data && (
-                  <Badge variant="outline" className="font-mono text-xs">
+                  <Tag className="font-mono">
                     v{data.version} · {data.platform}
-                  </Badge>
+                  </Tag>
                 )}
               </div>
 

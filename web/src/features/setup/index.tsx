@@ -7,7 +7,7 @@ import { LoginGate } from "@/features/shell/LoginGate";
 import { studioApi } from "@/features/studio/studioApi";
 import { ApiClientError, api } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
+import { Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -125,9 +125,9 @@ export default function SetupPage() {
                 OpenResearchStudio — Setup Wizard
               </h1>
               {!loading && (
-                <Badge variant={isFirstRun ? "default" : "secondary"}>
+                <Tag>
                   {isFirstRun ? "First-run setup" : "Re-running wizard"}
-                </Badge>
+                </Tag>
               )}
             </div>
             <p className="text-sm text-muted-foreground">

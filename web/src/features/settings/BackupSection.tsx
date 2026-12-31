@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Database, Download, Upload } from "lucide-react";
 import { api } from "@/lib/api";
-import { Badge } from "@/components/ui/badge";
+import { Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
@@ -363,9 +363,9 @@ export function BackupSection() {
                 <span>
                   {importResult.dry_run ? "Dry-Run Summary" : "Import Applied"}
                 </span>
-                <Badge variant="outline" className="font-mono text-xs">
+                <Tag className="font-mono">
                   mode: {importResult.mode}
-                </Badge>
+                </Tag>
               </div>
               <p className="font-mono text-muted-foreground">
                 Servers: +{importResult.servers_added} / ~

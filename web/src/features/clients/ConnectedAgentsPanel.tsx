@@ -15,7 +15,7 @@ import {
 import { api } from "@/lib/api";
 import { useSseEvent } from "@/lib/sse";
 import { cn } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
@@ -248,12 +248,9 @@ export function ConnectedAgentsPanel({
               }
               side="top"
             />
-            <Badge
-              variant={counts.active > 0 ? "healthy" : "secondary"}
-              className="px-2 py-0 text-xs"
-            >
+            <Status tone={counts.active > 0 ? "success" : "neutral"}>
               {counts.active} active
-            </Badge>
+            </Status>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -480,10 +477,10 @@ export function ConnectedAgentsPanel({
                     const isConfirmingDelete = deletingTokenId === tok.id;
                     const statusVariant =
                       tok.status === "active"
-                        ? "healthy"
+                        ? "success"
                         : tok.status === "expired"
-                          ? "degraded"
-                          : "failed";
+                          ? "warning"
+                          : "danger";
 
                     return (
                       <tr key={tok.id} className="hover:bg-muted/20">
@@ -528,30 +525,21 @@ export function ConnectedAgentsPanel({
                           </div>
                           <div className="mt-1 flex flex-wrap items-center gap-1.5">
                             {!tok.machine_enabled && (
-                              <Badge
-                                variant="failed"
-                                className="px-1.5 py-0 text-xs"
-                              >
+                              <Status tone="danger">
                                 Device Killed
-                              </Badge>
+                              </Status>
                             )}
                             {!tok.agent_enabled && (
-                              <Badge
-                                variant="failed"
-                                className="px-1.5 py-0 text-xs"
-                              >
+                              <Status tone="danger">
                                 Role Disabled
-                              </Badge>
+                              </Status>
                             )}
                             {isRemoteOnLocal && (
                               <span className="inline-flex items-center gap-1">
-                                <Badge
-                                  variant="degraded"
-                                  className="px-1.5 py-0 text-xs"
-                                >
+                                <Status tone="warning">
                                   <AlertTriangle className="h-2.5 w-2.5" />
                                   Remote IP on Local profile
-                                </Badge>
+                                </Status>
                                 <InfoTooltip
                                   title="Shared Local Device Profile"
                                   content="This token is connecting from a remote IP while attached to Local Workstation. Register a separate remote device to give it its own Kill Switch, CIDR allowlist, and remote-execution safety gates."
@@ -574,16 +562,9 @@ export function ConnectedAgentsPanel({
                               <>
                                 <code className="font-mono">{tok.last_ip}</code>
                                 {origin && (
-                                  <Badge
-                                    variant={
-                                      origin.label === "Tailscale"
-                                        ? "healthy"
-                                        : "outline"
-                                    }
-                                    className="px-1.5 py-0 text-xs"
-                                  >
+                                  <Tag>
                                     {origin.label}
-                                  </Badge>
+                                  </Tag>
                                 )}
                               </>
                             ) : (
@@ -599,12 +580,9 @@ export function ConnectedAgentsPanel({
                         </td>
 
                         <td className="px-3.5 py-2.5 align-top">
-                          <Badge
-                            variant={statusVariant}
-                            className="px-2 py-0 text-xs capitalize"
-                          >
+                          <Status tone={statusVariant} className="capitalize">
                             {tok.status}
-                          </Badge>
+                          </Status>
                         </td>
 
                         <td className="px-3.5 py-2.5 text-right align-top">

@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, RotateCw, Server, ShieldAlert, X } from "lucide-react";
+import { Plus, RotateCw, Server, ShieldAlert } from "lucide-react";
 import { api } from "@/lib/api";
-import { Badge } from "@/components/ui/badge";
+import { RemovableChip, Status } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
@@ -73,21 +73,14 @@ function StringListEditor({
       ) : (
         <div className="flex flex-wrap gap-1.5">
           {items.map((item) => (
-            <Badge
+            <RemovableChip
               key={item}
-              variant="secondary"
-              className="gap-1 font-mono text-xs"
+              className="font-mono"
+              removeLabel={`Remove ${item}`}
+              onRemove={() => onChange(items.filter((x) => x !== item))}
             >
-              <span>{item}</span>
-              <button
-                type="button"
-                aria-label={`Remove ${item}`}
-                onClick={() => onChange(items.filter((x) => x !== item))}
-                className="rounded-full p-0.5 hover:bg-background/60"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </Badge>
+              {item}
+            </RemovableChip>
           ))}
         </div>
       )}
@@ -187,10 +180,10 @@ export function GatewaySettingsSection() {
                   side="top"
                 />
                 {restartRequired && (
-                  <Badge variant="degraded" className="gap-1">
+                  <Status tone="warning">
                     <RotateCw className="h-3 w-3" />
                     Restart required
-                  </Badge>
+                  </Status>
                 )}
               </div>
               <p className="text-xs text-muted-foreground">

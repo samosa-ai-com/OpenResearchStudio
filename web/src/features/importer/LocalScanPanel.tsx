@@ -6,7 +6,7 @@ import {
   ShieldCheck,
   XCircle,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -47,10 +47,10 @@ export function LocalScanPanel({
           <div className="flex items-center gap-2">
             <FolderSearch className="h-4 w-4 text-primary" />
             <CardTitle>Local Client Scan</CardTitle>
-            <Badge variant="outline" className="font-normal">
+            <Tag>
               <ShieldCheck className="h-3 w-3 text-status-healthy" />
               Read-only
-            </Badge>
+            </Tag>
           </div>
           <CardDescription>
             Inspects standard local MCP client config paths (Claude Desktop,
@@ -134,24 +134,24 @@ export function LocalScanPanel({
                         <span className="text-sm font-medium text-foreground">
                           {src.display_name}
                         </span>
-                        <Badge variant="secondary" className="font-mono text-xs">
+                        <Tag className="font-mono">
                           {src.client_type}
-                        </Badge>
+                        </Tag>
                         {src.exists && src.readable && !src.error ? (
-                          <Badge variant="healthy">
+                          <Status tone="success">
                             <CheckCircle2 className="h-3 w-3" />
                             {src.server_count}{" "}
                             {src.server_count === 1 ? "server" : "servers"}
-                          </Badge>
+                          </Status>
                         ) : src.error ? (
-                          <Badge variant="failed">
+                          <Status tone="danger">
                             <XCircle className="h-3 w-3" />
                             Error
-                          </Badge>
+                          </Status>
                         ) : (
-                          <Badge variant="outline" className="text-muted-foreground">
+                          <Tag>
                             Not found
-                          </Badge>
+                          </Tag>
                         )}
                       </div>
 

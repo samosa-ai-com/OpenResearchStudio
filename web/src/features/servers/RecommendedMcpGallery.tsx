@@ -11,7 +11,7 @@ import {
   Sparkles,
   Zap,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
@@ -165,9 +165,9 @@ export function RecommendedMcpGallery({
               <CardTitle className="text-sm font-semibold">
                 Recommended Research &amp; Data MCPs
               </CardTitle>
-              <Badge variant="outline" className="font-mono text-xs">
+              <Tag className="font-mono">
                 {allPresets.filter((p) => p.installed).length}/{allPresets.length} connected
-              </Badge>
+              </Tag>
               {open ? (
                 <ChevronDown className="h-4 w-4 text-muted-foreground" />
               ) : (
@@ -257,32 +257,32 @@ export function RecommendedMcpGallery({
                             )}
                           </div>
                           <div className="mt-1 flex flex-wrap items-center gap-1">
-                            <Badge variant="outline" className="px-1.5 py-0 text-xs capitalize">
+                            <Tag className="capitalize">
                               {preset.category.replace("_", " ")}
-                            </Badge>
+                            </Tag>
                             {preset.essential && (
-                              <Badge variant="secondary" className="px-1.5 py-0 text-xs">
+                              <Tag>
                                 Essential
-                              </Badge>
+                              </Tag>
                             )}
                             {preset.tags.includes("experimental") && (
-                              <Badge variant="degraded" className="px-1.5 py-0 text-xs">
+                              <Tag>
                                 Experimental
-                              </Badge>
+                              </Tag>
                             )}
                             {preset.requires_api_key ? (
-                              <Badge variant="degraded" className="gap-0.5 px-1.5 py-0 text-xs">
+                              <Tag>
                                 <KeyRound className="h-2.5 w-2.5" />
                                 API Key
-                              </Badge>
+                              </Tag>
                             ) : preset.needs_path_config ? (
-                              <Badge variant="degraded" className="px-1.5 py-0 text-xs">
+                              <Tag>
                                 Path Config
-                              </Badge>
+                              </Tag>
                             ) : (
-                              <Badge variant="healthy" className="px-1.5 py-0 text-xs">
+                              <Tag>
                                 Zero-Key
-                              </Badge>
+                              </Tag>
                             )}
                           </div>
                         </div>
@@ -313,13 +313,10 @@ export function RecommendedMcpGallery({
 
                     <div className="flex items-center justify-end gap-2 pt-1">
                       {preset.installed ? (
-                        <Badge
-                          variant={preset.enabled ? "healthy" : "secondary"}
-                          className="gap-1 px-2 py-0.5 text-xs"
-                        >
+                        <Status tone={preset.enabled ? "success" : "neutral"}>
                           <CheckCircle2 className="h-3 w-3" />
                           {preset.enabled ? "Connected" : "Installed (Disabled)"}
-                        </Badge>
+                        </Status>
                       ) : needsConfig ? (
                         <Button
                           type="button"

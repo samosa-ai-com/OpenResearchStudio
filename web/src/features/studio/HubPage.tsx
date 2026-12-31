@@ -25,7 +25,7 @@ import {
   X,
 } from "lucide-react";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
-import { Badge } from "@/components/ui/badge";
+import { Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
@@ -279,9 +279,9 @@ function AuditBadge({ status, notes }: { status: string; notes?: string }) {
     );
   }
   return (
-    <Badge variant="outline" className="shrink-0 px-2 py-0.5 text-xs">
+    <Tag className="shrink-0">
       {status}
-    </Badge>
+    </Tag>
   );
 }
 
@@ -1245,9 +1245,9 @@ export default function HubPage() {
                           {langInfo.label}
                         </span>
                         {skill.category && (
-                          <Badge variant="secondary" className="px-2 py-0.5 text-xs font-normal">
+                          <Tag>
                             {skill.category}
-                          </Badge>
+                          </Tag>
                         )}
                       </div>
                     </div>
@@ -1746,12 +1746,12 @@ export default function HubPage() {
                             )}
                             {isAgent ? `AI Agent · ${m.created_by}` : "You"}
                           </span>
-                          <Badge variant="outline" className="px-2 py-0.5 text-xs font-normal">
+                          <Tag>
                             {m.scope === "lab" ? "Lab-wide" : "Project"}
-                          </Badge>
-                          <Badge variant="secondary" className="px-2 py-0.5 text-xs font-normal">
+                          </Tag>
+                          <Tag>
                             {formatCategoryLabel(m.category)}
-                          </Badge>
+                          </Tag>
                           <MemoryStatusBadge status={m.status} />
                         </div>
                       </div>
@@ -2119,12 +2119,12 @@ export default function HubPage() {
                             {skill.description || "No description provided."}
                           </p>
                           <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-xs text-muted-foreground">
-                            <Badge variant="secondary" className="px-2 py-0.5 text-xs font-normal">
+                            <Tag>
                               {skill.domain}
-                            </Badge>
-                            <Badge variant="outline" className="px-2 py-0.5 text-xs font-normal">
+                            </Tag>
+                            <Tag>
                               phase: {skill.phase}
-                            </Badge>
+                            </Tag>
                             <span className="font-mono text-xs tabular-nums">
                               precedence {skill.precedence}
                             </span>

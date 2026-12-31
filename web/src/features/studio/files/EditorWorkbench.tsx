@@ -21,7 +21,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { FullscreenModal } from "@/components/ui/FullscreenModal";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -1097,14 +1097,14 @@ export function EditorWorkbench({
             </span>
           )}
           {fileData?.truncated && (
-            <Badge variant="outline" className="h-5 px-1.5 text-xs text-warning">
+            <Tag className="text-warning">
               Truncated preview
-            </Badge>
+            </Tag>
           )}
           {isSymlink && (
-            <Badge variant="outline" className="h-5 px-1.5 text-xs">
+            <Tag>
               symlink
-            </Badge>
+            </Tag>
           )}
         </div>
 

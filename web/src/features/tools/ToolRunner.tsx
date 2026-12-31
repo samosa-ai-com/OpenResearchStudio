@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { AlertCircle, Clock, Code2, Play } from "lucide-react";
 import { api, ApiClientError } from "@/lib/api";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type {
@@ -149,9 +149,9 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
           <h3 className="text-sm font-semibold text-foreground">
             Try It Runner
           </h3>
-          <Badge variant="outline" className="font-mono text-xs">
+          <Tag className="font-mono">
             admin-playground
-          </Badge>
+          </Tag>
         </div>
 
         <div
@@ -367,7 +367,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
             <span className="font-mono font-semibold text-status-failed">
               {invokeError.code}
             </span>
-            <Badge variant="failed">HTTP {invokeError.status}</Badge>
+            <Status tone="danger">HTTP {invokeError.status}</Status>
           </div>
           <p className="text-foreground">{invokeError.message}</p>
           {Object.keys(invokeError.details).length > 0 && (
@@ -382,19 +382,19 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
         <div className="space-y-2.5 rounded-md border border-border bg-muted/30 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Badge
-                variant={
+              <Status
+                tone={
                   invokeResult.status === "ok" && !invokeResult.is_error
-                    ? "healthy"
+                    ? "success"
                     : invokeResult.status === "timeout"
-                      ? "degraded"
-                      : "failed"
+                      ? "warning"
+                      : "danger"
                 }
               >
                 {invokeResult.is_error && invokeResult.status === "ok"
                   ? "tool error"
                   : invokeResult.status}
-              </Badge>
+              </Status>
               <span className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground">
                 <Clock className="h-3 w-3" />
                 {invokeResult.duration_ms} ms

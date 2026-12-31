@@ -12,7 +12,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
-import { Badge } from "@/components/ui/badge";
+import { Status } from "@/components/ui/status";
 import { FullscreenModal } from "@/components/ui/FullscreenModal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -552,9 +552,9 @@ export function GateReviewPacket({
                   tab.exists ? (
                     <CheckCircle2 className="h-3 w-3 shrink-0 text-success" />
                   ) : (
-                    <Badge variant="degraded" className="px-1 py-0 text-xs">
+                    <Status tone="warning">
                       missing
-                    </Badge>
+                    </Status>
                   )
                 )}
               </button>

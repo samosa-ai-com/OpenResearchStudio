@@ -10,7 +10,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { api, ApiClientError } from "@/lib/api";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
@@ -239,9 +239,9 @@ export function SecretsVaultSection() {
                   <div className="space-y-0.5">
                     <div className="flex flex-wrap items-center gap-2 font-medium">
                       <span>{vaultHealth.banner_title}</span>
-                      <Badge variant="outline" className="font-mono text-xs">
+                      <Tag className="font-mono">
                         backend: {vaultHealth.active_backend}
-                      </Badge>
+                      </Tag>
                     </div>
                     <p className="text-muted-foreground">{vaultHealth.detail}</p>
                     {vaultHealth.env_file_detail && (
@@ -251,12 +251,9 @@ export function SecretsVaultSection() {
                     )}
                   </div>
                 </div>
-                <Badge
-                  variant={vaultHealth.available ? "healthy" : "degraded"}
-                  className="shrink-0"
-                >
+                <Status tone={vaultHealth.available ? "success" : "warning"} className="shrink-0">
                   {vaultHealth.available ? "Healthy" : "Degraded"}
-                </Badge>
+                </Status>
               </div>
             )}
 
@@ -330,9 +327,9 @@ export function SecretsVaultSection() {
                           {secret.masked_indicator || "••••••••"}
                         </td>
                         <td className="whitespace-nowrap px-3 py-2.5">
-                          <Badge variant="outline" className="font-mono text-xs">
+                          <Tag className="font-mono">
                             {secret.backend}
-                          </Badge>
+                          </Tag>
                         </td>
                         <td className="px-3 py-2.5">
                           {secret.referenced_by.length === 0 ? (
@@ -340,14 +337,13 @@ export function SecretsVaultSection() {
                           ) : (
                             <div className="flex flex-wrap gap-1">
                               {secret.referenced_by.map((ref) => (
-                                <Badge
+                                <Tag
                                   key={`${ref.server_id}-${ref.field}-${ref.key}`}
-                                  variant="secondary"
-                                  className="font-mono text-xs"
+                                  className="font-mono"
                                   title={`${ref.server_display_name} (${ref.field}:${ref.key})`}
                                 >
                                   {ref.server_slug}
-                                </Badge>
+                                </Tag>
                               ))}
                             </div>
                           )}
@@ -507,13 +503,9 @@ export function SecretsVaultSection() {
             {dotenvPreview.validNames.length > 0 && (
               <div className="flex flex-wrap gap-1">
                 {dotenvPreview.validNames.map((name, idx) => (
-                  <Badge
-                    key={`${name}-${idx}`}
-                    variant="outline"
-                    className="font-mono text-xs"
-                  >
+                  <Tag key={`${name}-${idx}`} className="font-mono">
                     {name}
-                  </Badge>
+                  </Tag>
                 ))}
               </div>
             )}

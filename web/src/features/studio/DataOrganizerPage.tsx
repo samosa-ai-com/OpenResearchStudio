@@ -27,7 +27,7 @@ import {
   X,
 } from "lucide-react";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
-import { Badge } from "@/components/ui/badge";
+import { RemovableChip, Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FullscreenModal } from "@/components/ui/FullscreenModal";
@@ -105,11 +105,11 @@ interface MinedLiteratureResponse {
   errors: Array<{ source: string; error: string }>;
 }
 
-const ACCESS_BADGE_MAP: Record<string, { label: string; variant: "healthy" | "degraded" | "secondary" | "outline" }> = {
-  open: { label: "Open Download", variant: "healthy" },
-  open_account: { label: "Account Required", variant: "degraded" },
-  credentialed: { label: "Credentialed DUA", variant: "secondary" },
-  unverified: { label: "Verify URL", variant: "outline" },
+const ACCESS_BADGE_MAP: Record<string, { label: string; variant: "success" | "warning" | "neutral" }> = {
+  open: { label: "Open Download", variant: "success" },
+  open_account: { label: "Account Required", variant: "warning" },
+  credentialed: { label: "Credentialed DUA", variant: "neutral" },
+  unverified: { label: "Verify URL", variant: "neutral" },
 };
 
 interface PilotReport {
@@ -771,16 +771,16 @@ export default function DataOrganizerPage() {
                                 ) : (
                                   <span className="font-semibold text-foreground">{ds.name}</span>
                                 )}
-                                <Badge variant="outline" className="px-1.5 py-0 text-xs">
+                                <Tag>
                                   {ds.registry}
-                                </Badge>
-                                <Badge variant={accessMeta.variant} className="px-1.5 py-0 text-xs">
+                                </Tag>
+                                <Status tone={accessMeta.variant}>
                                   {accessMeta.label}
-                                </Badge>
+                                </Status>
                                 {ds.modality && ds.modality !== "unknown" && (
-                                  <Badge variant="secondary" className="px-1.5 py-0 text-xs">
+                                  <Tag>
                                     {ds.modality}
-                                  </Badge>
+                                  </Tag>
                                 )}
                               </div>
                               <p className="text-xs leading-relaxed text-muted-foreground">
@@ -831,14 +831,14 @@ export default function DataOrganizerPage() {
                                     )}
                                     {p.year && <span className="text-muted-foreground">({p.year})</span>}
                                     {p.from_saved_library && (
-                                      <Badge variant="outline" className="px-1 py-0 text-xs">
+                                      <Tag>
                                         Saved library
-                                      </Badge>
+                                      </Tag>
                                     )}
                                     {p.code_url_detected && (
-                                      <Badge variant="healthy" className="px-1 py-0 text-xs">
+                                      <Tag>
                                         Code linked
-                                      </Badge>
+                                      </Tag>
                                     )}
                                     <span className="text-muted-foreground tabular-nums">
                                       {p.citation_count} cites
@@ -935,9 +935,9 @@ export default function DataOrganizerPage() {
                         >
                           <div className="min-w-0 flex-1 space-y-0.5">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <Badge variant="outline" className="px-1.5 py-0 text-xs uppercase">
+                              <Tag className="capitalize">
                                 {cand.source}
-                              </Badge>
+                              </Tag>
                               <a
                                 href={cand.url}
                                 target="_blank"
@@ -1108,14 +1108,14 @@ export default function DataOrganizerPage() {
                       className="flex shrink-0 items-center gap-1.5"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <Badge variant="secondary" className="font-normal">
+                      <Tag>
                         {isLinked ? (
                           <Link2 className="h-3 w-3" aria-hidden="true" />
                         ) : (
                           <Copy className="h-3 w-3" aria-hidden="true" />
                         )}
                         <span>{ds.storage_mode}</span>
-                      </Badge>
+                      </Tag>
                       <select
                         aria-label={`Privacy tier for ${ds.name}`}
                         value={ds.privacy_tier}
@@ -1218,18 +1218,17 @@ export default function DataOrganizerPage() {
                                     )}
                                   </div>
                                   <div className="flex items-center gap-1">
-                                    <Badge
-                                      variant={
+                                    <Status
+                                      tone={
                                         f.disposition === "dismissed_fp"
-                                          ? "outline"
+                                          ? "neutral"
                                           : f.disposition === "remediated"
-                                            ? "healthy"
-                                            : "failed"
-                                      }
-                                      className="px-1.5 py-0 text-xs"
+                                            ? "success"
+                                            : "danger"
+                                      } className="capitalize"
                                     >
                                       {f.disposition ?? f.severity}
-                                    </Badge>
+                                    </Status>
                                     {f.finding_hash && !isUnreviewed && !isEditing && (
                                       <button
                                         type="button"
@@ -1310,17 +1309,13 @@ export default function DataOrganizerPage() {
                       ds.projects.map((p) => {
                         const pObj = projectNameById.get(p.project_id);
                         return (
-                          <Badge key={p.project_id} variant="outline" className="gap-1 text-xs">
+                          <RemovableChip
+                            key={p.project_id}
+                            removeLabel={`Detach from ${pObj?.name ?? p.project_id}`}
+                            onRemove={() => detachProjM.mutate({ datasetId: ds.id, projectId: p.project_id })}
+                          >
                             {pObj?.name ?? p.project_id.slice(0, 8)}
-                            <button
-                              type="button"
-                              aria-label={`Detach from ${pObj?.name ?? p.project_id}`}
-                              className="ml-0.5 text-muted-foreground hover:text-danger"
-                              onClick={() => detachProjM.mutate({ datasetId: ds.id, projectId: p.project_id })}
-                            >
-                              ×
-                            </button>
-                          </Badge>
+                          </RemovableChip>
                         );
                       })
                     )}
@@ -1361,18 +1356,18 @@ export default function DataOrganizerPage() {
                           <span className="font-semibold text-foreground">
                             {pilot.feasibility_score}/100
                           </span>
-                          <Badge
-                            variant={
+                          <Status
+                            tone={
                               pilot.recommendation === "go"
-                                ? "healthy"
+                                ? "success"
                                 : pilot.recommendation === "caution"
-                                  ? "degraded"
-                                  : "failed"
+                                  ? "warning"
+                                  : "danger"
                             }
-                            className="px-1.5 py-0 text-xs uppercase"
+                            className="capitalize"
                           >
                             {pilot.recommendation}
-                          </Badge>
+                          </Status>
                         </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground tabular-nums">

@@ -54,15 +54,15 @@ export function formatTimeOnly(ts: string): string {
 
 export function statusBadgeVariant(
   status: AuditStatus
-): "healthy" | "degraded" | "failed" {
+): "success" | "warning" | "danger" {
   switch (status) {
     case "ok":
-      return "healthy";
+      return "success";
     case "denied":
-      return "degraded";
+      return "warning";
     case "error":
     case "timeout":
-      return "failed";
+      return "danger";
   }
 }
 

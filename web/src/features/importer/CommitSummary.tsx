@@ -6,7 +6,7 @@ import {
   KeyRound,
   Zap,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { ImportCommitResponse } from "./types";
@@ -52,10 +52,10 @@ export function CommitSummary({ response }: CommitSummaryProps) {
 
       <CardContent className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="healthy">{response.imported_count} imported</Badge>
-          <Badge variant="outline">{response.skipped_count} skipped</Badge>
+          <Status tone="success">{response.imported_count} imported</Status>
+          <Tag>{response.skipped_count} skipped</Tag>
           {response.failed_count > 0 && (
-            <Badge variant="failed">{response.failed_count} failed</Badge>
+            <Status tone="danger">{response.failed_count} failed</Status>
           )}
         </div>
 

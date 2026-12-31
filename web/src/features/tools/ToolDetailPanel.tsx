@@ -1,5 +1,5 @@
 import { AlertTriangle, Lock } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ToolRunner } from "./ToolRunner";
 import type { SelectedCatalogItem } from "./types";
@@ -68,23 +68,23 @@ export function ToolDetailPanel({
 
           <div className="flex flex-wrap items-center gap-1.5">
             {over64 && (
-              <Badge variant="degraded">
+              <Status tone="warning">
                 <AlertTriangle className="h-3 w-3" />
                 &gt;64-char exposed name aliased
-              </Badge>
+              </Status>
             )}
             {annotationBadges.map((b) => (
-              <Badge key={b.key} variant={b.variant}>
+              <Status key={b.key} tone={b.variant}>
                 {b.label}
-              </Badge>
+              </Status>
             ))}
             {tool.preview && (
-              <Badge variant={tool.preview.visible ? "healthy" : "outline"}>
+              <Status tone={tool.preview.visible ? "success" : "neutral"}>
                 {tool.preview.locked_by_machine_ceiling && (
                   <Lock className="h-3 w-3" />
                 )}
                 {tool.preview.visible ? "Visible to agent" : "Hidden from agent"}
-              </Badge>
+              </Status>
             )}
           </div>
 
@@ -144,14 +144,14 @@ export function ToolDetailPanel({
             </span>
           </div>
           <div className="flex flex-wrap gap-1.5">
-            {res.is_template && <Badge variant="outline">URI Template</Badge>}
+            {res.is_template && <Tag>URI Template</Tag>}
             {res.mime_type && (
-              <Badge variant="secondary">{res.mime_type}</Badge>
+              <Tag>{res.mime_type}</Tag>
             )}
             {annotationBadges.map((b) => (
-              <Badge key={b.key} variant={b.variant}>
+              <Status key={b.key} tone={b.variant}>
                 {b.label}
-              </Badge>
+              </Status>
             ))}
           </div>
           {res.description && (
@@ -218,9 +218,9 @@ export function ToolDetailPanel({
                     {arg.name}
                   </span>
                   {arg.required && (
-                    <Badge variant="outline" className="text-xs">
+                    <Tag>
                       required
-                    </Badge>
+                    </Tag>
                   )}
                 </div>
                 {arg.description && (

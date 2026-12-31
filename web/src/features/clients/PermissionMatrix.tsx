@@ -20,7 +20,7 @@ import {
 import { ApiClientError, api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pushToast } from "@/components/ui/toast";
@@ -313,10 +313,10 @@ export function PermissionMatrix({
                   side="top"
                 />
                 {roleToolsQuery.data && (
-                  <Badge variant="outline" className="font-mono text-xs">
+                  <Tag className="font-mono">
                     {filteredBuiltin.allowedCount}/{filteredBuiltin.totalCount}{" "}
                     allowed
-                  </Badge>
+                  </Tag>
                 )}
               </div>
               <p className="text-xs text-muted-foreground">
@@ -529,22 +529,15 @@ export function PermissionMatrix({
                             {server.server_slug}
                           </code>
                           {!server.server_enabled && (
-                            <Badge
-                              variant="outline"
-                              className="px-1.5 py-0 text-xs"
-                            >
+                            <Tag>
                               Disabled
-                            </Badge>
+                            </Tag>
                           )}
                           {isCeilingBlocked && (
-                            <Badge
-                              variant="outline"
-                              className="border-warning-fill/40 bg-warning-fill/10 px-1.5 py-0 text-xs text-warning"
-                              title="Denied by parent device ceiling"
-                            >
+                            <Tag className="text-warning" title="Denied by parent device ceiling">
                               <Lock className="h-3 w-3" />
                               Machine Ceiling
-                            </Badge>
+                            </Tag>
                           )}
                         </div>
                         <p className="text-xs text-muted-foreground">
@@ -732,21 +725,15 @@ function BuiltinToolGroup({
                       )}
                     </div>
                     {allowed ? (
-                      <Badge
-                        variant="healthy"
-                        className="shrink-0 px-2 py-0 text-xs"
-                      >
+                      <Status tone="success" className="shrink-0">
                         <CheckCircle2 className="h-3 w-3" />
                         Allowed
-                      </Badge>
+                      </Status>
                     ) : (
-                      <Badge
-                        variant="outline"
-                        className="shrink-0 border-danger-fill/30 bg-danger-fill/5 px-2 py-0 text-xs text-danger"
-                      >
+                      <Status tone="danger" className="shrink-0">
                         <XCircle className="h-3 w-3" />
                         Denied
-                      </Badge>
+                      </Status>
                     )}
                   </div>
                 );
@@ -817,12 +804,9 @@ function CapabilitySection({
                       </span>
                     )}
                     {item.is_template && (
-                      <Badge
-                        variant="outline"
-                        className="px-1.5 py-0 text-xs"
-                      >
+                      <Tag>
                         Template
-                      </Badge>
+                      </Tag>
                     )}
                   </div>
                   {item.description && (
@@ -835,19 +819,15 @@ function CapabilitySection({
 
               <div className="flex shrink-0 items-center gap-1.5">
                 {item.destructive_hint && (
-                  <Badge
-                    variant="failed"
-                    className="px-1.5 py-0 text-xs"
-                    title="Tool is annotated as destructive"
-                  >
+                  <Status tone="danger" title="Tool is annotated as destructive">
                     <AlertTriangle className="h-3 w-3" />
                     Destructive
-                  </Badge>
+                  </Status>
                 )}
                 {item.read_only_hint && (
-                  <Badge variant="outline" className="px-1.5 py-0 text-xs">
+                  <Tag>
                     Read-only
-                  </Badge>
+                  </Tag>
                 )}
                 {locked && (
                   <span

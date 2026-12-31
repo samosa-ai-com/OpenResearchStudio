@@ -16,7 +16,7 @@ import type { McpPresetDTO } from "@/features/servers/RecommendedMcpGallery";
 import { studioApi } from "@/features/studio/studioApi";
 import { ApiClientError, api } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -191,7 +191,7 @@ export function Step4NetworkAndTools({
               access to LAN/Tailscale or install curated upstream research tools below.
             </CardDescription>
           </div>
-          <Badge variant={tlsEnabled ? "healthy" : "degraded"} data-testid="tls-badge">
+          <Status tone={tlsEnabled ? "success" : "warning"} data-testid="tls-badge">
             {tlsEnabled ? (
               <>
                 <ShieldCheck className="h-3.5 w-3.5" />
@@ -203,7 +203,7 @@ export function Step4NetworkAndTools({
                 Plain HTTP (No TLS)
               </>
             )}
-          </Badge>
+          </Status>
         </div>
       </CardHeader>
 
@@ -335,9 +335,9 @@ export function Step4NetworkAndTools({
                           className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs"
                         >
                           <div className="flex items-center gap-2">
-                            <Badge variant="outline" className="font-mono text-xs">
+                            <Tag className="font-mono">
                               {candidate.kind}
-                            </Badge>
+                            </Tag>
                             <span className="font-medium">{candidate.label}</span>
                           </div>
                           <code className="font-mono text-xs text-primary">
@@ -467,9 +467,9 @@ export function Step4NetworkAndTools({
                     <div className="space-y-1">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-sm font-medium">{preset.display_name}</span>
-                        <Badge variant="outline" className="font-mono text-xs">
+                        <Tag className="font-mono">
                           {preset.category}
-                        </Badge>
+                        </Tag>
                       </div>
                       <p className="line-clamp-2 text-xs text-muted-foreground">
                         {preset.description}
@@ -477,10 +477,10 @@ export function Step4NetworkAndTools({
                     </div>
                     <div className="flex items-center justify-end">
                       {preset.installed ? (
-                        <Badge variant="healthy">
+                        <Status tone="success">
                           <CheckCircle2 className="h-3 w-3" />
                           Installed
-                        </Badge>
+                        </Status>
                       ) : (
                         <Button
                           type="button"

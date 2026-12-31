@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, Eye, Search, Sparkles, X } from "lucide-react";
 import { api, ApiClientError } from "@/lib/api";
-import { Badge } from "@/components/ui/badge";
+import { Status } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -427,10 +427,10 @@ export default function ToolsPage() {
                   : "—"}
             </span>
             {activePreviewSummary?.lazy_bm25_recommended && (
-              <Badge variant="degraded" className="text-xs">
+              <Status tone="warning">
                 <Sparkles className="h-3 w-3" />
                 Lazy BM25 recommended
-              </Badge>
+              </Status>
             )}
           </div>
 

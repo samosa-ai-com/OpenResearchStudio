@@ -11,7 +11,7 @@ import {
   ShieldCheck,
   XCircle,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Status } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -104,17 +104,17 @@ export function PrivacySettingsSection() {
             </div>
           </div>
           {statusQuery.data && (
-            <Badge
-              variant={
+            <Status
+              tone={
                 statusQuery.data.env_disabled
-                  ? "outline"
+                  ? "neutral"
                   : !statusQuery.data.configured_in_build
-                    ? "secondary"
+                    ? "neutral"
                     : !statusQuery.data.telemetry_enabled
-                      ? "outline"
+                      ? "neutral"
                       : statusQuery.data.effective_active === false
-                        ? "degraded"
-                        : "healthy"
+                        ? "warning"
+                        : "success"
               }
             >
               {statusQuery.data.env_disabled
@@ -128,7 +128,7 @@ export function PrivacySettingsSection() {
                       : statusQuery.data.effective_active === false
                         ? "Paused"
                         : "Active"}
-            </Badge>
+            </Status>
           )}
         </div>
       </CardHeader>

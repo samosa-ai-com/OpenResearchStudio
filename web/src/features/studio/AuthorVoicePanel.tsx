@@ -14,7 +14,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
@@ -359,9 +359,9 @@ export function AuthorVoicePanel() {
             <h2 className="text-sm font-semibold text-foreground">
               Science-First Author Voice Profiler
             </h2>
-            <Badge variant={profile.skill_synced ? "healthy" : "outline"} className="text-xs">
+            <Status tone={profile.skill_synced ? "success" : "neutral"}>
               {profile.skill_synced ? `${profile.skill_id} synced` : "Not synced yet"}
-            </Badge>
+            </Status>
             <InfoTooltip
               title="Strict 3-Tier Precedence"
               content="1) Scientific accuracy, statistics & reporting checklists ALWAYS win. 2) Grammar, clarity & ICMJE AI-use disclosure ALWAYS win. 3) Your voice rhythm, terminology & clean exemplars apply only when 1 & 2 stay intact."
@@ -451,9 +451,9 @@ export function AuthorVoicePanel() {
                       <div className="font-semibold text-foreground">{meta.label}</div>
                       <div className="text-xs text-muted-foreground">{meta.desc}</div>
                     </div>
-                    <Badge variant={tier === key ? "default" : "outline"} className="shrink-0 font-mono text-xs">
+                    <Tag className="shrink-0 font-mono">
                       {meta.badge}
-                    </Badge>
+                    </Tag>
                   </button>
                 ))}
               </div>
@@ -592,9 +592,9 @@ export function AuthorVoicePanel() {
                 <FileText className="h-4 w-4 text-primary" aria-hidden="true" />
                 Registered Samples
               </span>
-              <Badge variant="outline" className="font-mono text-xs">
+              <Tag className="font-mono">
                 {profile.samples.length} sample(s)
-              </Badge>
+              </Tag>
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-2 text-xs">
@@ -611,12 +611,12 @@ export function AuthorVoicePanel() {
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="truncate font-semibold text-foreground">{s.title}</span>
-                      <Badge variant="secondary" className="font-mono text-xs">
+                      <Tag className="font-mono">
                         {s.weight}×
-                      </Badge>
-                      <Badge variant="outline" className="text-xs">
+                      </Tag>
+                      <Tag>
                         {s.authorship_tier.replace(/_/g, " ")}
-                      </Badge>
+                      </Tag>
                     </div>
                     <div className="text-xs text-muted-foreground tabular-nums">
                       {s.word_count} words · Sections: {s.authored_sections.join(", ")} · Source: {s.source_name}
@@ -708,9 +708,9 @@ export function AuthorVoicePanel() {
                         <span className="text-muted-foreground">None detected yet</span>
                       ) : (
                         Object.entries(rawMetric.hedging_counts ?? {}).slice(0, 6).map(([k, v]) => (
-                          <Badge key={k} variant="outline" className="text-xs">
+                          <Tag key={k}>
                             {k} ({v})
-                          </Badge>
+                          </Tag>
                         ))
                       )}
                     </div>
@@ -743,9 +743,9 @@ export function AuthorVoicePanel() {
                 <CheckCircle2 className="h-4 w-4 text-success" aria-hidden="true" />
               )}
               Science-First Filtered Flaws
-              <Badge variant={profile.filtered_out_flaws.length > 0 ? "degraded" : "healthy"} className="text-xs">
+              <Status tone={profile.filtered_out_flaws.length > 0 ? "warning" : "success"} className="capitalize">
                 {profile.filtered_out_flaws.length}
-              </Badge>
+              </Status>
             </CardTitle>
           </CardHeader>
           <CardContent className="ors-scroll max-h-[260px] space-y-2 overflow-auto text-xs">
@@ -810,10 +810,10 @@ export function AuthorVoicePanel() {
               </Button>
               {diffScan && diffScan.candidate_rules.length > 0 &&
                 (diffScan.applied ? (
-                  <Badge variant="healthy" className="gap-1 text-xs">
+                  <Status tone="success">
                     <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                     Applied
-                  </Badge>
+                  </Status>
                 ) : (
                   <Button
                     size="sm"
@@ -843,9 +843,9 @@ export function AuthorVoicePanel() {
                 <ul className="space-y-1.5">
                   {diffScan.candidate_rules.map((r) => (
                     <li key={r.id} className="flex items-start gap-2 rounded bg-background px-2.5 py-1.5 border border-border">
-                      <Badge variant="outline" className="shrink-0 text-xs">
+                      <Tag className="shrink-0">
                         {r.kind.replace(/_/g, " ")}
-                      </Badge>
+                      </Tag>
                       <span className="text-foreground">{r.rule}</span>
                     </li>
                   ))}
@@ -869,7 +869,7 @@ export function AuthorVoicePanel() {
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center justify-between text-sm">
               <span>Verified Clean Section Exemplars</span>
-              <Badge variant="healthy" className="text-xs">{allExemplars.length} clean</Badge>
+              <Status tone="success">{allExemplars.length} clean</Status>
             </CardTitle>
           </CardHeader>
           <CardContent className="ors-scroll max-h-[280px] space-y-2.5 overflow-auto text-xs">
@@ -884,7 +884,7 @@ export function AuthorVoicePanel() {
                   <div key={ex.id} className="space-y-1.5 rounded-lg border border-border bg-background p-3">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <Badge variant="outline" className="capitalize text-xs">{ex.section}</Badge>
+                        <Tag className="capitalize">{ex.section}</Tag>
                         <span className="truncate text-xs font-medium text-muted-foreground">
                           {ex.sample_title} ({ex.weight}×)
                         </span>

@@ -16,7 +16,7 @@ import { copyToClipboard } from "@/lib/clipboard";
 import { useSseEvent } from "@/lib/sse";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { Tag } from "@/components/ui/status";
 import {
   type UpstreamServerDTO,
   type UpstreamServerStderrResponse,
@@ -111,9 +111,9 @@ export function StderrDrawer({ server, onClose }: StderrDrawerProps) {
                 <h2 className="truncate text-sm font-semibold">
                   Stderr Tail — {server.display_name}
                 </h2>
-                <Badge variant="outline" className="font-mono text-xs">
+                <Tag className="font-mono">
                   {server.slug}
-                </Badge>
+                </Tag>
               </div>
               <p className="text-xs text-muted-foreground">
                 Buffered &amp; live SSE stderr output (redacted by gateway)

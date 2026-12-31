@@ -13,7 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { agentPrompts } from "./agentPrompts";
@@ -380,10 +380,10 @@ export function SkillDetailDrawer({
   const isNonEnglish = meta.language.trim().toLowerCase() !== "en";
   const auditVariant =
     meta.audit_status === "verified"
-      ? "healthy"
+      ? "success"
       : meta.audit_status === "quarantined"
-        ? "failed"
-        : "degraded";
+        ? "danger"
+        : "warning";
 
   return createPortal(
     <div
@@ -412,9 +412,9 @@ export function SkillDetailDrawer({
                   {meta.name}
                 </h2>
                 {!meta.enabled && (
-                  <Badge variant="outline" className="text-xs text-muted-foreground">
+                  <Tag>
                     Ignored
-                  </Badge>
+                  </Tag>
                 )}
               </div>
               {meta.description && (
@@ -456,37 +456,34 @@ export function SkillDetailDrawer({
 
           {/* Metadata badges */}
           <div className="mt-3 flex flex-wrap items-center gap-1.5">
-            {meta.domain && <Badge variant="secondary">{meta.domain}</Badge>}
-            {meta.category && <Badge variant="outline">{meta.category}</Badge>}
-            <Badge
-              variant={isNonEnglish ? "degraded" : "outline"}
-              className="gap-1"
-            >
+            {meta.domain && <Tag>{meta.domain}</Tag>}
+            {meta.category && <Tag>{meta.category}</Tag>}
+            <Tag>
               <Languages className="h-3 w-3" aria-hidden="true" />
               {formatLanguageLabel(meta.language)}
-            </Badge>
+            </Tag>
             {meta.audit_status && (
-              <Badge variant={auditVariant} className="gap-1">
+              <Status tone={auditVariant}>
                 {meta.audit_status === "verified" ? (
                   <ShieldCheck className="h-3 w-3" aria-hidden="true" />
                 ) : (
                   <AlertTriangle className="h-3 w-3" aria-hidden="true" />
                 )}
                 {meta.audit_status}
-              </Badge>
+              </Status>
             )}
-            {meta.license && <Badge variant="outline">{meta.license}</Badge>}
+            {meta.license && <Tag>{meta.license}</Tag>}
             {meta.source_repo && (
-              <Badge variant="outline" className="font-mono text-xs">
+              <Tag className="font-mono">
                 {meta.source_repo}
-              </Badge>
+              </Tag>
             )}
             {typeof meta.precedence === "number" && (
-              <Badge variant="outline" className="font-mono text-xs tabular-nums">
+              <Tag className="font-mono tabular-nums">
                 precedence {meta.precedence}
-              </Badge>
+              </Tag>
             )}
-            {meta.rigidity && <Badge variant="outline">{meta.rigidity}</Badge>}
+            {meta.rigidity && <Tag>{meta.rigidity}</Tag>}
           </div>
 
           {onToggleEnabled && (

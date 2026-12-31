@@ -9,7 +9,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { api } from "@/lib/api";
-import { Badge } from "@/components/ui/badge";
+import { Status } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pushToast } from "@/components/ui/toast";
@@ -350,10 +350,10 @@ export function TokensTab({ agentId, agentDisplayName }: TokensTabProps) {
                 const isConfirmingRevoke = revokingTokenId === tok.id;
                 const statusVariant =
                   tok.status === "active"
-                    ? "healthy"
+                    ? "success"
                     : tok.status === "expired"
-                      ? "degraded"
-                      : "failed";
+                      ? "warning"
+                      : "danger";
 
                 return (
                   <tr key={tok.id} className="hover:bg-muted/20">
@@ -372,12 +372,9 @@ export function TokensTab({ agentId, agentDisplayName }: TokensTabProps) {
                       ) : null}
                     </td>
                     <td className="px-3.5 py-2.5">
-                      <Badge
-                        variant={statusVariant}
-                        className="px-2 py-0 text-xs capitalize"
-                      >
+                      <Status tone={statusVariant} className="capitalize">
                         {tok.status}
-                      </Badge>
+                      </Status>
                     </td>
                     <td className="px-3.5 py-2.5 text-right">
                       {tok.status === "active" ? (

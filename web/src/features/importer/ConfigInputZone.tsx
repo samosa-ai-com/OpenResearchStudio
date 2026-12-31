@@ -7,7 +7,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -149,9 +149,9 @@ export function ConfigInputZone({
                   : "Drag & drop a .json / .toml file here, or paste config below"}
               </span>
               {droppedFileName && (
-                <Badge variant="secondary" className="font-mono text-xs">
+                <Tag className="font-mono">
                   {droppedFileName}
-                </Badge>
+                </Tag>
               )}
             </div>
 

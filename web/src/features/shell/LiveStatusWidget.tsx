@@ -18,7 +18,7 @@ import {
   ShieldAlert,
   XCircle,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
 import { cn } from "@/lib/utils";
 import { humanizeGate, humanizeStage } from "@/lib/labels";
 import {
@@ -253,20 +253,20 @@ export function LiveStatusWidget({ enabled }: { enabled: boolean }) {
                 <Activity className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                 <span className="text-xs font-semibold">Live Agent &amp; Studio Status</span>
               </div>
-              <Badge
-                variant={
+              <Status
+                tone={
                   pill.tone === "running"
-                    ? "default"
+                    ? "info"
                     : pill.tone === "active"
-                      ? "healthy"
+                      ? "success"
                       : pill.tone === "attention"
-                        ? "degraded"
-                        : "secondary"
+                        ? "warning"
+                        : "neutral"
                 }
-                className="text-xs capitalize"
+                className="capitalize"
               >
                 {data?.state ?? "idle"}
-              </Badge>
+              </Status>
             </div>
 
             <div className="ors-scroll max-h-[72vh] divide-y divide-border overflow-y-auto">
@@ -349,9 +349,9 @@ export function LiveStatusWidget({ enabled }: { enabled: boolean }) {
                     <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                       Active Project
                     </span>
-                    <Badge variant="outline" className="px-1.5 py-0 text-xs capitalize">
+                    <Tag className="capitalize">
                       {data.active_project.current_phase.replace(/_/g, " ")}
-                    </Badge>
+                    </Tag>
                   </div>
                   <Link
                     to={`/projects/${encodeURIComponent(data.active_project.slug)}/${data.active_project.suggested_tab}`}
@@ -521,9 +521,9 @@ export function LiveStatusWidget({ enabled }: { enabled: boolean }) {
                             className="flex items-center justify-between gap-2 rounded px-1.5 py-1 text-xs hover:bg-muted/60"
                           >
                             <span className="truncate text-foreground">{t.title}</span>
-                            <Badge variant={t.status === "blocked" ? "failed" : "outline"} className="shrink-0 px-1.5 py-0 text-xs">
+                            <Status tone={t.status === "blocked" ? "danger" : "neutral"} className="shrink-0">
                               {t.owner} · {humanizeStage(t.phase)}
-                            </Badge>
+                            </Status>
                           </Link>
                         ))}
                       </div>

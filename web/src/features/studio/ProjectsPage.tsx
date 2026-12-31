@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
-  AlertTriangle,
   Archive,
   ArchiveRestore,
   BookOpen,
@@ -20,12 +19,11 @@ import {
   Plus,
   Search,
   Send,
-  ShieldAlert,
   Trash2,
   X,
 } from "lucide-react";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
-import { Badge } from "@/components/ui/badge";
+import { factLinkClass, Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
@@ -33,7 +31,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pushToast } from "@/components/ui/toast";
 import { copyToClipboard } from "@/lib/clipboard";
-import { humanizeAutonomyMode, humanizeGate } from "@/lib/labels";
+import { humanizeAutonomyMode, humanizeGate, humanizeStage, plural } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 import { agentPrompts } from "./agentPrompts";
 import {
@@ -41,7 +39,7 @@ import {
   DomainPacksPicker,
 } from "./DomainPacksPicker";
 import { LiveStatusBanner } from "./LiveStatusBanner";
-import { studioApi, TIER_STYLES, type DomainPackInfo, type ProjectSummary } from "./studioApi";
+import { studioApi, type DomainPackInfo, type ProjectSummary } from "./studioApi";
 
 const FALLBACK_DOMAIN_PACKS: DomainPackInfo[] = [
   { id: "biomedical-engineering", label: "Biomedical Engineering & Clinical AI", short_label: "Biomedical", description: "" },
@@ -924,35 +922,24 @@ export default function ProjectsPage() {
                       <div className="mt-1 flex flex-wrap items-center gap-2">
                         <p className="font-mono text-xs text-muted-foreground">{p.slug}</p>
                         {p.domain_pack && (
-                          <Badge
-                            variant="secondary"
-                            className="px-1.5 py-0 text-xs font-medium"
-                            data-testid={`project-domain-badge-${p.slug}`}
-                          >
+                          <Tag data-testid={`project-domain-badge-${p.slug}`}>
                             {packShortLabel.get(p.domain_pack) ?? p.domain_pack.replace(/-/g, " ")}
-                          </Badge>
+                          </Tag>
                         )}
                         {(p.secondary_domain_packs ?? []).map((sp) => (
-                          <Badge
-                            key={sp}
-                            variant="outline"
-                            className="px-1.5 py-0 text-xs font-normal"
-                            data-testid={`project-secondary-badge-${p.slug}-${sp}`}
-                          >
+                          <Tag key={sp} data-testid={`project-secondary-badge-${p.slug}-${sp}`}>
                             + {packShortLabel.get(sp) ?? sp.replace(/-/g, " ")}
-                          </Badge>
+                          </Tag>
                         ))}
                         {isArchived && (
-                          <Badge variant="secondary" className="px-1.5 py-0 text-xs">
+                          <Tag>
                             archived
-                          </Badge>
+                          </Tag>
                         )}
                       </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
-                      <Badge variant="outline" className="capitalize">
-                        {p.current_phase.replace(/_/g, " ")}
-                      </Badge>
+                      <Tag className="font-medium text-foreground">{humanizeStage(p.current_phase)}</Tag>
                       <button
                         type="button"
                         aria-label={`Edit ${p.name}`}
@@ -1176,50 +1163,39 @@ export default function ProjectsPage() {
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
                     {p.autonomy_mode && p.autonomy_mode !== "supervised" && (
-                      <Link to={`/projects/${encodeURIComponent(p.slug)}/pipeline`}>
-                        <Badge variant="outline" className="border-primary/40 bg-primary/10 text-primary hover:bg-primary/20">
-                          {humanizeAutonomyMode(p.autonomy_mode)}
-                        </Badge>
-                      </Link>
+                      <Tag>{humanizeAutonomyMode(p.autonomy_mode)}</Tag>
                     )}
                     {p.pending_gate && (
-                      <Link to={`/projects/${encodeURIComponent(p.slug)}/pipeline?gate=${encodeURIComponent(p.pending_gate)}`}>
-                        <Badge
-                          variant="outline"
-                          className="border-warning-fill/40 bg-warning-fill/10 text-warning hover:bg-warning-fill/20"
-                        >
-                          <ShieldAlert className="h-3 w-3" aria-hidden="true" />
-                          <span>{humanizeGate(p.pending_gate, true)}</span>
-                        </Badge>
+                      <Link
+                        to={`/projects/${encodeURIComponent(p.slug)}/pipeline?gate=${encodeURIComponent(p.pending_gate)}`}
+                        className={cn(factLinkClass, "text-warning")}
+                      >
+                        <Status tone="warning">{humanizeGate(p.pending_gate, true)} needs your review</Status>
                       </Link>
                     )}
                     {(p.pending_pivots_count ?? 0) > 0 && (
-                      <Link to={`/projects/${encodeURIComponent(p.slug)}/pipeline`}>
-                        <Badge
-                          variant="outline"
-                          className="border-hue-orange/40 bg-hue-orange/10 text-hue-orange hover:bg-hue-orange/20 tabular-nums"
-                        >
-                          <GitBranch className="h-3 w-3" aria-hidden="true" />
-                          <span>{p.pending_pivots_count} pivot(s)</span>
-                        </Badge>
+                      <Link
+                        to={`/projects/${encodeURIComponent(p.slug)}/pipeline`}
+                        className={cn(factLinkClass, "text-warning")}
+                      >
+                        <Status tone="warning">
+                          {plural(p.pending_pivots_count ?? 0, "study pivot")} to decide
+                        </Status>
                       </Link>
                     )}
                     {p.phase_drift?.out_of_sync && !p.phase_drift.acknowledged && (
                       <span className="inline-flex items-center gap-1">
-                        <Link to={`/projects/${encodeURIComponent(p.slug)}/pipeline`}>
-                          <Badge
-                            variant="outline"
-                            className="border-warning-fill/45 bg-warning-fill/10 text-warning hover:bg-warning-fill/20"
-                          >
-                            <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                            <span>
-                              {p.phase_drift.bypassed_gates.length > 0
-                                ? "Gates bypassed"
-                                : "Phase behind work"}
-                            </span>
-                          </Badge>
+                        <Link
+                          to={`/projects/${encodeURIComponent(p.slug)}/pipeline`}
+                          className={cn(factLinkClass, "text-warning")}
+                        >
+                          <Status tone="warning">
+                            {p.phase_drift.bypassed_gates.length > 0
+                              ? "Gates bypassed"
+                              : "Phase behind work"}
+                          </Status>
                         </Link>
                         <InfoTooltip
                           title="Recorded Phase Behind Workspace"
@@ -1237,13 +1213,20 @@ export default function ProjectsPage() {
                         />
                       </span>
                     )}
+                    {p.open_comments_count > 0 && (
+                      <Link
+                        to={`/projects/${encodeURIComponent(p.slug)}/files`}
+                        className={cn(factLinkClass, "text-muted-foreground hover:text-foreground")}
+                      >
+                        <Tag className="text-inherit tabular-nums">
+                          <MessageSquare className="h-3 w-3" aria-hidden="true" />
+                          {plural(p.open_comments_count, "open comment")}
+                        </Tag>
+                      </Link>
+                    )}
                     {p.data_tiers.map((tier) => (
                       <span key={tier} className="inline-flex items-center gap-1">
-                        <Link to={`/projects/${encodeURIComponent(p.slug)}/data`}>
-                          <Badge variant="outline" className={TIER_STYLES[tier] ?? ""}>
-                            {tier}
-                          </Badge>
-                        </Link>
+                        <Tag>{tier} data</Tag>
                         <InfoTooltip
                           title={`Data Tier: ${tier}`}
                           content={
@@ -1253,14 +1236,6 @@ export default function ProjectsPage() {
                         />
                       </span>
                     ))}
-                    {p.open_comments_count > 0 && (
-                      <Link to={`/projects/${encodeURIComponent(p.slug)}/files`}>
-                        <Badge variant="outline" className="tabular-nums hover:bg-accent">
-                          <MessageSquare className="h-3 w-3" aria-hidden="true" />
-                          <span>{p.open_comments_count} open</span>
-                        </Badge>
-                      </Link>
-                    )}
                     {!p.pending_gate &&
                       (p.pending_pivots_count ?? 0) === 0 &&
                       !(p.phase_drift?.out_of_sync && !p.phase_drift.acknowledged) &&

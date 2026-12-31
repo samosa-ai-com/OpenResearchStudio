@@ -12,7 +12,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
@@ -61,11 +61,11 @@ interface DiagnosticsSummary {
   debug_prompt: string;
 }
 
-function severityVariant(sev: string): "failed" | "degraded" | "secondary" | "outline" {
-  if (sev === "critical" || sev === "error") return "failed";
-  if (sev === "warning") return "degraded";
-  if (sev === "info") return "secondary";
-  return "outline";
+function severityVariant(sev: string): "danger" | "warning" | "neutral" {
+  if (sev === "critical" || sev === "error") return "danger";
+  if (sev === "warning") return "warning";
+  if (sev === "info") return "neutral";
+  return "neutral";
 }
 
 export function DiagnosticsPanel() {
@@ -359,16 +359,16 @@ export function DiagnosticsPanel() {
                       ) : (
                         <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                       )}
-                      <Badge variant={severityVariant(inc.severity)} className="text-xs uppercase">
+                      <Status tone={severityVariant(inc.severity)} className="capitalize">
                         {inc.severity}
-                      </Badge>
-                      <Badge variant="outline" className="font-mono text-xs">
+                      </Status>
+                      <Tag className="font-mono">
                         {inc.category}
-                      </Badge>
+                      </Tag>
                       {inc.project_slug && (
-                        <Badge variant="secondary" className="font-mono text-xs">
+                        <Tag className="font-mono">
                           {inc.project_slug}
-                        </Badge>
+                        </Tag>
                       )}
                       <span className="min-w-0 truncate font-medium text-foreground">
                         {inc.title}

@@ -26,7 +26,7 @@ import { copyToClipboard } from "@/lib/clipboard";
 import { useSseEvent, type ClientConnectedEvent } from "@/lib/sse";
 import { cn } from "@/lib/utils";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
@@ -456,26 +456,25 @@ export function SnippetViewer({
           <span className="text-muted-foreground">/</span>
           <span className="font-semibold">{data.agent_display_name}</span>
           {data.agent_slug === "lead-researcher" && (
-            <Badge variant="healthy" className="text-xs">
+            <Tag>
               Primary (All-in-One)
-            </Badge>
+            </Tag>
           )}
-          <Badge variant="secondary" className="font-mono text-xs">
+          <Tag className="font-mono">
             {data.client_type}
-          </Badge>
+          </Tag>
           {data.active_token_prefix && (
-            <Badge variant="outline" className="font-mono text-xs">
+            <Tag className="font-mono">
               prefix: {data.active_token_prefix}…
-            </Badge>
+            </Tag>
           )}
         </div>
 
         <div className="flex items-center gap-2">
           {pulseEvent ? (
-            <Badge variant="healthy" className="gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-success-fill" />
+            <Status tone="success">
               Connected ({pulseEvent.client_name || pulseEvent.transport})
-            </Badge>
+            </Status>
           ) : (
             <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
               <Activity className="h-3.5 w-3.5" />
@@ -599,9 +598,9 @@ export function SnippetViewer({
                   <CheckCircle2 className="h-4 w-4 text-status-healthy" />
                   <span>Token created — shown once, copy it now</span>
                 </div>
-                <Badge variant="outline" className="font-mono text-xs">
+                <Tag className="font-mono">
                   {mintedToken.token_record.label}
-                </Badge>
+                </Tag>
               </div>
 
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -653,9 +652,9 @@ export function SnippetViewer({
               <CardTitle className="text-base font-semibold">
                 Step 2 — Let Your Agent Configure Itself
               </CardTitle>
-              <Badge variant="healthy" className="text-xs">
+              <Tag className="text-primary">
                 Recommended
-              </Badge>
+              </Tag>
             </div>
           </div>
         </CardHeader>
@@ -1044,12 +1043,9 @@ export function SnippetViewer({
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Badge
-                      variant="outline"
-                      className="font-mono text-xs uppercase"
-                    >
+                    <Tag className="font-mono uppercase">
                       {activeSnippet.language}
-                    </Badge>
+                    </Tag>
                     <Button
                       type="button"
                       size="sm"
@@ -1144,9 +1140,9 @@ export function SnippetViewer({
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
                             {verifyMutation.data.ok ? (
-                              <Badge variant="healthy">Handshake Passed</Badge>
+                              <Status tone="success">Handshake Passed</Status>
                             ) : (
-                              <Badge variant="failed">Handshake Failed</Badge>
+                              <Status tone="danger">Handshake Failed</Status>
                             )}
                             <span className="font-mono text-xs text-muted-foreground">
                               {verifyMutation.data.transport_tested} ·{" "}

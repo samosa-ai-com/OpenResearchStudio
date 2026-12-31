@@ -15,7 +15,7 @@ import {
   Terminal,
   Trash2,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
@@ -70,9 +70,9 @@ export function ServersTable({
                   {srv.display_name}
                 </span>
                 {srv.transport === "sse" && (
-                  <Badge variant="degraded" className="px-1.5 py-0 text-xs">
+                  <Status tone="warning">
                     Legacy SSE
-                  </Badge>
+                  </Status>
                 )}
               </div>
               <div className="mt-0.5 flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
@@ -123,12 +123,12 @@ export function ServersTable({
           const srv = info.row.original;
           return (
             <div className="flex flex-wrap items-center gap-1.5">
-              <Badge variant="secondary" className="font-mono text-xs">
+              <Tag className="font-mono">
                 {formatTransportLabel(srv.transport)}
-              </Badge>
-              <Badge variant="outline" className="text-xs text-muted-foreground">
+              </Tag>
+              <Tag>
                 {formatSessionModeLabel(srv.session_mode)}
-              </Badge>
+              </Tag>
             </div>
           );
         },

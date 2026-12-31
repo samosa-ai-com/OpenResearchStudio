@@ -9,7 +9,7 @@ import {
   XCircle,
   Zap,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -73,10 +73,10 @@ export function ReviewTable({
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <CardTitle>Import Review</CardTitle>
-            <Badge variant="secondary">{formatLabel(detectedFormat)}</Badge>
-            <Badge variant="outline">
+            <Tag>{formatLabel(detectedFormat)}</Tag>
+            <Tag>
               {rows.length} {rows.length === 1 ? "server" : "servers"}
-            </Badge>
+            </Tag>
           </div>
           <CardDescription>
             Review discovered servers, resolve slug collisions, and choose which
@@ -181,24 +181,23 @@ export function ReviewTable({
                         <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">
                           {candidate.slug}
                         </code>
-                        <Badge variant="secondary" className="font-mono text-xs">
+                        <Tag className="font-mono">
                           {transportLabel(candidate.transport)}
-                        </Badge>
+                        </Tag>
                         {candidate.collision_status === "collision" ? (
-                          <Badge variant="degraded">Collision</Badge>
+                          <Status tone="warning">Collision</Status>
                         ) : (
-                          <Badge variant="healthy">New</Badge>
+                          <Status tone="success">New</Status>
                         )}
 
                         {isRowBusy && (
-                          <Badge
-                            variant="outline"
+                          <Tag
                             data-testid={`row-spinner-${candidate.source_key}`}
-                            className="border-primary/40 text-primary"
+                            className="text-primary"
                           >
                             <Loader2 className="h-3 w-3 animate-spin" />
                             Testing &amp; importing…
-                          </Badge>
+                          </Tag>
                         )}
 
                         {!isRowBusy && commitResult && (
@@ -340,14 +339,11 @@ export function ReviewTable({
                                 <code className="font-mono font-medium text-foreground">
                                   {sec.key}
                                 </code>
-                                <Badge
-                                  variant="outline"
-                                  className="font-mono text-xs"
-                                >
+                                <Tag className="font-mono">
                                   {sec.maskedPreview}
-                                </Badge>
+                                </Tag>
                                 {sec.alreadyInVault && (
-                                  <Badge variant="healthy">In Vault</Badge>
+                                  <Status tone="success">In Vault</Status>
                                 )}
                               </div>
                               <p className="text-xs text-muted-foreground">
@@ -415,20 +411,20 @@ export function ReviewTable({
                             ms):
                           </span>
                           {commitResult.test_result.stages.map((st) => (
-                            <Badge
+                            <Status
                               key={st.stage}
-                              variant={
+                              tone={
                                 st.status === "passed"
-                                  ? "healthy"
+                                  ? "success"
                                   : st.status === "failed"
-                                    ? "failed"
-                                    : "outline"
+                                    ? "danger"
+                                    : "neutral"
                               }
                               title={st.error ?? st.summary}
-                              className="font-mono text-xs"
+                              className="font-mono"
                             >
                               {st.stage}: {st.status} ({st.duration_ms}ms)
-                            </Badge>
+                            </Status>
                           ))}
                         </div>
                       )}
@@ -462,24 +458,24 @@ export function ReviewTable({
 function CommitStatusBadge({ result }: { result: ImportCommitResult }) {
   if (result.status === "imported") {
     return (
-      <Badge variant="healthy">
+      <Status tone="success">
         <CheckCircle2 className="h-3 w-3" />
         Imported
-      </Badge>
+      </Status>
     );
   }
   if (result.status === "failed") {
     return (
-      <Badge variant="failed">
+      <Status tone="danger">
         <XCircle className="h-3 w-3" />
         Failed
-      </Badge>
+      </Status>
     );
   }
   return (
-    <Badge variant="outline" className="text-muted-foreground">
+    <Tag>
       <RefreshCw className="h-3 w-3" />
       Skipped
-    </Badge>
+    </Tag>
   );
 }

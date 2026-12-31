@@ -237,6 +237,13 @@
   }
 }
 
+/* Facts in a row read as "Essential · API key · Data" without boxes around them. */
+[data-slot="status"] + [data-slot="tag"]::before,
+[data-slot="tag"] + [data-slot="tag"]::before {
+  content: "·" / "";
+  color: var(--muted-foreground);
+}
+
 .ors-scroll {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--muted-foreground) 32%, transparent) transparent;

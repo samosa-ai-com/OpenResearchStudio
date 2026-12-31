@@ -12,7 +12,7 @@ import {
 import { api, type ApiSchemas } from "@/lib/api";
 import { sseStore, useSseEvent } from "@/lib/sse";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
-import { Badge } from "@/components/ui/badge";
+import { Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
@@ -316,9 +316,9 @@ export default function ServersPage() {
               Upstream MCP Tools
             </h1>
             {allServers.length > 0 && (
-              <Badge variant="outline" className="font-mono text-xs">
+              <Tag className="font-mono">
                 {healthyCount}/{allServers.length} healthy
-              </Badge>
+              </Tag>
             )}
           </div>
           <p className="max-w-2xl text-sm text-muted-foreground">

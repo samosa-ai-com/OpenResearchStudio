@@ -10,7 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "@/lib/api";
-import { Badge } from "@/components/ui/badge";
+import { Status } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { pushToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
@@ -470,10 +470,10 @@ export function ServerFormDrawer({
               <div className="rounded-lg border border-warning-fill/35 bg-warning-fill/10 p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Badge variant="degraded" className="gap-1">
+                    <Status tone="warning">
                       <AlertTriangle className="h-3 w-3" />
                       Legacy SSE
-                    </Badge>
+                    </Status>
                     <span className="text-xs text-muted-foreground">
                       SSE transport is legacy; Streamable HTTP is recommended if supported.
                     </span>

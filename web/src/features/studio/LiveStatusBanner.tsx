@@ -11,7 +11,7 @@ import {
   ShieldAlert,
   XCircle,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
 import { cn } from "@/lib/utils";
 import { humanizeGate, humanizeStage } from "@/lib/labels";
 import {
@@ -90,17 +90,16 @@ export function LiveStatusBanner() {
       <div className="flex flex-col justify-between gap-2.5 lg:col-span-6">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge
-              variant={
+            <Status
+              tone={
                 tone === "running"
-                  ? "default"
+                  ? "info"
                   : tone === "active"
-                    ? "healthy"
+                    ? "success"
                     : tone === "attention"
-                      ? "degraded"
-                      : "secondary"
+                      ? "warning"
+                      : "neutral"
               }
-              className="gap-1.5"
             >
               {tone === "running" ? (
                 <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
@@ -108,7 +107,7 @@ export function LiveStatusBanner() {
                 <Activity className="h-3 w-3" aria-hidden="true" />
               )}
               <span>{badgeLabel}</span>
-            </Badge>
+            </Status>
             <span className="text-sm font-medium text-foreground">{headline}</span>
           </div>
 
@@ -123,9 +122,9 @@ export function LiveStatusBanner() {
                   <span>{activeProj.name}</span>
                   <ArrowRight className="h-3 w-3" aria-hidden="true" />
                 </Link>
-                <Badge variant="outline" className="px-1.5 py-0 text-xs">
+                <Tag>
                   {humanizeStage(activeProj.current_phase)}
-                </Badge>
+                </Tag>
               </>
             ) : (
               <span>Create a project to start tracking MCP agent activity.</span>

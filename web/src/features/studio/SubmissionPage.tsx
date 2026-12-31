@@ -15,7 +15,7 @@ import {
   Users,
 } from "lucide-react";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
@@ -662,9 +662,9 @@ export default function SubmissionPage() {
                 <CardTitle className="text-sm font-semibold">
                   {AUDITOR_LABELS[expandedAuditEntry.name] ?? expandedAuditEntry.name} — Detailed Findings
                 </CardTitle>
-                <Badge variant={expandedAuditEntry.data.passed ? "healthy" : "failed"}>
+                <Status tone={expandedAuditEntry.data.passed ? "success" : "danger"}>
                   {expandedAuditEntry.data.passed ? "passed" : "issues found"}
-                </Badge>
+                </Status>
               </CardHeader>
               <CardContent className="pt-0 text-xs">
                 {expandedAuditEntry.data.findings.length === 0 ? (
@@ -685,16 +685,15 @@ export default function SubmissionPage() {
                       >
                         <div className="flex flex-wrap items-center gap-1.5">
                           {f.severity && (
-                            <Badge
-                              variant={
+                            <Status
+                              tone={
                                 f.severity === "high" || f.severity === "error"
-                                  ? "failed"
-                                  : "degraded"
-                              }
-                              className="px-1.5 py-0 text-xs"
+                                  ? "danger"
+                                  : "warning"
+                              } className="capitalize"
                             >
                               {f.severity}
-                            </Badge>
+                            </Status>
                           )}
                           {f.kind && (
                             <span className="font-mono text-xs font-medium text-foreground">
@@ -702,9 +701,9 @@ export default function SubmissionPage() {
                             </span>
                           )}
                           {f.citation_key && (
-                            <Badge variant="outline" className="font-mono text-xs">
+                            <Tag className="font-mono">
                               {f.citation_key}
-                            </Badge>
+                            </Tag>
                           )}
                           {(f.file || f.line !== undefined) && (
                             <span className="font-mono text-xs text-muted-foreground tabular-nums">
@@ -766,9 +765,9 @@ export default function SubmissionPage() {
                         className="rounded-md border border-border/70 bg-muted/30 p-2 text-xs text-muted-foreground"
                       >
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <Badge variant="secondary" className="px-1.5 py-0 text-xs">
+                          <Tag>
                             waived
-                          </Badge>
+                          </Tag>
                           {wf.kind && <span className="font-mono">{wf.kind}</span>}
                           {(wf.file || wf.line !== undefined) && (
                             <span className="font-mono tabular-nums">
@@ -973,9 +972,9 @@ export default function SubmissionPage() {
                           {j.short_name} — {j.publisher}
                         </span>
                         {j.domain_pack && (
-                          <Badge variant="outline" className="px-1.5 py-0 text-xs font-normal">
+                          <Tag>
                             {packShortLabels.get(j.domain_pack) ?? j.domain_pack}
-                          </Badge>
+                          </Tag>
                         )}
                         {j.official_url && (
                           <a
@@ -995,10 +994,10 @@ export default function SubmissionPage() {
                       </div>
                     </div>
                     {isSelected ? (
-                      <Badge variant="healthy" className="gap-1 px-2 py-0.5 text-xs">
+                      <Status tone="success">
                         <Check className="h-3 w-3" aria-hidden="true" />
                         Selected
-                      </Badge>
+                      </Status>
                     ) : (
                       <Button
                         size="sm"
@@ -1024,9 +1023,9 @@ export default function SubmissionPage() {
                 <FileArchive className="h-4 w-4 text-primary" aria-hidden="true" />
                 <CardTitle className="text-base">Exported Submission Bundles</CardTitle>
               </div>
-              <Badge variant="secondary" className="tabular-nums text-xs">
+              <Tag className="tabular-nums">
                 {bundles.length}
-              </Badge>
+              </Tag>
             </CardHeader>
             <CardContent className="space-y-2">
               {bundlesQ.isPending ? (
@@ -1149,12 +1148,9 @@ export default function SubmissionPage() {
                           )}
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-2">
-                          <Badge
-                            variant={isUploaded ? "healthy" : "outline"}
-                            className="text-xs"
-                          >
+                          <Status tone={isUploaded ? "success" : "neutral"} className="capitalize">
                             {t.status}
-                          </Badge>
+                          </Status>
                           {isUploaded && (
                             <Link
                               to={`/projects/${encodeURIComponent(slug ?? "")}/files?dir=manuscript%2Ftemplate`}
@@ -1278,9 +1274,9 @@ export default function SubmissionPage() {
                       {!isOpen && (
                         <div className="flex flex-wrap gap-1.5 px-3 pb-3">
                           {p.roles.map((r) => (
-                            <Badge key={r.title} variant="outline" className="text-xs">
+                            <Tag key={r.title}>
                               {r.title}
-                            </Badge>
+                            </Tag>
                           ))}
                         </div>
                       )}
@@ -1334,18 +1330,17 @@ export default function SubmissionPage() {
                                         <span className="font-semibold text-foreground">{r.title}</span>
                                         {matchedReport ? (
                                           <div className="flex items-center gap-1.5">
-                                            <Badge variant="healthy" className="px-1.5 py-0 text-xs">
+                                            <Status tone="success">
                                               Submitted
-                                            </Badge>
-                                            <Badge
-                                              variant="outline"
+                                            </Status>
+                                            <Tag
                                               className={cn(
-                                                "text-xs capitalize",
+                                                "capitalize",
                                                 verdictClass(matchedReport.verdict)
                                               )}
                                             >
                                               {matchedReport.verdict.replace(/_/g, " ")}
-                                            </Badge>
+                                            </Tag>
                                           </div>
                                         ) : (
                                           <Button
@@ -1393,15 +1388,14 @@ export default function SubmissionPage() {
                                       <span className="font-mono text-xs font-semibold text-foreground">
                                         {rep.reviewer_role}
                                       </span>
-                                      <Badge
-                                        variant="outline"
+                                      <Tag
                                         className={cn(
-                                          "text-xs capitalize",
+                                          "capitalize",
                                           verdictClass(rep.verdict)
                                         )}
                                       >
                                         {rep.verdict.replace(/_/g, " ")}
-                                      </Badge>
+                                      </Tag>
                                     </div>
                                     {rep.summary && (
                                       <p className="text-xs leading-relaxed text-muted-foreground">
@@ -1417,18 +1411,17 @@ export default function SubmissionPage() {
                                           >
                                             <div className="flex flex-wrap items-center gap-1.5">
                                               {f.severity && (
-                                                <Badge
-                                                  variant={
+                                                <Status
+                                                  tone={
                                                     f.severity === "high" ||
                                                     f.severity === "major" ||
                                                     f.severity === "critical"
-                                                      ? "failed"
-                                                      : "degraded"
-                                                  }
-                                                  className="px-1.5 py-0 text-xs"
+                                                      ? "danger"
+                                                      : "warning"
+                                                  } className="capitalize"
                                                 >
                                                   {f.severity}
-                                                </Badge>
+                                                </Status>
                                               )}
                                               {f.section && (
                                                 <span className="font-mono text-xs text-muted-foreground">
@@ -1474,9 +1467,9 @@ export default function SubmissionPage() {
               Reporting Checklists ({checklists.length})
             </CardTitle>
             {checklistsQ.data && (
-              <Badge variant="secondary" className="tabular-nums text-xs">
+              <Tag className="tabular-nums">
                 {checklistsQ.data.completed_count}/{checklistsQ.data.total_count} saved
-              </Badge>
+              </Tag>
             )}
             <InfoTooltip
               title="Persisted Reporting Standards"
@@ -1562,9 +1555,9 @@ export default function SubmissionPage() {
                     <div className="flex items-center gap-2 font-semibold text-foreground">
                       <span>{cl.title}</span>
                       {cl.id === recommendedId && (
-                        <Badge variant="outline" className="text-xs text-primary">
+                        <Tag className="text-primary">
                           Recommended for {reportingStandard}
-                        </Badge>
+                        </Tag>
                       )}
                     </div>
                     <span className="text-xs text-muted-foreground tabular-nums">

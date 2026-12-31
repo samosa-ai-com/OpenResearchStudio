@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Bot, Laptop, Server } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Tag } from "@/components/ui/status";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { ApiSchemas } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -71,9 +71,9 @@ export function TopologyRibbon({ topology }: TopologyRibbonProps) {
               Hover an agent or server to inspect allowed upstream routes
             </CardDescription>
           </div>
-          <Badge variant="outline" className="font-mono text-xs">
+          <Tag className="font-mono">
             {edges.length} active {edges.length === 1 ? "route" : "routes"}
-          </Badge>
+          </Tag>
         </div>
       </CardHeader>
       <CardContent>
@@ -147,9 +147,9 @@ export function TopologyRibbon({ topology }: TopologyRibbonProps) {
                                 {agent.client_type}
                               </code>
                               {serverMatchCount !== undefined && (
-                                <Badge variant="secondary" className="ml-0.5 px-1.5 py-0 text-xs">
+                                <Tag className="ml-0.5">
                                   {serverMatchCount} tools
-                                </Badge>
+                                </Tag>
                               )}
                             </Link>
                           );
@@ -232,13 +232,13 @@ export function TopologyRibbon({ topology }: TopologyRibbonProps) {
 
                         <div className="flex shrink-0 items-center gap-1.5">
                           {agentMatchCount !== undefined ? (
-                            <Badge variant="default" className="font-mono text-xs">
+                            <Tag className="font-mono">
                               {agentMatchCount} allowed
-                            </Badge>
+                            </Tag>
                           ) : (
-                            <Badge variant="outline" className="font-mono text-xs">
+                            <Tag className="font-mono">
                               {server.tool_count} tools
-                            </Badge>
+                            </Tag>
                           )}
                         </div>
                       </Link>

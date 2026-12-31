@@ -21,7 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
@@ -200,10 +200,10 @@ const KIND_META: Record<string, { label: string; Icon: typeof Database }> = {
   gate_autonomy_grant: { label: "Autonomy Grant Request", Icon: Sparkles },
 };
 
-function priorityBadgeVariant(priority: string): "failed" | "degraded" | "outline" {
-  if (priority === "blocking") return "failed";
-  if (priority === "high") return "degraded";
-  return "outline";
+function priorityBadgeVariant(priority: string): "danger" | "warning" | "neutral" {
+  if (priority === "blocking") return "danger";
+  if (priority === "high") return "warning";
+  return "neutral";
 }
 
 function suggestSecretName(req: HumanRequestDTO): string {
@@ -352,13 +352,13 @@ function OpenRequestCard({
       <CardHeader className="space-y-2 pb-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <Badge variant={priorityBadgeVariant(req.priority)} className="text-xs uppercase">
+            <Status tone={priorityBadgeVariant(req.priority)} className="capitalize">
               {req.priority}
-            </Badge>
-            <Badge variant="outline" className="gap-1 text-xs">
+            </Status>
+            <Tag>
               <KindIcon className="h-3 w-3" aria-hidden="true" />
               {meta.label}
-            </Badge>
+            </Tag>
             {req.project_slug && (
               <Link
                 to={`/projects/${encodeURIComponent(req.project_slug)}/${projectTabForKind}`}
@@ -785,13 +785,13 @@ function PivotDecisionCard({
     <Card className="border-warning-fill/40">
       <CardHeader className="space-y-1.5 pb-2">
         <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="degraded" className="text-xs">
+          <Status tone="warning" className="capitalize">
             {pivot.impact_class}
-          </Badge>
-          <Badge variant="outline" className="gap-1 text-xs">
+          </Status>
+          <Tag>
             <GitBranch className="h-3 w-3" aria-hidden="true" />
             Study Pivot Proposal
-          </Badge>
+          </Tag>
           <Link
             to={`/projects/${encodeURIComponent(pivot.project_slug)}/pipeline`}
             className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-xs font-medium hover:text-primary hover:underline"
@@ -1149,14 +1149,11 @@ export default function ActionInboxPage() {
                   <div key={tk.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
                     <div className="min-w-0 flex-1 space-y-0.5">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <Badge
-                          variant={tk.owner === "human" ? "default" : tk.owner === "joint" ? "degraded" : "outline"}
-                          className="text-xs capitalize"
-                        >
+                        <Tag className="capitalize">
                           {tk.owner}
-                        </Badge>
+                        </Tag>
                         {tk.status === "blocked" && (
-                          <Badge variant="failed" className="text-xs">Blocked</Badge>
+                          <Status tone="danger">Blocked</Status>
                         )}
                         <span className="font-medium text-foreground">{tk.title}</span>
                       </div>
@@ -1205,9 +1202,9 @@ export default function ActionInboxPage() {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-medium text-foreground">{humanizeGate(g.gate_key)}</span>
-                      <Badge variant="degraded" className="text-xs">
+                      <Status tone="warning">
                         {humanizeGateStatus(g.status ?? "pending")}
-                      </Badge>
+                      </Status>
                     </div>
                     <div className="mt-0.5 text-xs text-muted-foreground">{g.project_name}</div>
                     {g.summary && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{g.summary}</p>}
@@ -1391,9 +1388,9 @@ export default function ActionInboxPage() {
                             >
                               {cm.artifact_path}
                             </Link>
-                            <Badge variant={cm.severity === "blocker" ? "failed" : "degraded"} className="text-xs">
+                            <Status tone={cm.severity === "blocker" ? "danger" : "warning"} className="capitalize">
                               {cm.severity}
-                            </Badge>
+                            </Status>
                           </div>
                           <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{cm.body}</p>
                         </div>
@@ -1533,9 +1530,9 @@ export default function ActionInboxPage() {
                       <CardContent className="flex flex-wrap items-start justify-between gap-3 p-4 text-xs">
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <Badge variant="secondary" className="text-xs uppercase">
+                            <Tag className="capitalize">
                               {al.alert_kind.replace(/_/g, " ")}
-                            </Badge>
+                            </Tag>
                             <span className="font-semibold text-foreground">{al.title}</span>
                             {al.project_name && (
                               <span className="text-muted-foreground">· {al.project_name}</span>
@@ -1592,12 +1589,12 @@ export default function ActionInboxPage() {
                       <CardContent className="flex flex-wrap items-start justify-between gap-3 p-4 text-xs">
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <Badge
-                              variant={req.status === "fulfilled" ? "healthy" : "secondary"}
-                              className="text-xs uppercase"
+                            <Status
+                              tone={req.status === "fulfilled" ? "success" : "neutral"}
+                              className="capitalize"
                             >
                               {req.status}
-                            </Badge>
+                            </Status>
                             <span className="font-semibold text-foreground">{req.title}</span>
                             {req.project_name && (
                               <span className="text-muted-foreground">· {req.project_name}</span>

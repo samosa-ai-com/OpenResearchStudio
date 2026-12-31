@@ -9,7 +9,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { sseStore, useSseEvent, type SseConnectionState } from "@/lib/sse";
-import { Badge } from "@/components/ui/badge";
+import { Status } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FullscreenModal } from "@/components/ui/FullscreenModal";
@@ -143,10 +143,10 @@ export function LiveTerminalPanel({ servers }: LiveTerminalPanelProps) {
 
   const sseBadgeVariant =
     sseState === "open"
-      ? "healthy"
+      ? "success"
       : sseState === "connecting" || sseState === "reconnecting"
-        ? "degraded"
-        : "outline";
+        ? "warning"
+        : "neutral";
 
   const renderStreamEntries = (className: string, withRef: boolean) => (
     <div
@@ -198,13 +198,13 @@ export function LiveTerminalPanel({ servers }: LiveTerminalPanelProps) {
                 <CardTitle className="text-base">
                   Live SSE Stream (Stderr &amp; Lifecycle)
                 </CardTitle>
-                <Badge variant={sseBadgeVariant} className="font-mono text-xs">
+                <Status tone={sseBadgeVariant} className="font-mono">
                   SSE: {sseState}
-                </Badge>
+                </Status>
                 {paused && (
-                  <Badge variant="degraded" className="text-xs">
+                  <Status tone="warning">
                     Paused
-                  </Badge>
+                  </Status>
                 )}
               </div>
               <p className="text-xs text-muted-foreground">
@@ -316,9 +316,9 @@ export function LiveTerminalPanel({ servers }: LiveTerminalPanelProps) {
         onClose={() => setFullscreen(false)}
         headerExtra={
           <>
-            <Badge variant={sseBadgeVariant} className="font-mono text-xs">
+            <Status tone={sseBadgeVariant} className="font-mono">
               SSE: {sseState}
-            </Badge>
+            </Status>
             <Button
               type="button"
               variant={paused ? "default" : "outline"}

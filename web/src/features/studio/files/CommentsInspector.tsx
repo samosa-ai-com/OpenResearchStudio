@@ -7,7 +7,7 @@ import {
   X,
 } from "lucide-react";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { Input } from "@/components/ui/input";
@@ -269,16 +269,15 @@ export function CommentsInspector({
                         {pinNo}
                       </span>
                     )}
-                    <Badge variant="outline" className="px-1.5 py-0 text-xs">
+                    <Tag>
                       {c.author_role}
-                    </Badge>
+                    </Tag>
                     {c.severity && c.severity !== "note" && (
-                      <Badge
-                        variant={c.severity === "blocker" ? "failed" : "degraded"}
-                        className="px-1.5 py-0 text-xs"
+                      <Status
+                        tone={c.severity === "blocker" ? "danger" : "warning"} className="capitalize"
                       >
                         {c.severity}
-                      </Badge>
+                      </Status>
                     )}
                   </div>
 
@@ -294,9 +293,9 @@ export function CommentsInspector({
                     </button>
                   ) : (
                     <div className="flex shrink-0 items-center gap-1">
-                      <Badge variant="healthy" className="px-1.5 py-0 text-xs">
+                      <Status tone="success">
                         resolved
-                      </Badge>
+                      </Status>
                       <button
                         type="button"
                         aria-label="Reopen comment"

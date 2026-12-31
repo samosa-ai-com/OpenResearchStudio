@@ -27,7 +27,7 @@ import {
   Sparkles,
   Wrench,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
 import { pushToast } from "@/components/ui/toast";
 import { studioApi, type ProjectSummary } from "@/features/studio/studioApi";
 import { ApiClientError, api, type ApiSchemas } from "@/lib/api";
@@ -241,9 +241,9 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
                         {p.slug}
                       </code>
                     </span>
-                    <Badge variant="outline" className="shrink-0 text-xs">
+                    <Tag className="shrink-0">
                       {humanizeStage(p.current_phase)}
-                    </Badge>
+                    </Tag>
                   </Command.Item>
                 ))}
               </Command.Group>
@@ -282,20 +282,20 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
                         {server.slug}
                       </code>
                     </span>
-                    <Badge
-                      variant={
+                    <Status
+                      tone={
                         server.runtime.health_state === "healthy"
-                          ? "healthy"
+                          ? "success"
                           : server.runtime.health_state === "degraded" ||
                               server.runtime.health_state === "restarting"
-                            ? "degraded"
+                            ? "warning"
                             : server.runtime.health_state === "failed"
-                              ? "failed"
-                              : "secondary"
-                      }
+                              ? "danger"
+                              : "neutral"
+                      } className="capitalize"
                     >
                       {server.runtime.health_state}
-                    </Badge>
+                    </Status>
                   </Command.Item>
                 ))}
                 {servers.map((server) => (

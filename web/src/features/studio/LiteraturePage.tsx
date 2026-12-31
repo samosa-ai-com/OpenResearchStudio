@@ -18,7 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
@@ -496,9 +496,9 @@ export default function LiteraturePage() {
                           {r.venue} {r.year ? `(${r.year})` : ""}
                         </span>
                         {r.source_db && (
-                          <Badge variant="outline" className="px-1.5 py-0 text-xs">
+                          <Tag>
                             {r.source_db}
-                          </Badge>
+                          </Tag>
                         )}
                         {r.doi &&
                           (extUrl ? (
@@ -518,15 +518,15 @@ export default function LiteraturePage() {
                     </div>
 
                     <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                      <Badge variant={r.is_oa ? "healthy" : "outline"}>
+                      <Status tone={r.is_oa ? "success" : "neutral"}>
                         {r.is_oa ? "Open Access" : "Paywalled"}
-                      </Badge>
+                      </Status>
 
                       {isSaved ? (
-                        <Badge variant="healthy" className="gap-1">
+                        <Status tone="success">
                           <Check className="h-3 w-3" aria-hidden="true" />
                           Saved
-                        </Badge>
+                        </Status>
                       ) : (
                         <>
                           <select
@@ -559,10 +559,10 @@ export default function LiteraturePage() {
 
                       {!r.is_oa &&
                         (isQueued ? (
-                          <Badge variant="degraded" className="gap-1">
+                          <Status tone="warning">
                             <Clock className="h-3 w-3" aria-hidden="true" />
                             Queued
-                          </Badge>
+                          </Status>
                         ) : (
                           <Button
                             size="sm"
@@ -663,9 +663,9 @@ export default function LiteraturePage() {
                     background: {landscape.purposeCounts.background}
                   </span>
                   {landscape.paywallOpen > 0 && (
-                    <Badge variant="degraded" className="px-1.5 py-0 text-xs">
+                    <Status tone="warning">
                       {landscape.paywallOpen} paywalled queued
-                    </Badge>
+                    </Status>
                   )}
                 </div>
               </div>
@@ -830,10 +830,10 @@ export default function LiteraturePage() {
                           </Button>
                         )}
                         {p.is_retracted && (
-                          <Badge variant="failed" className="text-xs">
+                          <Status tone="danger">
                             <AlertTriangle className="h-3 w-3" aria-hidden="true" />
                             Retracted
-                          </Badge>
+                          </Status>
                         )}
                         <select
                           aria-label={`Purpose for linked paper ${p.title}`}
@@ -1062,12 +1062,11 @@ export default function LiteraturePage() {
                         )}
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
-                        <Badge
-                          variant={item.status === "opened" ? "degraded" : "outline"}
-                          className="text-xs"
+                        <Status
+                          tone={item.status === "opened" ? "warning" : "neutral"} className="capitalize"
                         >
                           {item.status}
-                        </Badge>
+                        </Status>
                         <Button
                           type="button"
                           size="sm"
@@ -1121,12 +1120,11 @@ export default function LiteraturePage() {
                               {item.doi && <span className="ml-2 font-mono text-xs">{item.doi}</span>}
                             </div>
                             <div className="flex shrink-0 items-center gap-1.5">
-                              <Badge
-                                variant={item.status === "resolved" ? "healthy" : "secondary"}
-                                className="text-xs"
+                              <Status
+                                tone={item.status === "resolved" ? "success" : "neutral"} className="capitalize"
                               >
                                 {item.status}
-                              </Badge>
+                              </Status>
                               <button
                                 type="button"
                                 aria-label={`Remove ${item.title} from paywall queue`}

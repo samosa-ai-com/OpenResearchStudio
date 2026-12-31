@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { api, ApiClientError } from "@/lib/api";
 import { useSseEvent } from "@/lib/sse";
-import { Badge } from "@/components/ui/badge";
+import { Status } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -358,9 +358,9 @@ export default function LogsPage() {
                         {formatTimestamp(row.ts)}
                       </td>
                       <td className="whitespace-nowrap px-3 py-2.5">
-                        <Badge variant={statusBadgeVariant(row.status)}>
+                        <Status tone={statusBadgeVariant(row.status)} className="capitalize">
                           {row.status}
-                        </Badge>
+                        </Status>
                       </td>
                       <td className="whitespace-nowrap px-3 py-2.5 font-mono">
                         {row.server_slug ?? "—"}

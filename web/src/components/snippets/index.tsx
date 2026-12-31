@@ -12,7 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { api, ApiClientError, type ApiSchemas } from "@/lib/api";
-import { Badge } from "@/components/ui/badge";
+import { Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
@@ -315,12 +315,9 @@ export default function SnippetsPage() {
                 <span className="font-semibold text-foreground">
                   {effectiveAgent.display_name}
                 </span>
-                <Badge
-                  variant={isPrimaryLead ? "healthy" : "secondary"}
-                  className="text-xs"
-                >
+                <Tag>
                   {isPrimaryLead ? "Primary" : "Scoped"}
-                </Badge>
+                </Tag>
               </div>
 
               <Button
@@ -477,12 +474,9 @@ export default function SnippetsPage() {
                     side="top"
                   />
                 </div>
-                <Badge
-                  variant={isPrimaryLead ? "healthy" : "secondary"}
-                  className="text-xs"
-                >
+                <Tag>
                   Active: {effectiveAgent.display_name}
-                </Badge>
+                </Tag>
               </div>
 
               {rolePickerOpen && (

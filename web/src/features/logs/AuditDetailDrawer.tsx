@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Copy, FileText, Maximize2, Minimize2, X } from "lucide-react";
 import { copyToClipboard } from "@/lib/clipboard";
-import { Badge } from "@/components/ui/badge";
+import { Status } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
@@ -61,9 +61,9 @@ export function AuditDetailDrawer({ entry, onClose }: AuditDetailDrawerProps) {
                 <h2 className="truncate text-sm font-semibold">
                   Audit Entry #{entry.id}
                 </h2>
-                <Badge variant={statusBadgeVariant(entry.status)}>
+                <Status tone={statusBadgeVariant(entry.status)} className="capitalize">
                   {entry.status}
-                </Badge>
+                </Status>
               </div>
               <p className="text-xs text-muted-foreground" title={entry.ts}>
                 {formatTimestamp(entry.ts)} · {entry.duration_ms.toFixed(1)} ms

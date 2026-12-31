@@ -8,7 +8,7 @@ import {
   Play,
   XCircle,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
@@ -70,12 +70,12 @@ export function LiveTesterPanel({
           <h3 className="text-sm font-semibold">{title}</h3>
           {result && !isTesting && (
             <>
-              <Badge variant={result.ok ? "healthy" : "failed"}>
+              <Status tone={result.ok ? "success" : "danger"}>
                 {result.ok ? "Passed" : "Failed"}
-              </Badge>
-              <Badge variant="outline" className="font-mono text-xs">
+              </Status>
+              <Tag className="font-mono">
                 {formatTransportLabel(result.transport_tested)}
-              </Badge>
+              </Tag>
               <span className="font-mono text-xs text-muted-foreground">
                 {formatLatencyMs(result.total_duration_ms)}
               </span>

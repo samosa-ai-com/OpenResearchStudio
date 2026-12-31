@@ -16,7 +16,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag, type StatusTone } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
@@ -98,6 +98,15 @@ interface ProvenanceSnapshot {
   note: string;
   created_at: string;
 }
+
+const GATE_STATUS_TONE: Record<string, StatusTone> = {
+  approved: "success",
+  delegated_approved: "success",
+  waived: "info",
+  pending: "warning",
+  revision_requested: "warning",
+  rejected: "danger",
+};
 
 const LIFECYCLE_STAGES = [
   { key: "init", label: "Init", phases: ["init"], gateAfter: null },
@@ -541,9 +550,9 @@ export default function PipelineGatesPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="outline" className="h-8 px-3 text-xs capitalize">
+          <Tag className="capitalize">
             Phase: {d.project.current_phase.replace(/_/g, " ")} ({d.project.workflow_status})
-          </Badge>
+          </Tag>
           <AgentPromptButton
             prompt={agentPrompts.manageGates(slug ?? "")}
             label="Ask Agent to Check Gates"
@@ -595,13 +604,9 @@ export default function PipelineGatesPage() {
             {phaseDrift.evidence.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                 {phaseDrift.evidence.map((ev) => (
-                  <Badge
-                    key={ev}
-                    variant="outline"
-                    className="border-warning-fill/40 bg-background/60 px-2 py-0 font-mono text-xs text-warning"
-                  >
+                  <Tag key={ev} className="font-mono text-warning">
                     {ev}
-                  </Badge>
+                  </Tag>
                 ))}
               </div>
             )}
@@ -924,9 +929,9 @@ export default function PipelineGatesPage() {
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
                   <span className="font-semibold text-foreground">Gate Autonomy Policy</span>
-                  <Badge variant="outline" className="text-xs">
+                  <Tag>
                     {humanizeAutonomyMode(d.project.autonomy_mode)}
-                  </Badge>
+                  </Tag>
                 </div>
                 {d.project.autonomy_mode && d.project.autonomy_mode !== "supervised" && (
                   <Button
@@ -1055,31 +1060,13 @@ export default function PipelineGatesPage() {
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-semibold text-foreground">{humanizeGate(g.gate_key)}</span>
-                        <Badge
-                          variant="outline"
-                          className={
-                            g.status === "approved" || g.status === "delegated_approved"
-                              ? "border-success-fill/40 bg-success-fill/10 text-success"
-                              : g.status === "waived"
-                                ? "border-info-fill/40 bg-info-fill/10 text-info"
-                                : g.status === "revision_requested"
-                                  ? "border-hue-orange/40 bg-hue-orange/10 text-hue-orange"
-                                  : g.status === "rejected"
-                                    ? "border-danger-fill/40 bg-danger-fill/10 text-danger"
-                                    : g.status === "pending"
-                                      ? "border-warning-fill/40 bg-warning-fill/10 text-warning"
-                                      : ""
-                          }
-                        >
+                        <Status tone={GATE_STATUS_TONE[g.status] ?? "neutral"}>
                           {humanizeGateStatus(g.status)}
-                        </Badge>
+                        </Status>
                         {hasBrief && (
-                          <Badge
-                            variant="outline"
-                            className="border-hue-pink/40 bg-hue-pink/10 text-xs text-hue-pink"
-                          >
+                          <Tag>
                             Brief Attached
-                          </Badge>
+                          </Tag>
                         )}
                       </div>
                       <p className="text-xs text-muted-foreground">
@@ -1100,9 +1087,9 @@ export default function PipelineGatesPage() {
                             </span>
                           ))}
                           {(g.missing_checks?.length ?? 0) > 0 && (
-                            <Badge variant="degraded" className="text-xs">
+                            <Status tone="warning">
                               {g.missing_checks!.length} missing check(s)
-                            </Badge>
+                            </Status>
                           )}
                         </div>
                       )}
@@ -1480,12 +1467,9 @@ export default function PipelineGatesPage() {
                               {t.title}
                             </span>
                             <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs">
-                              <Badge
-                                variant={t.owner === "human" ? "default" : t.owner === "joint" ? "degraded" : "outline"}
-                                className="px-1.5 py-0 text-xs capitalize"
-                              >
+                              <Tag className="capitalize">
                                 {t.owner}
-                              </Badge>
+                              </Tag>
                               <span className="rounded bg-muted px-1.5 py-0 text-muted-foreground">
                                 {humanizeStage(t.phase)}
                               </span>
@@ -1611,9 +1595,9 @@ export default function PipelineGatesPage() {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-foreground">{r.title}</span>
-                      <Badge variant="outline" className="shrink-0 text-xs">
+                      <Tag className="shrink-0">
                         {r.impact_class} · {r.status}
-                      </Badge>
+                      </Tag>
                     </div>
                     {r.rationale && (
                       <p className="mt-1 leading-relaxed text-muted-foreground">{r.rationale}</p>
@@ -1698,9 +1682,9 @@ export default function PipelineGatesPage() {
                   {run.metrics && Object.keys(run.metrics).length > 0 && (
                     <div className="mt-1 flex flex-wrap gap-1">
                       {Object.entries(run.metrics).slice(0, 4).map(([k, v]) => (
-                        <Badge key={k} variant="secondary" className="font-mono text-xs">
+                        <Tag key={k} className="font-mono">
                           {k}={String(v)}
-                        </Badge>
+                        </Tag>
                       ))}
                     </div>
                   )}
@@ -1743,9 +1727,9 @@ export default function PipelineGatesPage() {
               content="Every write made through Studio MCP is committed with its agent role and project phase tag. Click a commit to inspect changed files, or Revert to create a clean git revert without erasing audit history."
             />
           </div>
-          <Badge variant="secondary" className="tabular-nums text-xs">
+          <Tag className="tabular-nums">
             {d.commits.length} commit(s)
-          </Badge>
+          </Tag>
         </CardHeader>
         <CardContent className="space-y-2">
           {d.commits.length === 0 ? (
@@ -1897,9 +1881,9 @@ export default function PipelineGatesPage() {
                 >
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant="outline" className="font-mono text-xs">
+                      <Tag className="font-mono">
                         {s.trigger}
-                      </Badge>
+                      </Tag>
                       <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">
                         {s.root_hash.slice(0, 16)}…
                       </code>
@@ -1931,18 +1915,18 @@ export default function PipelineGatesPage() {
                     <span className="text-xs text-muted-foreground">
                       {b.record_count} records
                     </span>
-                    <Badge
-                      variant={
+                    <Status
+                      tone={
                         b.qc_status === "pass"
-                          ? "healthy"
+                          ? "success"
                           : b.qc_status === "fail"
-                            ? "failed"
-                            : "degraded"
+                            ? "danger"
+                            : "warning"
                       }
-                      className="text-xs uppercase"
+                      className="capitalize"
                     >
                       {b.qc_status}
-                    </Badge>
+                    </Status>
                   </div>
                 </div>
                 {b.anomalies.length > 0 && (

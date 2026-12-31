@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { ApiClientError } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import {
@@ -175,9 +175,9 @@ export function MachinesSidebar({
             }
             side="right"
           />
-          <Badge variant="secondary" className="px-2 py-0 text-xs">
+          <Tag>
             {machines.length}
-          </Badge>
+          </Tag>
         </div>
         <div className="flex items-center gap-1">
           <Button
@@ -394,13 +394,13 @@ export function MachinesSidebar({
                     </span>
                   </div>
                   {!machine.enabled ? (
-                    <Badge variant="failed" className="px-1.5 py-0 text-xs">
+                    <Status tone="danger">
                       Killed
-                    </Badge>
+                    </Status>
                   ) : machine.os_hint ? (
-                    <Badge variant="outline" className="px-1.5 py-0 text-xs">
+                    <Tag>
                       {OS_HINT_LABELS[machine.os_hint]}
-                    </Badge>
+                    </Tag>
                   ) : null}
                 </div>
 

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { BarChart3, CheckCircle2, LineChart, AlertTriangle, XCircle } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Status } from "@/components/ui/status";
 import { cn } from "@/lib/utils";
 
 function toFiniteNumber(raw: string | undefined): number | null {
@@ -455,10 +455,10 @@ export function JsonQuickVisualizer({
     const checks = rawChecks.length > 0 ? rawChecks : fallbackChecks;
     const variant =
       verdict === "GO" || verdict === "PASS"
-        ? "healthy"
+        ? "success"
         : verdict === "CAUTION" || verdict === "WARN"
-          ? "degraded"
-          : "outline";
+          ? "warning"
+          : "neutral";
 
     return (
       <div className="ors-scroll flex min-h-0 flex-1 flex-col gap-4 overflow-auto bg-background p-5">
@@ -468,9 +468,9 @@ export function JsonQuickVisualizer({
               Pilot Feasibility Report Card
             </div>
             <div className="flex items-center gap-2.5">
-              <Badge variant={variant} className="px-2.5 py-0.5 text-xs font-bold">
+              <Status tone={variant}>
                 {verdict}
-              </Badge>
+              </Status>
               <span className="font-mono text-2xl font-bold tabular-nums text-foreground">
                 {score}/100
               </span>

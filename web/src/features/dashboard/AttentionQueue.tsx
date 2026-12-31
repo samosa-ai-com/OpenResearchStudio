@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, RotateCw } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Status } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { pushToast } from "@/components/ui/toast";
@@ -67,9 +67,9 @@ export function AttentionQueue({ items, servers }: AttentionQueueProps) {
               Unhealthy upstreams, disabled servers, and policy hints
             </CardDescription>
           </div>
-          <Badge variant={combinedItems.length > 0 ? "degraded" : "healthy"}>
+          <Status tone={combinedItems.length > 0 ? "warning" : "success"}>
             {combinedItems.length} {combinedItems.length === 1 ? "item" : "items"}
-          </Badge>
+          </Status>
         </div>
       </CardHeader>
       <CardContent>
@@ -96,17 +96,17 @@ export function AttentionQueue({ items, servers }: AttentionQueueProps) {
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-sm font-medium">{item.title}</span>
-                      <Badge
-                        variant={
+                      <Status
+                        tone={
                           item.severity === "error"
-                            ? "failed"
+                            ? "danger"
                             : item.severity === "warning"
-                              ? "degraded"
-                              : "secondary"
-                        }
+                              ? "warning"
+                              : "neutral"
+                        } className="capitalize"
                       >
                         {item.severity}
-                      </Badge>
+                      </Status>
                     </div>
                     <p className="text-xs text-muted-foreground">{item.message}</p>
                     {item.action_hint && (

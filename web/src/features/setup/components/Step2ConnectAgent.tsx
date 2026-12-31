@@ -9,7 +9,7 @@ import {
   Terminal,
 } from "lucide-react";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
-import { Badge } from "@/components/ui/badge";
+import { Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -236,9 +236,9 @@ export function Step2ConnectAgent({ onBack, onNext }: Step2ConnectAgentProps) {
               <Terminal className="h-4 w-4 text-primary" />
               Option A — One-Command Setup (Recommended)
             </div>
-            <Badge variant="secondary" className="text-xs">
+            <Tag>
               Auto-creates token &amp; backup
-            </Badge>
+            </Tag>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-card px-3 py-2.5">
             <code
