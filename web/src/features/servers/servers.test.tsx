@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ServersPage from "./index";
-import { splitCommandLine } from "./utils";
+import { AskViewport } from "@/components/ui/ask";
+import { joinCommandLine, splitCommandLine } from "./utils";
 import type { ApiSchemas } from "@/lib/api";
 
 type UpstreamServerDTO = ApiSchemas["UpstreamServerDTO"];
@@ -68,7 +69,10 @@ function renderWithQuery(ui: React.ReactElement) {
   });
   return render(
     <MemoryRouter>
-      <QueryClientProvider client={client}>{ui}</QueryClientProvider>
+      <QueryClientProvider client={client}>
+        {ui}
+        <AskViewport />
+      </QueryClientProvider>
     </MemoryRouter>
   );
 }
@@ -80,7 +84,12 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-describe("ServersPage (Screen 3)", () => {
+function openMenu(menu: string, action: string) {
+  fireEvent.click(screen.getByRole("button", { name: menu }));
+  fireEvent.click(screen.getByRole("menuitem", { name: action }));
+}
+
+describe("Upstream Tools", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
@@ -102,53 +111,69 @@ describe("ServersPage (Screen 3)", () => {
     ]);
   });
 
-  it("renders servers table from mocked list with namespace prefix, pills, counts, and honest dashes", async () => {
+  it("writes a command back so that it splits into the same parts", () => {
+    const args = [
+      "-y",
+      "",
+      "/My Docs/a b",
+      "it's",
+      'say "hi"',
+      `both ' and "`,
+      "C:\\data\\new",
+      "C:\\My Docs\\",
+      "back\\'slash",
+      "${secret:TOKEN}",
+      "*",
+    ];
+    expect(splitCommandLine(joinCommandLine("npx", args))).toEqual({ command: "npx", args });
+    expect(joinCommandLine("npx", ["-y", "@scope/server", "/data"])).toBe(
+      "npx -y @scope/server /data"
+    );
+    // Typed by hand on Windows
+    expect(splitCommandLine('C:\\tools\\run.exe "D:\\My Data"')).toEqual({
+      command: "C:\\tools\\run.exe",
+      args: ["D:\\My Data"],
+    });
+  });
+
+  it("lists servers in a line each and only speaks up when something is wrong", async () => {
+    const runtime = makeServer().runtime;
     const servers: UpstreamServerDTO[] = [
       makeServer(),
       makeServer({
         id: "srv-2",
-        slug: "remote_sse",
-        display_name: "Legacy Docs",
-        namespace_prefix: "remote_sse__",
-        transport: "sse",
-        command: null,
-        args: [],
-        url: "https://docs.example.com/sse",
-        session_mode: "per_session",
-        runtime: {
-          ...makeServer().runtime,
-          health_state: "degraded",
-          tool_count: 3,
-          active_sessions: 0,
-          p95_latency_ms: null,
-        },
+        slug: "docs",
+        display_name: "Broken Docs",
+        runtime: { ...runtime, health_state: "failed", last_error: "Program not found" },
+      }),
+      makeServer({
+        id: "srv-3",
+        slug: "idle",
+        display_name: "Idle Server",
+        runtime: { ...runtime, health_state: "unknown", tool_count: 0 },
       }),
     ];
-
-    const fetchMock = vi.fn().mockImplementation((input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url === "/api/v1/servers") {
-        return Promise.resolve(jsonResponse({ items: servers, total: 2 }));
-      }
-      return Promise.resolve(jsonResponse({}, 404));
-    });
-    vi.stubGlobal("fetch", fetchMock);
-
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) =>
+        Promise.resolve(
+          String(input) === "/api/v1/servers"
+            ? jsonResponse({ items: servers, total: 3 })
+            : jsonResponse({}, 404)
+        )
+      )
+    );
     renderWithQuery(<ServersPage />);
 
+    const row = (name: string) => screen.getByText(name).closest("li")!;
     expect(await screen.findByText("GitHub MCP")).toBeInTheDocument();
-    expect(screen.getByText("github__")).toBeInTheDocument();
-    expect(screen.getByText("42 ms")).toBeInTheDocument();
-    expect(screen.getByText("14")).toBeInTheDocument();
-
-    expect(screen.getByText("Legacy Docs")).toBeInTheDocument();
-    expect(screen.getByText("remote_sse__")).toBeInTheDocument();
-    expect(screen.getByText("Legacy SSE")).toBeInTheDocument();
-    expect(screen.getByText("Per-session")).toBeInTheDocument();
-    expect(screen.getByText("—")).toBeInTheDocument();
+    expect(row("GitHub MCP")).toHaveTextContent("14 tools");
+    expect(row("Broken Docs")).toHaveTextContent("Not working");
+    expect(row("Broken Docs")).toHaveTextContent("Program not found");
+    expect(row("Idle Server").textContent).toBe("Idle Server");
   });
 
-  it("sends PATCH /api/v1/servers/{id} when toggling server enabled switch", async () => {
+  it("switches a server off", async () => {
     const server = makeServer({ id: "srv-1", enabled: true });
 
     const fetchMock = vi.fn().mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
@@ -171,7 +196,7 @@ describe("ServersPage (Screen 3)", () => {
 
     renderWithQuery(<ServersPage />);
 
-    const toggle = await screen.findByRole("switch", { name: "Enable GitHub MCP" });
+    const toggle = await screen.findByRole("switch", { name: "Use GitHub MCP" });
     expect(toggle).toHaveAttribute("aria-checked", "true");
 
     fireEvent.click(toggle);
@@ -188,45 +213,94 @@ describe("ServersPage (Screen 3)", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole("switch", { name: "Enable GitHub MCP" })
+        screen.getByRole("switch", { name: "Use GitHub MCP" })
       ).toHaveAttribute("aria-checked", "false");
     });
   });
 
-  it("splits quoted stdio commands inside Add Server drawer into executable and arg chips", async () => {
-    const fetchMock = vi.fn().mockImplementation((input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url === "/api/v1/servers") {
-        return Promise.resolve(jsonResponse({ items: [], total: 0 }));
+  it("adds a server from a name and one command line", async () => {
+    const fetchMock = vi.fn().mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === "/api/v1/servers") {
+        return Promise.resolve(
+          init?.method === "POST"
+            ? jsonResponse(makeServer(), 201)
+            : jsonResponse({ items: [], total: 0 })
+        );
       }
       return Promise.resolve(jsonResponse({}, 404));
     });
     vi.stubGlobal("fetch", fetchMock);
-
     renderWithQuery(<ServersPage />);
 
-    const addBtn = await screen.findByRole("button", { name: /Add First Server/i });
-    fireEvent.click(addBtn);
-
-    const quickInput = screen.getByLabelText(/Smart Command Paste/i);
-    fireEvent.change(quickInput, {
-      target: {
-        value: 'uvx mcp-server-git --repository "/srv/my repo" --mode \'read only\'',
-      },
+    fireEvent.click(await screen.findByRole("button", { name: "Add server" }));
+    const form = screen.getByRole("dialog", { name: "Add server" });
+    fireEvent.change(within(form).getByLabelText("Name"), { target: { value: "My Repo" } });
+    fireEvent.change(within(form).getByLabelText("Command that starts it"), {
+      target: { value: 'uvx mcp-server-git --repository "/srv/my repo" --mode \'read only\'' },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Split" }));
+    fireEvent.click(within(form).getByRole("button", { name: "Add server" }));
 
-    const cmdInput = screen.getByLabelText(/Command \(Executable\)/i) as HTMLInputElement;
-    expect(cmdInput.value).toBe("uvx");
-
-    expect(screen.getByDisplayValue("mcp-server-git")).toBeInTheDocument();
-    expect(screen.getByDisplayValue("--repository")).toBeInTheDocument();
-    expect(screen.getByDisplayValue("/srv/my repo")).toBeInTheDocument();
-    expect(screen.getByDisplayValue("--mode")).toBeInTheDocument();
-    expect(screen.getByDisplayValue("read only")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(true)
+    );
+    const [, init] = fetchMock.mock.calls.find(([, i]) => i?.method === "POST")!;
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      display_name: "My Repo",
+      slug: "my-repo",
+      transport: "stdio",
+      command: "uvx",
+      args: ["mcp-server-git", "--repository", "/srv/my repo", "--mode", "read only"],
+      grant_roles: ["lead-researcher", "data-curator"],
+      session_mode: "shared_pool",
+      startup_mode: "eager",
+    });
   });
 
-  it("renders 4-stage live tester pass and fail stages with expandable diagnostics", async () => {
+  it("keeps everything else as it was when one thing is edited", async () => {
+    const server = makeServer({ args: ["odd\\", "a  b"], cwd: "/srv", max_sessions: 3 });
+    const fetchMock = vi.fn().mockImplementation((input: RequestInfo | URL, init?: RequestInit) =>
+      Promise.resolve(
+        init?.method === "PATCH"
+          ? jsonResponse(server)
+          : String(input) === "/api/v1/servers"
+            ? jsonResponse({ items: [server], total: 1 })
+            : jsonResponse({}, 404)
+      )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    renderWithQuery(<ServersPage />);
+
+    await screen.findByText("GitHub MCP");
+    openMenu("Actions for GitHub MCP", "Edit");
+    const form = screen.getByRole("dialog", { name: "Edit GitHub MCP" });
+    fireEvent.change(within(form).getByLabelText("Name"), { target: { value: "GitHub" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([, init]) => init?.method === "PATCH")).toBe(true)
+    );
+    const [, init] = fetchMock.mock.calls.find(([, i]) => i?.method === "PATCH")!;
+    expect(JSON.parse(String(init.body))).toEqual({
+      display_name: "GitHub",
+      slug: "github",
+      transport: "stdio",
+      enabled: true,
+      tags: ["git"],
+      session_mode: "shared_pool",
+      startup_mode: "eager",
+      restart_policy: "on_failure",
+      max_sessions: 3,
+      ping_interval_s: 30,
+      request_timeout_s: 60,
+      accept_encoding_identity: false,
+      command: "npx",
+      args: ["odd\\", "a  b"],
+      cwd: "/srv",
+      env_refs: { GITHUB_PERSONAL_ACCESS_TOKEN: "${secret:GITHUB_TOKEN}" },
+    });
+  });
+
+  it("says how far a test got and why it stopped", async () => {
     const server = makeServer();
     const testResult: ServerTestResponseDTO = {
       ok: false,
@@ -281,27 +355,25 @@ describe("ServersPage (Screen 3)", () => {
 
     renderWithQuery(<ServersPage />);
 
-    const testBtn = await screen.findByRole("button", { name: "Test GitHub MCP" });
-    fireEvent.click(testBtn);
+    await screen.findByText("GitHub MCP");
+    openMenu("Actions for GitHub MCP", "Test");
 
-    expect(await screen.findByText("Failed")).toBeInTheDocument();
-    expect(screen.getByTestId("tester-stage-resolve")).toHaveTextContent("1. Resolve");
-    expect(screen.getByTestId("tester-stage-connect")).toHaveTextContent("2. Connect");
-    expect(screen.getByTestId("tester-stage-initialize")).toHaveTextContent("3. Initialize");
-    expect(screen.getByTestId("tester-stage-discover")).toHaveTextContent("4. Discover");
-
-    // Expand redacted diagnostics on failed initialize stage
-    const diagBtn = screen.getByRole("button", {
-      name: "Toggle diagnostics for initialize",
-    });
-    fireEvent.click(diagBtn);
-
+    expect(await screen.findByText("It does not work")).toBeInTheDocument();
+    const stage = (id: string) => within(screen.getByTestId(`tester-stage-${id}`));
+    expect(stage("resolve").getByLabelText("Passed")).toBeInTheDocument();
+    expect(stage("connect").getByLabelText("Passed")).toBeInTheDocument();
+    expect(stage("discover").getByLabelText("Skipped")).toBeInTheDocument();
+    expect(stage("initialize").getByLabelText("Failed")).toBeInTheDocument();
     expect(
-      screen.getByText(/EOF while waiting for initialize response \(token \*\*\*REDACTED\*\*\*\)/)
+      stage("initialize").getByText(
+        /EOF while waiting for initialize response \(token \*\*\*REDACTED\*\*\*\)/
+      )
     ).toBeInTheDocument();
+    fireEvent.click(stage("initialize").getByRole("button", { name: /Details/ }));
+    expect(stage("initialize").getByText(/stderr: missing \*\*\*REDACTED/)).toBeInTheDocument();
   });
 
-  it("opens Secret Vault Picker, never shows values, and inserts ${secret:NAME} ref syntax", async () => {
+  it("puts a reference to a stored secret into the form, never the secret", async () => {
     const secretsResp: SecretListResponseDTO = {
       total: 2,
       vault_health: {
@@ -364,8 +436,8 @@ describe("ServersPage (Screen 3)", () => {
 
     renderWithQuery(<ServersPage />);
 
-    fireEvent.click(await screen.findByRole("button", { name: /Add First Server/i }));
-    fireEvent.click(screen.getByRole("button", { name: /Add Env/i }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add server" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add key or setting" }));
 
     const pickerBtn = screen.getByRole("button", { name: "Pick secret from vault" });
     fireEvent.click(pickerBtn);
@@ -375,27 +447,28 @@ describe("ServersPage (Screen 3)", () => {
 
     fireEvent.click(screen.getByText("GITHUB_TOKEN"));
 
-    const envValueInput = screen.getByLabelText("Env value") as HTMLInputElement;
+    const envValueInput = screen.getByLabelText("Setting value") as HTMLInputElement;
     expect(envValueInput.value).toBe("${secret:GITHUB_TOKEN}");
 
     // Also verify inline Create Secret modal inserts ${secret:NEW_SECRET}
     fireEvent.click(pickerBtn);
-    fireEvent.click(screen.getByRole("button", { name: /Create Secret/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Store a new one" }));
 
-    fireEvent.change(screen.getByLabelText("Secret Name"), {
+    const vault = within(screen.getByRole("dialog", { name: "Store a secret" }));
+    fireEvent.change(vault.getByLabelText("Name"), {
       target: { value: "NEW_SECRET" },
     });
-    fireEvent.change(screen.getByLabelText("Secret Value"), {
+    fireEvent.change(vault.getByLabelText("Secret"), {
       target: { value: "super-secret-value" },
     });
-    fireEvent.click(screen.getByRole("button", { name: /Save & Insert Ref/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Save and use" }));
 
     await waitFor(() => {
       expect(envValueInput.value).toBe("${secret:NEW_SECRET}");
     });
   });
 
-  it("renders Recommended Research & Data MCP gallery and installs a zero-key preset", async () => {
+  it("suggests servers, adds one that needs nothing, and opens the form for one that does", async () => {
     const presetPayload = {
       total: 2,
       presets: [
@@ -481,15 +554,19 @@ describe("ServersPage (Screen 3)", () => {
     renderWithQuery(<ServersPage />);
 
     expect(await screen.findByTestId("recommended-mcp-gallery")).toBeInTheDocument();
-    expect(await screen.findByText("Fetch (Web & Papers)")).toBeInTheDocument();
-    expect(screen.getByText("Kaggle Datasets")).toBeInTheDocument();
+    expect(screen.getByTestId("mcp-preset-fetch")).toHaveTextContent("Fetch (Web & Papers)");
 
-    fireEvent.click(screen.getByRole("button", { name: /Install & Connect/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Add Fetch (Web & Papers)" }));
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         "/api/v1/studio/mcp-presets/fetch/install",
         expect.objectContaining({ method: "POST" })
       );
     });
+
+    expect(screen.getByText("Needs an API key")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Set up Kaggle Datasets" }));
+    const form = screen.getByRole("dialog", { name: "Add Kaggle Datasets" });
+    expect(within(form).getByLabelText("Address")).toHaveValue("https://www.kaggle.com/mcp");
   });
 });

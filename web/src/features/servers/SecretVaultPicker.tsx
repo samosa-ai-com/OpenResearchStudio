@@ -98,7 +98,7 @@ export function SecretVaultPicker({
                 e.preventDefault();
                 if (filter.trim() && filtered.length === 1) pick(filtered[0].name);
               }}
-              placeholder="Filter secret names..."
+              placeholder="Search..."
               aria-label="Filter secrets"
               className="w-full bg-transparent text-xs outline-none placeholder:text-muted-foreground"
             />
@@ -108,17 +108,17 @@ export function SecretVaultPicker({
             {secretsQuery.isLoading ? (
               <div className="flex items-center justify-center py-4 text-xs text-muted-foreground">
                 <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                Loading vault...
+                Loading...
               </div>
             ) : secretsQuery.isError ? (
               <div className="px-2 py-3 text-xs text-status-failed">
-                Failed to load secrets.
+                Could not load the stored secrets.
               </div>
             ) : filtered.length === 0 ? (
               <div className="px-2 py-3 text-center text-xs text-muted-foreground">
                 {items.length === 0
-                  ? "No secrets stored in vault yet."
-                  : "No matching secret names."}
+                  ? "Nothing stored yet."
+                  : "No name matches."}
               </div>
             ) : (
               <ul className="space-y-0.5" aria-label="Vault secrets">
@@ -161,7 +161,7 @@ export function SecretVaultPicker({
               className="h-7 w-full justify-start gap-1.5 text-xs"
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>Create Secret...</span>
+              <span>Store a new one</span>
             </Button>
           </div>
         </div>
@@ -245,7 +245,7 @@ function CreateSecretModal({ onClose, onCreated }: CreateSecretModalProps) {
       tabIndex={-1}
       role="dialog"
       aria-modal="true"
-      aria-label="Create Secret"
+      aria-label="Store a secret"
       className="focus:outline-none fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
     >
       <div className="w-full max-w-md rounded-xl border border-border bg-card p-5 text-card-foreground shadow-2xl">
@@ -255,9 +255,9 @@ function CreateSecretModal({ onClose, onCreated }: CreateSecretModalProps) {
               <ShieldCheck className="h-4 w-4" />
             </div>
             <div>
-              <h3 className="text-sm font-semibold">Create Vault Secret</h3>
+              <h3 className="text-sm font-semibold">Store a secret</h3>
               <p className="text-xs text-muted-foreground">
-                Write-only: encrypted at rest, never displayed again.
+                It is encrypted and never shown again.
               </p>
             </div>
           </div>
@@ -266,7 +266,7 @@ function CreateSecretModal({ onClose, onCreated }: CreateSecretModalProps) {
             variant="ghost"
             size="icon"
             onClick={onClose}
-            aria-label="Close create secret modal"
+            aria-label="Close"
             className="h-7 w-7"
           >
             <X className="h-4 w-4" />
@@ -279,7 +279,7 @@ function CreateSecretModal({ onClose, onCreated }: CreateSecretModalProps) {
               htmlFor="vault-secret-name"
               className="mb-1 block text-xs font-medium"
             >
-              Secret Name
+              Name
             </label>
             <input
               id="vault-secret-name"
@@ -298,7 +298,7 @@ function CreateSecretModal({ onClose, onCreated }: CreateSecretModalProps) {
               htmlFor="vault-secret-value"
               className="mb-1 block text-xs font-medium"
             >
-              Secret Value
+              Secret
             </label>
             <input
               id="vault-secret-value"
@@ -355,7 +355,7 @@ function CreateSecretModal({ onClose, onCreated }: CreateSecretModalProps) {
                   Saving...
                 </>
               ) : (
-                "Save & Insert Ref"
+                "Save and use"
               )}
             </Button>
           </div>

@@ -12,7 +12,7 @@ import {
   Sparkles,
   Wrench,
 } from "lucide-react";
-import type { McpPresetDTO } from "@/features/servers/RecommendedMcpGallery";
+import type { McpPresetDTO } from "@/features/servers/queries";
 import { studioApi } from "@/features/studio/studioApi";
 import { ApiClientError, api } from "@/lib/api";
 import { plural } from "@/lib/labels";

@@ -38,7 +38,8 @@ export function tokenizeCommandLine(input: string): string[] {
       continue;
     }
 
-    if (ch === "\\" && !inSingle) {
+    // Only where it protects something: in C:\data it is part of the path.
+    if (ch === "\\" && !inSingle && /[\s"'\\]/.test(input[i + 1] ?? "")) {
       escaped = true;
       hasToken = true;
       continue;
@@ -69,15 +70,21 @@ export function tokenizeCommandLine(input: string): string[] {
     hasToken = true;
   }
 
-  if (escaped) {
-    current += "\\";
-  }
-
   if (hasToken) {
     tokens.push(current);
   }
 
   return tokens;
+}
+
+/** The reverse of splitCommandLine: quotes only what needs it. */
+export function joinCommandLine(command: string, args: string[]): string {
+  const quote = (part: string) => {
+    if (/^[\w@%+=:,./${}-]+$/.test(part)) return part;
+    if (!part.includes("'")) return `'${part}'`;
+    return `"${part.replace(/[\\"]/g, "\\$&")}"`;
+  };
+  return command ? [command, ...args].map(quote).join(" ") : "";
 }
 
 export function splitCommandLine(input: string): {
@@ -113,76 +120,32 @@ export function formatLatencyMs(ms: number | null | undefined): string {
   return `${Math.round(ms)} ms`;
 }
 
-export interface HealthVisualMeta {
-  label: string;
-  dotClass: string;
-  textClass: string;
-  pulse: boolean;
-}
-
-const HEALTH_META: Record<UpstreamHealthState, HealthVisualMeta> = {
-  healthy: {
-    label: "Healthy",
-    dotClass: "bg-success-fill",
-    textClass: "text-status-healthy",
-    pulse: false,
-  },
-  degraded: {
-    label: "Degraded",
-    dotClass: "bg-warning-fill",
-    textClass: "text-status-degraded",
-    pulse: false,
-  },
-  restarting: {
-    label: "Restarting",
-    dotClass: "bg-status-restarting",
-    textClass: "text-status-restarting",
-    pulse: true,
-  },
-  starting: {
-    label: "Starting",
-    dotClass: "bg-status-starting",
-    textClass: "text-status-starting",
-    pulse: true,
-  },
-  failed: {
-    label: "Failed",
-    dotClass: "bg-danger-fill",
-    textClass: "text-status-failed",
-    pulse: false,
-  },
-  disabled: {
-    label: "Disabled",
-    dotClass: "bg-status-disabled",
-    textClass: "text-muted-foreground",
-    pulse: false,
-  },
-  unknown: {
-    label: "Unknown",
-    dotClass: "bg-status-unknown",
-    textClass: "text-muted-foreground",
-    pulse: false,
-  },
-};
-
-export function getHealthVisualMeta(state: UpstreamHealthState): HealthVisualMeta {
-  return HEALTH_META[state] ?? HEALTH_META.unknown;
-}
-
-export function formatTransportLabel(transport: UpstreamTransport): string {
-  switch (transport) {
-    case "stdio":
-      return "stdio";
-    case "streamable_http":
-      return "Streamable HTTP";
-    case "sse":
-      return "SSE";
+/** What is wrong with a server, or null when there is nothing to say. */
+export function describeTrouble(
+  server: UpstreamServerDTO
+): { tone: "danger" | "warning" | "info"; label: string } | null {
+  if (!server.enabled) return null;
+  if (server.runtime?.breaker_state === "open") {
+    return { tone: "danger", label: "Paused after repeated failures" };
+  }
+  switch (server.runtime?.health_state) {
+    case "failed":
+      return { tone: "danger", label: "Not working" };
+    case "degraded":
+      return { tone: "warning", label: "Unstable" };
+    case "starting":
+    case "restarting":
+      return { tone: "info", label: "Starting" };
+    default:
+      return null;
   }
 }
 
-export function formatSessionModeLabel(mode: SessionMode): string {
-  return mode === "per_session" ? "Per-session" : "Shared pool";
-}
+export const TRANSPORT_LABELS: Record<UpstreamTransport, string> = {
+  stdio: "On this computer",
+  streamable_http: "Web address",
+  sse: "Older web address (SSE)",
+};
 
 export interface ParsedValidationErrors {
   general: string;
