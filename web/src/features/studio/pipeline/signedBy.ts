@@ -8,5 +8,8 @@ export function signedBy(gate: GateRow): string {
   const when = gate.decided_at
     ? ` on ${new Date(gate.decided_at).toLocaleDateString(undefined, { dateStyle: "medium" })}`
     : "";
+  if (gate.status === "delegated_approved") {
+    return `Approved for you by ${who}${when}`;
+  }
   return `${humanizeGateStatus(gate.status)} by ${who}${when}`;
 }

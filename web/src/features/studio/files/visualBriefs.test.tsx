@@ -200,8 +200,9 @@ describe("v0.9 Visual Research Briefs & Scientific Renderers", () => {
       </MemoryRouter>
     );
 
-    expect(await screen.findByText("12")).toBeInTheDocument();
-    expect(screen.getByText("Saved Papers")).toBeInTheDocument();
+    expect(await screen.findByText("12 saved papers")).toBeInTheDocument();
+    expect(screen.getByText("2 behind a paywall")).toBeInTheDocument();
+    expect(screen.getByText("1 open comment")).toBeInTheDocument();
     expect(await screen.findByTestId("html-brief-iframe")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /gap_map\.md/i }));

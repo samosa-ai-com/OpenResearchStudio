@@ -37,7 +37,7 @@ export const GATE_STATUS_LABELS: Record<string, string> = {
   pending: "Needs Review",
   approved: "Approved",
   waived: "Waived",
-  delegated_approved: "Delegated Approved",
+  delegated_approved: "Approved by an agent",
   rejected: "Rejected",
   revision_requested: "Revision Requested",
 };
@@ -49,8 +49,8 @@ export const AUTONOMY_MODE_LABELS: Record<string, string> = {
 };
 
 export const TASK_STATUS_LABELS: Record<string, string> = {
-  pending: "Pending",
-  in_progress: "In Progress",
+  pending: "Not started",
+  in_progress: "In progress",
   blocked: "Blocked",
   done: "Done",
 };

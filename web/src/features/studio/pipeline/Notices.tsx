@@ -1,30 +1,22 @@
-import type { ComponentProps, ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, GitBranch, Inbox } from "lucide-react";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
 import { Button } from "@/components/ui/button";
-import { factLinkClass } from "@/components/ui/status";
+import { Fold } from "@/components/ui/Fold";
+import { TextButton } from "@/components/ui/listParts";
+import { factLinkClass, Tag } from "@/components/ui/status";
 import { pushToast } from "@/components/ui/toast";
-import { describePhaseDrift, humanizeStage, plural } from "@/lib/labels";
+import { describePhaseDrift, humanizeStage } from "@/lib/labels";
 import { agentPrompts } from "../agentPrompts";
 import { studioApi, type PhaseDriftSummary } from "../studioApi";
+import { focusPage } from "./focusPage";
 import type { RevisionRow } from "./types";
 
-function Notice({
-  icon,
-  children,
-  actions,
-  ...item
-}: { icon: ReactNode; actions?: ReactNode } & ComponentProps<"li">) {
+function RowLink({ to, children }: { to: string; children: string }) {
   return (
-    <li {...item} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5 text-sm">
-      <div className="flex min-w-0 flex-1 basis-72 items-start gap-2.5 [&>svg]:mt-0.5 [&>svg]:h-4 [&>svg]:w-4 [&>svg]:shrink-0">
-        {icon}
-        <div className="min-w-0">{children}</div>
-      </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
-    </li>
+    <Link to={to} className={`${factLinkClass} break-words text-sm font-medium text-foreground`}>
+      {children}
+    </Link>
   );
 }
 
@@ -51,11 +43,13 @@ export function Notices({
   });
   const requests = requestsQ.data?.requests ?? [];
   const proposed = revisions.filter((r) => r.status === "proposed");
+  const warningShown = Boolean(drift?.out_of_sync && !drift.acknowledged);
 
   const syncM = useMutation({
     mutationFn: (phase: string) => studioApi.patch(`/projects/${slug}`, { current_phase: phase }),
     onSuccess: (_d, phase) => {
-      pushToast(`Phase set to ${humanizeStage(phase)}`);
+      pushToast(`The project is now at ${humanizeStage(phase)}`);
+      focusPage();
       onChanged();
     },
     onError: (e: Error) => pushToast(e.message, "destructive"),
@@ -68,111 +62,87 @@ export function Notices({
         fingerprint,
       }),
     onSuccess: () => {
-      pushToast("Alert acknowledged");
-      onChanged();
-    },
-    onError: (e: Error) => pushToast(e.message, "destructive"),
-  });
-  const restoreM = useMutation({
-    mutationFn: () =>
-      studioApi.del(`/alerts/acknowledge/phase_drift/${encodeURIComponent(projectId)}`),
-    onSuccess: () => {
-      pushToast("Alert restored");
+      pushToast("Warning hidden");
+      focusPage();
       onChanged();
     },
     onError: (e: Error) => pushToast(e.message, "destructive"),
   });
 
-  if (requests.length === 0 && proposed.length === 0 && !drift?.out_of_sync) return null;
+  if (requests.length === 0 && proposed.length === 0 && !warningShown) return null;
+
+  const shownRequests = requests.slice(0, 3);
+  const shownChanges = proposed.slice(0, 3);
+  const hiddenCount = requests.length - shownRequests.length + proposed.length - shownChanges.length;
 
   return (
-    <ul className="divide-y divide-border border-y border-border">
-      {requests.length > 0 && (
-        <Notice icon={<Inbox className="text-warning" aria-hidden="true" />}>
-          {plural(requests.length, "inbox request")} waiting on you:{" "}
-          <Link
-            to={`/inbox?id=${encodeURIComponent(requests[0].id)}`}
-            className={`${factLinkClass} inline font-medium`}
-          >
-            {requests[0].title}
-          </Link>
-        </Notice>
-      )}
-
-      {proposed.length > 0 && (
-        <Notice icon={<GitBranch className="text-warning" aria-hidden="true" />}>
-          {plural(proposed.length, "study pivot")} to decide:{" "}
-          <a href="#study-pivots" className={`${factLinkClass} inline font-medium`}>
-            {proposed[0].title}
-          </a>
-        </Notice>
-      )}
-
-      {drift?.out_of_sync && !drift.acknowledged && (
-        <Notice
-          data-testid="phase-drift-banner"
-          icon={<AlertTriangle className="text-warning" aria-hidden="true" />}
-          actions={
-            <>
+    <section aria-labelledby="waiting-title">
+      <h2 id="waiting-title" className="pb-2 text-base font-semibold">
+        Waiting for you
+      </h2>
+      <ul aria-label="Waiting for you" className="divide-y divide-border border-y border-border">
+        {shownRequests.map((request) => (
+          <li key={request.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2.5">
+            <RowLink to={`/inbox?id=${encodeURIComponent(request.id)}`}>{request.title}</RowLink>
+            <Tag>Request</Tag>
+          </li>
+        ))}
+        {shownChanges.map((revision) => (
+          <li key={revision.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2.5">
+            <RowLink to={`/inbox?id=${encodeURIComponent(`pivot:${revision.id}`)}`}>
+              {revision.title}
+            </RowLink>
+            <Tag>Change to the study</Tag>
+          </li>
+        ))}
+        {hiddenCount > 0 && (
+          <li className="py-2.5">
+            <Link
+              to={`/inbox?project=${encodeURIComponent(slug)}`}
+              className={`${factLinkClass} text-sm font-medium text-foreground`}
+            >
+              {`${hiddenCount} more in the Inbox`}
+            </Link>
+          </li>
+        )}
+        {warningShown && drift && (
+          <li data-testid="phase-drift-banner" className="space-y-2 py-3 text-sm">
+            <p>{describePhaseDrift(drift)}</p>
+            {drift.evidence.length > 0 && (
+              <Fold title="Why">
+                <p className="text-sm text-muted-foreground">{drift.evidence.join(", ")}</p>
+              </Fold>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
               {drift.bypassed_gates.length === 0 ? (
                 <Button
                   type="button"
                   size="sm"
+                  variant="outline"
                   disabled={syncM.isPending}
                   onClick={() => syncM.mutate(drift.detected_stage)}
                 >
-                  Set phase to {humanizeStage(drift.detected_stage)}
+                  {`Move the project to ${humanizeStage(drift.detected_stage)}`}
                 </Button>
               ) : (
                 <AgentPromptButton
                   prompt={agentPrompts.syncProjectPhaseAndGates(slug, drift.summary)}
-                  label="Ask Agent to Catch Up"
+                  label="Ask your agent to catch up"
                   size="xs"
-                  variant="secondary"
                   testId="copy-sync-gates-prompt"
                 />
               )}
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
+              <TextButton
                 data-testid="ack-phase-drift-btn"
                 disabled={ackM.isPending}
                 onClick={() => ackM.mutate(drift.fingerprint)}
               >
-                Acknowledge
-              </Button>
-            </>
-          }
-        >
-          <p>{describePhaseDrift(drift)}</p>
-          {drift.evidence.length > 0 && (
-            <p className="text-xs text-muted-foreground">Found: {drift.evidence.join(", ")}</p>
-          )}
-        </Notice>
-      )}
-
-      {drift?.out_of_sync && drift.acknowledged && (
-        <li
-          data-testid="phase-drift-acknowledged-bar"
-          className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs text-muted-foreground"
-        >
-          <span className="flex items-center gap-1.5">
-            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success" aria-hidden="true" />
-            You acknowledged that the files are ahead of the recorded phase. You will be told again
-            if another gate is passed over.
-          </span>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            disabled={restoreM.isPending}
-            onClick={() => restoreM.mutate()}
-          >
-            Show Alert
-          </Button>
-        </li>
-      )}
-    </ul>
+                Hide this warning
+              </TextButton>
+            </div>
+          </li>
+        )}
+      </ul>
+    </section>
   );
 }
