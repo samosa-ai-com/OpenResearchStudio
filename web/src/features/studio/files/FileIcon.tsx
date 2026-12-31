@@ -16,17 +16,17 @@ import { cn } from "@/lib/utils";
 import type { FileKind } from "./fileTreeUtils";
 
 const FOLDER_TINT: Record<string, string> = {
-  briefs: "text-fuchsia-600 dark:text-fuchsia-400",
-  figures: "text-violet-600 dark:text-violet-400",
-  manuscript: "text-blue-600 dark:text-blue-400",
-  data: "text-emerald-600 dark:text-emerald-400",
-  literature: "text-amber-600 dark:text-amber-400",
-  results: "text-cyan-600 dark:text-cyan-400",
-  src: "text-indigo-600 dark:text-indigo-400",
-  protocol: "text-teal-600 dark:text-teal-400",
-  submission: "text-rose-600 dark:text-rose-400",
-  notes: "text-sky-600 dark:text-sky-400",
-  reviews: "text-orange-600 dark:text-orange-400",
+  briefs: "text-hue-pink",
+  figures: "text-hue-violet",
+  manuscript: "text-hue-blue",
+  data: "text-hue-teal",
+  literature: "text-hue-orange",
+  results: "text-hue-teal",
+  src: "text-hue-violet",
+  protocol: "text-hue-teal",
+  submission: "text-hue-pink",
+  notes: "text-hue-blue",
+  reviews: "text-hue-orange",
 };
 
 export function FolderNodeIcon({
@@ -58,47 +58,47 @@ export function FileNodeIcon({
   switch (kind) {
     case "markdown":
       Icon = FileText;
-      tint = "text-sky-600 dark:text-sky-400";
+      tint = "text-hue-blue";
       break;
     case "html":
       Icon = Globe;
-      tint = "text-fuchsia-600 dark:text-fuchsia-400";
+      tint = "text-hue-pink";
       break;
     case "latex":
       Icon = FileCode2;
-      tint = "text-blue-600 dark:text-blue-400";
+      tint = "text-hue-blue";
       break;
     case "bibtex":
       Icon = FileText;
-      tint = "text-amber-600 dark:text-amber-400";
+      tint = "text-hue-orange";
       break;
     case "code":
       Icon = FileCode2;
-      tint = "text-indigo-600 dark:text-indigo-400";
+      tint = "text-hue-violet";
       break;
     case "json":
       Icon = Braces;
-      tint = "text-yellow-600 dark:text-yellow-400";
+      tint = "text-hue-orange";
       break;
     case "yaml":
       Icon = Settings2;
-      tint = "text-slate-600 dark:text-slate-400";
+      tint = "text-muted-foreground";
       break;
     case "csv":
       Icon = FileSpreadsheet;
-      tint = "text-emerald-600 dark:text-emerald-400";
+      tint = "text-hue-teal";
       break;
     case "image":
       Icon = FileImage;
-      tint = "text-violet-600 dark:text-violet-400";
+      tint = "text-hue-violet";
       break;
     case "pdf":
       Icon = FileText;
-      tint = "text-rose-600 dark:text-rose-400";
+      tint = "text-hue-pink";
       break;
     case "zip":
       Icon = FileArchive;
-      tint = "text-orange-600 dark:text-orange-400";
+      tint = "text-hue-orange";
       break;
     case "binary":
       Icon = Database;

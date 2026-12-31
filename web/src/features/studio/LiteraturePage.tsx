@@ -627,22 +627,22 @@ export default function LiteraturePage() {
                   {landscape.total > 0 && (
                     <>
                       <div
-                        className="h-full bg-blue-600"
+                        className="h-full bg-hue-blue"
                         style={{ width: `${(landscape.purposeCounts["core-cited"] / landscape.total) * 100}%` }}
                         title={`core-cited: ${landscape.purposeCounts["core-cited"]}`}
                       />
                       <div
-                        className="h-full bg-violet-500"
+                        className="h-full bg-hue-violet"
                         style={{ width: `${(landscape.purposeCounts["protocol-advisory"] / landscape.total) * 100}%` }}
                         title={`protocol-advisory: ${landscape.purposeCounts["protocol-advisory"]}`}
                       />
                       <div
-                        className="h-full bg-emerald-500"
+                        className="h-full bg-hue-teal"
                         style={{ width: `${(landscape.purposeCounts.background / landscape.total) * 100}%` }}
                         title={`background: ${landscape.purposeCounts.background}`}
                       />
                       <div
-                        className="h-full bg-slate-400"
+                        className="h-full bg-muted-foreground"
                         style={{ width: `${(landscape.purposeCounts.other / landscape.total) * 100}%` }}
                         title={`other: ${landscape.purposeCounts.other}`}
                       />
@@ -651,15 +651,15 @@ export default function LiteraturePage() {
                 </div>
                 <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground tabular-nums">
                   <span className="inline-flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-full bg-blue-600" />
+                    <span className="h-2 w-2 rounded-full bg-hue-blue" />
                     core-cited: {landscape.purposeCounts["core-cited"]}
                   </span>
                   <span className="inline-flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-full bg-violet-500" />
+                    <span className="h-2 w-2 rounded-full bg-hue-violet" />
                     protocol-advisory: {landscape.purposeCounts["protocol-advisory"]}
                   </span>
                   <span className="inline-flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                    <span className="h-2 w-2 rounded-full bg-hue-teal" />
                     background: {landscape.purposeCounts.background}
                   </span>
                   {landscape.paywallOpen > 0 && (
@@ -703,7 +703,7 @@ export default function LiteraturePage() {
                             width={barW}
                             height={h}
                             rx={2}
-                            fill="#3b82f6"
+                            fill="var(--hue-blue)"
                             fillOpacity={0.85}
                           >
                             <title>{`${y.year}: ${y.count} paper(s)`}</title>
@@ -854,7 +854,7 @@ export default function LiteraturePage() {
                           aria-label={`Remove ${p.title}`}
                           title="Unlink paper from project"
                           onClick={() => setConfirmUnlinkId(isConfirmUnlink ? null : p.id)}
-                          className="rounded p-1 text-muted-foreground transition-colors hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
+                          className="rounded p-1 text-muted-foreground transition-colors hover:bg-danger-fill/10 hover:text-danger"
                         >
                           <Trash2 className="h-3 w-3" aria-hidden="true" />
                         </button>
@@ -868,7 +868,7 @@ export default function LiteraturePage() {
                     )}
 
                     {isConfirmUnlink && (
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-rose-500/40 bg-rose-500/5 px-2.5 py-1.5 text-[11px]">
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-danger-fill/40 bg-danger-fill/5 px-2.5 py-1.5 text-[11px]">
                         <span className="text-foreground">Unlink paper from this project?</span>
                         <div className="flex items-center gap-1.5">
                           <Button
@@ -912,7 +912,7 @@ export default function LiteraturePage() {
                       {p.symlink_path && (
                         <Link
                           to={`/projects/${slug}/files?path=${encodeURIComponent(p.symlink_path)}`}
-                          className="inline-flex items-center rounded-full border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0 text-[10px] font-medium text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-400"
+                          className="inline-flex items-center rounded-full border border-success-fill/40 bg-success-fill/15 px-1.5 py-0 text-[10px] font-medium text-success hover:bg-success-fill/25"
                         >
                           PDF linked
                         </Link>
@@ -1085,7 +1085,7 @@ export default function LiteraturePage() {
                           title="Remove from queue"
                           disabled={deletePaywallM.isPending}
                           onClick={() => deletePaywallM.mutate(item.id)}
-                          className="rounded p-1 text-muted-foreground transition-colors hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
+                          className="rounded p-1 text-muted-foreground transition-colors hover:bg-danger-fill/10 hover:text-danger"
                         >
                           <X className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
@@ -1133,7 +1133,7 @@ export default function LiteraturePage() {
                                 title="Remove from queue"
                                 disabled={deletePaywallM.isPending}
                                 onClick={() => deletePaywallM.mutate(item.id)}
-                                className="rounded p-1 text-muted-foreground transition-colors hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
+                                className="rounded p-1 text-muted-foreground transition-colors hover:bg-danger-fill/10 hover:text-danger"
                               >
                                 <X className="h-3.5 w-3.5" aria-hidden="true" />
                               </button>

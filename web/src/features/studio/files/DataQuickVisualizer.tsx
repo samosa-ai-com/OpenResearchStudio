@@ -277,7 +277,7 @@ export function CsvQuickChart({
                     width={barW}
                     height={bh}
                     rx={3}
-                    fill={isHover ? "#1d4ed8" : "#3b82f6"}
+                    fill={"var(--hue-blue)"}
                     fillOpacity={isHover ? 0.95 : 0.78}
                   />
                 </g>
@@ -287,7 +287,7 @@ export function CsvQuickChart({
             <g>
               <polyline
                 fill="none"
-                stroke="#3b82f6"
+                stroke="var(--hue-blue)"
                 strokeWidth="2.2"
                 strokeLinejoin="round"
                 strokeLinecap="round"
@@ -303,8 +303,8 @@ export function CsvQuickChart({
                     cx={cx}
                     cy={cy}
                     r={isHover ? 5.5 : 3.5}
-                    fill={isHover ? "#1d4ed8" : "#3b82f6"}
-                    stroke="#ffffff"
+                    fill={"var(--hue-blue)"}
+                    stroke="var(--card)"
                     strokeWidth="1.5"
                     onMouseEnter={() => setHoverIdx(i)}
                     onMouseLeave={() => setHoverIdx(null)}
@@ -485,7 +485,7 @@ export function JsonQuickVisualizer({
               <div
                 className={cn(
                   "h-full rounded-full transition-all",
-                  score >= 75 ? "bg-emerald-500" : score >= 50 ? "bg-amber-500" : "bg-rose-500"
+                  score >= 75 ? "bg-success-fill" : score >= 50 ? "bg-warning-fill" : "bg-danger-fill"
                 )}
                 style={{ width: `${score}%` }}
               />
@@ -506,11 +506,11 @@ export function JsonQuickVisualizer({
                   className="flex items-start gap-2.5 rounded-lg border border-border bg-card p-3 text-xs"
                 >
                   {status === "pass" || status === "ok" ? (
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" />
                   ) : status === "warn" ? (
-                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
                   ) : status === "fail" ? (
-                    <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
+                    <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
                   ) : (
                     <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary" />
                   )}
@@ -649,7 +649,7 @@ export function JsonQuickVisualizer({
                       <div
                         className={cn(
                           "h-full rounded-full",
-                          m.value >= 0 ? "bg-primary" : "bg-rose-500"
+                          m.value >= 0 ? "bg-primary" : "bg-danger-fill"
                         )}
                         style={{ width: `${Math.min(100, Math.max(2, (Math.abs(m.value) / maxAbs) * 100))}%` }}
                       />
