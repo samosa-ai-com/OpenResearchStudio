@@ -113,15 +113,17 @@ test("all OpenResearchStudio desktop screens & flows work end-to-end with zero c
   await page.screenshot({ path: `${SHOTS}/07-hub-skill-drawer.png`, fullPage: true });
   await page.keyboard.press("Escape");
 
-  // Switch Language dropdown to Chinese / Mandarin (zh) and verify Ignored + Translate button
-  await page.getByLabel("Clear skill search").click();
+  // Switch Language dropdown to Chinese / Mandarin (zh) and verify Off + Translate button
+  await page.getByLabel("Clear search").click();
+  await page.getByRole("button", { name: "More filters" }).click();
   await page.getByLabel("Filter by language").selectOption("zh");
   const zhCard = page
-    .locator("article")
+    .getByRole("main")
+    .getByRole("listitem")
     .filter({ hasText: /nsfc-grant-writer|academic-writing-skills-zh-cn/ })
     .first();
   await expect(zhCard).toBeVisible();
-  await expect(zhCard.getByText("Ignored")).toBeVisible();
+  await expect(zhCard.getByText("Off", { exact: true })).toBeVisible();
   await zhCard
     .getByRole("button", { name: /nsfc-grant-writer|academic-writing-skills-zh-cn/ })
     .click();
@@ -131,8 +133,8 @@ test("all OpenResearchStudio desktop screens & flows work end-to-end with zero c
   await page.screenshot({ path: `${SHOTS}/07c-hub-non-english.png`, fullPage: true });
   await page.keyboard.press("Escape");
 
-  // Switch to Second-Brain Memory tab
-  await page.getByRole("tab", { name: /Second-Brain Memory/i }).click();
+  // Switch to the Memory tab
+  await page.getByRole("tab", { name: /^Memory/ }).click();
   await page.screenshot({ path: `${SHOTS}/07b-hub-memory.png`, fullPage: true });
 
   // 8. Access & Roles — Client Devices + built-in Studio Tools Permission Matrix
