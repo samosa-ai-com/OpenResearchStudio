@@ -17,7 +17,7 @@ def client(tmp_path: Path) -> TestClient:
     assets = tmp_path / "assets"
     assets.mkdir()
     (tmp_path / "index.html").write_text("<!doctype html><title>Studio</title>" + " " * 2000)
-    (assets / "app.js").write_text(SCRIPT)
+    (assets / "app.js").write_bytes(SCRIPT.encode())
     (assets / "tiny.js").write_text("1;")
     (assets / "logo.png").write_bytes(b"\x89PNG" + b"\0" * 4000)
     return TestClient(create_spa_app(tmp_path))
@@ -65,7 +65,7 @@ def test_page_addresses_get_the_compressed_start_page(client: TestClient) -> Non
 
 def test_a_rebuilt_file_is_not_served_from_memory(client: TestClient, tmp_path: Path) -> None:
     client.get("/assets/app.js", headers={"Accept-Encoding": "gzip"})
-    (tmp_path / "assets" / "app.js").write_text(SCRIPT + "// rebuilt")
+    (tmp_path / "assets" / "app.js").write_bytes((SCRIPT + "// rebuilt").encode())
     response = client.get("/assets/app.js", headers={"Accept-Encoding": "gzip"})
     assert response.text.endswith("// rebuilt")
 
