@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { pushToast } from "@/components/ui/toast";
 import { Field, selectClass } from "@/features/studio/pipeline/Field";
 import { api } from "@/lib/api";
-import { PROBLEM_KINDS, PROBLEM_SEVERITIES } from "./problems";
+import { PROBLEM_KINDS, PROBLEM_SEVERITIES } from "./problemKinds";
 
 export function ProblemForm({
   onSaved,

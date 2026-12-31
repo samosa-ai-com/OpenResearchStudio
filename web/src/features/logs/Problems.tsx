@@ -18,7 +18,7 @@ import {
   problemTimesLabel,
   type DiagnosticsSummary,
   type ProblemGroup,
-} from "./problems";
+} from "./problemKinds";
 import { downloadFileFromApi, fullLocalTime } from "./utils";
 
 function ProblemRow({
