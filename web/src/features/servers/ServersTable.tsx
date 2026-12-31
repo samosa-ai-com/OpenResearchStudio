@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   createColumnHelper,
   flexRender,
+  type Cell,
   getCoreRowModel,
   getSortedRowModel,
   type SortingState,
@@ -15,6 +16,7 @@ import {
   Terminal,
   Trash2,
 } from "lucide-react";
+import { askToConfirm } from "@/components/ui/ask";
 import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -41,6 +43,15 @@ interface ServersTableProps {
 
 const columnHelper = createColumnHelper<UpstreamServerDTO>();
 
+/**
+ * Called as a function on purpose. flexRender would treat each new cell function as a new component
+ * and rebuild every button on every update, which drops the keyboard focus.
+ */
+function renderCell(cell: Cell<UpstreamServerDTO, unknown>): ReactNode {
+  const template = cell.column.columnDef.cell;
+  return typeof template === "function" ? template(cell.getContext()) : template;
+}
+
 export function ServersTable({
   servers,
   togglingIds,
@@ -54,7 +65,6 @@ export function ServersTable({
   onDelete,
 }: ServersTableProps) {
   const [sorting, setSorting] = useState<SortingState>([]);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const columns = useMemo(
     () => [
@@ -179,10 +189,12 @@ export function ServersTable({
               role="switch"
               aria-checked={srv.enabled}
               aria-label={`Enable ${srv.display_name}`}
-              disabled={busy}
-              onClick={() => onToggleEnabled(srv)}
+              aria-disabled={busy}
+              onClick={() => {
+                if (!busy) onToggleEnabled(srv);
+              }}
               className={cn(
-                "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
+                "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
                 srv.enabled ? "bg-success-fill" : "bg-input"
               )}
             >
@@ -203,7 +215,6 @@ export function ServersTable({
           const srv = info.row.original;
           const restarting = Boolean(restartingIds[srv.id]);
           const deleting = Boolean(deletingIds[srv.id]);
-          const isConfirming = confirmDeleteId === srv.id;
 
           return (
             <div className="flex items-center justify-end gap-1">
@@ -261,42 +272,33 @@ export function ServersTable({
                 <Pencil className="h-3.5 w-3.5" />
               </Button>
 
-              {isConfirming ? (
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="sm"
-                  disabled={deleting}
-                  onClick={() => {
-                    setConfirmDeleteId(null);
-                    onDelete(srv);
-                  }}
-                  aria-label={`Confirm delete ${srv.display_name}`}
-                  className="h-7 px-2 text-xs"
-                >
-                  Confirm
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  disabled={deleting}
-                  onClick={() => setConfirmDeleteId(srv.id)}
-                  aria-label={`Delete ${srv.display_name}`}
-                  title="Delete Server"
-                  className="h-7 w-7 text-muted-foreground hover:text-status-failed"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </Button>
-              )}
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                disabled={deleting}
+                onClick={() => {
+                  void askToConfirm({
+                    title: `Delete server "${srv.display_name}"?`,
+                    body: "Its tools are no longer available to your agents.",
+                    confirmLabel: "Delete",
+                    danger: true,
+                  }).then((confirmed) => {
+                    if (confirmed) onDelete(srv);
+                  });
+                }}
+                aria-label={`Delete ${srv.display_name}`}
+                title="Delete Server"
+                className="h-7 w-7 text-muted-foreground hover:text-status-failed"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </Button>
             </div>
           );
         },
       }),
     ],
     [
-      confirmDeleteId,
       deletingIds,
       onDelete,
       onEdit,
@@ -363,7 +365,7 @@ export function ServersTable({
             >
               {row.getVisibleCells().map((cell) => (
                 <td key={cell.id} className="px-4 py-3 align-middle">
-                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                  {renderCell(cell)}
                 </td>
               ))}
             </tr>

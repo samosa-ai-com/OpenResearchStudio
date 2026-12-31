@@ -5,9 +5,11 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import SnippetsPage, { SnippetDrawer } from "./index";
+import { AskViewport } from "@/components/ui/ask";
 import * as clipboardLib from "@/lib/clipboard";
 import type { ApiSchemas } from "@/lib/api";
 
@@ -688,7 +690,12 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
       ],
     });
 
-    renderWithQuery(<SnippetsPage />);
+    renderWithQuery(
+      <>
+        <SnippetsPage />
+        <AskViewport />
+      </>
+    );
 
     const panel = await screen.findByTestId("connected-agents-panel");
     expect(await screen.findByText("ors_test1234")).toBeInTheDocument();
@@ -697,7 +704,8 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
     expect(panel.textContent).toContain("13 calls");
 
     fireEvent.click(screen.getByRole("button", { name: "Revoke token laptop" }));
-    fireEvent.click(screen.getByRole("button", { name: "Confirm Revoke" }));
+    const question = await screen.findByRole("alertdialog", { name: 'Revoke token "laptop"?' });
+    fireEvent.click(within(question).getByRole("button", { name: "Revoke" }));
 
     await waitFor(() => {
       const revokeCall = fetchSpy.mock.calls.find(

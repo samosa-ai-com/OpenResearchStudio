@@ -16,6 +16,7 @@ import { api } from "@/lib/api";
 import { useSseEvent } from "@/lib/sse";
 import { moveAndSelect } from "@/lib/moveFocus";
 import { cn } from "@/lib/utils";
+import { askToConfirm } from "@/components/ui/ask";
 import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -61,8 +62,6 @@ export function ConnectedAgentsPanel({
   const [rotatingToken, setRotatingToken] =
     useState<GlobalClientTokenDTO | null>(null);
   const [overlapMinutes, setOverlapMinutes] = useState<number>(60);
-  const [revokingTokenId, setRevokingTokenId] = useState<string | null>(null);
-  const [deletingTokenId, setDeletingTokenId] = useState<string | null>(null);
   const [oneTimePayload, setOneTimePayload] =
     useState<OneTimeTokenPayload | null>(null);
 
@@ -129,7 +128,6 @@ export function ConnectedAgentsPanel({
       ),
     onSuccess: () => {
       invalidateTokenViews();
-      setRevokingTokenId(null);
       pushToast("Token revoked");
     },
     onError: (err) => {
@@ -147,7 +145,6 @@ export function ConnectedAgentsPanel({
       ),
     onSuccess: () => {
       invalidateTokenViews();
-      setDeletingTokenId(null);
       pushToast("Token deleted");
     },
     onError: (err) => {
@@ -477,8 +474,6 @@ export function ConnectedAgentsPanel({
                     const origin = classifyOriginIp(tok.last_ip);
                     const isRemoteOnLocal =
                       tok.machine_slug === "local" && Boolean(origin?.isRemote);
-                    const isConfirmingRevoke = revokingTokenId === tok.id;
-                    const isConfirmingDelete = deletingTokenId === tok.id;
                     const statusVariant =
                       tok.status === "active"
                         ? "success"
@@ -599,8 +594,6 @@ export function ConnectedAgentsPanel({
                                 className="h-7 px-2 text-xs"
                                 aria-label={`Rotate token ${tok.label}`}
                                 onClick={() => {
-                                  setRevokingTokenId(null);
-                                  setDeletingTokenId(null);
                                   setOverlapMinutes(60);
                                   setRotatingToken(tok);
                                 }}
@@ -608,68 +601,26 @@ export function ConnectedAgentsPanel({
                                 <RefreshCw className="h-3 w-3" />
                                 Rotate
                               </Button>
-                              {isConfirmingRevoke ? (
-                                <div className="inline-flex items-center gap-1">
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="destructive"
-                                    className="h-7 px-2 text-xs"
-                                    disabled={revokeMutation.isPending}
-                                    onClick={() =>
-                                      revokeMutation.mutate(tok.id)
-                                    }
-                                  >
-                                    Confirm Revoke
-                                  </Button>
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="ghost"
-                                    className="h-7 px-2 text-xs"
-                                    onClick={() => setRevokingTokenId(null)}
-                                  >
-                                    Cancel
-                                  </Button>
-                                </div>
-                              ) : (
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="ghost"
-                                  className="h-7 px-2 text-xs text-destructive hover:text-destructive"
-                                  aria-label={`Revoke token ${tok.label}`}
-                                  onClick={() => {
-                                    setRotatingToken(null);
-                                    setDeletingTokenId(null);
-                                    setRevokingTokenId(tok.id);
-                                  }}
-                                >
-                                  <Ban className="h-3 w-3" />
-                                  Revoke
-                                </Button>
-                              )}
-                            </div>
-                          ) : isConfirmingDelete ? (
-                            <div className="inline-flex items-center gap-1">
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="destructive"
-                                className="h-7 px-2 text-xs"
-                                disabled={deleteMutation.isPending}
-                                onClick={() => deleteMutation.mutate(tok.id)}
-                              >
-                                Confirm Delete
-                              </Button>
                               <Button
                                 type="button"
                                 size="sm"
                                 variant="ghost"
-                                className="h-7 px-2 text-xs"
-                                onClick={() => setDeletingTokenId(null)}
+                                className="h-7 px-2 text-xs text-destructive hover:text-destructive"
+                                aria-label={`Revoke token ${tok.label}`}
+                                onClick={() => {
+                                  setRotatingToken(null);
+                                  void askToConfirm({
+                                    title: `Revoke token "${tok.label}"?`,
+                                    body: "Anything still using it can no longer connect.",
+                                    confirmLabel: "Revoke",
+                                    danger: true,
+                                  }).then((confirmed) => {
+                                    if (confirmed) revokeMutation.mutate(tok.id);
+                                  });
+                                }}
                               >
-                                Cancel
+                                <Ban className="h-3 w-3" />
+                                Revoke
                               </Button>
                             </div>
                           ) : (
@@ -681,8 +632,14 @@ export function ConnectedAgentsPanel({
                               aria-label={`Delete token ${tok.label}`}
                               onClick={() => {
                                 setRotatingToken(null);
-                                setRevokingTokenId(null);
-                                setDeletingTokenId(tok.id);
+                                void askToConfirm({
+                                  title: `Delete token "${tok.label}"?`,
+                                  body: "It is already inactive. This removes it from the list.",
+                                  confirmLabel: "Delete",
+                                  danger: true,
+                                }).then((confirmed) => {
+                                  if (confirmed) deleteMutation.mutate(tok.id);
+                                });
                               }}
                             >
                               <Trash2 className="h-3 w-3" />

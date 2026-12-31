@@ -15,6 +15,7 @@ import {
   Trash2,
   XCircle,
 } from "lucide-react";
+import { askToConfirm } from "@/components/ui/ask";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
 import { Status, Tag, type StatusTone } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
@@ -148,7 +149,6 @@ export default function PipelineGatesPage() {
   const [pivotTitle, setPivotTitle] = useState("");
   const [pivotRationale, setPivotRationale] = useState("");
   const [pivotImpact, setPivotImpact] = useState("Class B");
-  const [confirmRevertSha, setConfirmRevertSha] = useState<string | null>(null);
   const [expandedCommitSha, setExpandedCommitSha] = useState<string | null>(null);
   const [commitDetails, setCommitDetails] = useState<Record<string, CommitDetail>>({});
   const [loadingCommitSha, setLoadingCommitSha] = useState<string | null>(null);
@@ -196,7 +196,6 @@ export default function PipelineGatesPage() {
     setPivotTitle("");
     setPivotRationale("");
     setPivotImpact("Class B");
-    setConfirmRevertSha(null);
     setExpandedCommitSha(null);
     setCommitDetails({});
     scrolledGateRef.current = "";
@@ -446,7 +445,6 @@ export default function PipelineGatesPage() {
     mutationFn: (sha: string) => studioApi.post(`/projects/${slug}/commits/${sha}/revert`),
     onSuccess: () => {
       pushToast("Reverted commit cleanly");
-      setConfirmRevertSha(null);
       void qc.invalidateQueries({ queryKey: ["studio", "project", slug] });
     },
     onError: (e: Error) => pushToast(e.message, "destructive"),
@@ -1740,7 +1738,6 @@ export default function PipelineGatesPage() {
           ) : (
             d.commits.map((c) => {
               const isExpanded = expandedCommitSha === c.sha;
-              const isConfirming = confirmRevertSha === c.sha;
               const detail = commitDetails[c.sha];
               return (
                 <div
@@ -1768,41 +1765,25 @@ export default function PipelineGatesPage() {
                       </span>
                     </button>
 
-                    {isConfirming ? (
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        <span className="text-xs text-muted-foreground">
-                          Confirm revert of <code className="font-mono text-foreground">{c.short_sha}</code>?
-                        </span>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-7 px-2 text-xs"
-                          onClick={() => setConfirmRevertSha(null)}
-                        >
-                          Cancel
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="destructive"
-                          className="h-7 px-2 text-xs"
-                          disabled={revertM.isPending}
-                          onClick={() => revertM.mutate(c.sha)}
-                        >
-                          Revert
-                        </Button>
-                      </div>
-                    ) : (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-7 shrink-0 px-2.5 text-xs"
-                        disabled={revertM.isPending}
-                        onClick={() => setConfirmRevertSha(c.sha)}
-                      >
-                        <RotateCcw className="h-3 w-3" />
-                        Revert
-                      </Button>
-                    )}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 shrink-0 px-2.5 text-xs"
+                      disabled={revertM.isPending}
+                      onClick={() => {
+                        void askToConfirm({
+                          title: `Revert ${c.short_sha}?`,
+                          body: c.subject,
+                          confirmLabel: "Revert",
+                          danger: true,
+                        }).then((confirmed) => {
+                          if (confirmed) revertM.mutate(c.sha);
+                        });
+                      }}
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      Revert
+                    </Button>
                   </div>
 
                   {isExpanded && (
