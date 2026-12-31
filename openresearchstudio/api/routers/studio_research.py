@@ -334,11 +334,16 @@ class TelemetryInterestIn(BaseModel):
     tier: Literal["zdr", "hipaa_baa", "standard"]
 
 
+class TelemetrySetupStepIn(BaseModel):
+    step: Literal["complete", "connect_agent", "fields", "network", "readiness", "terms"]
+    action: Literal["shown", "completed", "skipped"]
+
+
 # --- Literature & Shared PDF Library ---
 @router.post("/literature/search")
-async def api_lit_search(body: LitSearchIn) -> dict[str, Any]:
+async def api_lit_search(body: LitSearchIn, request: Request) -> dict[str, Any]:
     src_tuple = tuple(body.sources) if body.sources else ("openalex", "europe_pmc", "arxiv", "crossref")
-    return await search_multi_source(
+    res = await search_multi_source(
         body.query,
         sources=src_tuple,
         limit_per_source=body.limit_per_source,
@@ -347,6 +352,11 @@ async def api_lit_search(body: LitSearchIn) -> dict[str, Any]:
         year_to=body.year_to,
         sort=body.sort,
     )
+    tel = getattr(request.app.state, "telemetry", None)
+    if tel is not None:
+        with suppress(Exception):
+            await tel.record_event("feature_used", {"feature": "lit_search"})
+    return res
 
 
 @router.post("/projects/{project_ref}/lit-search")
@@ -357,7 +367,7 @@ async def api_project_lit_search(project_ref: str, body: LitSearchIn, request: R
     except KeyError as exc:
         raise ApiError(404, "NOT_FOUND", str(exc))
     src_tuple = tuple(body.sources) if body.sources else ("openalex", "europe_pmc", "arxiv", "crossref")
-    return await search_multi_source(
+    res = await search_multi_source(
         body.query,
         sources=src_tuple,
         limit_per_source=body.limit_per_source,
@@ -366,6 +376,11 @@ async def api_project_lit_search(project_ref: str, body: LitSearchIn, request: R
         year_to=body.year_to,
         sort=body.sort,
     )
+    tel = getattr(request.app.state, "telemetry", None)
+    if tel is not None:
+        with suppress(Exception):
+            await tel.record_event("feature_used", {"feature": "lit_search"})
+    return res
 
 
 @router.get("/projects/{project_ref}/papers")
@@ -1243,6 +1258,10 @@ async def api_export_bundle(project_ref: str, request: Request, body: ExportBund
         draft_unapproved=draft_unapproved,
     )
     res["download_url"] = f"/api/v1/studio/projects/{proj['slug']}/file-raw?path={quote(res['rel_path'], safe='')}&download=1"
+    tel = getattr(request.app.state, "telemetry", None)
+    if tel is not None:
+        with suppress(Exception):
+            await tel.record_event("feature_used", {"feature": "dual_pub_export"})
     return res
 
 
@@ -1274,6 +1293,10 @@ async def api_rebuild_ai_twin(project_ref: str, request: Request) -> dict[str, A
     await sync_project_contracts(conn, project_id=proj["id"], data_dir=ctx.data_dir)
     compiled = await compile_live_ors(conn, proj, data_dir=ctx.data_dir)
     signer = ReleaseSigningService.from_data_dir(ctx.data_dir)
+    tel = getattr(request.app.state, "telemetry", None)
+    if tel is not None:
+        with suppress(Exception):
+            await tel.record_event("feature_used", {"feature": "dual_pub_export"})
     return {**compiled, "signing_key_fingerprint": signer.key_fingerprint}
 
 
@@ -1607,6 +1630,18 @@ async def api_telemetry_reset(request: Request) -> dict[str, Any]:
     if tel is None:
         raise ApiError(503, "TELEMETRY_UNAVAILABLE", "Telemetry service is not initialized.")
     return await tel.reset_install()
+
+
+@router.post("/telemetry/setup-step")
+async def api_telemetry_setup_step(body: TelemetrySetupStepIn, request: Request) -> dict[str, Any]:
+    tel = getattr(request.app.state, "telemetry", None)
+    if tel is None:
+        raise ApiError(503, "TELEMETRY_UNAVAILABLE", "Telemetry service is not initialized.")
+    recorded = await tel.record_event(
+        "setup_step",
+        {"step": body.step, "action": body.action},
+    )
+    return {"recorded": recorded}
 
 
 @router.get("/role-tools")

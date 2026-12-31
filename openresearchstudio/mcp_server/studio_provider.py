@@ -1673,7 +1673,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         if clean_mode != "search":
             raise ValueError(f"Unsupported mode {mode!r}; expected search, lookup, references, or cited_by.")
         src_tuple = tuple(sources) if sources else ("openalex", "europe_pmc", "arxiv", "crossref")
-        return await search_multi_source(
+        res = await search_multi_source(
             query,
             sources=src_tuple,
             limit_per_source=limit_per_source,
@@ -1682,6 +1682,10 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
             year_to=year_to,
             sort=sort,
         )
+        if ctx.telemetry is not None:
+            with suppress(Exception):
+                await ctx.telemetry.record_event("feature_used", {"feature": "lit_search"})
+        return res
 
     @sub.tool(name="studio__save_paper")
     async def save_paper_tool(
@@ -2699,6 +2703,9 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         )
         with suppress(Exception):
             res["verification"] = verify_release_bundle(Path(str(res["bundle_path"])))
+        if ctx.telemetry is not None:
+            with suppress(Exception):
+                await ctx.telemetry.record_event("feature_used", {"feature": "dual_pub_export"})
         return await _with_hint(conn, proj["id"], res)
 
     @sub.tool(name="studio__create_project")
@@ -2998,6 +3005,9 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
                     if ctx.pool_health_adapter is not None:
                         ctx.pool_health_adapter.get_tracker(created.slug)
 
+        if ctx.telemetry is not None:
+            with suppress(Exception):
+                await ctx.telemetry.record_event("feature_used", {"feature": "upstream_mcp_add"})
         return {
             "server": {
                 "id": created.id,
@@ -3043,6 +3053,9 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
             redactor=ctx.redactor,
         )
         srv = res["server"]
+        if not res["already_installed"] and ctx.telemetry is not None:
+            with suppress(Exception):
+                await ctx.telemetry.record_event("feature_used", {"feature": "upstream_mcp_add"})
         return {
             "server": {
                 "id": srv.id,

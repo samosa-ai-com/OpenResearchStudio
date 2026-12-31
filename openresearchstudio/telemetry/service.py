@@ -465,6 +465,7 @@ class TelemetryService:
                     },
                 )
                 if surface == "first_run":
+                    await self.record_event("setup_step", {"step": "terms", "action": "completed"})
                     await self.record_app_start()
                 elif surface == "settings":
                     await self.record_event(

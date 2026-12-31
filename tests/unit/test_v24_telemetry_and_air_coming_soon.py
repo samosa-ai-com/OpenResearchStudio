@@ -286,11 +286,12 @@ async def test_telemetry_accept_flush_opt_out_and_server_controls(tmp_path: Path
         interest = await svc.record_endpoint_interest(tier="hipaa_baa", flush_now=False)
         assert interest["telemetry_event_queued"] is True
         res = await svc.flush_once()
-        assert res["sent"] == 3
+        assert res["sent"] == 4
         assert [p for p, _ in seen_requests] == ["/v1/install", "/v1/events"]
         sent_events = seen_requests[1][1]["events"]
         assert [e["name"] for e in sent_events] == [  # type: ignore[index]
             "consent",
+            "setup_step",
             "app_start",
             "endpoint_interest_requested",
         ]
@@ -614,3 +615,65 @@ async def test_mcp_dedup_not_poisoned_and_waived_gate_maps_to_bypassed(tmp_path:
             st = (await ac.get("/api/v1/studio/telemetry/status")).json()
             gate_events = [p for p in st["recent_payloads"] if p["name"] == "gate_decided"]
             assert gate_events and gate_events[0]["props"]["decision"] == "bypassed"
+
+
+async def test_setup_step_app_error_and_feature_events_instrumentation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify setup_step, app_error (on 5xx ApiError), and upstream_mcp_add emission."""
+    from starlette.routing import Route
+
+    from openresearchstudio.api.errors import ApiError
+
+    monkeypatch.setenv("ORS_DATA_DIR", str(tmp_path / "inst_app"))
+    monkeypatch.setenv("ORS_VAULT_BACKEND", "encrypted_file")
+    monkeypatch.setenv("ORS_TELEMETRY_URL", "https://tel.test")
+    monkeypatch.setenv("ORS_TELEMETRY_KEY", "openresearchstudio_01_key")
+
+    app = create_gateway_app(config=EnvConfig.from_env())
+
+    async def _boom(request: object) -> None:
+        raise ApiError(500, "INTERNAL_ERROR", "simulated failure")
+
+    app.router.routes.insert(0, Route("/api/v1/studio/_test_boom", _boom, methods=["GET"]))
+
+    async with app.router.lifespan_context(app):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1:8790") as ac:
+            # Before consent, setup_step returns recorded=False.
+            r_pre = await ac.post(
+                "/api/v1/studio/telemetry/setup-step",
+                json={"step": "fields", "action": "completed"},
+            )
+            assert r_pre.status_code == 200 and r_pre.json()["recorded"] is False
+
+            await ac.post(
+                "/api/v1/studio/telemetry/consent",
+                json={"terms_accepted": True, "telemetry_enabled": True, "surface": "first_run"},
+            )
+            r_step = await ac.post(
+                "/api/v1/studio/telemetry/setup-step",
+                json={"step": "connect_agent", "action": "completed"},
+            )
+            assert r_step.status_code == 200 and r_step.json()["recorded"] is True
+
+            r_err = await ac.get("/api/v1/studio/_test_boom")
+            assert r_err.status_code == 500
+
+            r_srv = await ac.post(
+                "/api/v1/servers",
+                json={
+                    "slug": "test-mcp",
+                    "display_name": "Test MCP",
+                    "transport": "streamable_http",
+                    "url": "https://example.invalid/mcp",
+                    "enabled": False,
+                },
+            )
+            assert r_srv.status_code == 201
+
+            st = (await ac.get("/api/v1/studio/telemetry/status")).json()
+            names_props = [(p["name"], p["props"]) for p in st["recent_payloads"]]
+            assert any(n == "setup_step" and p.get("step") == "terms" for n, p in names_props)
+            assert any(n == "setup_step" and p.get("step") == "connect_agent" for n, p in names_props)
+            assert any(n == "app_error" and p.get("component") == "studio" for n, p in names_props)
+            assert any(n == "feature_used" and p.get("feature") == "upstream_mcp_add" for n, p in names_props)

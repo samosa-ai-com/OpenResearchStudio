@@ -4,6 +4,7 @@ import { ArrowLeft, Check } from "lucide-react";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import { FirstRunPrivacyDialog } from "@/features/shell/FirstRunPrivacyDialog";
 import { LoginGate } from "@/features/shell/LoginGate";
+import { studioApi } from "@/features/studio/studioApi";
 import { ApiClientError, api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -65,12 +66,25 @@ export default function SetupPage() {
     void loadInitial();
   }, [loadInitial]);
 
+  const reportSetupStep = useCallback(
+    (
+      stepName: "complete" | "connect_agent" | "fields" | "network" | "readiness" | "terms",
+      action: "shown" | "completed" | "skipped"
+    ) => {
+      void studioApi
+        .post("/telemetry/setup-step", { step: stepName, action })
+        .catch(() => {});
+    },
+    []
+  );
+
   const completeAndExit = async (skipped: boolean) => {
     setFinishing(true);
     try {
       await api.patch<SettingsResponseDTO>("/api/v1/settings", {
         setup_completed: true,
       });
+      reportSetupStep("complete", skipped ? "skipped" : "completed");
       pushToast(skipped ? "Setup skipped" : "Setup completed");
       navigate("/");
     } catch (err) {
@@ -197,20 +211,31 @@ export default function SetupPage() {
         ) : (
           <>
             {step === 1 && (
-              <Step1ResearchFields onNext={() => setStep(2)} />
+              <Step1ResearchFields
+                onNext={() => {
+                  reportSetupStep("fields", "completed");
+                  setStep(2);
+                }}
+              />
             )}
 
             {step === 2 && (
               <Step2ConnectAgent
                 onBack={() => setStep(1)}
-                onNext={() => setStep(3)}
+                onNext={() => {
+                  reportSetupStep("connect_agent", "completed");
+                  setStep(3);
+                }}
               />
             )}
 
             {step === 3 && (
               <Step3SystemReadiness
                 onBack={() => setStep(2)}
-                onNext={() => setStep(4)}
+                onNext={() => {
+                  reportSetupStep("readiness", "completed");
+                  setStep(4);
+                }}
               />
             )}
 
@@ -225,7 +250,10 @@ export default function SetupPage() {
                   )
                 }
                 onBack={() => setStep(3)}
-                onFinish={() => completeAndExit(false)}
+                onFinish={async () => {
+                  reportSetupStep("network", "completed");
+                  await completeAndExit(false);
+                }}
                 finishing={finishing}
               />
             )}
