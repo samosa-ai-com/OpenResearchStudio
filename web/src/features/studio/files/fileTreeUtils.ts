@@ -577,6 +577,7 @@ function renderInline(raw: string, opts?: MarkdownRenderOptions): string {
   s = s.replace(/~~([^~]+)~~/g, "<del>$1</del>");
   s = s.replace(/\*([^*]+)\*/g, "<em>$1</em>");
   s = s.replace(/(^|\s)_([^_]+)_(?=\s|$|[.,;:!?])/g, "$1<em>$2</em>");
+  // eslint-disable-next-line no-control-regex -- the zero character cannot occur in the text itself
   s = s.replace(/\u0000TOK(\d+)\u0000/g, (_m, idxStr: string) => tokens[Number(idxStr)] ?? "");
   return s;
 }
