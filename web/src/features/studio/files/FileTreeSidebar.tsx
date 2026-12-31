@@ -9,7 +9,6 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import {
-  AlertTriangle,
   ArrowUpDown,
   ChevronRight,
   ChevronsDownUp,
@@ -29,6 +28,8 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import { ActionsMenu } from "@/components/ui/ActionsMenu";
+import { Status, Tag } from "@/components/ui/status";
 import { plural } from "@/lib/labels";
 import { moveFocus } from "@/lib/moveFocus";
 import { useDialog } from "@/lib/useDialog";
@@ -62,8 +63,6 @@ interface FileTreeSidebarProps {
   rootPath: string;
   nodes: TreeNode[];
   allFolderPaths: string[];
-  visibleFileCount: number;
-  hiddenCount: number;
   isLoading: boolean;
   selectedPath: string;
   activeFolder: string;
@@ -93,19 +92,11 @@ interface FileTreeSidebarProps {
   downloadUrlFor: (relPath: string) => string;
 }
 
-const SORT_LABELS: Record<SortMode, string> = {
-  name: "Name",
-  modified: "Modified",
-  size: "Size",
-};
-
 export function FileTreeSidebar({
   width,
   rootPath,
   nodes,
   allFolderPaths,
-  visibleFileCount,
-  hiddenCount,
   isLoading,
   selectedPath,
   activeFolder,
@@ -148,16 +139,10 @@ export function FileTreeSidebar({
   });
   const [moveDestDir, setMoveDestDir] = useState("");
   const [dragOverPath, setDragOverPath] = useState<string | null>(null);
-  const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [focusedPath, setFocusedPath] = useState<string>("");
   const contextMenuRef = useDialog({
     open: Boolean(contextMenu),
     onClose: () => setContextMenu(null),
-    modal: false,
-  });
-  const sortMenuRef = useDialog({
-    open: sortMenuOpen,
-    onClose: () => setSortMenuOpen(false),
     modal: false,
   });
 
@@ -177,22 +162,22 @@ export function FileTreeSidebar({
   const isEditing = Boolean(draft || deleteTarget);
   useEffect(() => {
     if (!isEditing && wasEditingRef.current && document.activeElement === document.body) {
-      treeRef.current?.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]')?.focus();
+      (
+        treeRef.current?.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]') ??
+        treeRef.current
+      )?.focus();
     }
     wasEditingRef.current = isEditing;
   }, [isEditing]);
 
   useEffect(() => {
-    if (!contextMenu && !sortMenuOpen) return;
-    const onGlobalClick = () => {
-      setContextMenu(null);
-      setSortMenuOpen(false);
-    };
+    if (!contextMenu) return;
+    const onGlobalClick = () => setContextMenu(null);
     window.addEventListener("click", onGlobalClick);
     return () => {
       window.removeEventListener("click", onGlobalClick);
     };
-  }, [contextMenu, sortMenuOpen]);
+  }, [contextMenu]);
 
   const targetDirForToolbar = activeFolder || (selectedPath ? getParentDir(selectedPath) : "");
 
@@ -431,7 +416,9 @@ export function FileTreeSidebar({
             onFocus={() => setFocusedPath(node.path)}
             aria-label={isFolder ? node.name : node.path}
             aria-expanded={isFolder ? isExpanded : undefined}
-            title={node.path}
+            title={
+              isFolder ? node.path : `${node.name}, ${formatBytes(node.entry.size)}`
+            }
             onClick={() => {
               setFocusedPath(node.path);
               if (isFolder) {
@@ -466,92 +453,29 @@ export function FileTreeSidebar({
             <span className="truncate">{node.name}</span>
           </button>
 
-          {/* Compact right indicators (hide while hovering to make room for quick actions) */}
-          <div className="ml-1 flex shrink-0 items-center gap-1 group-focus-within:hidden group-hover:hidden">
+          {/* Marks for comments, hidden while the row's menu is showing. */}
+          <div className="ml-1 flex shrink-0 items-center gap-1.5 group-focus-within:hidden group-hover:hidden">
             {node.staleCommentCount > 0 && (
-              <span
+              <Status
+                tone="warning"
+                className="tabular-nums"
                 title={plural(node.staleCommentCount, "stale comment anchor")}
-                className="inline-flex h-5 items-center gap-0.5 px-1 text-xs font-medium tabular-nums text-warning"
               >
-                <AlertTriangle className="h-2.5 w-2.5" aria-hidden="true" />
                 {node.staleCommentCount}
-              </span>
+              </Status>
             )}
             {node.openCommentCount > 0 && (
-              <span
+              <Tag
+                className="font-medium tabular-nums text-primary"
                 title={plural(node.openCommentCount, "open comment")}
-                className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary/15 px-1 text-xs font-semibold tabular-nums text-primary"
               >
                 {node.openCommentCount}
-              </span>
-            )}
-            {isFolder && node.fileCount > 0 && node.openCommentCount === 0 && (
-              <span className="text-xs tabular-nums text-muted-foreground">
-                {node.fileCount}
-              </span>
-            )}
-            {!isFolder && node.openCommentCount === 0 && node.staleCommentCount === 0 && (
-              <span className="text-xs tabular-nums text-muted-foreground">
-                {formatBytes(node.entry.size)}
-              </span>
+              </Tag>
             )}
           </div>
 
-          {/* Quick actions, while the row is hovered or has the focus. Touch has no hover, so there the menu stays. */}
-          <div className="ml-1 hidden shrink-0 items-center gap-0.5 group-focus-within:flex group-hover:flex pointer-coarse:flex pointer-coarse:[&>:not([aria-haspopup])]:hidden">
-            {isFolder && (
-              <>
-                <button
-                  type="button"
-                  title={`Upload files to ${node.path}/`}
-                  aria-label={`Upload to ${node.path}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onSelectFolder(node.path);
-                    triggerUpload(node.path);
-                  }}
-                  className="rounded p-0.5 text-muted-foreground hover:bg-background hover:text-primary"
-                >
-                  <Upload className="h-3 w-3" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  title="New file inside folder"
-                  aria-label={`New file in ${node.path}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    startNewFile(node.path);
-                  }}
-                  className="rounded p-0.5 text-muted-foreground hover:bg-background hover:text-foreground"
-                >
-                  <FilePlus2 className="h-3 w-3" aria-hidden="true" />
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              title="Rename"
-              aria-label={`Rename ${node.path}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                startRename(node);
-              }}
-              className="rounded p-0.5 text-muted-foreground hover:bg-background hover:text-foreground"
-            >
-              <Pencil className="h-3 w-3" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              title="Delete"
-              aria-label={`Delete ${node.path}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                setDeleteTarget(node);
-              }}
-              className="rounded p-0.5 text-muted-foreground hover:bg-destructive/15 hover:text-destructive"
-            >
-              <Trash2 className="h-3 w-3" aria-hidden="true" />
-            </button>
+          {/* The row's menu, while the row is hovered or has the focus. Touch has no hover, so there it stays. */}
+          <div className="ml-1 hidden shrink-0 items-center group-focus-within:flex group-hover:flex pointer-coarse:flex">
             <button
               type="button"
               title="More actions"
@@ -646,20 +570,17 @@ export function FileTreeSidebar({
       />
 
       {/* Explorer toolbar */}
-      <div className="flex h-9 shrink-0 items-center justify-between gap-1.5 border-b border-border px-2.5">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <span className="text-xs font-semibold tracking-wider text-muted-foreground">
-            FILES
-          </span>
-          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-            {visibleFileCount}
-          </span>
-        </div>
+      <div className="relative z-20 flex h-9 shrink-0 items-center justify-between gap-1.5 border-b border-border px-2.5">
+        <span className="text-sm font-medium">Files</span>
 
-        <div className="relative flex shrink-0 items-center gap-0.5">
+        <div className="flex shrink-0 items-center gap-0.5">
           <button
             type="button"
-            title={`New File${targetDirForToolbar ? ` in ${targetDirForToolbar}/` : ""}`}
+            title={
+              targetDirForToolbar
+                ? `New file in ${targetDirForToolbar}/`
+                : "New file in the project"
+            }
             aria-label="New file"
             onClick={() => startNewFile(targetDirForToolbar)}
             className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
@@ -668,115 +589,53 @@ export function FileTreeSidebar({
           </button>
           <button
             type="button"
-            title={`New Folder${targetDirForToolbar ? ` in ${targetDirForToolbar}/` : ""}`}
-            aria-label="New folder"
-            onClick={() => startNewFolder(targetDirForToolbar)}
-            className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          >
-            <FolderPlus className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            title={`Upload File${targetDirForToolbar ? ` to ${targetDirForToolbar}/` : ""}`}
-            aria-label="Upload file"
+            title={
+              targetDirForToolbar
+                ? `Add files to ${targetDirForToolbar}/`
+                : "Add files to the project"
+            }
+            aria-label="Add files from this computer"
             onClick={() => triggerUpload(targetDirForToolbar)}
             className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
             <Upload className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
-          <button
-            type="button"
-            title={allExpanded ? "Collapse all folders" : "Expand all folders"}
-            aria-label={allExpanded ? "Collapse all folders" : "Expand all folders"}
-            onClick={allExpanded ? onCollapseAll : onExpandAll}
-            className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          >
-            {allExpanded ? (
-              <ChevronsDownUp className="h-3.5 w-3.5" aria-hidden="true" />
-            ) : (
-              <ChevronsUpDown className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-          </button>
-          <button
-            type="button"
-            title={`Sort files (${SORT_LABELS[sortMode]})`}
-            aria-label="Sort files"
-            aria-haspopup="menu"
-            aria-expanded={sortMenuOpen}
-            onClick={(e) => {
-              e.stopPropagation();
-              setSortMenuOpen((o) => !o);
-            }}
-            className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          >
-            <ArrowUpDown className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            title={
-              showHidden
-                ? "Hide build & dotfiles"
-                : `Show ${plural(hiddenCount, "hidden/build file")}`
-            }
-            aria-label={showHidden ? "Hide build and dotfiles" : "Show build and dotfiles"}
-            onClick={onToggleHidden}
-            className={cn(
-              "inline-flex items-center gap-0.5 rounded p-1 transition-colors hover:bg-muted hover:text-foreground",
-              showHidden ? "text-primary" : "text-muted-foreground"
-            )}
-          >
-            {showHidden ? (
-              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-            ) : (
-              <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-          </button>
-          <button
-            type="button"
-            title="Refresh explorer"
-            aria-label="Refresh explorer"
-            onClick={onRefresh}
-            className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          >
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-
-          {sortMenuOpen && (
-            <div
-              ref={sortMenuRef}
-              tabIndex={-1}
-              role="menu"
-              aria-label="Sort files by"
-              onClick={(e) => e.stopPropagation()}
-              onKeyDown={(e) => handleMenuKeyDown(e, () => setSortMenuOpen(false))}
-              className="focus:outline-none absolute right-0 top-8 z-30 w-36 rounded-md border border-border bg-popover p-1 shadow-md"
-            >
-              {(["name", "modified", "size"] as SortMode[]).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={sortMode === mode}
-                  tabIndex={-1}
-                  data-autofocus={sortMode === mode ? true : undefined}
-                  onClick={() => {
-                    onSortModeChange(mode);
-                    setSortMenuOpen(false);
-                  }}
-                  className={cn(
-                    "flex w-full items-center justify-between rounded px-2 py-1 text-left text-xs transition-colors hover:bg-accent focus:bg-accent focus:outline-none",
-                    sortMode === mode && "bg-primary/10 font-medium text-primary"
-                  )}
-                >
-                  <span>Sort: {SORT_LABELS[mode]}</span>
-                </button>
-              ))}
-            </div>
-          )}
+          <ActionsMenu
+            label="More for the files"
+            actions={[
+              {
+                label: "New folder",
+                Icon: FolderPlus,
+                onSelect: () => startNewFolder(targetDirForToolbar),
+              },
+              {
+                label: allExpanded ? "Close all folders" : "Open all folders",
+                Icon: allExpanded ? ChevronsDownUp : ChevronsUpDown,
+                onSelect: allExpanded ? onCollapseAll : onExpandAll,
+              },
+              ...(["name", "modified", "size"] as SortMode[])
+                .filter((mode) => mode !== sortMode)
+                .map((mode) => ({
+                  label: `Sort by ${mode === "modified" ? "last change" : mode}`,
+                  Icon: ArrowUpDown,
+                  onSelect: () => onSortModeChange(mode),
+                })),
+              {
+                label: showHidden ? "Hide hidden files" : "Show hidden files",
+                Icon: showHidden ? EyeOff : Eye,
+                onSelect: onToggleHidden,
+              },
+              {
+                label: "Load again",
+                Icon: RefreshCw,
+                onSelect: onRefresh,
+              },
+            ]}
+          />
         </div>
       </div>
 
-      {/* Filter input & artifact pills */}
+      {/* Filter input & artifact scope */}
       <div className="shrink-0 space-y-1.5 border-b border-border px-2 py-1.5">
         <div className="relative flex items-center">
           <Search
@@ -801,46 +660,34 @@ export function FileTreeSidebar({
             </button>
           )}
         </div>
-        <div className="flex items-center justify-between gap-1.5 rounded border border-border/80 bg-muted/35 px-2 py-1 text-xs">
-          <span className="min-w-0 truncate text-muted-foreground" title={targetDirForToolbar ? `${targetDirForToolbar}/` : "/"}>
-            Uploading into:{" "}
-            <code className="font-mono font-medium text-foreground">
-              {targetDirForToolbar ? `${targetDirForToolbar}/` : "/"}
-            </code>
-          </span>
-          <button
-            type="button"
-            onClick={() => triggerUpload(targetDirForToolbar)}
-            className="inline-flex shrink-0 items-center gap-1 rounded border border-border bg-background px-1.5 py-0.5 text-xs font-medium text-foreground hover:bg-accent"
-          >
-            <Upload className="h-2.5 w-2.5" aria-hidden="true" />
-            Upload
-          </button>
-        </div>
-        <div className="flex items-center gap-1" role="group" aria-label="Artifact quick filter">
-          {(
-            [
-              { id: "all", label: "All" },
-              { id: "briefs", label: `Briefs (${briefCount})` },
-              { id: "figures", label: `Figures (${figureCount})` },
-            ] as const
-          ).map((pill) => (
-            <button
-              key={pill.id}
-              type="button"
-              aria-pressed={artifactFilter === pill.id}
-              onClick={() => onArtifactFilterChange(pill.id)}
-              className={cn(
-                "rounded-full border px-2 py-0.5 text-xs font-medium tabular-nums transition-colors",
-                artifactFilter === pill.id
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
-              )}
-            >
-              {pill.label}
-            </button>
-          ))}
-        </div>
+        {(briefCount > 0 || figureCount > 0) && (
+          <div className="flex items-center gap-2" role="group" aria-label="Show">
+            {(
+              [
+                { id: "all", label: "All", show: true },
+                { id: "briefs", label: `Briefs ${briefCount}`, show: briefCount > 0 },
+                { id: "figures", label: `Figures ${figureCount}`, show: figureCount > 0 },
+              ] as const
+            )
+              .filter((choice) => choice.show)
+              .map((choice) => (
+                <button
+                  key={choice.id}
+                  type="button"
+                  aria-pressed={artifactFilter === choice.id}
+                  onClick={() => onArtifactFilterChange(choice.id)}
+                  className={cn(
+                    "rounded-sm px-2 py-0.5 text-xs font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    artifactFilter === choice.id
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {choice.label}
+                </button>
+              ))}
+          </div>
+        )}
       </div>
 
       {/* Tree list */}
@@ -848,6 +695,7 @@ export function FileTreeSidebar({
         ref={treeRef}
         role="tree"
         aria-label="Files"
+        tabIndex={-1}
         onKeyDown={handleTreeKeyDown}
         onDragOver={(e) => {
           e.preventDefault();
@@ -861,7 +709,7 @@ export function FileTreeSidebar({
           if (e.target === e.currentTarget) onSelectFolder("");
         }}
         className={cn(
-          "ors-scroll min-h-0 flex-1 overflow-y-auto py-1 focus-visible:outline-none",
+          "ors-scroll min-h-0 flex-1 overflow-y-auto py-1 focus:outline-none",
           dragOverPath === "__root__" && "bg-primary/5"
         )}
       >
@@ -882,9 +730,9 @@ export function FileTreeSidebar({
           </div>
         ) : nodes.length === 0 ? (
           <div className="px-4 py-8 text-center text-xs text-muted-foreground">
-            {searchQuery
-              ? `No files match "${searchQuery}".`
-              : "Workspace is empty. Create a file or drop one here to upload."}
+            {searchQuery.trim() || artifactFilter !== "all"
+              ? "No files match."
+              : "No files yet. Drop some here."}
           </div>
         ) : (
           nodes.map((node) => renderNode(node))
