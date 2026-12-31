@@ -183,6 +183,23 @@
   --radius-md: var(--radius);
   --radius-lg: calc(var(--radius) + 2px);
 
+  /*
+   * Text scale: 13, 15, 16, 17, 20 and 26px. Nothing on screen is smaller than text-xs.
+   * Use these names instead of one-off sizes such as text-[11px].
+   */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.375rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.0625rem;
+  --text-lg--line-height: 1.5rem;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.625rem;
+  --text-2xl--line-height: 2rem;
+
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
@@ -249,14 +266,14 @@
 
 .ors-markdown {
   color: var(--foreground);
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
   line-height: 1.65;
   max-width: 100%;
   width: 100%;
 }
 
 .ors-markdown h1 {
-  font-size: 1.5rem;
+  font-size: var(--text-2xl);
   font-weight: 650;
   letter-spacing: -0.02em;
   line-height: 1.25;
@@ -266,7 +283,7 @@
 }
 
 .ors-markdown h2 {
-  font-size: 1.175rem;
+  font-size: var(--text-xl);
   font-weight: 625;
   letter-spacing: -0.015em;
   line-height: 1.3;
@@ -274,7 +291,7 @@
 }
 
 .ors-markdown h3 {
-  font-size: 1rem;
+  font-size: var(--text-lg);
   font-weight: 600;
   margin: 1.25rem 0 0.5rem;
 }
@@ -282,7 +299,7 @@
 .ors-markdown h4,
 .ors-markdown h5,
 .ors-markdown h6 {
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
   font-weight: 600;
   margin: 1rem 0 0.4rem;
 }
@@ -332,7 +349,7 @@
 
 .ors-markdown code {
   font-family: var(--font-mono);
-  font-size: 0.8125em;
+  font-size: 0.875em;
   background-color: var(--muted);
   border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
   border-radius: 0.25rem;
@@ -346,7 +363,7 @@
   border: 1px solid var(--border);
   border-radius: 0.5rem;
   overflow-x: auto;
-  font-size: 0.8rem;
+  font-size: var(--text-xs);
   line-height: 1.55;
 }
 
@@ -379,7 +396,7 @@
 .ors-markdown table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.8125rem;
+  font-size: var(--text-xs);
 }
 
 .ors-markdown th,
@@ -428,7 +445,7 @@
 .ors-markdown .ors-mermaid-fallback {
   margin: 0;
   text-align: left;
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
 }
 
 .ors-markdown .ors-mermaid-error {
@@ -438,7 +455,7 @@
   color: var(--warning);
   padding: 0.5rem 0.75rem;
   margin-bottom: 0.5rem;
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   text-align: left;
 }
 
@@ -459,7 +476,7 @@
 
 .ors-markdown .ors-md-figure figcaption {
   margin-top: 0.35rem;
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   color: var(--muted-foreground);
 }
 
@@ -472,7 +489,7 @@
 }
 
 .ors-markdown .ors-callout-title {
-  font-size: 0.72rem;
+  font-size: var(--text-xs);
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
