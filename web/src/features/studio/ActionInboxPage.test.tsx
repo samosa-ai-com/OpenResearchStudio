@@ -305,6 +305,16 @@ describe("ActionInboxPage", () => {
     await heading("Download PhysioNet Gait Data");
   });
 
+  it("opens for one project when a link asks for it", async () => {
+    serveInbox();
+    renderInbox("/inbox?project=study-b");
+    await heading("Nothing is waiting in this project");
+    expect(screen.getByLabelText("Filter by project")).toHaveValue("study-b");
+    fireEvent.click(screen.getByRole("button", { name: "Show all projects" }));
+    await heading("Download PhysioNet Gait Data");
+    expect(screen.getByTestId("address")).toHaveTextContent(/^\/inbox$/);
+  });
+
   it("goes back to the row it came from", async () => {
     serveInbox();
     renderInbox("/inbox?id=req-dec");

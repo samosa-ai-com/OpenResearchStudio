@@ -86,7 +86,7 @@ export default function ActionInboxPage() {
   const urlId = searchParams.get("id");
   const urlTab = searchParams.get("tab");
   const kind = INBOX_KINDS.find((k) => k === urlTab) ?? null;
-  const [projectFilter, setProjectFilter] = useState("");
+  const projectFilter = searchParams.get("project") ?? "";
 
   const projectsQ = useQuery({
     queryKey: ["studio", "projects"],
@@ -146,7 +146,7 @@ export default function ActionInboxPage() {
     urlTab === "resolved" ||
     (urlId !== null && !opened.has(urlId) && resolvedRequests.some((r) => r.id === urlId));
 
-  const addressFor = (changes: { id?: string | null; tab?: string | null }) => {
+  const addressFor = (changes: Partial<Record<"id" | "tab" | "project", string | null>>) => {
     const next = new URLSearchParams(searchParams);
     for (const [key, value] of Object.entries(changes)) {
       if (value) next.set(key, value);
@@ -264,8 +264,7 @@ export default function ActionInboxPage() {
           aria-label="Filter by project"
           value={projectFilter}
           onChange={(e) => {
-            setProjectFilter(e.target.value);
-            if (urlId) setSearchParams(addressFor({ id: null }), { replace: true });
+            setSearchParams(addressFor({ project: e.target.value, id: null }), { replace: true });
           }}
           className={selectClass}
         >
@@ -307,7 +306,7 @@ export default function ActionInboxPage() {
       ) : items.length === 0 && !urlId && projectFilter ? (
         <div className="flex flex-col items-center gap-3 py-16 text-center">
           <h2 className="text-base font-semibold">Nothing is waiting in this project</h2>
-          <Button variant="outline" size="sm" onClick={() => setProjectFilter("")}>
+          <Button variant="outline" size="sm" onClick={() => setSearchParams(addressFor({ project: null }), { replace: true })}>
             Show all projects
           </Button>
         </div>
