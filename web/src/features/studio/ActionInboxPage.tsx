@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowLeft, CheckCircle2 } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { InfoTooltip } from "@/components/ui/InfoTooltip";
+import { LoadError } from "@/components/ui/listParts";
 import { Skeleton } from "@/components/ui/skeleton";
 import { factLinkClass, Status, Tag } from "@/components/ui/status";
 import { cn } from "@/lib/utils";
@@ -17,34 +17,34 @@ import {
 } from "./inbox/items";
 import { ResolvedList } from "./inbox/ResolvedList";
 import type { InboxResponse } from "./inbox/types";
+import { selectClass } from "./pipeline/Field";
 import { studioApi, type ProjectSummary } from "./studioApi";
 import { formatRelativeTime } from "./useLiveStudioStatus";
 
 const KIND_LABELS: Record<InboxKind, string> = {
   requests: "Requests",
   gates: "Gates",
-  pivots: "Pivots",
-  tasks: "My Tasks",
-  media: "PDFs & Templates",
-  alerts: "Alerts",
+  pivots: "Changes to the study",
+  tasks: "Your tasks",
+  media: "PDFs and templates",
+  alerts: "Warnings",
 };
 
 const NO_ITEMS: InboxItem[] = [];
-
-const selectClass =
-  "h-9 min-w-0 max-w-full rounded-md border border-input bg-card px-3 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 function ItemRow({
   item,
   current,
   to,
   replace,
+  hideProject,
   onOpen,
 }: {
   item: InboxItem;
   current: boolean;
   to: string;
   replace: boolean;
+  hideProject: boolean;
   onOpen: () => void;
 }) {
   const { Icon } = item;
@@ -71,9 +71,12 @@ function ItemRow({
           <span className="line-clamp-2 break-words text-sm font-medium text-foreground">
             {item.title}
           </span>
-          <span className="block truncate text-xs text-muted-foreground">
-            {item.project ? `${item.label} · ${item.project.name}` : item.label}
-          </span>
+          <span className="sr-only">{item.label}</span>
+          {!hideProject && item.project && (
+            <span className="block truncate text-xs text-muted-foreground">
+              {item.project.name}
+            </span>
+          )}
         </span>
       </Link>
     </li>
@@ -188,6 +191,11 @@ export default function ActionInboxPage() {
   const itemOpen = urlId !== null && !showResolved;
   const openCount = counts?.all ?? 0;
   const resolvedCount = resolvedRequests.length + dismissedAlerts.length;
+  const filtersHelp = items.length > 6 || kind !== null || projectFilter !== "";
+  const showKindFilter = !showResolved && filtersHelp;
+  const showProjectFilter = showResolved
+    ? resolvedCount > 6 || projectFilter !== ""
+    : filtersHelp;
   const groups = [
     { title: "Holding up work", items: listed.filter((item) => item.blocking) },
     { title: "When you have time", items: listed.filter((item) => !item.blocking) },
@@ -196,30 +204,23 @@ export default function ActionInboxPage() {
   return (
     <div ref={pageRef} className="space-y-5">
       <div className="space-y-1">
-        <div className="flex items-center gap-2">
-          <h1
-            data-focus="page"
-            tabIndex={-1}
-            className="text-2xl font-semibold tracking-tight focus:outline-none"
-          >
-            Inbox
-          </h1>
-          <InfoTooltip
-            title="Human-in-the-Loop Handoff Queue"
-            content="Whenever an agent hits anti-bot/CAPTCHA downloads, credentialed portals, paywalled papers, missing API keys, or research decisions, it pauses and sends the request here. Fulfill it in 1 click here or reply directly in chat."
-          />
-        </div>
+        <h1
+          data-focus="page"
+          tabIndex={-1}
+          className="text-2xl font-semibold tracking-tight focus:outline-none"
+        >
+          Inbox
+        </h1>
         <p className={cn("max-w-4xl text-sm text-muted-foreground", itemOpen && "max-lg:hidden")}>
-          Everything waiting on your input, upload, login-gated download, approval gate, or secret
-          across all projects.
+          What your agents need from you before they can go on.
         </p>
       </div>
 
       <div className={cn("flex flex-wrap items-center gap-2", itemOpen && "max-lg:hidden")}>
         <div className="flex items-center gap-1 rounded-lg border border-border bg-muted p-0.5 text-xs">
           {[
-            { label: `Open (${openCount})`, pressed: !showResolved, tab: null },
-            { label: `Resolved (${resolvedCount})`, pressed: showResolved, tab: "resolved" },
+            { label: `Waiting (${openCount})`, pressed: !showResolved, tab: null },
+            { label: `Done (${resolvedCount})`, pressed: showResolved, tab: "resolved" },
           ].map((view) => (
             <button
               key={view.label}
@@ -240,7 +241,7 @@ export default function ActionInboxPage() {
           ))}
         </div>
 
-        {!showResolved && (
+        {showKindFilter && (
           <select
             aria-label="Filter by kind"
             value={kind ?? ""}
@@ -249,10 +250,10 @@ export default function ActionInboxPage() {
                 replace: true,
               })
             }
-            className={selectClass}
+            className={cn(selectClass, "w-auto min-w-0 max-w-full")}
           >
             <option value="">All kinds</option>
-            {INBOX_KINDS.map((k) => (
+            {INBOX_KINDS.filter((k) => k === kind || (counts?.[k] ?? 0) > 0).map((k) => (
               <option key={k} value={k}>
                 {KIND_LABELS[k]} ({counts?.[k] ?? 0})
               </option>
@@ -260,32 +261,30 @@ export default function ActionInboxPage() {
           </select>
         )}
 
-        <select
-          aria-label="Filter by project"
-          value={projectFilter}
-          onChange={(e) => {
-            setSearchParams(addressFor({ project: e.target.value, id: null }), { replace: true });
-          }}
-          className={selectClass}
-        >
-          <option value="">All projects</option>
-          {(projectsQ.data?.projects ?? []).map((p) => (
-            <option key={p.id} value={p.slug}>
-              {p.name}
-            </option>
-          ))}
-        </select>
+        {showProjectFilter && (
+          <select
+            aria-label="Filter by project"
+            value={projectFilter}
+            onChange={(e) => {
+              setSearchParams(addressFor({ project: e.target.value, id: null }), {
+                replace: true,
+              });
+            }}
+            className={cn(selectClass, "w-auto min-w-0 max-w-full")}
+          >
+            <option value="">All projects</option>
+            {(projectsQ.data?.projects ?? []).map((p) => (
+              <option key={p.id} value={p.slug}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
 
       {!data ? (
         inboxQ.isError ? (
-          <div className="flex flex-col items-center gap-2 py-12 text-center">
-            <AlertTriangle className="h-6 w-6 text-danger" aria-hidden="true" />
-            <p className="text-sm font-medium">Failed to load the inbox</p>
-            <Button variant="outline" size="sm" onClick={() => void inboxQ.refetch()}>
-              Retry
-            </Button>
-          </div>
+          <LoadError what="the inbox" error={inboxQ.error} onRetry={() => void inboxQ.refetch()} />
         ) : (
           <div className="grid gap-6 lg:grid-cols-[20rem_minmax(0,1fr)]">
             <Skeleton className="h-64 w-full rounded-lg" />
@@ -306,18 +305,17 @@ export default function ActionInboxPage() {
       ) : items.length === 0 && !urlId && projectFilter ? (
         <div className="flex flex-col items-center gap-3 py-16 text-center">
           <h2 className="text-base font-semibold">Nothing is waiting in this project</h2>
-          <Button variant="outline" size="sm" onClick={() => setSearchParams(addressFor({ project: null }), { replace: true })}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setSearchParams(addressFor({ project: null }), { replace: true })}
+          >
             Show all projects
           </Button>
         </div>
       ) : items.length === 0 && !urlId ? (
         <div className="flex flex-col items-center justify-center py-16 text-center">
-          <CheckCircle2 className="mb-2 h-8 w-8 text-success" aria-hidden="true" />
-          <h2 className="text-base font-semibold">Inbox clear — nothing waiting on you</h2>
-          <p className="mt-1 max-w-md text-sm text-muted-foreground">
-            When an agent encounters anti-bot/CAPTCHA downloads, paywalled full text, missing API
-            keys, study pivots, approval gates, or blocking tasks, they appear here.
-          </p>
+          <h2 className="text-base font-semibold">Nothing is waiting for you</h2>
         </div>
       ) : (
         <div className="grid grid-cols-1 border-t border-border lg:grid-cols-[20rem_minmax(0,1fr)]">
@@ -349,6 +347,7 @@ export default function ActionInboxPage() {
                       current={item.id === selectedId}
                       to={linkTo({ id: item.id })}
                       replace={urlId !== null}
+                      hideProject={projectFilter !== ""}
                       onOpen={() => {
                         focusNext.current = { on: "item", id: item.id };
                       }}
@@ -412,7 +411,6 @@ export default function ActionInboxPage() {
                         </Link>
                       </Tag>
                     )}
-                    {item.askedBy && <Tag>by {item.askedBy}</Tag>}
                     {item.createdAt && <Tag>{formatRelativeTime(item.createdAt)}</Tag>}
                   </div>
                   <ItemDetail

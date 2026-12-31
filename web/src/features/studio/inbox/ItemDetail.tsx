@@ -1,13 +1,16 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
-import { CheckCircle2, ExternalLink } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/buttonVariants";
+import { Fold } from "@/components/ui/Fold";
 import { factLinkClass } from "@/components/ui/status";
 import { pushToast } from "@/components/ui/toast";
 import { describePhaseDrift, humanizeStage, plural, TASK_STATUS_LABELS } from "@/lib/labels";
+import { cn } from "@/lib/utils";
 import { studioApi } from "../studioApi";
+import { selectClass } from "../pipeline/Field";
 import { projectPath, type InboxSource } from "./items";
 import { PivotDetail } from "./PivotDetail";
 import { RequestDetail } from "./RequestDetail";
@@ -48,7 +51,7 @@ function AcknowledgeButton({
   const ackM = useMutation({
     mutationFn: () => studioApi.post("/alerts/acknowledge", alert),
     onSuccess: () => {
-      pushToast("Alert acknowledged and cleared");
+      pushToast("Warning hidden. You find it under Done.");
       onDone();
     },
     onError: (e: Error) => pushToast(e.message, "destructive"),
@@ -72,7 +75,7 @@ function ResolveThreadButton({ commentId, onDone }: { commentId: string; onDone:
     mutationFn: () =>
       studioApi.patch(`/comments/${encodeURIComponent(commentId)}`, { status: "resolved" }),
     onSuccess: () => {
-      pushToast("Comment thread resolved");
+      pushToast("Comment resolved");
       onDone();
     },
     onError: (e: Error) => pushToast(e.message, "destructive"),
@@ -85,7 +88,7 @@ function ResolveThreadButton({ commentId, onDone }: { commentId: string; onDone:
       disabled={resolveM.isPending}
       onClick={() => resolveM.mutate()}
     >
-      Resolve Thread
+      Mark as resolved
     </Button>
   );
 }
@@ -94,7 +97,7 @@ function TaskDetail({ task, onDone, onChanged }: { task: TaskInboxItem } & Callb
   const statusM = useMutation({
     mutationFn: (status: string) => studioApi.patch(`/tasks/${task.id}`, { status }),
     onSuccess: (_d, status) => {
-      pushToast("Task status updated");
+      pushToast("Task updated");
       // An agent's own task is only here while it is blocked.
       const yours = task.owner === "human" || task.owner === "joint";
       if (status === "done" || (!yours && status !== "blocked")) onDone();
@@ -113,15 +116,14 @@ function TaskDetail({ task, onDone, onChanged }: { task: TaskInboxItem } & Callb
           disabled={statusM.isPending}
           onClick={() => statusM.mutate("done")}
         >
-          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-          Mark done
+          Mark as done
         </Button>
         <select
           aria-label={`Status for ${task.title}`}
           value={task.status}
           disabled={statusM.isPending}
           onChange={(e) => statusM.mutate(e.target.value)}
-          className="h-8 rounded-md border border-input bg-background px-2 text-xs disabled:opacity-60"
+          className={cn(selectClass, "w-auto disabled:opacity-60")}
         >
           {Object.entries(TASK_STATUS_LABELS).map(([value, label]) => (
             <option key={value} value={value}>
@@ -131,6 +133,38 @@ function TaskDetail({ task, onDone, onChanged }: { task: TaskInboxItem } & Callb
         </select>
       </Actions>
     </Body>
+  );
+}
+
+type Paper = Extract<InboxSource, { type: "papers" }>["papers"][number];
+
+function PaperRow({ paper }: { paper: Paper }) {
+  return (
+    <li className="flex items-start justify-between gap-4 py-2.5">
+      <span className="min-w-0 break-words">{paper.title}</span>
+      {paper.publisher_url && (
+        <a
+          href={paper.publisher_url}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Publisher page for ${paper.title}`}
+          className={`${factLinkClass} shrink-0 gap-1`}
+        >
+          Publisher
+          <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+        </a>
+      )}
+    </li>
+  );
+}
+
+function PaperList({ papers }: { papers: Paper[] }) {
+  return (
+    <ul className="divide-y divide-border border-y border-border">
+      {papers.map((paper) => (
+        <PaperRow key={paper.id} paper={paper} />
+      ))}
+    </ul>
   );
 }
 
@@ -156,41 +190,36 @@ export function ItemDetail({ source, onDone, onChanged }: { source: InboxSource 
               to={`${projectPath(gate.project_slug, "pipeline")}?gate=${encodeURIComponent(gate.gate_key)}`}
               className={primaryLink}
             >
-              Open Gate Review
+              Review the gate
             </Link>
           </Actions>
         </Body>
       );
     }
 
-    case "papers":
+    case "papers": {
+      const first = source.papers.slice(0, 5);
+      const rest = source.papers.slice(5);
       return (
         <Body>
-          <p>Get each PDF from its publisher, then add it to the project&apos;s literature.</p>
-          <ul className="divide-y divide-border border-y border-border">
-            {source.papers.map((paper) => (
-              <li key={paper.id} className="flex items-start justify-between gap-4 py-2.5">
-                <span className="min-w-0 break-words">{paper.title}</span>
-                {paper.publisher_url && (
-                  <a
-                    href={paper.publisher_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={`Publisher page for ${paper.title}`}
-                    className={`${factLinkClass} shrink-0 gap-1`}
-                  >
-                    Publisher
-                    <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                  </a>
-                )}
-              </li>
-            ))}
-          </ul>
-          <Link to={projectPath(source.papers[0].project_slug, "literature")} className={primaryLink}>
-            Add PDFs in Literature
-          </Link>
+          <p>Get each PDF from its publisher, then add it to the project.</p>
+          <PaperList papers={first} />
+          {rest.length > 0 && (
+            <Fold title={plural(rest.length, "more paper")}>
+              <PaperList papers={rest} />
+            </Fold>
+          )}
+          <div>
+            <Link
+              to={projectPath(source.papers[0].project_slug, "literature")}
+              className={primaryLink}
+            >
+              Add the PDFs
+            </Link>
+          </div>
         </Body>
       );
+    }
 
     case "template": {
       const { template } = source;
@@ -199,7 +228,7 @@ export function ItemDetail({ source, onDone, onChanged }: { source: InboxSource 
           <p>The submission needs this journal&apos;s template.</p>
           <Actions>
             <Link to={projectPath(template.project_slug, "submission")} className={primaryLink}>
-              Open Submission
+              Add the template
             </Link>
             {template.official_url && (
               <a
@@ -208,7 +237,7 @@ export function ItemDetail({ source, onDone, onChanged }: { source: InboxSource 
                 rel="noopener noreferrer"
                 className={buttonVariants({ variant: "outline", size: "sm" })}
               >
-                Official template page
+                Journal&apos;s template page
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
               </a>
             )}
@@ -219,18 +248,19 @@ export function ItemDetail({ source, onDone, onChanged }: { source: InboxSource 
 
     case "phi": {
       const { dataset } = source;
+      const count = dataset.unreviewed_high_phi_count;
       return (
         <Body>
-          <p>{plural(dataset.unreviewed_high_phi_count, "unreviewed high-PHI finding")}.</p>
-          <p className="text-muted-foreground">
-            Confirm or redact findings in Data to clear this safety alert.
+          <p>
+            {plural(count, "finding")} may show patient data and nobody has checked{" "}
+            {count === 1 ? "it" : "them"} yet.
           </p>
           <Actions>
             <Link
               to={dataset.project_slug ? projectPath(dataset.project_slug, "data") : "/data"}
               className={primaryLink}
             >
-              Review PHI Findings
+              Check the findings
             </Link>
           </Actions>
         </Body>
@@ -243,12 +273,15 @@ export function ItemDetail({ source, onDone, onChanged }: { source: InboxSource 
       return (
         <Body>
           <p className="text-muted-foreground">
-            On <span className="break-words font-mono text-xs text-foreground">{comment.artifact_path}</span>
+            On{" "}
+            <span className="break-words font-mono text-xs text-foreground">
+              {comment.artifact_path}
+            </span>
             {comment.author_role && <> by {comment.author_role}</>}
           </p>
           <Actions>
             <Link to={file} className={primaryLink}>
-              Open File
+              Open the file
             </Link>
             <ResolveThreadButton commentId={comment.id} onDone={onDone} />
             <AcknowledgeButton
@@ -259,7 +292,7 @@ export function ItemDetail({ source, onDone, onChanged }: { source: InboxSource 
               }}
               onDone={onDone}
             >
-              Dismiss Alert
+              Hide this warning
             </AcknowledgeButton>
           </Actions>
         </Body>
@@ -282,7 +315,7 @@ export function ItemDetail({ source, onDone, onChanged }: { source: InboxSource 
           )}
           <Actions>
             <Link to={projectPath(batch.project_slug, "data")} className={primaryLink}>
-              Inspect in Data
+              Look at the data
             </Link>
             <AcknowledgeButton
               alert={{
@@ -292,7 +325,7 @@ export function ItemDetail({ source, onDone, onChanged }: { source: InboxSource 
               }}
               onDone={onDone}
             >
-              Acknowledge
+              Hide this warning
             </AcknowledgeButton>
           </Actions>
         </Body>
@@ -306,7 +339,7 @@ export function ItemDetail({ source, onDone, onChanged }: { source: InboxSource 
           <p className="break-words">{describePhaseDrift(drift)}</p>
           <Actions>
             <Link to={projectPath(drift.project_slug, "pipeline")} className={primaryLink}>
-              Open project overview
+              Open the project
             </Link>
             <AcknowledgeButton
               testId={`ack-drift-${drift.project_slug}`}
@@ -317,7 +350,7 @@ export function ItemDetail({ source, onDone, onChanged }: { source: InboxSource 
               }}
               onDone={onDone}
             >
-              Acknowledge
+              Hide this warning
             </AcknowledgeButton>
           </Actions>
         </Body>

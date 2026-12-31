@@ -55,6 +55,23 @@ export const TASK_STATUS_LABELS: Record<string, string> = {
   done: "Done",
 };
 
+export const PRIVACY_TIER_LABELS: Record<string, string> = {
+  public: "Public",
+  deidentified: "De-identified",
+  "restricted-phi": "Patient data",
+};
+
+/** How much a change to the study affects it, in plain words. */
+export function describePivotImpact(impactClass: string): {
+  tone: "warning" | "neutral";
+  text: string;
+} {
+  if (impactClass === "Class A") return { tone: "warning", text: "Large change" };
+  if (impactClass === "Class B") return { tone: "warning", text: "Medium change" };
+  if (impactClass === "Class C") return { tone: "neutral", text: "Small change" };
+  return { tone: "warning", text: impactClass };
+}
+
 export function humanizeStage(stage: string | null | undefined): string {
   if (!stage) return "Unknown";
   return STAGE_LABELS[stage] ?? stage.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());

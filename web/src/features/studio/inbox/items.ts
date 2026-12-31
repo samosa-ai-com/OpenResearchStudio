@@ -13,7 +13,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { StatusTone } from "@/components/ui/status";
-import { humanizeGate, humanizeGateStatus, plural } from "@/lib/labels";
+import { describePivotImpact, humanizeGate, humanizeGateStatus, plural } from "@/lib/labels";
 import type { InboxResponse } from "./types";
 
 /** The values of ?tab= that narrow the list. Other pages link to them. */
@@ -56,16 +56,20 @@ export interface InboxItem {
 }
 
 const REQUEST_KINDS: Record<string, { label: string; Icon: LucideIcon; projectPage: string }> = {
-  dataset_download: { label: "Dataset Download", Icon: Database, projectPage: "data" },
-  paper_or_pdf: { label: "Paper / PDF", Icon: FileText, projectPage: "literature" },
-  file_upload: { label: "File Upload", Icon: FileUp, projectPage: "files" },
-  credential_or_secret: { label: "API Key / Secret", Icon: KeyRound, projectPage: "files" },
-  decision_or_input: { label: "Decision / Input", Icon: MessageSquare, projectPage: "files" },
-  manual_action: { label: "Manual Action", Icon: Wrench, projectPage: "files" },
-  gate_autonomy_grant: { label: "Autonomy Grant Request", Icon: Sparkles, projectPage: "pipeline" },
+  dataset_download: { label: "Data to download", Icon: Database, projectPage: "data" },
+  paper_or_pdf: { label: "PDF needed", Icon: FileText, projectPage: "literature" },
+  file_upload: { label: "File needed", Icon: FileUp, projectPage: "files" },
+  credential_or_secret: { label: "Key or password", Icon: KeyRound, projectPage: "files" },
+  decision_or_input: { label: "Question", Icon: MessageSquare, projectPage: "files" },
+  manual_action: { label: "Something to do", Icon: Wrench, projectPage: "files" },
+  gate_autonomy_grant: { label: "Permission to pass gates", Icon: Sparkles, projectPage: "pipeline" },
 };
 
-const TASK_LABELS: Record<string, string> = { human: "Human Task", joint: "Joint Task" };
+const TASK_LABELS: Record<string, string> = {
+  human: "Your task",
+  joint: "Shared task",
+};
+const AGENT_TASK_LABEL = "Agent's task";
 
 export function projectPath(slug: string, page: string) {
   return `/projects/${encodeURIComponent(slug)}/${page}`;
@@ -98,7 +102,7 @@ export function buildInboxItems(data: InboxResponse): InboxItem[] {
       Icon: kind.Icon,
       status:
         request.priority === "blocking"
-          ? { tone: "danger", text: "Blocking" }
+          ? { tone: "danger", text: "Holding up work" }
           : request.priority === "high"
             ? { tone: "warning", text: "High priority" }
             : undefined,
@@ -118,7 +122,7 @@ export function buildInboxItems(data: InboxResponse): InboxItem[] {
       blocking: status === "pending",
       count: 1,
       title: humanizeGate(gate.gate_key),
-      label: "Approval Gate",
+      label: "Gate",
       Icon: ShieldCheck,
       status: { tone: "warning", text: humanizeGateStatus(status) },
       project: projectLink(gate, "pipeline"),
@@ -133,7 +137,7 @@ export function buildInboxItems(data: InboxResponse): InboxItem[] {
       blocking: true,
       count: 1,
       title: dataset.name,
-      label: "PHI Findings",
+      label: "Possible patient data",
       Icon: AlertTriangle,
       status: { tone: "danger", text: "Not reviewed" },
       project: projectLink(dataset, "data"),
@@ -149,7 +153,7 @@ export function buildInboxItems(data: InboxResponse): InboxItem[] {
       blocking: blocked,
       count: 1,
       title: task.title,
-      label: TASK_LABELS[task.owner] ?? "Agent Task",
+      label: TASK_LABELS[task.owner] ?? AGENT_TASK_LABEL,
       Icon: ListChecks,
       status: blocked ? { tone: "danger", text: "Blocked" } : undefined,
       project: projectLink(task, "pipeline"),
@@ -180,9 +184,9 @@ export function buildInboxItems(data: InboxResponse): InboxItem[] {
       blocking: false,
       count: 1,
       title: pivot.title,
-      label: "Study Pivot",
+      label: "Change to the study",
       Icon: GitBranch,
-      status: { tone: "warning", text: capitalize(pivot.impact_class) },
+      status: describePivotImpact(pivot.impact_class),
       project: projectLink(pivot, "pipeline"),
       createdAt: pivot.created_at,
       source: { type: "pivot", pivot },
@@ -195,8 +199,8 @@ export function buildInboxItems(data: InboxResponse): InboxItem[] {
       kind: "alerts",
       blocking: false,
       count: 1,
-      title: "Files are ahead of the recorded phase",
-      label: "Phase Drift",
+      title: "The files are further along than the project",
+      label: "Out of step",
       Icon: AlertTriangle,
       project: projectLink(drift, "pipeline"),
       source: { type: "drift", drift },
@@ -210,7 +214,7 @@ export function buildInboxItems(data: InboxResponse): InboxItem[] {
       blocking: false,
       count: 1,
       title: `${batch.batch_label}: ${plural(batch.anomalies.length, "anomaly", "anomalies")}`,
-      label: "Collection Batch",
+      label: "Collected data",
       Icon: AlertTriangle,
       project: projectLink(batch, "data"),
       source: { type: "batch", batch },
@@ -231,7 +235,7 @@ export function buildInboxItems(data: InboxResponse): InboxItem[] {
       blocking: false,
       count: papers.length,
       title: papers.length === 1 ? papers[0].title : `${papers.length} paywalled papers need a PDF`,
-      label: papers.length === 1 ? "Paywalled Paper" : "Paywalled Papers",
+      label: papers.length === 1 ? "Paywalled paper" : "Paywalled papers",
       Icon: FileText,
       project: projectLink(papers[0], "literature"),
       source: { type: "papers", papers },
@@ -245,7 +249,7 @@ export function buildInboxItems(data: InboxResponse): InboxItem[] {
       blocking: false,
       count: 1,
       title: template.journal_name,
-      label: "Journal Template",
+      label: "Journal template",
       Icon: FileText,
       project: projectLink(template, "submission"),
       source: { type: "template", template },
