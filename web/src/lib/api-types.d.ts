@@ -2030,6 +2030,12 @@ export interface components {
              * @default 0
              */
             allowed_server_count: number;
+            /**
+             * Clearance Tier
+             * @default cloud
+             * @enum {string}
+             */
+            clearance_tier: "cloud" | "zdr" | "local-only" | "hipaa-baa-verified";
             /** Created At */
             created_at: string;
             /** Display Name */

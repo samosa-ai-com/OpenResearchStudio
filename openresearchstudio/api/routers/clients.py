@@ -283,6 +283,7 @@ async def _to_machine_dto(
         display_name=machine.display_name,
         os_hint=machine.os_hint,
         allowed_cidrs=_safe_json_loads(machine.allowed_cidrs_json, None),
+        clearance_tier=machine.clearance_tier,
         enabled=machine.enabled,
         last_seen_at=machine.last_seen_at,
         created_at=machine.created_at,
