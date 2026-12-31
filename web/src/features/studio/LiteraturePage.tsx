@@ -617,7 +617,7 @@ export default function LiteraturePage() {
               </div>
             </div>
 
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               {/* Purpose stacked bar */}
               <div className="space-y-2">
                 <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
@@ -742,7 +742,7 @@ export default function LiteraturePage() {
       )}
 
       {/* Linked Papers & Paywall Queue */}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 space-y-0 pb-4">
             <div className="flex items-center gap-2">

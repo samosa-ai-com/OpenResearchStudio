@@ -105,8 +105,8 @@ export function CsvQuickChart({
   }
 
   const width = 680;
-  const height = 260;
-  const pad = { top: 20, right: 20, bottom: 52, left: 54 };
+  const height = 276;
+  const pad = { top: 20, right: 20, bottom: 68, left: 54 };
   const plotW = width - pad.left - pad.right;
   const plotH = height - pad.top - pad.bottom;
   const minVal = Math.min(0, stats.min);
@@ -247,11 +247,11 @@ export function CsvQuickChart({
                 />
                 <text
                   x={pad.left - 8}
-                  y={yy + 3.5}
+                  y={yy + 4.5}
                   textAnchor="end"
-                  fontSize="10"
+                  fontSize="13"
                   fill="currentColor"
-                  fillOpacity={0.6}
+                  fillOpacity={0.75}
                 >
                   {fmtNum(t)}
                 </text>
@@ -321,9 +321,9 @@ export function CsvQuickChart({
                 x={pad.left + stepX * i + stepX / 2}
                 y={height - pad.bottom + 16}
                 textAnchor="end"
-                fontSize="9.5"
+                fontSize="13"
                 fill="currentColor"
-                fillOpacity={0.65}
+                fillOpacity={0.75}
                 transform={`rotate(-28 ${pad.left + stepX * i + stepX / 2} ${height - pad.bottom + 16})`}
               >
                 {pt.label}
@@ -494,7 +494,7 @@ export function JsonQuickVisualizer({
         </div>
 
         {checks.length > 0 && (
-          <div className="grid gap-2.5 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             {checks.map((c, idx) => {
               const rec: Record<string, unknown> = isPlainRecord(c) ? c : { value: c };
               const status = String(rec.status ?? (rec.passed === true ? "pass" : rec.passed === false ? "fail" : "")).toLowerCase();
