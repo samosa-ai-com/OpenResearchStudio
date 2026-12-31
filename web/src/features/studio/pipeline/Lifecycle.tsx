@@ -45,8 +45,9 @@ export function Lifecycle({
 }) {
   const progress = stageProgress(phase, drift);
   return (
-    <section aria-label="Stages of the study">
-      <div className="space-y-2 lg:hidden">
+    // The whole row needs about 1000px. Next to the menu, narrower windows get the small bar.
+    <section aria-label="Stages of the study" className="@container">
+      <div className="space-y-2 @min-[64rem]:hidden">
         <StageBar phase={phase} drift={drift} />
         <p className="text-xs text-muted-foreground">
           Stage {progress.current + 1} of {LIFECYCLE_STAGES.length}:{" "}
@@ -56,7 +57,7 @@ export function Lifecycle({
         </p>
       </div>
 
-      <ol className="hidden items-center justify-between gap-2 lg:flex">
+      <ol className="hidden items-center justify-between gap-2 @min-[64rem]:flex">
         {LIFECYCLE_STAGES.map(({ label, gateAfter }, idx) => {
           const state = progress.stateOf(idx);
           const status = gateAfter ? (gateStatus.get(gateAfter) ?? "locked") : "";
