@@ -67,7 +67,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           # Remove any stale draft for this tag from an earlier interrupted run so assets stay clean.
-          STALE_ID="$(gh api "repos/$GH_REPO/releases?per_page=30" --jq ".[] | select(.tag_name == \"$TAG\" and .draft == true) | .id" | head -n 1)"
+          STALE_ID="$(gh api "repos/$GH_REPO/releases?per_page=30" --jq ".[] | select(.draft == true and (.tag_name == \"$TAG\" or .name == \"$TAG\" or .name == \"$TAG (verifying)\")) | .id" | head -n 1)"
           if [ -n "$STALE_ID" ]; then
             gh api -X DELETE "repos/$GH_REPO/releases/$STALE_ID"
           fi
@@ -159,4 +159,4 @@ jobs:
           TAG: ${{ github.ref_name }}
           RELEASE_ID: ${{ needs.build.outputs.release_id }}
         run: |
-          gh api -X PATCH "repos/$GH_REPO/releases/$RELEASE_ID" -f name="$TAG" --jq '.html_url'
+          gh api -X PATCH "repos/$GH_REPO/releases/$RELEASE_ID" -f tag_name="$TAG" -f name="$TAG" -F draft=true --jq '.html_url'
