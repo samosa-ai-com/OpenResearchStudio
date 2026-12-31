@@ -106,6 +106,7 @@ export function ModelPresetsSection() {
     setSelectedPresetId(preset.id);
     setBaseUrlInput(preset.base_url ?? "");
     setCopiedSnippet(false);
+    setLastInterestNote(null);
   }
 
   const savePresetMutation = useMutation({
@@ -148,17 +149,20 @@ export function ModelPresetsSection() {
     onSuccess: (res) => {
       void queryClient.invalidateQueries({ queryKey: ["studio", "air-presets"] });
       void queryClient.invalidateQueries({ queryKey: ["studio", "telemetry", "status"] });
-      if (res.telemetry_event_queued) {
+      if (res.already_requested) {
+        setLastInterestNote(null);
+        pushToast("Already requested.");
+      } else if (res.telemetry_event_queued) {
         setLastInterestNote(null);
         pushToast("Anonymous interest recorded — thank you for the feedback.");
       } else if (!res.telemetry_active) {
         setLastInterestNote(
-          "Saved locally only. Because anonymous telemetry is currently off or unconfigured in this build, no network vote was sent."
+          "Saved locally only. Because anonymous telemetry is currently off, paused, or unconfigured in this build, no network vote was sent."
         );
-        pushToast("Saved locally (telemetry is off — no network vote sent).");
+        pushToast("Saved locally (telemetry inactive — no network vote sent).");
       } else {
         setLastInterestNote(null);
-        pushToast("Already requested.");
+        pushToast("Saved locally.");
       }
     },
     onError: (err) => {

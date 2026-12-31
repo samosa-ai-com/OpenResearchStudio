@@ -31,11 +31,14 @@ jobs:
           DOCKER_CONFIG="$(mktemp -d)"
           export DOCKER_CONFIG
           trap 'rm -rf "$DOCKER_CONFIG"' EXIT
-          SECRET_ARGS=""
+          SECRET_ARGS=()
           if [ -n "$ORS_BUILD_TELEMETRY_URL" ] && [ -n "$ORS_BUILD_TELEMETRY_KEY" ]; then
-            SECRET_ARGS="--secret id=telemetry_url,env=ORS_BUILD_TELEMETRY_URL --secret id=telemetry_key,env=ORS_BUILD_TELEMETRY_KEY"
+            SECRET_ARGS=(
+              --secret id=telemetry_url,env=ORS_BUILD_TELEMETRY_URL
+              --secret id=telemetry_key,env=ORS_BUILD_TELEMETRY_KEY
+            )
           fi
-          DOCKER_BUILDKIT=1 docker build $SECRET_ARGS --tag "$IMAGE:${TAG#v}" --tag "$IMAGE:latest" .
+          DOCKER_BUILDKIT=1 docker build "${SECRET_ARGS[@]}" --tag "$IMAGE:${TAG#v}" --tag "$IMAGE:latest" .
           echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           docker push "$IMAGE:${TAG#v}"
           docker push "$IMAGE:latest"

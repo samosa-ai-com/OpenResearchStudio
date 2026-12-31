@@ -874,7 +874,13 @@ async def api_decide_gate(project_ref: str, gate_key: str, body: GateDecisionIn,
         with suppress(Exception):
             from openresearchstudio.telemetry.vocab import normalize_gate_id, normalize_phase
 
-            dec = body.decision if body.decision in {"approved", "rejected", "revision_requested"} else "approved"
+            dec = (
+                "bypassed"
+                if body.decision == "waived"
+                else body.decision
+                if body.decision in {"approved", "rejected", "revision_requested"}
+                else "approved"
+            )
             await tel.record_event("gate_decided", {"decision": dec, "gate_id": normalize_gate_id(gate_key)})
             if advanced_to:
                 await tel.record_event(

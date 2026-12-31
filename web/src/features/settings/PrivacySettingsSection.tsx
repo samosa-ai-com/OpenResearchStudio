@@ -110,18 +110,24 @@ export function PrivacySettingsSection() {
                   ? "outline"
                   : !statusQuery.data.configured_in_build
                     ? "secondary"
-                    : statusQuery.data.telemetry_enabled
-                      ? "healthy"
-                      : "outline"
+                    : !statusQuery.data.telemetry_enabled
+                      ? "outline"
+                      : statusQuery.data.effective_active === false
+                        ? "degraded"
+                        : "healthy"
               }
             >
               {statusQuery.data.env_disabled
                 ? `Disabled by ${statusQuery.data.env_disabled_reason}`
                 : !statusQuery.data.configured_in_build
                   ? "Inactive in source build"
-                  : statusQuery.data.telemetry_enabled
-                    ? "Active"
-                    : "Turned Off"}
+                  : !statusQuery.data.telemetry_enabled
+                    ? "Turned Off"
+                    : statusQuery.data.server_paused
+                      ? "Paused by server"
+                      : statusQuery.data.effective_active === false
+                        ? "Paused"
+                        : "Active"}
             </Badge>
           )}
         </div>
@@ -175,9 +181,13 @@ export function PrivacySettingsSection() {
                     ? `Overridden to OFF by the ${statusQuery.data.env_disabled_reason} environment variable. Zero outbound telemetry requests are made.`
                     : !statusQuery.data.configured_in_build
                       ? "This build has no telemetry endpoint configured, so no events leave your machine regardless of this toggle."
-                      : statusQuery.data.telemetry_enabled
-                        ? "Only closed-vocabulary event counts leave your machine to help fix crashes, improve harness support, and gauge ZDR / HIPAA-BAA endpoint demand."
-                        : "Turned off — unsent queued events have been purged and no further telemetry data is collected or sent."}
+                    : !statusQuery.data.telemetry_enabled
+                      ? "Turned off — unsent queued events have been purged and no further telemetry data is collected or sent."
+                      : statusQuery.data.server_paused
+                        ? "Temporarily paused by the telemetry server. No new events are being queued or sent right now."
+                        : statusQuery.data.effective_active === false
+                          ? "Enabled in preferences, but currently paused (awaiting consent confirmation or token refresh)."
+                          : "Only closed-vocabulary event counts leave your machine to help fix crashes, improve harness support, and gauge ZDR / HIPAA-BAA endpoint demand."}
                 </p>
               </div>
               <input

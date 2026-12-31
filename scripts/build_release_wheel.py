@@ -102,6 +102,11 @@ def main() -> int:
             )
             BUILD_CONFIG_PATH.write_text(injected, encoding="utf-8")
             print("[build] Injected release telemetry build config (values hidden).")
+        elif tel_url or tel_key:
+            print(
+                "[build] WARNING: only one of ORS_BUILD_TELEMETRY_URL / ORS_BUILD_TELEMETRY_KEY is set; leaving telemetry blank.",
+                file=sys.stderr,
+            )
         _run([uv, "build", "--wheel", "--out-dir", str(out_dir)], cwd=ROOT)
     finally:
         if original_build_cfg is not None:

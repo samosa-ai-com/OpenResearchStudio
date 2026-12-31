@@ -7,6 +7,8 @@ Strict privacy and safety guarantees:
   first-run Terms & Privacy dialog with telemetry enabled.
 - Dedicated `httpx.AsyncClient` with short timeouts and zero Studio cookies or auth headers.
 - Every queued event passes strict schema-1 closed-vocabulary validation before touching SQLite.
+- Uses an isolated WAL SQLite connection when `db_path` is provided so background flushes
+  never interleave with active request transactions on the main application connection.
 - All network and runtime errors are swallowed silently and logged at DEBUG so telemetry
   never slows down or breaks the application.
 """
@@ -23,12 +25,14 @@ import time
 import uuid
 from contextlib import suppress
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import aiosqlite
 import httpx
 
 from openresearchstudio.config import EnvConfig
+from openresearchstudio.db.connection import open_connection
 from openresearchstudio.studio.preferences import (
     get_studio_preferences,
     update_studio_preferences,
@@ -63,6 +67,21 @@ def _now_ms() -> int:
     return int(time.time() * 1000)
 
 
+def _clamp_sample_rate(value: Any, *, default: float = 1.0) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return default
+    return max(0.0, min(1.0, float(value)))
+
+
+def _is_server_paused(state: dict[str, Any], *, now_ms: int | None = None) -> bool:
+    """Return True while the server kill-switch pause window is in effect."""
+    current = _now_ms() if now_ms is None else now_ms
+    paused_until = state.get("paused_until_ms")
+    if paused_until is not None:
+        return current < int(paused_until)
+    return not bool(state.get("server_enabled", 1))
+
+
 def app_version_code(version: str) -> int:
     """Convert a semantic version string (e.g. '0.23.0') to a monotonic integer."""
     match = re.match(r"^(\d+)(?:\.(\d+))?(?:\.(\d+))?", version.strip())
@@ -93,12 +112,16 @@ class TelemetryService:
         conn: aiosqlite.Connection | None,
         config: EnvConfig,
         app_version: str,
+        db_path: Path | None = None,
         bind_scope: str = "loopback",
         transport: httpx.AsyncBaseTransport | None = None,
         flush_interval_s: float = FLUSH_INTERVAL_S,
         platform_name: str | None = None,
     ) -> None:
         self._conn = conn
+        self._owns_conn = False
+        self._db_path = db_path
+        self._conn_lock = asyncio.Lock()
         self._config = config
         self._app_version = app_version
         self._app_code = app_version_code(app_version)
@@ -115,6 +138,7 @@ class TelemetryService:
         self._bg_tasks: set[asyncio.Task[None]] = set()
         self._seen_mcp_clients: set[tuple[str, str]] = set()
         self._retry_after_ms: int = 0
+        self._reset_epoch: int = 0
         self._closed = False
 
     @property
@@ -131,6 +155,28 @@ class TelemetryService:
 
     def set_connection(self, conn: aiosqlite.Connection) -> None:
         self._conn = conn
+        self._owns_conn = False
+
+    async def open_dedicated_connection(self, db_path: Path) -> None:
+        """Open an isolated WAL connection so telemetry never touches app request transactions."""
+        async with self._conn_lock:
+            self._db_path = db_path
+            if self._owns_conn and self._conn is not None:
+                with suppress(Exception):
+                    await self._conn.close()
+            self._conn = await open_connection(db_path)
+            self._owns_conn = True
+
+    async def _require_conn(self) -> aiosqlite.Connection | None:
+        if self._conn is not None:
+            return self._conn
+        if self._db_path is None or self._closed:
+            return None
+        async with self._conn_lock:
+            if self._conn is None and not self._closed:
+                self._conn = await open_connection(self._db_path)
+                self._owns_conn = True
+            return self._conn
 
     def set_bind_scope(self, bind_scope: str) -> None:
         self._bind_scope = "lan_tailnet" if bind_scope == "lan_tailnet" else "loopback"
@@ -146,10 +192,12 @@ class TelemetryService:
 
     def _spawn(self, coro: Any) -> None:
         if self._closed:
+            coro.close()
             return
         try:
             task = asyncio.create_task(coro)
         except RuntimeError:
+            coro.close()
             return
         self._bg_tasks.add(task)
         task.add_done_callback(self._bg_tasks.discard)
@@ -163,7 +211,7 @@ class TelemetryService:
         self._task = asyncio.create_task(self._run_loop())
 
     async def close(self) -> None:
-        """Cancel background tasks and close the dedicated HTTP client."""
+        """Cancel background tasks, close the HTTP client, and close owned DB connection."""
         self._closed = True
         if self._task is not None:
             self._task.cancel()
@@ -180,6 +228,12 @@ class TelemetryService:
             with suppress(Exception):
                 await self._client.aclose()
             self._client = None
+        if self._owns_conn and self._conn is not None:
+            conn = self._conn
+            self._conn = None
+            self._owns_conn = False
+            with suppress(Exception):
+                await conn.close()
 
     async def _run_loop(self) -> None:
         try:
@@ -193,15 +247,24 @@ class TelemetryService:
             return
 
     async def _ensure_state_row(self, conn: aiosqlite.Connection) -> dict[str, Any]:
+        """Read singleton row without opening an implicit write transaction when it already exists."""
+        cur = await conn.execute("SELECT * FROM telemetry_state WHERE id = 1")
+        try:
+            row = await cur.fetchone()
+        finally:
+            await cur.close()
+        if row is not None:
+            return dict(row)
+
         now = _utc_now_iso()
         await conn.execute(
             """
-            INSERT INTO telemetry_state (id, server_enabled, sample_rate, updated_at)
+            INSERT OR IGNORE INTO telemetry_state (id, server_enabled, sample_rate, updated_at)
             VALUES (1, 1, 1.0, ?)
-            ON CONFLICT(id) DO NOTHING
             """,
             (now,),
         )
+        await conn.commit()
         cur = await conn.execute("SELECT * FROM telemetry_state WHERE id = 1")
         try:
             row = await cur.fetchone()
@@ -209,7 +272,12 @@ class TelemetryService:
             await cur.close()
         return dict(row) if row else {}
 
-    async def _purge_unsent_queue(self, conn: aiosqlite.Connection, *, keep_consent: bool = False) -> None:
+    async def _purge_unsent_queue(
+        self,
+        conn: aiosqlite.Connection,
+        *,
+        keep_consent: bool = False,
+    ) -> None:
         if keep_consent:
             await conn.execute(
                 "DELETE FROM telemetry_queue WHERE status = 'queued' AND name != 'consent'"
@@ -219,7 +287,6 @@ class TelemetryService:
         await conn.commit()
 
     async def _trim_queue(self, conn: aiosqlite.Connection) -> None:
-        # Cap queued events at MAX_QUEUE_EVENTS (oldest non-consent dropped first).
         cur = await conn.execute(
             "SELECT COUNT(*) FROM telemetry_queue WHERE status = 'queued'"
         )
@@ -243,7 +310,6 @@ class TelemetryService:
                 (excess,),
             )
 
-        # Keep only the latest MAX_SENT_HISTORY sent events for the UI Payload Inspector.
         await conn.execute(
             """
             DELETE FROM telemetry_queue
@@ -292,40 +358,38 @@ class TelemetryService:
 
     async def record_event(self, name: str, props: dict[str, Any] | None = None) -> bool:
         """Queue a closed-vocabulary usage event when collection is actively enabled."""
-        if self._conn is None or self.env_disabled or name == "consent":
+        conn = await self._require_conn()
+        if conn is None or self.env_disabled or name == "consent":
             return False
         try:
-            prefs = await get_studio_preferences(self._conn)
+            prefs = await get_studio_preferences(conn)
             if not prefs.get("telemetry_terms_accepted"):
                 return False
             if not prefs.get("telemetry_enabled"):
                 return False
             if not self.configured_in_build:
                 return False
-            state = await self._ensure_state_row(self._conn)
-            if not state.get("server_enabled"):
-                return False
-            paused_until = state.get("paused_until_ms")
-            if paused_until and _now_ms() < int(paused_until):
+            state = await self._ensure_state_row(conn)
+            if _is_server_paused(state):
                 return False
             if state.get("token_dead_version") == self._app_version:
                 return False
-            raw_sample = state.get("sample_rate")
-            sample = 1.0 if raw_sample is None else float(raw_sample)
+            sample = _clamp_sample_rate(state.get("sample_rate"), default=1.0)
             if sample <= 0.0:
                 return False
             if sample < 1.0 and random.random() >= sample:
                 return False
-            return await self._enqueue(self._conn, name, dict(props or {}))
+            return await self._enqueue(conn, name, dict(props or {}))
         except Exception as exc:
             log.debug("telemetry record_event failed: %s", exc)
             return False
 
     async def record_app_start(self) -> bool:
-        if self._conn is None:
+        conn = await self._require_conn()
+        if conn is None:
             return False
         try:
-            cur = await self._conn.execute("SELECT COUNT(*) FROM projects")
+            cur = await conn.execute("SELECT COUNT(*) FROM projects")
             try:
                 row = await cur.fetchone()
                 has_projects = bool(row and int(row[0]) > 0)
@@ -351,11 +415,13 @@ class TelemetryService:
         key = (client_family, transport)
         if key in self._seen_mcp_clients:
             return False
-        self._seen_mcp_clients.add(key)
-        return await self.record_event(
+        recorded = await self.record_event(
             "mcp_session_active",
             {"client_family": client_family, "transport": transport},
         )
+        if recorded:
+            self._seen_mcp_clients.add(key)
+        return recorded
 
     async def record_consent(
         self,
@@ -366,7 +432,8 @@ class TelemetryService:
         flush_now: bool = True,
     ) -> dict[str, Any]:
         """Persist user consent choice and enforce zero-network opt-out guarantees."""
-        if self._conn is None:
+        conn = await self._require_conn()
+        if conn is None:
             raise RuntimeError("Telemetry database connection is not ready")
         if surface not in {"first_run", "settings"}:
             raise ValueError("surface must be 'first_run' or 'settings'")
@@ -375,20 +442,20 @@ class TelemetryService:
 
         effective_enabled = bool(telemetry_enabled) and not self.env_disabled
         await update_studio_preferences(
-            self._conn,
+            conn,
             {
                 "telemetry_terms_accepted": True,
                 "telemetry_terms_version": POLICY_VERSION,
                 "telemetry_enabled": effective_enabled,
             },
         )
-        state = await self._ensure_state_row(self._conn)
+        state = await self._ensure_state_row(conn)
         has_registration = bool(state.get("install_id") and state.get("install_token"))
 
         if effective_enabled:
             if self.configured_in_build:
                 await self._enqueue(
-                    self._conn,
+                    conn,
                     "consent",
                     {
                         "policy_version": POLICY_VERSION,
@@ -408,12 +475,12 @@ class TelemetryService:
                     self._spawn(self.flush_once(allow_register=True))
         else:
             # Immediately purge all unsent usage events so nothing leaks after opt-out.
-            await self._purge_unsent_queue(self._conn, keep_consent=False)
+            await self._purge_unsent_queue(conn, keep_consent=False)
             # Only send a declined consent record if this install previously registered.
             # On first_run unchecked (or env-disabled), make ZERO outbound network requests.
             if self.configured_in_build and not self.env_disabled and has_registration:
                 await self._enqueue(
-                    self._conn,
+                    conn,
                     "consent",
                     {
                         "policy_version": POLICY_VERSION,
@@ -434,29 +501,26 @@ class TelemetryService:
         flush_now: bool = True,
     ) -> dict[str, Any]:
         """Record local Coming Soon endpoint interest and optionally emit an anonymous vote."""
-        if self._conn is None:
+        conn = await self._require_conn()
+        if conn is None:
             raise RuntimeError("Telemetry database connection is not ready")
         if tier not in {"zdr", "hipaa_baa", "standard"}:
             raise ValueError("tier must be one of 'zdr', 'hipaa_baa', or 'standard'")
 
-        prefs = await get_studio_preferences(self._conn)
+        prefs = await get_studio_preferences(conn)
+        state = await self._ensure_state_row(conn)
         requested = list(prefs.get("requested_air_tiers") or [])
         already_requested = tier in requested
         if not already_requested:
             requested.append(tier)
             prefs = await update_studio_preferences(
-                self._conn,
+                conn,
                 {"requested_air_tiers": requested},
             )
 
+        effective_active = self._is_effectively_active(prefs, state)
         sent_telemetry = False
-        if (
-            not already_requested
-            and prefs.get("telemetry_terms_accepted")
-            and prefs.get("telemetry_enabled")
-            and self.configured_in_build
-            and not self.env_disabled
-        ):
+        if not already_requested and effective_active:
             primary_domain = normalize_domain_pack(
                 str(prefs.get("default_domain_pack") or ""),
                 allow_none=True,
@@ -473,20 +537,28 @@ class TelemetryService:
             "requested_air_tiers": list(prefs.get("requested_air_tiers") or []),
             "already_requested": already_requested,
             "telemetry_event_queued": sent_telemetry,
-            "telemetry_active": bool(
-                prefs.get("telemetry_enabled")
-                and self.configured_in_build
-                and not self.env_disabled
-            ),
+            "telemetry_active": effective_active,
         }
+
+    def _is_effectively_active(self, prefs: dict[str, Any], state: dict[str, Any]) -> bool:
+        return bool(
+            self.configured_in_build
+            and not self.env_disabled
+            and prefs.get("telemetry_terms_accepted")
+            and prefs.get("telemetry_enabled")
+            and not _is_server_paused(state)
+            and state.get("token_dead_version") != self._app_version
+        )
 
     async def reset_install(self) -> dict[str, Any]:
         """Clear local install ID, token, and event history without affecting research data."""
-        if self._conn is None:
+        conn = await self._require_conn()
+        if conn is None:
             raise RuntimeError("Telemetry database connection is not ready")
+        self._reset_epoch += 1
         now = _utc_now_iso()
-        await self._conn.execute("DELETE FROM telemetry_queue")
-        await self._conn.execute(
+        await conn.execute("DELETE FROM telemetry_queue")
+        await conn.execute(
             """
             INSERT INTO telemetry_state
               (id, install_id, install_token, region, server_enabled, sample_rate,
@@ -506,12 +578,17 @@ class TelemetryService:
             """,
             (now,),
         )
-        await self._conn.commit()
+        await conn.commit()
         self._session_id = str(uuid.uuid4())
         self._seen_mcp_clients.clear()
         return await self.get_status()
 
-    async def _register_install(self, conn: aiosqlite.Connection) -> dict[str, Any] | None:
+    async def _register_install(
+        self,
+        conn: aiosqlite.Connection,
+        *,
+        expected_epoch: int,
+    ) -> dict[str, Any] | None:
         url = self._config.telemetry_url.rstrip("/") + "/v1/install"
         payload = {
             "product": PRODUCT_SLUG,
@@ -540,6 +617,8 @@ class TelemetryService:
             log.debug("telemetry install registration failed: %s", exc)
             return None
 
+        if self._reset_epoch != expected_epoch:
+            return None
         if resp.status_code != 200:
             log.debug("telemetry install rejected status=%s", resp.status_code)
             return None
@@ -553,19 +632,35 @@ class TelemetryService:
             return None
 
         cfg = body.get("config") or {}
-        server_enabled = 1 if cfg.get("enabled", True) else 0
-        sample_rate = float(cfg.get("sample", 1.0))
+        if not isinstance(cfg, dict):
+            cfg = {}
+        enabled_flag = cfg.get("enabled", True) is not False
+        server_enabled = 1 if enabled_flag else 0
+        paused_until = None if enabled_flag else (_now_ms() + PAUSE_ON_DISABLE_MS)
+        sample_rate = _clamp_sample_rate(cfg.get("sample"), default=1.0)
         region = str(body.get("region") or "other")
         now = _utc_now_iso()
         await conn.execute(
             """
             UPDATE telemetry_state
             SET install_id = ?, install_token = ?, region = ?, server_enabled = ?,
-                sample_rate = ?, token_dead_version = NULL, registered_at = ?, updated_at = ?
+                sample_rate = ?, paused_until_ms = ?, token_dead_version = NULL,
+                registered_at = ?, updated_at = ?
             WHERE id = 1
             """,
-            (install_id, install_token, region, server_enabled, sample_rate, now, now),
+            (
+                install_id,
+                install_token,
+                region,
+                server_enabled,
+                sample_rate,
+                paused_until,
+                now,
+                now,
+            ),
         )
+        if not enabled_flag:
+            await self._purge_unsent_queue(conn, keep_consent=True)
         await conn.commit()
         return await self._ensure_state_row(conn)
 
@@ -576,225 +671,272 @@ class TelemetryService:
         consent_only: bool = False,
     ) -> dict[str, Any]:
         """Flush queued events in bounded gzip batches according to wire contract."""
-        result = {"sent": 0, "dropped": 0, "skipped_reason": None}
-        if self._conn is None:
-            result["skipped_reason"] = "no_db"
-            return result
-        if not self.configured_in_build:
-            result["skipped_reason"] = "unconfigured"
-            return result
-        if self.env_disabled:
-            result["skipped_reason"] = "env_disabled"
-            return result
-        if self._retry_after_ms and _now_ms() < self._retry_after_ms:
-            result["skipped_reason"] = "rate_limited"
-            return result
-
-        async with self._flush_lock:
-            conn = self._conn
-            prefs = await get_studio_preferences(conn)
-            if not prefs.get("telemetry_terms_accepted"):
-                result["skipped_reason"] = "terms_not_accepted"
+        result: dict[str, Any] = {"sent": 0, "dropped": 0, "skipped_reason": None}
+        try:
+            conn = await self._require_conn()
+            if conn is None:
+                result["skipped_reason"] = "no_db"
                 return result
-            if not consent_only and not prefs.get("telemetry_enabled"):
-                result["skipped_reason"] = "disabled"
+            if not self.configured_in_build:
+                result["skipped_reason"] = "unconfigured"
+                return result
+            if self.env_disabled:
+                result["skipped_reason"] = "env_disabled"
+                return result
+            if self._retry_after_ms and _now_ms() < self._retry_after_ms:
+                result["skipped_reason"] = "rate_limited"
                 return result
 
-            state = await self._ensure_state_row(conn)
-            if state.get("token_dead_version") == self._app_version:
-                result["skipped_reason"] = "token_dead"
-                return result
-            paused_until = state.get("paused_until_ms")
-            if paused_until and _now_ms() < int(paused_until):
-                result["skipped_reason"] = "server_paused"
-                return result
-
-            if not state.get("install_id") or not state.get("install_token"):
-                if not allow_register:
-                    result["skipped_reason"] = "not_registered"
+            async with self._flush_lock:
+                epoch = self._reset_epoch
+                prefs = await get_studio_preferences(conn)
+                if not prefs.get("telemetry_terms_accepted"):
+                    result["skipped_reason"] = "terms_not_accepted"
                     return result
-                registered = await self._register_install(conn)
-                if not registered:
-                    result["skipped_reason"] = "register_failed"
-                    return result
-                state = registered
-                if not state.get("server_enabled"):
-                    result["skipped_reason"] = "server_disabled"
+                if not consent_only and not prefs.get("telemetry_enabled"):
+                    result["skipped_reason"] = "disabled"
                     return result
 
-            install_id = str(state["install_id"])
-            install_token = str(state["install_token"])
-            events_url = self._config.telemetry_url.rstrip("/") + "/v1/events"
-            client = self._get_client()
+                state = await self._ensure_state_row(conn)
+                dead_version = state.get("token_dead_version")
+                if dead_version == self._app_version:
+                    result["skipped_reason"] = "token_dead"
+                    return result
+                if _is_server_paused(state):
+                    result["skipped_reason"] = "server_paused"
+                    return result
 
-            for _ in range(MAX_REQUESTS_PER_FLUSH):
-                if consent_only:
-                    cur = await conn.execute(
-                        """
-                        SELECT event_id, name, ts_ms, session_id, props_json
-                        FROM telemetry_queue
-                        WHERE status = 'queued' AND name = 'consent'
-                        ORDER BY ts_ms ASC
-                        LIMIT ?
-                        """,
-                        (MAX_BATCH_EVENTS,),
-                    )
-                else:
-                    cur = await conn.execute(
-                        """
-                        SELECT event_id, name, ts_ms, session_id, props_json
-                        FROM telemetry_queue
-                        WHERE status = 'queued'
-                        ORDER BY CASE WHEN name = 'consent' THEN 0 ELSE 1 END, ts_ms ASC
-                        LIMIT ?
-                        """,
-                        (MAX_BATCH_EVENTS,),
-                    )
-                try:
-                    rows = await cur.fetchall()
-                finally:
-                    await cur.close()
-
-                if not rows:
-                    break
-
-                # Pack events up to MAX_BATCH_COMPRESSED_BYTES.
-                batch_rows: list[Any] = []
-                batch_events: list[dict[str, Any]] = []
-                compressed = b""
-                for row in rows:
-                    candidate_event = {
-                        "id": str(row["event_id"]),
-                        "name": str(row["name"]),
-                        "ts": int(row["ts_ms"]),
-                        "session_id": str(row["session_id"]),
-                        "props": json.loads(str(row["props_json"])),
-                    }
-                    envelope = {
-                        "schema": SCHEMA_VERSION,
-                        "product": PRODUCT_SLUG,
-                        "install_id": install_id,
-                        "sent_at": _now_ms(),
-                        "app": {
-                            "version": self._app_version,
-                            "code": self._app_code,
-                            "build": "release" if self._runtime != "source" else "debug",
-                            "sdk": 0,
-                            "locale": "en-US",
-                            "device_class": self._device_class,
-                        },
-                        "events": [*batch_events, candidate_event],
-                    }
-                    encoded = gzip.compress(json.dumps(envelope).encode("utf-8"))
-                    if batch_events and len(encoded) > MAX_BATCH_COMPRESSED_BYTES:
-                        break
-                    batch_rows.append(row)
-                    batch_events.append(candidate_event)
-                    compressed = encoded
-
-                if not batch_events:
-                    break
-
-                try:
-                    resp = await client.post(
-                        events_url,
-                        content=compressed,
-                        headers={
-                            "Authorization": f"Bearer {install_token}",
-                            "Content-Encoding": "gzip",
-                            "Content-Type": "application/json",
-                        },
-                    )
-                except Exception as exc:
-                    log.debug("telemetry flush network error: %s", exc)
-                    result["skipped_reason"] = "network_error"
-                    break
-
-                now_iso = _utc_now_iso()
-                if resp.status_code == 200:
-                    body: dict[str, Any] = {}
-                    with suppress(Exception):
-                        body = resp.json()
-                    ids = [str(r["event_id"]) for r in batch_rows]
-                    ph = ",".join("?" for _ in ids)
-                    await conn.execute(
-                        f"UPDATE telemetry_queue SET status = 'sent', sent_at = ? WHERE event_id IN ({ph})",
-                        [now_iso, *ids],
-                    )
-                    if body.get("enabled") is False:
-                        pause_until = _now_ms() + PAUSE_ON_DISABLE_MS
-                        await conn.execute(
-                            "UPDATE telemetry_state SET server_enabled = 0, paused_until_ms = ?, last_flush_at = ?, updated_at = ? WHERE id = 1",
-                            (pause_until, now_iso, now_iso),
+                needs_register = (
+                    not state.get("install_id")
+                    or not state.get("install_token")
+                    or (dead_version is not None and dead_version != self._app_version)
+                )
+                if needs_register:
+                    if not allow_register:
+                        result["skipped_reason"] = "not_registered"
+                        return result
+                    registered = await self._register_install(conn, expected_epoch=epoch)
+                    if not registered:
+                        result["skipped_reason"] = (
+                            "reset_during_flush"
+                            if self._reset_epoch != epoch
+                            else "register_failed"
                         )
-                        await self._purge_unsent_queue(conn, keep_consent=False)
-                        result["sent"] += len(ids)
+                        return result
+                    state = registered
+                    if _is_server_paused(state):
                         result["skipped_reason"] = "server_disabled"
-                        await conn.commit()
+                        return result
+
+                install_id = str(state["install_id"])
+                install_token = str(state["install_token"])
+                events_url = self._config.telemetry_url.rstrip("/") + "/v1/events"
+                client = self._get_client()
+
+                for _ in range(MAX_REQUESTS_PER_FLUSH):
+                    if self._reset_epoch != epoch:
+                        result["skipped_reason"] = "reset_during_flush"
                         break
-                    new_sample = body.get("sample")
-                    if isinstance(new_sample, (int, float)):
-                        await conn.execute(
-                            "UPDATE telemetry_state SET sample_rate = ?, last_flush_at = ?, updated_at = ? WHERE id = 1",
-                            (max(0.0, min(1.0, float(new_sample))), now_iso, now_iso),
+                    if not consent_only:
+                        cur_prefs = await get_studio_preferences(conn)
+                        if not cur_prefs.get("telemetry_enabled"):
+                            result["skipped_reason"] = "disabled"
+                            break
+
+                    if consent_only:
+                        cur = await conn.execute(
+                            """
+                            SELECT event_id, name, ts_ms, session_id, props_json
+                            FROM telemetry_queue
+                            WHERE status = 'queued' AND name = 'consent'
+                            ORDER BY ts_ms ASC
+                            LIMIT ?
+                            """,
+                            (MAX_BATCH_EVENTS,),
                         )
                     else:
-                        await conn.execute(
-                            "UPDATE telemetry_state SET last_flush_at = ?, updated_at = ? WHERE id = 1",
-                            (now_iso, now_iso),
+                        cur = await conn.execute(
+                            """
+                            SELECT event_id, name, ts_ms, session_id, props_json
+                            FROM telemetry_queue
+                            WHERE status = 'queued'
+                            ORDER BY CASE WHEN name = 'consent' THEN 0 ELSE 1 END, ts_ms ASC
+                            LIMIT ?
+                            """,
+                            (MAX_BATCH_EVENTS,),
                         )
-                    await self._trim_queue(conn)
-                    await conn.commit()
-                    result["sent"] += len(ids)
-                    continue
+                    try:
+                        rows = await cur.fetchall()
+                    finally:
+                        await cur.close()
 
-                if resp.status_code in {401, 403}:
-                    await conn.execute(
-                        "UPDATE telemetry_state SET token_dead_version = ?, updated_at = ? WHERE id = 1",
-                        (self._app_version, now_iso),
-                    )
-                    await conn.commit()
-                    result["skipped_reason"] = "token_dead"
-                    break
+                    if not rows:
+                        break
 
-                if resp.status_code == 429:
-                    retry_ms = 60_000
-                    with suppress(Exception):
-                        retry_ms = int(resp.json().get("retry_after_ms", retry_ms))
-                    self._retry_after_ms = _now_ms() + max(1000, retry_ms)
-                    result["skipped_reason"] = "rate_limited"
-                    break
+                    batch_rows: list[Any] = []
+                    batch_events: list[dict[str, Any]] = []
+                    compressed = b""
+                    for row in rows:
+                        candidate_event = {
+                            "id": str(row["event_id"]),
+                            "name": str(row["name"]),
+                            "ts": int(row["ts_ms"]),
+                            "session_id": str(row["session_id"]),
+                            "props": json.loads(str(row["props_json"])),
+                        }
+                        envelope = {
+                            "schema": SCHEMA_VERSION,
+                            "product": PRODUCT_SLUG,
+                            "install_id": install_id,
+                            "sent_at": _now_ms(),
+                            "app": {
+                                "version": self._app_version,
+                                "code": self._app_code,
+                                "build": "release" if self._runtime != "source" else "debug",
+                                "sdk": 0,
+                                "locale": "en-US",
+                                "device_class": self._device_class,
+                            },
+                            "events": [*batch_events, candidate_event],
+                        }
+                        encoded = gzip.compress(json.dumps(envelope).encode("utf-8"))
+                        if batch_events and len(encoded) > MAX_BATCH_COMPRESSED_BYTES:
+                            break
+                        batch_rows.append(row)
+                        batch_events.append(candidate_event)
+                        compressed = encoded
 
-                if resp.status_code in {400, 413}:
-                    # Preserve consent rows even on 400/413; drop invalid non-consent batch.
-                    non_consent_ids = [
-                        str(r["event_id"]) for r in batch_rows if str(r["name"]) != "consent"
-                    ]
-                    if non_consent_ids:
-                        ph = ",".join("?" for _ in non_consent_ids)
+                    if not batch_events:
+                        break
+
+                    try:
+                        resp = await client.post(
+                            events_url,
+                            content=compressed,
+                            headers={
+                                "Authorization": f"Bearer {install_token}",
+                                "Content-Encoding": "gzip",
+                                "Content-Type": "application/json",
+                            },
+                        )
+                    except Exception as exc:
+                        log.debug("telemetry flush network error: %s", exc)
+                        result["skipped_reason"] = "network_error"
+                        break
+
+                    if self._reset_epoch != epoch:
+                        result["skipped_reason"] = "reset_during_flush"
+                        break
+
+                    now_iso = _utc_now_iso()
+                    if resp.status_code == 200:
+                        body: dict[str, Any] = {}
+                        with suppress(Exception):
+                            parsed = resp.json()
+                            if isinstance(parsed, dict):
+                                body = parsed
+                        ids = [str(r["event_id"]) for r in batch_rows]
+                        ph = ",".join("?" for _ in ids)
                         await conn.execute(
-                            f"DELETE FROM telemetry_queue WHERE event_id IN ({ph})",
-                            non_consent_ids,
+                            f"UPDATE telemetry_queue SET status = 'sent', sent_at = ? WHERE event_id IN ({ph})",
+                            [now_iso, *ids],
+                        )
+                        if body.get("enabled") is False:
+                            pause_until = _now_ms() + PAUSE_ON_DISABLE_MS
+                            await conn.execute(
+                                """
+                                UPDATE telemetry_state
+                                SET server_enabled = 0, paused_until_ms = ?, last_flush_at = ?, updated_at = ?
+                                WHERE id = 1
+                                """,
+                                (pause_until, now_iso, now_iso),
+                            )
+                            await self._purge_unsent_queue(conn, keep_consent=False)
+                            result["sent"] += len(ids)
+                            result["skipped_reason"] = "server_disabled"
+                            break
+                        new_sample = body.get("sample")
+                        if not isinstance(new_sample, bool) and isinstance(new_sample, (int, float)):
+                            await conn.execute(
+                                """
+                                UPDATE telemetry_state
+                                SET server_enabled = 1, paused_until_ms = NULL, sample_rate = ?,
+                                    last_flush_at = ?, updated_at = ?
+                                WHERE id = 1
+                                """,
+                                (_clamp_sample_rate(new_sample), now_iso, now_iso),
+                            )
+                        else:
+                            await conn.execute(
+                                """
+                                UPDATE telemetry_state
+                                SET server_enabled = 1, paused_until_ms = NULL,
+                                    last_flush_at = ?, updated_at = ?
+                                WHERE id = 1
+                                """,
+                                (now_iso, now_iso),
+                            )
+                        await self._trim_queue(conn)
+                        await conn.commit()
+                        result["sent"] += len(ids)
+                        continue
+
+                    if resp.status_code in {401, 403}:
+                        await conn.execute(
+                            """
+                            UPDATE telemetry_state
+                            SET token_dead_version = ?, install_id = NULL, install_token = NULL, updated_at = ?
+                            WHERE id = 1
+                            """,
+                            (self._app_version, now_iso),
                         )
                         await conn.commit()
-                        result["dropped"] += len(non_consent_ids)
+                        result["skipped_reason"] = "token_dead"
+                        break
+
+                    if resp.status_code == 429:
+                        retry_ms = 60_000
+                        with suppress(Exception):
+                            retry_ms = int(resp.json().get("retry_after_ms", retry_ms))
+                        self._retry_after_ms = _now_ms() + max(1000, retry_ms)
+                        result["skipped_reason"] = "rate_limited"
+                        break
+
+                    if resp.status_code in {400, 413}:
+                        non_consent_ids = [
+                            str(r["event_id"]) for r in batch_rows if str(r["name"]) != "consent"
+                        ]
+                        if non_consent_ids:
+                            ph = ",".join("?" for _ in non_consent_ids)
+                            await conn.execute(
+                                f"DELETE FROM telemetry_queue WHERE event_id IN ({ph})",
+                                non_consent_ids,
+                            )
+                            await conn.commit()
+                            result["dropped"] += len(non_consent_ids)
+                        result["skipped_reason"] = f"http_{resp.status_code}"
+                        break
+
                     result["skipped_reason"] = f"http_{resp.status_code}"
                     break
-
-                result["skipped_reason"] = f"http_{resp.status_code}"
-                break
+        except Exception as exc:
+            log.debug("telemetry flush failed: %s", exc)
+            result["skipped_reason"] = "internal_error"
 
         return result
 
     async def get_status(self) -> dict[str, Any]:
         """Return privacy status, allowed schema, and literal recent payloads for the UI."""
-        if self._conn is None:
+        conn = await self._require_conn()
+        if conn is None:
             return {
                 "configured_in_build": self.configured_in_build,
                 "env_disabled": self.env_disabled,
                 "env_disabled_reason": self._config.telemetry_env_disabled_reason,
                 "terms_accepted": False,
                 "telemetry_enabled": False,
+                "effective_active": False,
+                "server_paused": False,
                 "policy_version": POLICY_VERSION,
                 "schema_version": SCHEMA_VERSION,
                 "platform": self._platform,
@@ -805,9 +947,9 @@ class TelemetryService:
                 "recent_payloads": [],
                 "schema": schema_summary(),
             }
-        prefs = await get_studio_preferences(self._conn)
-        state = await self._ensure_state_row(self._conn)
-        cur_cnt = await self._conn.execute(
+        prefs = await get_studio_preferences(conn)
+        state = await self._ensure_state_row(conn)
+        cur_cnt = await conn.execute(
             "SELECT COUNT(*) FROM telemetry_queue WHERE status = 'queued'"
         )
         try:
@@ -816,7 +958,7 @@ class TelemetryService:
         finally:
             await cur_cnt.close()
 
-        cur_recent = await self._conn.execute(
+        cur_recent = await conn.execute(
             """
             SELECT event_id, name, ts_ms, session_id, props_json, status, created_at, sent_at
             FROM telemetry_queue
@@ -844,20 +986,15 @@ class TelemetryService:
         ]
         terms_accepted = bool(prefs.get("telemetry_terms_accepted", False))
         pref_enabled = bool(prefs.get("telemetry_enabled", True))
+        server_paused = _is_server_paused(state)
         return {
             "configured_in_build": self.configured_in_build,
             "env_disabled": self.env_disabled,
             "env_disabled_reason": self._config.telemetry_env_disabled_reason,
             "terms_accepted": terms_accepted,
             "telemetry_enabled": pref_enabled and not self.env_disabled,
-            "effective_active": bool(
-                self.configured_in_build
-                and not self.env_disabled
-                and terms_accepted
-                and pref_enabled
-                and state.get("server_enabled", 1)
-                and state.get("token_dead_version") != self._app_version
-            ),
+            "effective_active": self._is_effectively_active(prefs, state),
+            "server_paused": server_paused,
             "policy_version": POLICY_VERSION,
             "schema_version": SCHEMA_VERSION,
             "platform": self._platform,

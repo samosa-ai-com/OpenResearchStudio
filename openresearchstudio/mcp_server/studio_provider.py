@@ -2733,7 +2733,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
                     normalize_domain_pack,
                 )
 
-                _, machine_slug, agent_slug = _current_principal_info()
+                agent_slug, machine_slug, _ = _current_principal_info()
                 await ctx.telemetry.record_mcp_session_active(
                     client_family=normalize_client_family(agent_slug),
                     transport="local" if machine_slug in {"", "local"} else "remote",

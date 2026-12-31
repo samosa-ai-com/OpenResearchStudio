@@ -1557,7 +1557,7 @@ async def api_update_preferences(body: StudioPreferencesIn, request: Request) ->
     if tel is not None:
         with suppress(Exception):
             if "active_model_preset" in updates:
-                preset_val = "local_ollama" if updates["active_model_preset"] == "local-ollama" else "byok"
+                preset_val = "local_ollama" if prefs["active_model_preset"] == "local-ollama" else "byok"
                 await tel.record_event("setting_changed", {"key": "model_preset", "value": preset_val})
             if "enabled_domain_packs" in updates:
                 await tel.record_event("setting_changed", {"key": "domain_packs", "value": "changed"})

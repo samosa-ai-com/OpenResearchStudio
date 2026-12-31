@@ -26,3 +26,6 @@ CREATE TABLE IF NOT EXISTS telemetry_queue (
 
 CREATE INDEX IF NOT EXISTS idx_telemetry_queue_status_ts
   ON telemetry_queue (status, ts_ms);
+
+INSERT OR IGNORE INTO telemetry_state (id, server_enabled, sample_rate, updated_at)
+VALUES (1, 1, 1.0, '1970-01-01T00:00:00.000Z');

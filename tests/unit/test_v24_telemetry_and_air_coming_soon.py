@@ -373,17 +373,34 @@ def test_build_release_wheel_injects_and_restores_blank_config(tmp_path: Path) -
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
 
-    cfg_path = REPO_ROOT / "openresearchstudio" / "telemetry" / "_build_config.py"
-    original = cfg_path.read_text(encoding="utf-8")
-    assert 'BUILD_TELEMETRY_URL: str = ""' in original
-    assert 'BUILD_TELEMETRY_KEY: str = ""' in original
+    # Confirm the real committed config stays blank.
+    real_cfg = REPO_ROOT / "openresearchstudio" / "telemetry" / "_build_config.py"
+    real_text = real_cfg.read_text(encoding="utf-8")
+    assert 'BUILD_TELEMETRY_URL: str = ""' in real_text
+    assert 'BUILD_TELEMETRY_KEY: str = ""' in real_text
 
-    # Ensure build script injects values during uv build and restores blank file afterward.
+    # Stage an isolated mock project tree under tmp_path so clean checkouts without ui_dist/ pass
+    # and the real repository working tree is never mutated by pytest.
+    fake_root = tmp_path / "repo"
+    (fake_root / "openresearchstudio" / "ui_dist").mkdir(parents=True)
+    (fake_root / "openresearchstudio" / "ui_dist" / "index.html").write_text("<html></html>", encoding="utf-8")
+    fake_cfg = fake_root / "openresearchstudio" / "telemetry" / "_build_config.py"
+    fake_cfg.parent.mkdir(parents=True)
+    fake_cfg.write_text(real_text, encoding="utf-8")
+    for i in range(12):
+        pack_dir = fake_root / "domain_packs" / f"p{i}"
+        pack_dir.mkdir(parents=True)
+        (pack_dir / "pack.yaml").write_text("id: p\n", encoding="utf-8")
+    (fake_root / "skill_index").mkdir(parents=True)
+    (fake_root / "skill_index" / "catalog.json").write_text("{}", encoding="utf-8")
+    (fake_root / "bundled_skills").mkdir(parents=True)
+    out_dir = tmp_path / "dist"
+
     captured: list[str] = []
 
     def fake_run(cmd: list[str], *, cwd: Path) -> None:
-        captured.append(cfg_path.read_text(encoding="utf-8"))
-        whl = tmp_path / "openresearchstudio-0.0.0-py3-none-any.whl"
+        captured.append(fake_cfg.read_text(encoding="utf-8"))
+        whl = out_dir / "openresearchstudio-0.0.0-py3-none-any.whl"
         with zipfile.ZipFile(whl, "w") as zf:
             zf.writestr("openresearchstudio/ui_dist/index.html", "<html></html>")
             for i in range(12):
@@ -399,11 +416,201 @@ def test_build_release_wheel_injects_and_restores_blank_config(tmp_path: Path) -
     }
     with (
         patch.dict(os.environ, env_patch, clear=False),
+        patch.object(mod, "ROOT", fake_root),
+        patch.object(mod, "BUILD_CONFIG_PATH", fake_cfg),
         patch.object(mod, "_run", side_effect=fake_run),
-        patch("sys.argv", ["build_release_wheel.py", "--skip-ui", "--out-dir", str(tmp_path)]),
+        patch("sys.argv", ["build_release_wheel.py", "--skip-ui", "--out-dir", str(out_dir)]),
     ):
         rc = mod.main()
 
     assert rc == 0
     assert captured and "https://injected.example" in captured[0]
-    assert cfg_path.read_text(encoding="utf-8") == original
+    assert fake_cfg.read_text(encoding="utf-8") == real_text
+    assert real_cfg.read_text(encoding="utf-8") == real_text
+
+
+async def test_telemetry_status_does_not_block_begin_immediate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Blocker #1 regression: GET /telemetry/status must not leave an open transaction on db_conn."""
+    monkeypatch.setenv("ORS_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("ORS_VAULT_BACKEND", "encrypted_file")
+    app = create_gateway_app(config=EnvConfig.from_env())
+    async with app.router.lifespan_context(app):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1:8790") as ac:
+            r = await ac.get("/api/v1/studio/telemetry/status")
+            assert r.status_code == 200
+        # Calling BEGIN IMMEDIATE on app.state.db_conn must succeed without OperationalError.
+        conn = app.state.db_conn
+        assert conn is not None
+        assert conn.in_transaction is False
+        await conn.execute("BEGIN IMMEDIATE")
+        await conn.rollback()
+
+
+async def test_install_disabled_and_pause_recovery_and_dead_token_upgrade(tmp_path: Path) -> None:
+    """Major #2 & #3 regressions: /v1/install enabled:false pauses, 24h expiry recovers, 401/403 re-registers on upgrade."""
+    import time
+
+    db_path = tmp_path / "state.db"
+    await run_migrations(db_path)
+    conn = await open_connection(db_path)
+    mode: dict[str, object] = {"install_enabled": False, "events_status": 200, "events_body": {"enabled": True}}
+    install_calls = 0
+    event_calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal install_calls, event_calls
+        if request.url.path == "/v1/install":
+            install_calls += 1
+            return httpx.Response(
+                200,
+                json={
+                    "install_id": f"{install_calls:032x}",
+                    "token": f"tok-{install_calls}",
+                    "region": "other",
+                    "config": {"enabled": mode["install_enabled"], "sample": None},
+                },
+            )
+        if request.url.path == "/v1/events":
+            event_calls += 1
+            return httpx.Response(
+                int(mode["events_status"]),  # type: ignore[arg-type]
+                json=mode["events_body"],
+            )
+        return httpx.Response(404)
+
+    try:
+        cfg = EnvConfig.from_env(
+            {
+                "ORS_DATA_DIR": str(tmp_path),
+                "ORS_TELEMETRY_URL": "https://tel.test",
+                "ORS_TELEMETRY_KEY": "openresearchstudio_01_key",
+            }
+        )
+        svc = TelemetryService(
+            conn=conn,
+            config=cfg,
+            app_version="0.23.0",
+            transport=httpx.MockTransport(handler),
+            platform_name="linux",
+        )
+        await svc.record_consent(terms_accepted=True, telemetry_enabled=True, surface="first_run", flush_now=False)
+        res1 = await svc.flush_once()
+        assert res1["skipped_reason"] == "server_disabled"
+        assert install_calls == 1 and event_calls == 0
+
+        # Immediate second flush must stay paused (not leak queued events).
+        res2 = await svc.flush_once()
+        assert res2["skipped_reason"] == "server_paused"
+        assert event_calls == 0
+
+        # Simulate 24h pause expiry -> recovery resumes recording & resets server_enabled=1.
+        await conn.execute("UPDATE telemetry_state SET paused_until_ms = ? WHERE id = 1", (int(time.time() * 1000) - 1000,))
+        await conn.commit()
+        assert await svc.record_event("feature_used", {"feature": "lit_search"}) is True
+        res3 = await svc.flush_once()
+        assert res3["sent"] >= 1
+        assert event_calls == 1
+
+        # 403 marks token dead for 0.23.0 and clears credentials.
+        mode["events_status"] = 403
+        await svc.record_event("feature_used", {"feature": "pilot_run"})
+        res4 = await svc.flush_once()
+        assert res4["skipped_reason"] == "token_dead"
+
+        # Upgrading to 0.24.0 re-registers cleanly instead of reusing the revoked token.
+        mode["install_enabled"] = True
+        mode["events_status"] = 200
+        svc2 = TelemetryService(
+            conn=conn,
+            config=cfg,
+            app_version="0.24.0",
+            transport=httpx.MockTransport(handler),
+            platform_name="linux",
+        )
+        await svc2.record_event("feature_used", {"feature": "journal_match"})
+        res5 = await svc2.flush_once()
+        assert res5["sent"] >= 1
+        assert install_calls == 2
+        await svc.close()
+        await svc2.close()
+    finally:
+        await conn.close()
+
+
+async def test_mcp_dedup_not_poisoned_and_waived_gate_maps_to_bypassed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Minor #9 & #10 regressions."""
+    db_path = tmp_path / "state.db"
+    await run_migrations(db_path)
+    conn = await open_connection(db_path)
+    try:
+        cfg = EnvConfig.from_env(
+            {
+                "ORS_DATA_DIR": str(tmp_path),
+                "ORS_TELEMETRY_URL": "https://tel.test",
+                "ORS_TELEMETRY_KEY": "openresearchstudio_01_key",
+            }
+        )
+        svc = TelemetryService(conn=conn, config=cfg, app_version="0.23.0", platform_name="linux")
+        # Before consent, returns False and must NOT poison _seen_mcp_clients.
+        assert await svc.record_mcp_session_active(client_family="cursor", transport="local") is False
+        await svc.record_consent(terms_accepted=True, telemetry_enabled=True, surface="first_run", flush_now=False)
+        assert await svc.record_mcp_session_active(client_family="cursor", transport="local") is True
+        # Now deduplicated after actual enqueue.
+        assert await svc.record_mcp_session_active(client_family="cursor", transport="local") is False
+        await svc.close()
+    finally:
+        await conn.close()
+
+    # Check reset epoch discards stale in-flight registration writeback.
+    db_path2 = tmp_path / "state2.db"
+    await run_migrations(db_path2)
+    conn2 = await open_connection(db_path2)
+    try:
+        cfg2 = EnvConfig.from_env(
+            {
+                "ORS_DATA_DIR": str(tmp_path),
+                "ORS_TELEMETRY_URL": "https://tel.test",
+                "ORS_TELEMETRY_KEY": "openresearchstudio_01_key",
+            }
+        )
+        svc_r = TelemetryService(conn=conn2, config=cfg2, app_version="0.23.0", platform_name="linux")
+        await svc_r.record_consent(terms_accepted=True, telemetry_enabled=True, surface="first_run", flush_now=False)
+        stale_epoch = svc_r._reset_epoch
+
+        async def slow_handler(request: httpx.Request) -> httpx.Response:
+            await svc_r.reset_install()
+            return httpx.Response(200, json={"install_id": "c" * 32, "token": "stale", "region": "other", "config": {"enabled": True}})
+
+        svc_r._transport = httpx.MockTransport(slow_handler)
+        assert await svc_r._register_install(conn2, expected_epoch=stale_epoch) is None
+        st = await svc_r.get_status()
+        assert st["registered"] is False
+        await svc_r.close()
+    finally:
+        await conn2.close()
+
+    # Verify waived gate decision emits 'bypassed' instead of 'approved'.
+    monkeypatch.setenv("ORS_DATA_DIR", str(tmp_path / "gate_app"))
+    monkeypatch.setenv("ORS_VAULT_BACKEND", "encrypted_file")
+    monkeypatch.setenv("ORS_TELEMETRY_URL", "https://tel.test")
+    monkeypatch.setenv("ORS_TELEMETRY_KEY", "openresearchstudio_01_key")
+    app = create_gateway_app(config=EnvConfig.from_env())
+    async with app.router.lifespan_context(app):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1:8790") as ac:
+            await ac.post(
+                "/api/v1/studio/telemetry/consent",
+                json={"terms_accepted": True, "telemetry_enabled": True, "surface": "first_run"},
+            )
+            rp = await ac.post("/api/v1/studio/projects", json={"name": "Gate Waiver Test"})
+            assert rp.status_code == 201
+            slug = rp.json()["project"]["slug"]
+            rg = await ac.post(
+                f"/api/v1/studio/projects/{slug}/gates/gate_1_direction/decide",
+                json={"decision": "waived", "reviewer": "tester", "note": "n/a"},
+            )
+            assert rg.status_code == 200
+            st = (await ac.get("/api/v1/studio/telemetry/status")).json()
+            gate_events = [p for p in st["recent_payloads"] if p["name"] == "gate_decided"]
+            assert gate_events and gate_events[0]["props"]["decision"] == "bypassed"

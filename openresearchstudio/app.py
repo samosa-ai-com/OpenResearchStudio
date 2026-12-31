@@ -471,7 +471,10 @@ def create_gateway_app(
 
             fastapi_app.state.db_conn = active_conn
             studio_ctx.db_conn = active_conn
-            telemetry_service.set_connection(active_conn)
+            if owns_db:
+                await telemetry_service.open_dedicated_connection(resolved_config.db_path)
+            else:
+                telemetry_service.set_connection(active_conn)
             phi_guard_mw.set_db_conn(active_conn)
             token_verifier.set_db_conn(active_conn)
             token_verifier.set_event_bus(active_event_bus)
