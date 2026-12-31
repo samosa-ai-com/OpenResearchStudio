@@ -96,6 +96,35 @@ jobs:
             runs-on: [self-hosted, Windows, X64]
     runs-on: ${{ matrix.runs-on }}
     steps:
+      - name: Locate Git for Windows on PATH (self-hosted)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          if (Get-Command git -ErrorAction SilentlyContinue) {
+            git --version
+            exit 0
+          }
+          $candidates = @(
+            "C:\Program Files\Git\cmd",
+            "C:\Program Files (x86)\Git\cmd",
+            "$env:LOCALAPPDATA\Programs\Git\cmd",
+            "$env:USERPROFILE\scoop\shims",
+            "C:\ProgramData\chocolatey\bin"
+          )
+          $found = $false
+          foreach ($dir in $candidates) {
+            if (Test-Path (Join-Path $dir "git.exe")) {
+              Add-Content -Path $env:GITHUB_PATH -Value $dir
+              Write-Host "Added Git directory to GITHUB_PATH: $dir"
+              & (Join-Path $dir "git.exe") --version
+              $found = $true
+              break
+            }
+          }
+          if (-not $found) {
+            Write-Host "WARNING: git.exe not found on PATH or standard Windows locations. Install Git for Windows on this runner for reliable checkout and project git versioning."
+          }
+
       - uses: actions/checkout@v4
 
       - uses: astral-sh/setup-uv@v5
