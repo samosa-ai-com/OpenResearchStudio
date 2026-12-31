@@ -502,7 +502,7 @@ export function LocalFsBrowserModal({
                     <tr className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                       <th className="py-2 pl-4 pr-2">Name</th>
                       <th className="w-24 px-2 py-2 text-right">Size</th>
-                      <th className="hidden w-36 py-2 pl-2 pr-4 text-right md:table-cell">
+                      <th className="hidden w-40 py-2 pl-2 pr-4 text-right md:table-cell">
                         Modified
                       </th>
                     </tr>
@@ -610,7 +610,7 @@ export function LocalFsBrowserModal({
             <span className="text-muted-foreground">
               {selectedEntry ? "Selected: " : "Current folder: "}
             </span>
-            <code className="truncate rounded bg-background px-1.5 py-0.5 font-mono text-xs text-foreground border border-border">
+            <code className="block truncate rounded bg-background px-1.5 py-0.5 font-mono text-xs text-foreground border border-border">
               {selectedEntry?.path ?? data?.currentPath ?? (currentPath || "—")}
             </code>
           </div>
