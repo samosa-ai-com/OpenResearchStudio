@@ -11,10 +11,8 @@ import {
   FileText,
   FolderInput,
   GitBranch,
-  Globe,
   Inbox,
   KeyRound,
-  Laptop,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -32,9 +30,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { BrandLogo, type BrandLogoVariant } from "@/components/brand/BrandLogo";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { factLinkClass, Status, type StatusTone } from "@/components/ui/status";
 import { pushToast } from "@/components/ui/toast";
 import { api, type ApiSchemas } from "@/lib/api";
 import { humanizeStage } from "@/lib/labels";
@@ -43,7 +41,11 @@ import { sseStore, useSseConnectionState, useSseEvent } from "@/lib/sse";
 import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { studioApi, type ProjectSummary } from "@/features/studio/studioApi";
-import { useLiveStudioStatus } from "@/features/studio/useLiveStudioStatus";
+import {
+  activeProjectState,
+  useLiveStudioStatus,
+  waitingForYou,
+} from "@/features/studio/useLiveStudioStatus";
 import { CommandPalette } from "./CommandPalette";
 import { FirstRunPrivacyDialog } from "./FirstRunPrivacyDialog";
 import { LiveStatusWidget } from "./LiveStatusWidget";
@@ -357,20 +359,18 @@ export function AppShell() {
     readyzQuery.isError
   );
 
-  const inboxCount =
-    liveStatus?.attention.total_actionable_count ??
-    ((liveStatus?.attention.open_human_requests_count ??
-      liveStatus?.attention.open_human_requests?.length ??
-      0) +
-      (liveStatus?.attention.pending_gates_count ??
-        liveStatus?.attention.pending_gates.length ??
-        0) +
-      (liveStatus?.attention.pending_pivots_count ?? 0) +
-      (liveStatus?.attention.pending_human_tasks_count ?? 0) +
-      (liveStatus?.attention.open_paywall_count ?? 0) +
-      (liveStatus?.attention.open_templates_count ?? 0));
-
-  const activeProjectGatesCount = liveStatus?.active_project?.pending_gates_count ?? 0;
+  const inboxCount = waitingForYou(liveStatus).total;
+  const projectState = liveStatus ? activeProjectState(liveStatus) : null;
+  const gatewayTone: StatusTone =
+    gatewayHealth.status === "ok"
+      ? "success"
+      : gatewayHealth.status === "unavailable"
+        ? "danger"
+        : "warning";
+  const gatewayProblem =
+    gatewayHealth.status === "degraded" || gatewayHealth.status === "unavailable";
+  const liveUpdatesLost = sseState !== "open" && sseState !== "connecting" && sseState !== "idle";
+  const reach = authQuery.data?.lan_mode_enabled ? "Open to your network" : "This computer only";
 
   const brandVariant: BrandLogoVariant = verifiedPulse
     ? "verified"
@@ -489,113 +489,63 @@ export function AppShell() {
         ))}
       </nav>
 
-      {liveStatus?.active_project &&
-        (collapsed ? (
-          <div className="flex justify-center pb-2">
-            <Link
-              to={`/projects/${encodeURIComponent(liveStatus.active_project.slug)}/${liveStatus.active_project.suggested_tab}`}
-              onClick={() => setMobileNavOpen(false)}
-              title={`${liveStatus.active_project.name} (${liveStatus.state})`}
-              aria-label={`Active project: ${liveStatus.active_project.name}`}
-              className="flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background/80 hover:bg-muted"
-            >
-              <span
-                className={cn(
-                  "h-2 w-2 rounded-full",
-                  liveStatus.state === "running"
-                    ? "animate-pulse bg-primary"
-                    : liveStatus.state === "active"
-                      ? "bg-success-fill"
-                      : liveStatus.state === "attention"
-                        ? "bg-warning-fill"
-                        : "bg-muted-foreground/50"
-                )}
-              />
-            </Link>
-          </div>
-        ) : (
-          <div className="mx-3 mb-2 rounded-lg border border-border bg-background/80 p-2.5 text-xs">
-            <div className="mb-1 flex items-center gap-1.5">
-              <span
-                className={cn(
-                  "h-1.5 w-1.5 shrink-0 rounded-full",
-                  liveStatus.state === "running"
-                    ? "animate-pulse bg-primary"
-                    : liveStatus.state === "active"
-                      ? "bg-success-fill"
-                      : liveStatus.state === "attention"
-                        ? "bg-warning-fill"
-                        : "bg-muted-foreground/50"
-                )}
-              />
-              <span className="whitespace-nowrap text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                {liveStatus.state === "running"
-                  ? "Agent Working"
-                  : liveStatus.state === "active"
-                    ? "Agent Active"
-                    : liveStatus.state === "attention"
-                      ? "Needs Review"
-                      : "Active Project"}
+      {liveStatus?.active_project && projectState && (
+        <Link
+          to={`/projects/${encodeURIComponent(liveStatus.active_project.slug)}/${liveStatus.active_project.suggested_tab}`}
+          onClick={() => setMobileNavOpen(false)}
+          title={`${projectState.heading}: ${liveStatus.active_project.name}`}
+          aria-label={
+            collapsed ? `${projectState.heading}: ${liveStatus.active_project.name}` : undefined
+          }
+          className={cn(
+            "mb-2 border border-border bg-background/80 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            collapsed
+              ? "mx-auto flex h-8 w-8 items-center justify-center rounded-md"
+              : "mx-3 block rounded-lg p-2.5"
+          )}
+        >
+          {collapsed ? (
+            <Status tone={projectState.tone} />
+          ) : (
+            <>
+              <Status tone={projectState.tone} className="whitespace-nowrap">
+                {projectState.heading}
+              </Status>
+              <span className="mt-0.5 block truncate text-sm font-medium text-foreground">
+                {liveStatus.active_project.name}
               </span>
-            </div>
-            <Link
-              to={`/projects/${encodeURIComponent(liveStatus.active_project.slug)}/${liveStatus.active_project.suggested_tab}`}
-              onClick={() => setMobileNavOpen(false)}
-              className="block truncate font-medium text-foreground hover:text-primary hover:underline"
-              title={liveStatus.active_project.name}
-            >
-              {liveStatus.active_project.name}
-            </Link>
-            <p className="mt-0.5 truncate text-xs capitalize text-muted-foreground">
-              {liveStatus.in_flight.length > 0 ? (
-                <span className="normal-case text-primary">
-                  {liveStatus.in_flight[0].action_label}
-                </span>
-              ) : activeProjectGatesCount > 0 ? (
-                <span className="normal-case text-warning">
-                  {activeProjectGatesCount} gate(s) awaiting approval
-                </span>
-              ) : (
-                humanizeStage(liveStatus.active_project.current_phase)
-              )}
-            </p>
-          </div>
-        ))}
+              <span className="block truncate text-xs text-muted-foreground">
+                {projectState.detail ?? humanizeStage(liveStatus.active_project.current_phase)}
+              </span>
+            </>
+          )}
+        </Link>
+      )}
 
       <div
         className={cn(
           "border-t border-border py-3 text-xs text-muted-foreground",
-          collapsed ? "flex justify-center px-2" : "px-4"
+          collapsed ? "flex justify-center px-2" : "space-y-1 px-4"
         )}
       >
-        {collapsed ? (
-          <span
-            title={`Live: ${sseState}`}
-            className={cn(
-              "h-2.5 w-2.5 rounded-full",
-              sseState === "open"
-                ? "bg-success-fill"
-                : sseState === "reconnecting" || sseState === "connecting"
-                  ? "bg-warning-fill"
-                  : "bg-status-disabled"
+        <Link
+          to="/gateway"
+          onClick={() => setMobileNavOpen(false)}
+          title={`${gatewayHealth.label} · ${reach}`}
+          aria-label={collapsed ? `${gatewayHealth.label}, ${reach}` : undefined}
+          className="block rounded-sm hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <Status tone={gatewayTone} className={collapsed ? "p-1.5 before:size-2.5" : undefined}>
+            {collapsed ? null : <span>{gatewayHealth.label}</span>}
+          </Status>
+        </Link>
+        {!collapsed && (
+          <>
+            {liveUpdatesLost && (
+              <Status tone="warning">Live updates lost, reconnecting</Status>
             )}
-          />
-        ) : (
-          <div className="flex items-center justify-between gap-2 whitespace-nowrap">
-            <span className="flex items-center gap-1.5">
-              <span
-                className={cn(
-                  "h-2 w-2 rounded-full",
-                  sseState === "open"
-                    ? "bg-success-fill"
-                    : sseState === "reconnecting" || sseState === "connecting"
-                      ? "bg-warning-fill"
-                      : "bg-status-disabled"
-                )}
-              />
-              <span>Live: {sseState}</span>
-            </span>
-            <span className="flex items-center gap-1 text-xs tabular-nums text-muted-foreground">
+            {authQuery.data && <p>{reach}</p>}
+            <p className="flex items-center gap-1 tabular-nums">
               <a
                 href="https://github.com/samosa-ai-com/OpenResearchStudio"
                 target="_blank"
@@ -604,10 +554,14 @@ export function AppShell() {
               >
                 AGPL-3.0
               </a>
-              <span aria-hidden="true">·</span>
-              <span>{appVersion.startsWith("v") ? appVersion : `v${appVersion}`}</span>
-            </span>
-          </div>
+              {appVersion && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>{appVersion}</span>
+                </>
+              )}
+            </p>
+          </>
         )}
       </div>
     </>
@@ -676,50 +630,20 @@ export function AppShell() {
               )}
             </Button>
 
-            <Badge
-              variant={
-                gatewayHealth.status === "ok"
-                  ? "healthy"
-                  : gatewayHealth.status === "degraded" ||
-                      gatewayHealth.status === "initializing"
-                    ? "degraded"
-                    : "failed"
-              }
-              className="relative shrink-0 gap-1.5 whitespace-nowrap"
-              title={gatewayHealth.label}
-            >
-              <span
+            {/* The gateway only takes header space when something is wrong; otherwise see the sidebar's foot. */}
+            {gatewayProblem && (
+              <Link
+                to="/gateway"
                 className={cn(
-                  "h-1.5 w-1.5 rounded-full",
-                  gatewayHealth.status === "ok"
-                    ? "bg-success-fill"
-                    : gatewayHealth.status === "degraded" ||
-                        gatewayHealth.status === "initializing"
-                      ? "bg-warning-fill"
-                      : "bg-danger-fill"
+                  factLinkClass,
+                  "shrink-0 whitespace-nowrap",
+                  gatewayTone === "danger" ? "text-danger" : "text-warning"
                 )}
-              />
-              {/* Narrow windows have room for the dot only; the label stays available to screen readers. */}
-              <span className="sr-only lg:not-sr-only">{gatewayHealth.label}</span>
-            </Badge>
-
-            {authQuery.data && (
-              <Badge
-                variant="outline"
-                className="hidden gap-1.5 whitespace-nowrap text-muted-foreground lg:inline-flex"
               >
-                {authQuery.data.lan_mode_enabled ? (
-                  <>
-                    <Globe className="h-3 w-3 text-primary" aria-hidden="true" />
-                    <span>LAN</span>
-                  </>
-                ) : (
-                  <>
-                    <Laptop className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
-                    <span>Loopback</span>
-                  </>
-                )}
-              </Badge>
+                <Status tone={gatewayTone}>
+                  Gateway {gatewayHealth.label.replace(/^Gateway /, "").toLowerCase()}
+                </Status>
+              </Link>
             )}
 
             <LiveStatusWidget enabled={isAuthenticated} />

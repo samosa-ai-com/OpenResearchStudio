@@ -8,12 +8,10 @@ import {
   BookOpen,
   Compass,
   Copy,
-  Cpu,
   Database,
   FileText,
   FolderGit2,
   GitBranch,
-  HardDrive,
   MessageSquare,
   Pencil,
   Plus,
@@ -47,14 +45,6 @@ const FALLBACK_DOMAIN_PACKS: DomainPackInfo[] = [
   { id: "computer-science-ai", label: "Computer Science & AI/ML", short_label: "CS & AI/ML", description: "" },
   { id: "physics-and-engineering", label: "Physics & Applied Engineering", short_label: "Physics & Eng", description: "" },
 ];
-
-interface HostResources {
-  cpu_cores_logical: number;
-  ram_free_gb: number;
-  ram_total_gb: number;
-  gpus: Array<{ name: string; vram_free_gb: number; vram_total_gb: number }>;
-  disks: Array<{ path: string; free_gb: number; total_gb: number }>;
-}
 
 const TIER_DESCRIPTIONS: Record<string, string> = {
   public:
@@ -148,11 +138,6 @@ export default function ProjectsPage() {
   const projectsQ = useQuery({
     queryKey: ["studio", "projects"],
     queryFn: () => studioApi.get<{ projects: ProjectSummary[] }>("/projects"),
-  });
-
-  const hostQ = useQuery({
-    queryKey: ["studio", "host-resources"],
-    queryFn: () => studioApi.get<HostResources>("/hub/host-resources"),
   });
 
   const domainPacksQ = useQuery({
@@ -312,7 +297,6 @@ export default function ProjectsPage() {
   });
 
   const projects = useMemo(() => projectsQ.data?.projects ?? [], [projectsQ.data?.projects]);
-  const host = hostQ.data;
 
   const archivedCount = useMemo(
     () => projects.filter((p) => p.workflow_status === "archived").length,
@@ -360,40 +344,6 @@ export default function ProjectsPage() {
           </Button>
         </div>
       </div>
-
-      {host && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-2.5 text-xs text-muted-foreground">
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 tabular-nums">
-            <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-              <Cpu className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-              {host.cpu_cores_logical} CPU · {host.ram_free_gb}/{host.ram_total_gb} GB RAM free
-            </span>
-            {host.gpus.length > 0 && (
-              <span className="inline-flex items-center gap-1.5">
-                <span className="font-medium text-foreground">GPU:</span>
-                {host.gpus[0].name} ({host.gpus[0].vram_free_gb}/{host.gpus[0].vram_total_gb} GB free)
-              </span>
-            )}
-            {host.disks[0] && (
-              <span className="inline-flex flex-wrap items-center gap-1.5">
-                <HardDrive className="h-3.5 w-3.5" aria-hidden="true" />
-                {host.disks[0].free_gb} GB free disk
-                <code className="break-all rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground">
-                  {host.disks[0].path}
-                </code>
-              </span>
-            )}
-          </div>
-          <div className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-            <span>Live host budget</span>
-            <InfoTooltip
-              title="Host Resources & Preflight Budget"
-              side="left"
-              content="Live workstation CPU, RAM, GPU VRAM, and disk stats checked by the MCP preflight budget tool (`studio__check_preflight_budget`) before agents launch heavy training or simulation runs."
-            />
-          </div>
-        </div>
-      )}
 
       <LiveStatusBanner />
 

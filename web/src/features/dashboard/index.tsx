@@ -15,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ApiClientError, api, type ApiSchemas } from "@/lib/api";
 import { useSseEvent } from "@/lib/sse";
 import { AttentionQueue } from "./AttentionQueue";
+import { HostResources } from "./HostResources";
 import { RecentCallsFeed } from "./RecentCallsFeed";
 import { Sparkline } from "./Sparkline";
 import { TopologyRibbon } from "./TopologyRibbon";
@@ -255,6 +256,8 @@ export function DashboardPage() {
         />
         <RecentCallsFeed initialCalls={data.recent_calls ?? []} />
       </div>
+
+      <HostResources />
     </div>
   );
 }
