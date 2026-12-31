@@ -143,13 +143,13 @@ test("all OpenResearchStudio desktop screens & flows work end-to-end with zero c
   await expect(page.getByRole("heading", { name: "Studio tools" })).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/08-access-roles.png`, fullPage: true });
 
-  // 9. Connect Agent — single-agent default, 1-click Generate Token, self-setup prompt
+  // 9. Connect Agent — single-agent default, a token, and the message that lets it set itself up
   await page.goto("/snippets");
   await expect(page.getByRole("heading", { name: "Connect Agent", level: 1 })).toBeVisible();
   await expect(page.getByTestId("copy-self-setup-prompt")).toBeVisible();
   const snippetsText = await page.locator("body").innerText();
   expect(snippetsText).toContain("OpenResearchStudio");
-  await page.getByRole("button", { name: /Generate Token/i }).click();
+  await page.getByRole("button", { name: "Create token" }).click();
   await expect(page.getByText(/ors_/i).first()).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/08b-connect-agent.png`, fullPage: true });
 

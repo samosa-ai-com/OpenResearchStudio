@@ -1,654 +1,133 @@
-import { useCallback, useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  AlertCircle,
-  AlertTriangle,
-  Ban,
-  ChevronDown,
-  ChevronRight,
-  KeyRound,
-  Laptop,
-  RefreshCw,
-  Search,
-  Trash2,
-} from "lucide-react";
+import { useCallback, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { LoadError, SearchBox, TextButton } from "@/components/ui/listParts";
+import { factLinkClass, Status } from "@/components/ui/status";
 import { api } from "@/lib/api";
+import { plural } from "@/lib/labels";
 import { useSseEvent } from "@/lib/sse";
-import { moveAndSelect } from "@/lib/moveFocus";
-import { cn } from "@/lib/utils";
-import { askToConfirm } from "@/components/ui/ask";
-import { factLinkClass, Status, Tag } from "@/components/ui/status";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { InfoTooltip } from "@/components/ui/InfoTooltip";
-import { Skeleton } from "@/components/ui/skeleton";
-import { pushToast } from "@/components/ui/toast";
-import {
-  TokenOneTimeModal,
-  type OneTimeTokenPayload,
-} from "./TokenOneTimeModal";
+import { SafeLink } from "./SafeLink";
+import { TokenRow } from "./TokenRow";
+import { useTokenActions } from "./useTokenActions";
 import {
   classifyOriginIp,
-  formatRelativeTime,
-  type ClientTokenDTO,
-  type ClientTokenRotateResponse,
   type GlobalClientTokenDTO,
   type GlobalClientTokenListResponse,
 } from "./utils";
-import { SafeLink } from "./SafeLink";
 
-type StatusFilter = "active" | "all" | "inactive";
+/** Fewer than this and the list is its own overview. */
+const SEARCH_FROM = 6;
 
-const OVERLAP_PRESETS = [
-  { value: 0, label: "0 min (immediate revoke)" },
-  { value: 15, label: "15 minutes" },
-  { value: 60, label: "60 minutes (recommended)" },
-  { value: 1440, label: "24 hours (1440 min)" },
-];
-
-export interface ConnectedAgentsPanelProps {
-  defaultCollapsed?: boolean;
+/** The one thing about a connection that needs attention, if any. */
+function warningFor(token: GlobalClientTokenDTO) {
+  if (token.status !== "active") return null;
+  if (!token.machine_enabled) return <Status tone="danger">Device is blocked</Status>;
+  if (!token.agent_enabled) return <Status tone="danger">Role is switched off</Status>;
+  if (token.machine_slug === "local" && classifyOriginIp(token.last_ip)?.isRemote) {
+    return (
+      <Status
+        tone="warning"
+        title="Add that computer as its own device, so you can block it separately."
+      >
+        Used from another computer
+      </Status>
+    );
+  }
+  return null;
 }
 
-export function ConnectedAgentsPanel({
-  defaultCollapsed = false,
-}: ConnectedAgentsPanelProps) {
+/** Every token of the studio, whatever role it belongs to. Shows nothing until there is one. */
+export function ConnectedAgentsPanel() {
   const queryClient = useQueryClient();
+  const [showOld, setShowOld] = useState(false);
+  const [search, setSearch] = useState("");
+  const { actionsFor, dialogs } = useTokenActions();
 
-  const [collapsed, setCollapsed] = useState(defaultCollapsed);
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("active");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [rotatingToken, setRotatingToken] =
-    useState<GlobalClientTokenDTO | null>(null);
-  const [overlapMinutes, setOverlapMinutes] = useState<number>(60);
-  const [oneTimePayload, setOneTimePayload] =
-    useState<OneTimeTokenPayload | null>(null);
-
-  const tokensQuery = useQuery({
+  const tokensQ = useQuery({
     queryKey: ["all-tokens"],
     queryFn: () =>
       api.get<GlobalClientTokenListResponse>("/api/v1/tokens", {
         query: { include_revoked: true },
       }),
   });
-
-  const handleClientConnected = useCallback(() => {
-    void queryClient.invalidateQueries({ queryKey: ["all-tokens"] });
-    void queryClient.invalidateQueries({ queryKey: ["agents"] });
-    void queryClient.invalidateQueries({ queryKey: ["machines"] });
-  }, [queryClient]);
-
-  useSseEvent("client.connected", handleClientConnected);
-
-  const invalidateTokenViews = () => {
-    void queryClient.invalidateQueries({ queryKey: ["all-tokens"] });
-    void queryClient.invalidateQueries({ queryKey: ["agent-tokens"] });
-    void queryClient.invalidateQueries({ queryKey: ["agents"] });
-    void queryClient.invalidateQueries({ queryKey: ["machines"] });
-  };
-
-  const rotateMutation = useMutation({
-    mutationFn: ({
-      tokenId,
-      overlap,
-    }: {
-      tokenId: string;
-      overlap: number;
-    }) =>
-      api.post<ClientTokenRotateResponse>(
-        `/api/v1/tokens/${encodeURIComponent(tokenId)}/rotate`,
-        { overlap_minutes: overlap }
-      ),
-    onSuccess: (res) => {
-      invalidateTokenViews();
-      setRotatingToken(null);
-      setOneTimePayload({
-        mode: "rotate",
-        token: res.token,
-        tokenPrefix: res.new_token_record.token_prefix,
-        label: res.new_token_record.label,
-        warning: res.warning,
-        overlapMinutes: res.overlap_minutes,
-        previousTokenValidUntil: res.previous_token_valid_until,
-      });
-    },
-    onError: (err) => {
-      pushToast(
-        err instanceof Error ? err.message : "Failed to rotate token",
-        "destructive"
-      );
-    },
-  });
-
-  const revokeMutation = useMutation({
-    mutationFn: (tokenId: string) =>
-      api.post<ClientTokenDTO>(
-        `/api/v1/tokens/${encodeURIComponent(tokenId)}/revoke`
-      ),
-    onSuccess: () => {
-      invalidateTokenViews();
-      pushToast("Token revoked");
-    },
-    onError: (err) => {
-      pushToast(
-        err instanceof Error ? err.message : "Failed to revoke token",
-        "destructive"
-      );
-    },
-  });
-
-  const deleteMutation = useMutation({
-    mutationFn: (tokenId: string) =>
-      api.delete<{ id: string; deleted: boolean }>(
-        `/api/v1/tokens/${encodeURIComponent(tokenId)}`
-      ),
-    onSuccess: () => {
-      invalidateTokenViews();
-      pushToast("Token deleted");
-    },
-    onError: (err) => {
-      pushToast(
-        err instanceof Error ? err.message : "Failed to delete token",
-        "destructive"
-      );
-    },
-  });
-
-  const allItems = useMemo(
-    () => (Array.isArray(tokensQuery.data?.items) ? tokensQuery.data.items : []),
-    [tokensQuery.data?.items]
+  useSseEvent(
+    "client.connected",
+    useCallback(() => {
+      for (const key of ["all-tokens", "agents", "machines"]) {
+        void queryClient.invalidateQueries({ queryKey: [key] });
+      }
+    }, [queryClient])
   );
 
-  const counts = useMemo(() => {
-    const active =
-      typeof tokensQuery.data?.active_count === "number"
-        ? tokensQuery.data.active_count
-        : allItems.filter((t) => t.status === "active").length;
-    const revoked =
-      typeof tokensQuery.data?.revoked_count === "number"
-        ? tokensQuery.data.revoked_count
-        : allItems.filter((t) => t.status === "revoked").length;
-    const expired =
-      typeof tokensQuery.data?.expired_count === "number"
-        ? tokensQuery.data.expired_count
-        : allItems.filter((t) => t.status === "expired").length;
-    const total =
-      typeof tokensQuery.data?.total === "number"
-        ? tokensQuery.data.total
-        : allItems.length;
-    return {
-      active,
-      inactive: revoked + expired,
-      total,
-    };
-  }, [allItems, tokensQuery.data]);
+  if (tokensQ.isError) {
+    return (
+      <LoadError
+        what="your connections"
+        error={tokensQ.error}
+        onRetry={() => void tokensQ.refetch()}
+      />
+    );
+  }
+  const tokens = tokensQ.data?.items ?? [];
+  if (tokens.length === 0) return dialogs;
 
-  const filteredItems = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return allItems.filter((tok) => {
-      if (statusFilter === "active" && tok.status !== "active") return false;
-      if (statusFilter === "inactive" && tok.status === "active") return false;
-      if (!q) return true;
-      const haystack = [
-        tok.label,
-        tok.token_prefix,
-        tok.machine_display_name,
-        tok.machine_slug,
-        tok.agent_display_name,
-        tok.agent_slug,
-        tok.last_ip ?? "",
-      ]
-        .join(" ")
-        .toLowerCase();
-      return haystack.includes(q);
-    });
-  }, [allItems, searchQuery, statusFilter]);
+  const working = tokens.filter((token) => token.status === "active");
+  const old = tokens.filter((token) => token.status !== "active");
+  const query = search.trim().toLowerCase();
+  const shown = (showOld ? [...working, ...old] : working).filter((token) =>
+    [
+      token.label,
+      token.token_prefix,
+      token.machine_display_name,
+      token.agent_display_name,
+      token.last_ip,
+    ]
+      .join(" ")
+      .toLowerCase()
+      .includes(query)
+  );
 
   return (
-    <Card data-testid="connected-agents-panel">
-      <CardHeader className={cn("pb-3", collapsed && "pb-3")}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              aria-expanded={!collapsed}
-              aria-label={
-                collapsed
-                  ? "Expand configured agent connections"
-                  : "Collapse configured agent connections"
-              }
-              onClick={() => setCollapsed((v) => !v)}
-              className="inline-flex items-center gap-2 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {collapsed ? (
-                <ChevronRight className="h-4 w-4 text-muted-foreground" />
-              ) : (
-                <ChevronDown className="h-4 w-4 text-muted-foreground" />
-              )}
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                <KeyRound className="h-4 w-4" />
-              </div>
-              <CardTitle className="text-base font-semibold">
-                Configured Agent Connections
-              </CardTitle>
-            </button>
-            <InfoTooltip
-              title="Individual Revocation vs Device Kill Switch"
-              content={
-                <>
-                  Every agent connection uses its own scoped bearer token. Use{" "}
-                  <strong className="text-popover-foreground">Revoke</strong> to
-                  immediately disconnect one harness without affecting others. To
-                  shut off an entire computer at once, register it as a separate
-                  Client Device and use its Kill Switch in Access &amp; Roles.
-                </>
-              }
-              side="top"
-            />
-            <Status tone={counts.active > 0 ? "success" : "neutral"}>
-              {counts.active} active
-            </Status>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div
-              role="tablist" onKeyDown={moveAndSelect}
-              aria-label="Filter agent connections by status"
-              className="inline-flex items-center rounded-md border border-border bg-muted/40 p-0.5"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={statusFilter === "active"}
-                tabIndex={statusFilter === "active" ? 0 : -1}
-                onClick={() => setStatusFilter("active")}
-                className={cn(
-                  "rounded px-2.5 py-1 text-xs font-medium transition-colors",
-                  statusFilter === "active"
-                    ? "bg-background text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                Active ({counts.active})
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={statusFilter === "all"}
-                tabIndex={statusFilter === "all" ? 0 : -1}
-                onClick={() => setStatusFilter("all")}
-                className={cn(
-                  "rounded px-2.5 py-1 text-xs font-medium transition-colors",
-                  statusFilter === "all"
-                    ? "bg-background text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                All ({counts.total})
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={statusFilter === "inactive"}
-                tabIndex={statusFilter === "inactive" ? 0 : -1}
-                onClick={() => setStatusFilter("inactive")}
-                className={cn(
-                  "rounded px-2.5 py-1 text-xs font-medium transition-colors",
-                  statusFilter === "inactive"
-                    ? "bg-background text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                Revoked / Expired ({counts.inactive})
-              </button>
-            </div>
-
-            <Button
-              type="button"
-              size="icon"
-              variant="outline"
-              className="h-8 w-8"
-              aria-label="Refresh configured agent connections"
-              title="Refresh connections"
-              disabled={tokensQuery.isFetching}
-              onClick={() => void tokensQuery.refetch()}
-            >
-              <RefreshCw
-                className={cn(
-                  "h-3.5 w-3.5",
-                  tokensQuery.isFetching && "animate-spin"
-                )}
-              />
-            </Button>
-          </div>
-        </div>
-      </CardHeader>
-
-      {!collapsed && (
-        <CardContent className="space-y-3 pt-0">
-          {counts.total > 3 && (
-            <div className="relative max-w-sm">
-              <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-muted-foreground" />
-              <input
-                type="search"
-                aria-label="Search configured agent connections"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Filter by label, prefix, device, or IP…"
-                className="h-8 w-full rounded-md border border-input bg-background pl-8 pr-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
-              />
-            </div>
-          )}
-
-          {rotatingToken && (
-            <div
-              role="region"
-              aria-label="Rotate connection token options"
-              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/40 bg-accent/40 p-3"
-            >
-              <div className="space-y-0.5">
-                <p className="text-xs font-medium">
-                  Rotate{" "}
-                  <span className="font-semibold">{rotatingToken.label}</span> (
-                  <code className="font-mono text-xs">
-                    {rotatingToken.token_prefix}
-                  </code>
-                  )
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  Choose how long the previous token remains valid while you
-                  update the client.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <label
-                  htmlFor="global-rotate-overlap-select"
-                  className="text-xs font-medium text-muted-foreground"
-                >
-                  Overlap
-                </label>
-                <select
-                  id="global-rotate-overlap-select"
-                  aria-label="Overlap minutes for rotation"
-                  value={overlapMinutes}
-                  onChange={(e) => setOverlapMinutes(Number(e.target.value))}
-                  className="h-8 rounded-md border border-input bg-background px-2 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
-                >
-                  {OVERLAP_PRESETS.map((preset) => (
-                    <option key={preset.value} value={preset.value}>
-                      {preset.label}
-                    </option>
-                  ))}
-                </select>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setRotatingToken(null)}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={rotateMutation.isPending}
-                  onClick={() =>
-                    rotateMutation.mutate({
-                      tokenId: rotatingToken.id,
-                      overlap: overlapMinutes,
-                    })
-                  }
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  {rotateMutation.isPending
-                    ? "Rotating..."
-                    : "Confirm Rotate"}
-                </Button>
-              </div>
-            </div>
-          )}
-
-          {tokensQuery.isLoading ? (
-            <div className="space-y-2" aria-busy="true">
-              <Skeleton className="h-11 w-full" />
-              <Skeleton className="h-11 w-full" />
-            </div>
-          ) : tokensQuery.isError ? (
-            <div className="flex items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
-              <div className="flex items-center gap-2">
-                <AlertCircle className="h-4 w-4 shrink-0" />
-                <span>
-                  {tokensQuery.error instanceof Error
-                    ? tokensQuery.error.message
-                    : "Failed to load configured agent connections."}
-                </span>
-              </div>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => void tokensQuery.refetch()}
-              >
-                Retry
-              </Button>
-            </div>
-          ) : filteredItems.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-border py-7 text-center">
-              <KeyRound className="h-5 w-5 text-muted-foreground" />
-              <p className="text-sm font-medium">
-                {statusFilter === "active"
-                  ? "No active agent connections"
-                  : statusFilter === "inactive"
-                    ? "No revoked or expired tokens"
-                    : "No matching agent connections"}
-              </p>
-              <p className="max-w-md text-xs text-muted-foreground">
-                {statusFilter === "active"
-                  ? "Generate a token below to connect Claude Code, Codex, Cursor, OpenCode, or Antigravity."
-                  : "Try switching status filters or clearing your search."}
-              </p>
-            </div>
-          ) : (
-            <div className="overflow-x-auto rounded-lg border border-border">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-border bg-muted/40 text-xs text-muted-foreground">
-                  <tr>
-                    <th className="px-3.5 py-2.5 font-medium">
-                      Connection / Label
-                    </th>
-                    <th className="px-3.5 py-2.5 font-medium">
-                      Device &amp; Role
-                    </th>
-                    <th className="px-3.5 py-2.5 font-medium">
-                      Last Activity &amp; Origin
-                    </th>
-                    <th className="px-3.5 py-2.5 font-medium">Status</th>
-                    <th className="px-3.5 py-2.5 text-right font-medium">
-                      Actions
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {filteredItems.map((tok) => {
-                    const origin = classifyOriginIp(tok.last_ip);
-                    const isRemoteOnLocal =
-                      tok.machine_slug === "local" && Boolean(origin?.isRemote);
-                    const statusVariant =
-                      tok.status === "active"
-                        ? "success"
-                        : tok.status === "expired"
-                          ? "warning"
-                          : "danger";
-
-                    return (
-                      <tr key={tok.id} className="hover:bg-muted/20">
-                        <td className="px-3.5 py-2.5 align-top">
-                          <div className="text-xs font-semibold text-foreground">
-                            {tok.label}
-                          </div>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                            <code className="font-mono">{tok.token_prefix}</code>
-                            <span title={tok.created_at}>
-                              · created {formatRelativeTime(tok.created_at)}
-                            </span>
-                            {tok.expires_at && tok.status === "active" && (
-                              <span title={tok.expires_at}>
-                                · expires{" "}
-                                {new Date(tok.expires_at).toLocaleDateString()}
-                              </span>
-                            )}
-                          </div>
-                        </td>
-
-                        <td className="px-3.5 py-2.5 align-top">
-                          <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                            <Laptop className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                            <SafeLink
-                              to={`/clients?machine=${encodeURIComponent(tok.machine_id)}&agent=${encodeURIComponent(tok.agent_id)}`}
-                              className={cn(factLinkClass, "font-medium text-foreground")}
-                            >
-                              {tok.machine_display_name} / {tok.agent_display_name}
-                            </SafeLink>
-                          </div>
-                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                            {!tok.machine_enabled && (
-                              <Status tone="danger">
-                                Device Killed
-                              </Status>
-                            )}
-                            {!tok.agent_enabled && (
-                              <Status tone="danger">
-                                Role Disabled
-                              </Status>
-                            )}
-                            {isRemoteOnLocal && (
-                              <span className="inline-flex items-center gap-1">
-                                <Status tone="warning">
-                                  <AlertTriangle className="h-2.5 w-2.5" />
-                                  Remote IP on Local profile
-                                </Status>
-                                <InfoTooltip
-                                  title="Shared Local Device Profile"
-                                  content="This token is connecting from a remote IP while attached to Local Workstation. Register a separate remote device to give it its own Kill Switch, CIDR allowlist, and remote-execution safety gates."
-                                  side="top"
-                                />
-                              </span>
-                            )}
-                          </div>
-                        </td>
-
-                        <td className="px-3.5 py-2.5 align-top text-xs">
-                          <div
-                            className="font-medium text-foreground"
-                            title={tok.last_used_at ?? undefined}
-                          >
-                            {formatRelativeTime(tok.last_used_at)}
-                          </div>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                            {tok.last_ip ? (
-                              <>
-                                <code className="font-mono">{tok.last_ip}</code>
-                                {origin && (
-                                  <Tag>
-                                    {origin.label}
-                                  </Tag>
-                                )}
-                              </>
-                            ) : (
-                              <span>No IP recorded</span>
-                            )}
-                            {tok.call_count > 0 && (
-                              <span>
-                                · {tok.call_count}{" "}
-                                {tok.call_count === 1 ? "call" : "calls"}
-                              </span>
-                            )}
-                          </div>
-                        </td>
-
-                        <td className="px-3.5 py-2.5 align-top">
-                          <Status tone={statusVariant} className="capitalize">
-                            {tok.status}
-                          </Status>
-                        </td>
-
-                        <td className="px-3.5 py-2.5 text-right align-top">
-                          {tok.status === "active" ? (
-                            <div className="inline-flex items-center gap-1.5">
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                className="h-7 px-2 text-xs"
-                                aria-label={`Rotate token ${tok.label}`}
-                                onClick={() => {
-                                  setOverlapMinutes(60);
-                                  setRotatingToken(tok);
-                                }}
-                              >
-                                <RefreshCw className="h-3 w-3" />
-                                Rotate
-                              </Button>
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="ghost"
-                                className="h-7 px-2 text-xs text-destructive hover:text-destructive"
-                                aria-label={`Revoke token ${tok.label}`}
-                                onClick={() => {
-                                  setRotatingToken(null);
-                                  void askToConfirm({
-                                    title: `Revoke token "${tok.label}"?`,
-                                    body: "Anything still using it can no longer connect.",
-                                    confirmLabel: "Revoke",
-                                    danger: true,
-                                  }).then((confirmed) => {
-                                    if (confirmed) revokeMutation.mutate(tok.id);
-                                  });
-                                }}
-                              >
-                                <Ban className="h-3 w-3" />
-                                Revoke
-                              </Button>
-                            </div>
-                          ) : (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="ghost"
-                              className="h-7 px-2 text-xs text-muted-foreground hover:text-destructive"
-                              aria-label={`Delete token ${tok.label}`}
-                              onClick={() => {
-                                setRotatingToken(null);
-                                void askToConfirm({
-                                  title: `Delete token "${tok.label}"?`,
-                                  body: "It is already inactive. This removes it from the list.",
-                                  confirmLabel: "Delete",
-                                  danger: true,
-                                }).then((confirmed) => {
-                                  if (confirmed) deleteMutation.mutate(tok.id);
-                                });
-                              }}
-                            >
-                              <Trash2 className="h-3 w-3" />
-                              Delete
-                            </Button>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </CardContent>
+    <section
+      aria-labelledby="connections-title"
+      data-testid="connected-agents-panel"
+      className="space-y-3"
+    >
+      <h2 id="connections-title" className="text-base font-semibold">
+        Your connections
+      </h2>
+      {tokens.length >= SEARCH_FROM && (
+        <SearchBox value={search} onChange={setSearch} label="Search connections" />
       )}
-
-      <TokenOneTimeModal
-        payload={oneTimePayload}
-        onClose={() => setOneTimePayload(null)}
-      />
-    </Card>
+      {shown.length > 0 ? (
+        <ul className="divide-y divide-border border-y border-border">
+          {shown.map((token) => (
+            <TokenRow
+              key={token.id}
+              token={token}
+              place={
+                <SafeLink
+                  to={`/clients?machine=${encodeURIComponent(token.machine_id)}&agent=${encodeURIComponent(token.agent_id)}`}
+                  className={factLinkClass}
+                >
+                  {token.agent_display_name} on {token.machine_display_name}
+                </SafeLink>
+              }
+              warning={warningFor(token)}
+              actions={actionsFor(token)}
+            />
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          {query ? `Nothing matches "${search.trim()}".` : "None at the moment."}
+        </p>
+      )}
+      {old.length > 0 && (
+        <TextButton onClick={() => setShowOld((was) => !was)}>
+          {showOld ? "Hide old connections" : `Show ${plural(old.length, "old connection")}`}
+        </TextButton>
+      )}
+      {dialogs}
+    </section>
   );
 }
