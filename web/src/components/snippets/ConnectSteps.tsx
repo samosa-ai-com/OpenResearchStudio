@@ -228,8 +228,8 @@ export function ConnectSteps({ agentId }: { agentId: string }) {
           </Field>
           {unreachable && (
             <p className="text-sm text-warning">
-              Other computers cannot reach the studio yet. Turn on LAN mode in{" "}
-              <SafeLink to="/settings" className={cn(factLinkClass, "font-medium")}>
+              Other computers cannot reach the studio yet. Open it for them in{" "}
+              <SafeLink to="/settings?tab=network" className={cn(factLinkClass, "font-medium")}>
                 Settings
               </SafeLink>
               .
