@@ -104,6 +104,18 @@ export interface CommentItem {
   replies: Array<{ id: string; author_role: string; body: string; created_at: string }>;
 }
 
+export interface StudioApiError extends Error {
+  code?: string;
+}
+
+export function getApiErrorCode(error: unknown): string | undefined {
+  if (typeof error === "object" && error !== null && "code" in error) {
+    const code = (error as { code?: unknown }).code;
+    return typeof code === "string" ? code : undefined;
+  }
+  return undefined;
+}
+
 async function req<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
     credentials: "include",
@@ -126,7 +138,12 @@ async function req<T>(url: string, init?: RequestInit): Promise<T> {
     if (res.status === 401 && typeof window !== "undefined") {
       window.dispatchEvent(new Event("ors:unauthenticated"));
     }
-    throw new Error(data?.error?.message || data?.detail || `HTTP ${res.status}`);
+    const err: StudioApiError = new Error(
+      data?.error?.message || data?.detail || `HTTP ${res.status}`
+    );
+    const code = data?.error?.code;
+    err.code = typeof code === "string" ? code : undefined;
+    throw err;
   }
   return data as T;
 }

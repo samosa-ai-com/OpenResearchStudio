@@ -98,8 +98,8 @@ test("all OpenResearchStudio desktop screens & flows work end-to-end with zero c
   // 6. Journal & Submission Readiness
   await page.goto("/projects/demo-gait-study/submission");
   await expect(page.getByRole("heading", { name: "Submission", level: 1 })).toBeVisible();
-  await page.getByRole("button", { name: /Run .*Auditors/ }).click();
-  await expect(page.getByText("citation_verifier").first()).toBeVisible();
+  await page.getByRole("button", { name: "Run the checks" }).click();
+  await expect(page.getByText(/found something|Nothing found/).first()).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/06-submission.png`, fullPage: true });
 
   // 7. Skills & Memory — English-only default, click-to-open SkillDetailDrawer, NO Model Presets here
