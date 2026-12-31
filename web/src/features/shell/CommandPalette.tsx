@@ -46,6 +46,22 @@ export interface CommandPaletteProps {
   enabled: boolean;
 }
 
+/**
+ * Every typed word has to appear as typed. The built-in matching also accepts letters scattered over
+ * the text, so "settings" would find any project with a long enough name before the Settings page.
+ */
+function matchTypedWords(value: string, search: string): number {
+  const text = value.toLowerCase();
+  let score = 1;
+  for (const word of search.toLowerCase().split(/\s+/).filter(Boolean)) {
+    const at = text.indexOf(word);
+    if (at < 0) return 0;
+    const startsWord = at === 0 || !/[a-z0-9]/.test(text[at - 1]);
+    score = Math.min(score, (startsWord ? 1 : 0.5) / (1 + at / 100));
+  }
+  return score;
+}
+
 export function CommandPalette({ open, onOpenChange, enabled }: CommandPaletteProps) {
   const navigate = useNavigate();
   const projectMatch = useMatch("/projects/:slug/*");
@@ -191,7 +207,11 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
         className="w-full max-w-xl overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <Command label="Global Command Palette" className="flex flex-col">
+        <Command
+          label="Global Command Palette"
+          filter={matchTypedWords}
+          className="flex flex-col"
+        >
           <div className="flex items-center gap-2 border-b border-border px-3">
             <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
             <Command.Input
