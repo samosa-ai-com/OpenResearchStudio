@@ -241,7 +241,7 @@ export const agentPrompts = {
       "",
       "### Step 3 — Remote-Agent Operating Rules",
       "- All research files, PDFs, and datasets live on the Studio host — NEVER try to open Studio file paths directly on this local machine.",
-      "- Always use the Studio MCP tools: `studio__list_artifacts`, `studio__read_artifact` (text, PDFs with `page_start`/`page_end`, DOCX/XLSX/ZIP, and `mode=\"image\"` for visual figures/PDF page checks), `studio__write_project_file` (supports surgical `edits=[...]`), `studio__search_workspace`, `studio__download_open_dataset`, `studio__run_project_job` (sandboxed host script/pytest/venv execution; remote machines require admin opt-in in Settings -> Studio Defaults), `studio__compile_manuscript`, `studio__manage_papers`, `studio__manage_checklists`, `studio__list_reviews`, and `studio__workspace_git_ops`.",
+      "- Always use the Studio MCP tools: `studio__list_artifacts`, `studio__read_artifact` (text, PDFs with `page_start`/`page_end`, DOCX/XLSX/ZIP, and `mode=\"image\"` for visual figures/PDF page checks), `studio__write_project_file` (supports surgical `edits=[...]`), `studio__search_workspace`, `studio__download_open_dataset`, `studio__run_project_job` (sandboxed host script/pytest/venv execution; remote machines require admin opt-in in Settings -> Defaults), `studio__compile_manuscript`, `studio__manage_papers`, `studio__manage_checklists`, `studio__list_reviews`, and `studio__workspace_git_ops`.",
       "- Start each session with `studio__project_overview`, `studio__get_human_ai_plan`, and `studio__memory_search`, and respect human-only approval gates and PHI privacy tiers.",
     ]
       .filter((line) => line !== "")

@@ -164,21 +164,17 @@ test("all OpenResearchStudio desktop screens & flows work end-to-end with zero c
   await expect(page.getByRole("heading", { name: "Logs & Audit", level: 1 })).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/09b-logs-audit.png`, fullPage: true });
 
-  // 11. Settings — Desktop tabs + interactive Model Endpoint Presets + Coming Soon AIR cards
+  // 11. Settings
   await page.goto("/settings");
-  await expect(page.getByRole("button", { name: /Model Endpoints & AIR/i }).or(page.getByRole("tab", { name: /Model Endpoints & AIR/i }))).toBeVisible();
-  await page.getByText("Local-Only (Ollama / vLLM / ROCm / CUDA)").first().click();
-  await expect(page.getByText("Editing", { exact: true }).first()).toBeVisible();
-  await expect(page.getByRole("button", { name: /Save & Set Active Preset/i }).first()).toBeVisible();
-  await page.getByText("Samosa AI AIR — Zero Data Retention (ZDR)").first().click();
-  await expect(page.getByTestId("preset-coming-soon-panel")).toBeVisible();
-  await expect(page.getByTestId("request-interest-zdr")).toBeVisible();
-  await page.screenshot({ path: `${SHOTS}/10-settings-presets.png`, fullPage: true });
+  await expect(page.getByRole("radio", { name: "Your own key" })).toBeChecked();
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  await page.getByRole("radio", { name: "A model on this computer" }).check();
+  await expect(page.getByLabel("Address")).toHaveValue("http://127.0.0.1:11434/v1");
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
+  await page.screenshot({ path: `${SHOTS}/10-settings-model.png`, fullPage: true });
 
-  // Switch to Studio Defaults tab
-  await page.getByRole("tab", { name: /Studio Defaults/i }).click();
-  await expect(page.getByText("English Only (Recommended)")).toBeVisible();
-  await page.waitForTimeout(200);
+  await page.getByRole("tab", { name: "Defaults" }).click();
+  await expect(page.getByRole("checkbox", { name: "Show skills in other languages" })).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/10b-settings-defaults.png`, fullPage: true });
 
   expect(errors, `Unexpected console/page errors: ${errors.join("\n")}`).toEqual([]);
