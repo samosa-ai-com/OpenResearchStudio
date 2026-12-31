@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/buttonVariants";
 import { factLinkClass } from "@/components/ui/status";
 import { pushToast } from "@/components/ui/toast";
-import { humanizeStage, plural, TASK_STATUS_LABELS } from "@/lib/labels";
+import { describePhaseDrift, humanizeStage, plural, TASK_STATUS_LABELS } from "@/lib/labels";
 import { studioApi } from "../studioApi";
 import { projectPath, type InboxSource } from "./items";
 import { PivotDetail } from "./PivotDetail";
@@ -303,10 +303,10 @@ export function ItemDetail({ source, onDone, onChanged }: { source: InboxSource 
       const { drift } = source;
       return (
         <Body>
-          <p className="break-words">{drift.summary}</p>
+          <p className="break-words">{describePhaseDrift(drift)}</p>
           <Actions>
             <Link to={projectPath(drift.project_slug, "pipeline")} className={primaryLink}>
-              Open Pipeline
+              Open project overview
             </Link>
             <AcknowledgeButton
               testId={`ack-drift-${drift.project_slug}`}

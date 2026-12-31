@@ -18,7 +18,7 @@ import { buttonVariants } from "@/components/ui/buttonVariants";
 import { Input } from "@/components/ui/input";
 import { pushToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
-import { plural } from "@/lib/labels";
+import { humanizeGate, plural } from "@/lib/labels";
 import { LocalFsBrowserModal } from "../LocalFsBrowserModal";
 import { studioApi, TIER_STYLES } from "../studioApi";
 import type { HumanRequestDTO } from "./types";
@@ -127,7 +127,7 @@ export function RequestDetail({ req, onDone }: { req: HumanRequestDTO; onDone: (
         note: note.trim() || undefined,
       }),
     onSuccess: () => {
-      pushToast("Autonomy policy granted & signed with HMAC");
+      pushToast("Agents may now pass these gates. Your decision is signed.");
       onDone();
     },
     onError: (e: Error) => pushToast(e.message, "destructive"),
@@ -205,13 +205,15 @@ export function RequestDetail({ req, onDone }: { req: HumanRequestDTO; onDone: (
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
               <div>
                 <p className="font-medium">
-                  Agent is requesting pre-authorized progression across:{" "}
-                  <span className="font-mono">
-                    {req.expected_artifact || "gate_1_direction..gate_4_journal"}
-                  </span>
+                  An agent asks to pass{" "}
+                  {(req.expected_artifact || "gate_1_direction..gate_4_journal").replace(
+                    /gate_\d_[a-z_]+/g,
+                    (key) => humanizeGate(key, true)
+                  ).replace("..", " to ")}{" "}
+                  without waiting for you
                 </p>
                 <p className="mt-0.5 text-muted-foreground">
-                  Gate 5 (Pre-Submission Sign-Off), PHI blocks, retracted citations, locked preregistration files, and human tasks always remain non-delegable.
+                  Gate 5, patient data leaving the studio, retracted citations, a locked preregistration and tasks for people always need you.
                 </p>
               </div>
             </div>
@@ -219,7 +221,7 @@ export function RequestDetail({ req, onDone }: { req: HumanRequestDTO; onDone: (
               aria-label="Note for the autonomy grant"
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="Optional note attached to your HMAC autonomy grant..."
+              placeholder="Note (optional, kept with your decision)"
               className="bg-background text-xs"
             />
             <div className="flex flex-wrap items-center gap-2">
@@ -230,7 +232,7 @@ export function RequestDetail({ req, onDone }: { req: HumanRequestDTO; onDone: (
                 onClick={() => approveAutonomyM.mutate()}
               >
                 <Sparkles className="h-3.5 w-3.5" />
-                {approveAutonomyM.isPending ? "Signing..." : "Approve Autonomy Policy"}
+                {approveAutonomyM.isPending ? "Signing..." : "Let agents pass these gates"}
               </Button>
               {req.project_slug && (
                 <Link

@@ -22,8 +22,8 @@ import { TopologyRibbon } from "./TopologyRibbon";
 
 type OverviewResponseDTO = ApiSchemas["OverviewResponseDTO"];
 
-const DEFAULT_ADR004_NOTICE =
-  "Filesystem-type MCP servers operate on the gateway host's local files — not each connected client's machine (ADR-004). Remote HTTP/API upstreams are unaffected.";
+const DEFAULT_LOCALITY_NOTICE =
+  "Servers that read files, such as filesystem or git, use the files on the computer the studio runs on, not those on each agent's own computer. Servers reached over the web are not affected.";
 
 function formatMetric(value: number | undefined | null): string {
   return typeof value === "number" && Number.isFinite(value)
@@ -146,19 +146,19 @@ export function DashboardPage() {
         </Button>
       </div>
 
-      {/* Prominent ADR-004 Always-On-Host Filesystem Locality Notice */}
+      {/* Whose files local servers read (ADR-004) */}
       <div
         role="note"
-        aria-label="Gateway host filesystem locality notice"
+        aria-label="Whose files local servers use"
         className="flex items-start gap-3 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 text-sm"
       >
         <HardDrive className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
         <div className="space-y-0.5">
           <div className="font-medium text-foreground">
-            Always-on gateway host locality (ADR-004)
+            Local servers use the files on the studio’s computer
           </div>
           <p className="text-xs text-muted-foreground">
-            {data.host_locality_notice?.trim() || DEFAULT_ADR004_NOTICE}
+            {data.host_locality_notice?.trim() || DEFAULT_LOCALITY_NOTICE}
           </p>
         </div>
       </div>

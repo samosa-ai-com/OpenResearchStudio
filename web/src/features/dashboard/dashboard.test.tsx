@@ -85,7 +85,7 @@ const BASE_OVERVIEW = {
     { hour_utc: "2026-12-16T22:00:00Z", total: 88, errors: 2, denied: 1, error_rate: 0.022 },
   ],
   host_locality_notice:
-    "Filesystem-type MCP servers run on the gateway host and operate on the gateway host's files (ADR-004).",
+    "Filesystem-type MCP servers run on the gateway host and operate on the gateway host's files.",
   topology: {
     machines: [
       {
@@ -183,7 +183,7 @@ describe("Dashboard & AppShell (T-M4-02)", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders KPI strip, sparkline, ADR-004 notice, topology, and recent calls from mocked overview", async () => {
+  it("renders KPI strip, sparkline, local files notice, topology, and recent calls from mocked overview", async () => {
     const fetchMock = vi.fn((input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("/api/v1/auth/status")) {
@@ -205,7 +205,7 @@ describe("Dashboard & AppShell (T-M4-02)", () => {
     expect(screen.getByText("4")).toBeInTheDocument();
     expect(screen.getByText("Gateway Healthy")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /24-hour tool calls/i })).toBeInTheDocument();
-    expect(screen.getByText(/Always-on gateway host locality \(ADR-004\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Local servers use the files on the studio’s computer/)).toBeInTheDocument();
     expect(screen.getByText("MacBook Pro")).toBeInTheDocument();
     expect(screen.getByText("filesystem__read_file")).toBeInTheDocument();
   });

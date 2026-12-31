@@ -100,7 +100,7 @@ export const agentPrompts = {
       `Help me draft a documented study pivot / protocol revision for project \`${projectSlug}\`.`,
       `1. First inspect \`studio__project_overview\`, \`studio__get_gate_status\`, and \`studio__list_artifacts\` for \`${projectSlug}\` so the revision accounts for existing commitments and hashes.`,
       "2. Ask me for any missing details before proposing: pivot title, trigger/rationale, impact class (`Class A` major hypothesis/cohort redesign — reopens G1+G2 on approval, `Class B` methodological — reopens G2 on approval, `Class C` minor wording/metadata — reopens 0 gates), and at least two alternative options with trade-offs.",
-      "3. Once I confirm the details, record the proposal using `studio__propose_study_pivot` and remind me that approval requires a human-signed decision in the Pipeline & Gates view.",
+      "3. Once I confirm the details, record the proposal using `studio__propose_study_pivot` and remind me that approval requires a human-signed decision on the project overview.",
     ].join("\n");
   },
 
