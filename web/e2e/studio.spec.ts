@@ -137,10 +137,10 @@ test("all OpenResearchStudio desktop screens & flows work end-to-end with zero c
   await page.getByRole("tab", { name: /^Memory/ }).click();
   await page.screenshot({ path: `${SHOTS}/07b-hub-memory.png`, fullPage: true });
 
-  // 8. Access & Roles — Client Devices + built-in Studio Tools Permission Matrix
+  // 8. Access & Roles — one device, its roles, and what the first of them may use
   await page.goto("/clients");
-  await expect(page.getByText("Client Devices").first()).toBeVisible();
-  await expect(page.getByText(/Built-in OpenResearchStudio Tools/i).first()).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Lead Researcher/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Studio tools" })).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/08-access-roles.png`, fullPage: true });
 
   // 9. Connect Agent — single-agent default, 1-click Generate Token, self-setup prompt

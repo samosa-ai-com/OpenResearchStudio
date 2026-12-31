@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ClientsPage from "./index";
+import { AskViewport } from "@/components/ui/ask";
 import { deriveServerMode, parseCidrInput } from "./utils";
 import type { ApiSchemas } from "@/lib/api";
 
@@ -26,6 +27,7 @@ function makeMachine(overrides: Partial<MachineDTO> = {}): MachineDTO {
     os_hint: "macos",
     enabled: true,
     allowed_cidrs: ["192.168.1.0/24"],
+    clearance_tier: "cloud",
     agent_count: 1,
     allowed_server_count: 2,
     last_seen_at: "2026-12-16T22:50:00Z",
@@ -218,17 +220,35 @@ function renderWithQuery(ui: React.ReactElement) {
     },
   });
   return render(
-    <QueryClientProvider client={client}>{ui}</QueryClientProvider>
+    <QueryClientProvider client={client}>
+      {ui}
+      <AskViewport />
+    </QueryClientProvider>
   );
 }
 
-describe("ClientsPage (Screen 6)", () => {
+/** The one control that says and changes what may be used from an outside server. */
+function access(row: HTMLElement) {
+  return within(row).getByRole("combobox", { name: /What may be used from/ });
+}
+
+async function answer(title: string, button: string) {
+  const question = await screen.findByRole("alertdialog", { name: title });
+  fireEvent.click(within(question).getByRole("button", { name: button }));
+}
+
+function openMenu(menu: string, action: string) {
+  fireEvent.click(screen.getByRole("button", { name: menu }));
+  fireEvent.click(screen.getByRole("menuitem", { name: action }));
+}
+
+describe("Access & Roles", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
   });
 
-  it("derives 3-state server modes (Denied / All Tools / Custom N/M) and validates CIDRs", () => {
+  it("works out blocked, everything or only some, and checks network addresses", () => {
     const matrix = makeMatrix();
     expect(deriveServerMode(matrix.servers[0])).toMatchObject({
       mode: "custom",
@@ -256,7 +276,7 @@ describe("ClientsPage (Screen 6)", () => {
     });
   });
 
-  it("renders matrix 3-state switches and ceiling locks when machine-denied", async () => {
+  it("says what may be used from each server, and locks what the device blocks", async () => {
     const matrix = makeMatrix();
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = typeof input === "string" ? input : input.toString();
@@ -275,35 +295,23 @@ describe("ClientsPage (Screen 6)", () => {
     renderWithQuery(<ClientsPage />);
 
     const ghRow = await screen.findByTestId("matrix-server-github");
-    expect(within(ghRow).getByRole("button", { name: "Custom 1/2" })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
-
-    const fsRow = screen.getByTestId("matrix-server-filesystem");
-    expect(within(fsRow).getByRole("button", { name: "All Tools" })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
+    expect(access(ghRow)).toHaveDisplayValue("Only 1 of 2");
+    expect(access(screen.getByTestId("matrix-server-filesystem"))).toHaveDisplayValue("Everything");
 
     const shellRow = screen.getByTestId("matrix-server-shell");
-    expect(within(shellRow).getByText("Machine Ceiling")).toBeInTheDocument();
-    expect(within(shellRow).getByRole("button", { name: "Denied" })).toBeDisabled();
-    expect(within(shellRow).getByRole("button", { name: "All Tools" })).toBeDisabled();
+    expect(within(shellRow).getByText("Blocked for this device")).toBeInTheDocument();
+    expect(access(shellRow)).toHaveDisplayValue("Blocked");
+    expect(access(shellRow)).toBeDisabled();
 
-    // Expand shell server to verify locked tool checkbox & destructive badge
-    fireEvent.click(within(shellRow).getByRole("button", { expanded: false }));
-    const execCheckbox = await within(shellRow).findByRole("checkbox", {
-      name: "Allow tool exec_cmd",
-    });
-    expect(execCheckbox).toBeDisabled();
-    expect(within(shellRow).getByText("Destructive")).toBeInTheDocument();
+    fireEvent.click(within(shellRow).getByRole("button", { name: /Choose tools/ }));
     expect(
-      within(shellRow).getByLabelText("Locked by machine ceiling for exec_cmd")
-    ).toBeInTheDocument();
+      within(shellRow).getByRole("checkbox", { name: "Allow tool exec_cmd" })
+    ).toBeDisabled();
+    expect(within(shellRow).getByText("Can delete or overwrite")).toBeInTheDocument();
+    expect(within(shellRow).getAllByText("Blocked for this device")).toHaveLength(2);
   });
 
-  it("toggles machine kill switch via PATCH and validates CIDR pin client-side", async () => {
+  it("asks before blocking a device or opening patient data, and checks network addresses", async () => {
     const machine = makeMachine();
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
@@ -325,38 +333,100 @@ describe("ClientsPage (Screen 6)", () => {
         }
         return jsonResponse({});
       });
+    const sent = (path: string) =>
+      fetchMock.mock.calls
+        .filter(([u, init]) => String(u) === path && init?.method === "PATCH")
+        .map(([, init]) => JSON.parse(String(init?.body)) as unknown);
 
     renderWithQuery(<ClientsPage />);
 
-    const killSwitch = await screen.findByRole("switch", {
-      name: "Machine kill switch for MacBook Pro",
+    fireEvent.click(await screen.findByRole("button", { name: "Device settings" }));
+
+    // Backing out changes nothing
+    const allowed = screen.getByRole("switch", { name: "Allow MacBook Pro to connect" });
+    expect(allowed).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(allowed);
+    await answer("Block MacBook Pro?", "Cancel");
+    expect(sent("/api/v1/machines/m-1")).toEqual([]);
+
+    fireEvent.click(allowed);
+    await answer("Block MacBook Pro?", "Block device");
+    await waitFor(() => expect(sent("/api/v1/machines/m-1")).toEqual([{ enabled: false }]));
+
+    // Reading patient data is asked about; hiding it is not
+    const clearance = "/api/v1/studio/machines/m-1/clearance";
+    const patientData = screen.getByLabelText("Patient data on MacBook Pro");
+    expect(patientData).toHaveValue("cloud");
+    fireEvent.change(patientData, { target: { value: "local-only" } });
+    await answer("Let agents on MacBook Pro read patient data?", "Cancel");
+    expect(sent(clearance)).toEqual([]);
+    fireEvent.change(patientData, { target: { value: "zdr" } });
+    await waitFor(() => expect(sent(clearance)).toEqual([{ clearance_tier: "zdr" }]));
+
+    // A wrong address never reaches the server
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Allowed network addresses"), {
+      target: { value: "not-a-cidr" },
     });
-    expect(killSwitch).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(/Not a network address: not-a-cidr/)).toBeInTheDocument();
+    expect(sent("/api/v1/machines/m-1")).toHaveLength(1);
+  });
 
-    fireEvent.click(killSwitch);
-
-    await waitFor(() => {
-      const patchCall = fetchMock.mock.calls.find(
-        ([u, init]) =>
-          String(u) === "/api/v1/machines/m-1" && init?.method === "PATCH"
-      );
-      expect(patchCall).toBeTruthy();
-      expect(JSON.parse(String(patchCall?.[1]?.body))).toEqual({
-        enabled: false,
-      });
+  it("shows the saved patient data setting", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === "/api/v1/machines") {
+        return jsonResponse({ items: [makeMachine({ clearance_tier: "local-only" })], total: 1 });
+      }
+      if (url === "/api/v1/agents") return jsonResponse({ items: [makeAgent()], total: 1 });
+      return jsonResponse({});
     });
+    renderWithQuery(<ClientsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Device settings" }));
+    expect(screen.getByLabelText("Patient data on MacBook Pro")).toHaveValue("local-only");
+  });
 
-    // Client-side CIDR validation rejects invalid CIDR before calling API
-    const cidrInput = screen.getByLabelText("Allowed CIDRs");
-    fireEvent.change(cidrInput, { target: { value: "not-a-cidr" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save CIDR" }));
+  it("lists what a role cannot use before what it can", async () => {
+    const tool = (name: string, allowed: boolean) => ({
+      name,
+      full_name: `studio__${name}`,
+      description: `About ${name}`,
+      roles: { reviewer: allowed },
+    });
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === "/api/v1/machines") return jsonResponse({ items: [makeMachine()], total: 1 });
+      if (url === "/api/v1/agents") {
+        return jsonResponse({
+          items: [makeAgent({ slug: "reviewer", display_name: "Independent Reviewer" })],
+          total: 1,
+        });
+      }
+      if (url.endsWith("/role-tools")) {
+        return jsonResponse({
+          roles: ["reviewer"],
+          groups: {
+            project_research: [tool("list_reviews", true), tool("save_paper", false)],
+            system_config: [],
+          },
+        });
+      }
+      return jsonResponse({});
+    });
+    renderWithQuery(<ClientsPage />);
 
+    const tools = await screen.findByTestId("studio-tools");
+    expect(await within(tools).findByText(/1 of 2 tools/)).toBeInTheDocument();
     expect(
-      await screen.findByText(/Invalid CIDR notation: not-a-cidr/i)
+      within(screen.getByRole("region", { name: "Not allowed" })).getByText("Save paper")
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("region", { name: "Allowed" })).getByText("List reviews")
     ).toBeInTheDocument();
   });
 
-  it("shows plaintext token once in create modal and never in token list, and rotates with overlap_minutes", async () => {
+  it("shows a new token once and never in the list, and replaces one with the chosen overlap", async () => {
     const existingToken = makeToken();
     const createdPlaintext = "ors_live_one_time_secret_abc123";
     const rotatedPlaintext = "ors_live_rotated_secret_xyz789";
@@ -376,7 +446,7 @@ describe("ClientsPage (Screen 6)", () => {
         if (url.startsWith("/api/v1/rules/matrix")) {
           return jsonResponse(makeMatrix());
         }
-        if (url === "/api/v1/agents/a-1/tokens" && method === "GET") {
+        if (url === "/api/v1/agents/a-1/tokens?include_revoked=true" && method === "GET") {
           return jsonResponse({ items: [existingToken], total: 1 });
         }
         if (url === "/api/v1/agents/a-1/tokens" && method === "POST") {
@@ -419,10 +489,11 @@ describe("ClientsPage (Screen 6)", () => {
     expect(screen.queryByText(createdPlaintext)).not.toBeInTheDocument();
 
     // Create token -> one-time modal shows plaintext once
-    fireEvent.change(screen.getByLabelText("Token Label"), {
+    fireEvent.click(screen.getByRole("button", { name: "New token" }));
+    fireEvent.change(screen.getByLabelText("Token name"), {
       target: { value: "ci-runner" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Create Token" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create token" }));
 
     const dialog = await screen.findByRole("dialog");
     expect(
@@ -439,12 +510,11 @@ describe("ClientsPage (Screen 6)", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.queryByDisplayValue(createdPlaintext)).not.toBeInTheDocument();
 
-    // Rotate with overlap_minutes=15
-    fireEvent.click(screen.getByRole("button", { name: "Rotate" }));
-    fireEvent.change(screen.getByLabelText("Overlap minutes"), {
-      target: { value: "15" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Confirm Rotate" }));
+    // Replace it, and keep the old one working for 15 minutes
+    openMenu("Actions for token cursor-laptop", "Replace");
+    const replace = await screen.findByRole("dialog", { name: 'Replace token "cursor-laptop"' });
+    fireEvent.change(within(replace).getByLabelText("The old token"), { target: { value: "15" } });
+    fireEvent.click(within(replace).getByRole("button", { name: "Replace token" }));
 
     await waitFor(() => {
       const rotateCall = fetchMock.mock.calls.find(
@@ -503,8 +573,7 @@ describe("ClientsPage (Screen 6)", () => {
     renderWithQuery(<ClientsPage />);
 
     const ghRow = await screen.findByTestId("matrix-server-github");
-    const allToolsBtn = within(ghRow).getByRole("button", { name: "All Tools" });
-    fireEvent.click(allToolsBtn);
+    fireEvent.change(access(ghRow), { target: { value: "all_tools" } });
 
     await waitFor(() => {
       const putCall = fetchMock.mock.calls.find(
@@ -518,16 +587,14 @@ describe("ClientsPage (Screen 6)", () => {
       });
     });
 
-    // After 409, matrix rolls back to Custom 1/2 and refetches policy v8
-    expect(await screen.findByText("policy v8")).toBeInTheDocument();
-    expect(
-      within(screen.getByTestId("matrix-server-github")).getByRole("button", {
-        name: "Custom 1/2",
-      })
-    ).toHaveAttribute("aria-pressed", "true");
+    // Back to what the server has, which is read again
+    await waitFor(() => expect(matrixCalls).toBeGreaterThan(1));
+    await waitFor(() =>
+      expect(access(screen.getByTestId("matrix-server-github"))).toHaveDisplayValue("Only 1 of 2")
+    );
   });
 
-  it("expands a server row, toggles individual tool checkboxes, and switches 3-state mode with optimistic PUT", async () => {
+  it("allows a single tool, then blocks the whole server, showing each change at once", async () => {
     let currentMatrix = makeMatrix();
     const putPayloads: Array<Record<string, unknown>> = [];
 
@@ -596,7 +663,7 @@ describe("ClientsPage (Screen 6)", () => {
     renderWithQuery(<ClientsPage />);
 
     const ghRow = await screen.findByTestId("matrix-server-github");
-    fireEvent.click(within(ghRow).getByRole("button", { expanded: false }));
+    fireEvent.click(within(ghRow).getByRole("button", { name: /Choose tools/ }));
 
     const deleteCheckbox = await within(ghRow).findByRole("checkbox", {
       name: "Allow tool delete_branch",
@@ -627,13 +694,9 @@ describe("ClientsPage (Screen 6)", () => {
         }),
       ])
     );
-    expect(
-      within(ghRow).getByRole("button", { name: "All Tools" })
-    ).toHaveAttribute("aria-pressed", "true");
-    expect(await screen.findByText("policy v8")).toBeInTheDocument();
+    expect(access(ghRow)).toHaveDisplayValue("Everything");
 
-    // Now switch server mode to Denied
-    fireEvent.click(within(ghRow).getByRole("button", { name: "Denied" }));
+    fireEvent.change(access(ghRow), { target: { value: "denied" } });
 
     await waitFor(() => {
       expect(putPayloads).toHaveLength(2);
@@ -643,13 +706,10 @@ describe("ClientsPage (Screen 6)", () => {
       server_id: "srv-gh",
       rules: [],
     });
-    expect(
-      within(ghRow).getByRole("button", { name: "Denied" })
-    ).toHaveAttribute("aria-pressed", "true");
-    expect(await screen.findByText("policy v9")).toBeInTheDocument();
+    expect(access(ghRow)).toHaveDisplayValue("Blocked");
   });
 
-  it("renders Configured Agent Connections, jumps to device/role Tokens tab on click, and sends scaffold_default_roles when creating a device", async () => {
+  it("opens the linked device and role on its tokens, and gives a new device the built-in roles", async () => {
     const localMachine = makeMachine({
       id: "m-local",
       slug: "local",
@@ -742,7 +802,7 @@ describe("ClientsPage (Screen 6)", () => {
             expired_count: 0,
           });
         }
-        if (url === "/api/v1/agents/a-2/tokens") {
+        if (url.startsWith("/api/v1/agents/a-2/tokens")) {
           return jsonResponse({
             items: [
               makeToken({
@@ -774,12 +834,11 @@ describe("ClientsPage (Screen 6)", () => {
 
     window.history.pushState({}, "", "/");
 
-    // Adding a device in MachinesSidebar sends scaffold_default_roles: true by default
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
-    fireEvent.change(screen.getByLabelText("Display Name"), {
+    fireEvent.click(screen.getByRole("button", { name: "Add device" }));
+    fireEvent.change(screen.getByLabelText("Device name"), {
       target: { value: "Field Laptop" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Create Device" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add device" }));
 
     await waitFor(() => {
       const postCall = fetchMock.mock.calls.find(
