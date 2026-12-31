@@ -168,7 +168,7 @@ export function ReviewTable({
                   data-testid={`importer-row-${candidate.source_key}`}
                   className={cn(
                     "rounded-lg border border-border bg-card p-4 transition-colors",
-                    action === "skip" && "opacity-70"
+                    action === "skip" && "bg-muted/35"
                   )}
                 >
                   <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">

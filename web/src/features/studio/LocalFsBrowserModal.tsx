@@ -469,7 +469,7 @@ export function LocalFsBrowserModal({
                 </div>
               ) : filteredEntries.length === 0 ? (
                 <div className="flex h-full flex-col items-center justify-center gap-1.5 p-6 text-center">
-                  <Folder className="h-7 w-7 text-muted-foreground/70" aria-hidden="true" />
+                  <Folder className="h-7 w-7 text-muted-foreground" aria-hidden="true" />
                   <p className="text-sm font-medium">
                     {filterText.trim()
                       ? "No items match your filter"

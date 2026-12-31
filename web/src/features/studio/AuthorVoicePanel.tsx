@@ -761,7 +761,7 @@ export function AuthorVoicePanel() {
                 >
                   <div className="flex items-center justify-between gap-2 text-[10.5px] font-semibold text-warning">
                     <span>{f.kind.replace(/_/g, " ")}</span>
-                    <span className="truncate font-normal opacity-80">{f.scope}</span>
+                    <span className="truncate font-normal">{f.scope}</span>
                   </div>
                   <p className="mt-1 text-[11px] text-foreground">{f.message}</p>
                   {f.snippet && (

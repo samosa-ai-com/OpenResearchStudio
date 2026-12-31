@@ -160,7 +160,7 @@ export function LiveTesterPanel({
                   stage.status === "failed" &&
                     "border-danger-fill/40 bg-danger-fill/5",
                   stage.status === "skipped" &&
-                    "border-border/60 bg-muted/40 opacity-75"
+                    "border-border/60 bg-muted/40"
                 )}
               >
                 <div className="flex items-center justify-between gap-2">

@@ -213,7 +213,7 @@ export function EditorWorkbench({
     <div className={cn("ors-scroll flex min-h-0 flex-1 overflow-auto bg-background", extraClass)}>
       <div
         aria-label="Line numbers"
-        className="sticky left-0 shrink-0 select-none border-r border-border bg-muted/30 py-3 pl-2 pr-2.5 text-right font-mono text-[11px] leading-[1.6] text-muted-foreground/70"
+        className="sticky left-0 shrink-0 select-none border-r border-border bg-muted/30 py-3 pl-2 pr-2.5 text-right font-mono text-[11px] leading-[1.6] text-muted-foreground"
       >
         {lines.map((_, idx) => {
           const lineNum = idx + 1;
@@ -868,7 +868,7 @@ export function EditorWorkbench({
             breadcrumbs.map((seg, i) => (
               <span key={`${seg}-${i}`} className="flex min-w-0 items-center gap-1">
                 {i > 0 && (
-                  <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground/60" aria-hidden="true" />
+                  <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
                 )}
                 <span
                   className={cn(

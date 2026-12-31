@@ -793,7 +793,7 @@ function CapabilitySection({
               className={cn(
                 "flex items-start justify-between gap-3 px-3 py-2 text-xs",
                 locked
-                  ? "cursor-not-allowed bg-muted/30 opacity-75"
+                  ? "cursor-not-allowed bg-muted/30"
                   : "cursor-pointer hover:bg-muted/20"
               )}
             >

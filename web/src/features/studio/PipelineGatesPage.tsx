@@ -1397,7 +1397,7 @@ export default function PipelineGatesPage() {
                         )}
                       >
                         <span>{owner === "my_turn" ? "My Turn" : owner}</span>
-                        <span className="opacity-75">{count}</span>
+                        <span>{count}</span>
                       </button>
                     );
                   })}

@@ -98,7 +98,7 @@ export function TopologyRibbon({ topology }: TopologyRibbonProps) {
                     key={machine.id}
                     className={cn(
                       "rounded-lg border border-border bg-background/60 p-3",
-                      !machine.enabled && "opacity-60"
+                      !machine.enabled && "bg-muted/30"
                     )}
                   >
                     <div className="mb-2 flex items-center justify-between gap-2">
@@ -167,7 +167,7 @@ export function TopologyRibbon({ topology }: TopologyRibbonProps) {
                 <ArrowRight
                   className={cn(
                     "h-5 w-5 transition-colors",
-                    hasHover ? "text-primary" : "text-muted-foreground/50"
+                    hasHover ? "text-primary" : "text-muted-foreground"
                   )}
                 />
                 <span className="font-mono text-[10px] uppercase tracking-wider">

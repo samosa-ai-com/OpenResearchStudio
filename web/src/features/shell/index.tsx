@@ -433,7 +433,7 @@ export function AppShell() {
         {NAV_GROUPS.map((group) => (
           <div key={group.heading} className="space-y-1">
             {!collapsed && (
-              <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80">
+              <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                 {group.heading}
               </div>
             )}
@@ -476,7 +476,7 @@ export function AppShell() {
                     ) : (
                       <span
                         data-testid="nav-inbox-badge"
-                        className="ml-auto inline-flex min-w-[18px] items-center justify-center rounded-full bg-warning-fill/20 px-1.5 py-0.5 text-[10px] font-semibold text-warning tabular-nums"
+                        className="ml-auto inline-flex min-w-[18px] items-center justify-center rounded-full bg-warning px-1.5 py-0.5 text-[10px] font-semibold text-on-status tabular-nums"
                       >
                         {inboxCount}
                       </span>
@@ -595,7 +595,7 @@ export function AppShell() {
               />
               <span>Live: {sseState}</span>
             </span>
-            <span className="flex items-center gap-1.5 font-mono text-[10px] text-muted-foreground/80">
+            <span className="flex items-center gap-1.5 font-mono text-[10px] text-muted-foreground">
               <a
                 href="https://github.com/samosa-ai-com/OpenResearchStudio"
                 target="_blank"
@@ -794,7 +794,7 @@ export function AppShell() {
                   Projects
                 </Link>
                 <ChevronRight
-                  className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70"
+                  className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
                   aria-hidden="true"
                 />
                 {(projectsListQ.data?.projects ?? []).length > 1 ? (

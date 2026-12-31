@@ -1521,7 +1521,7 @@ export default function SubmissionPage() {
                         className={cn(
                           "rounded px-1 py-0 text-[9.5px] font-semibold",
                           isActive
-                            ? "bg-primary-foreground/20 text-primary-foreground"
+                            ? "bg-primary-foreground/10 text-primary-foreground"
                             : "bg-primary/12 text-primary"
                         )}
                       >
@@ -1532,7 +1532,7 @@ export default function SubmissionPage() {
                       className={cn(
                         "rounded px-1 text-[10px] tabular-nums",
                         isActive
-                          ? "bg-primary-foreground/20 text-primary-foreground"
+                          ? "bg-primary-foreground/10 text-primary-foreground"
                           : complete
                             ? "bg-success-fill/15 text-success"
                             : "bg-muted text-muted-foreground"

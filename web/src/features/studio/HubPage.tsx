@@ -1128,7 +1128,7 @@ export default function HubPage() {
             </div>
           ) : skills.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border bg-card px-6 py-12 text-center">
-              <Sparkles className="mx-auto h-8 w-8 text-muted-foreground/60" aria-hidden="true" />
+              <Sparkles className="mx-auto h-8 w-8 text-muted-foreground" aria-hidden="true" />
               <h2 className="mt-3 text-sm font-semibold text-foreground">
                 No skills match your current filters
               </h2>
@@ -1169,7 +1169,7 @@ export default function HubPage() {
                       "group flex h-full cursor-pointer flex-col justify-between gap-3 rounded-xl border p-4 transition-colors",
                       skill.enabled
                         ? "border-border bg-card hover:border-primary/40 hover:bg-accent/20"
-                        : "border-border/80 bg-muted/35 opacity-75 hover:border-border hover:opacity-100",
+                        : "border-border/80 bg-muted/35 hover:border-border",
                       isSelected && "border-primary/60 ring-2 ring-primary/25"
                     )}
                   >
@@ -1676,7 +1676,7 @@ export default function HubPage() {
             </div>
           ) : memEntries.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border bg-card px-6 py-12 text-center">
-              <Brain className="mx-auto h-8 w-8 text-muted-foreground/60" aria-hidden="true" />
+              <Brain className="mx-auto h-8 w-8 text-muted-foreground" aria-hidden="true" />
               <h2 className="mt-3 text-sm font-semibold text-foreground">
                 {hasMemoryFilters ? "No memory entries match your filters" : "No memories recorded yet"}
               </h2>
@@ -1720,7 +1720,7 @@ export default function HubPage() {
                       m.status === "proposed"
                         ? "border-warning-fill/40"
                         : m.status === "archived"
-                          ? "border-border/80 bg-muted/25 opacity-80"
+                          ? "border-border/80 bg-muted/25"
                           : "border-border"
                     )}
                   >
@@ -1866,7 +1866,7 @@ export default function HubPage() {
                             </span>
                           ))
                         ) : (
-                          <span className="text-[10px] text-muted-foreground/70">No tags</span>
+                          <span className="text-[10px] text-muted-foreground">No tags</span>
                         )}
                       </div>
                       <time
@@ -2056,7 +2056,7 @@ export default function HubPage() {
               </div>
             ) : customSkills.length === 0 ? (
               <div className="rounded-xl border border-dashed border-border bg-card px-6 py-12 text-center">
-                <FilePlus2 className="mx-auto h-8 w-8 text-muted-foreground/60" aria-hidden="true" />
+                <FilePlus2 className="mx-auto h-8 w-8 text-muted-foreground" aria-hidden="true" />
                 <h3 className="mt-3 text-sm font-semibold text-foreground">
                   No custom lab skills yet
                 </h3>
@@ -2077,7 +2077,7 @@ export default function HubPage() {
                         "group flex cursor-pointer items-start justify-between gap-3 rounded-xl border p-4 transition-colors",
                         skill.enabled
                           ? "border-border bg-card hover:border-primary/40 hover:bg-accent/20"
-                          : "border-border/80 bg-muted/35 opacity-75 hover:opacity-100"
+                          : "border-border/80 bg-muted/35 hover:border-border"
                       )}
                     >
                       <div className="flex min-w-0 items-start gap-2.5">

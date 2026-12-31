@@ -182,7 +182,7 @@ export function ConfigInputZone({
             rows={7}
             spellCheck={false}
             placeholder={`{\n  "mcpServers": {\n    "github": {\n      "command": "npx",\n      "args": ["-y", "@modelcontextprotocol/server-github"],\n      "env": { "GITHUB_TOKEN": "ghp_..." }\n    }\n  }\n}`}
-            className="w-full resize-y rounded-md border border-input bg-background p-3 font-mono text-xs text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-ring"
+            className="w-full resize-y rounded-md border border-input bg-background p-3 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
           />
 
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">

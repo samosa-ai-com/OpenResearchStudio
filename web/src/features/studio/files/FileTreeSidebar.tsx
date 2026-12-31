@@ -441,12 +441,12 @@ export function FileTreeSidebar({
               </span>
             )}
             {isFolder && node.fileCount > 0 && node.openCommentCount === 0 && (
-              <span className="text-[10px] tabular-nums text-muted-foreground/70">
+              <span className="text-[10px] tabular-nums text-muted-foreground">
                 {node.fileCount}
               </span>
             )}
             {!isFolder && node.openCommentCount === 0 && node.staleCommentCount === 0 && (
-              <span className="text-[10px] tabular-nums text-muted-foreground/60">
+              <span className="text-[10px] tabular-nums text-muted-foreground">
                 {formatBytes(node.entry.size)}
               </span>
             )}
@@ -563,7 +563,7 @@ export function FileTreeSidebar({
             {node.children.length === 0 &&
             !(draft && draft.parentPath === node.path) ? (
               <div
-                className="py-1 text-[11px] italic text-muted-foreground/60"
+                className="py-1 text-[11px] italic text-muted-foreground"
                 style={{ paddingLeft: `${indentPx + 24}px` }}
               >
                 Empty folder

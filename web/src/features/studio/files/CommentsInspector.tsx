@@ -342,7 +342,7 @@ export function CommentsInspector({
                   </div>
                 )}
                 {c.stale_anchor && c.status === "resolved" && (
-                  <div className="flex items-center gap-1 text-[10px] text-muted-foreground/75">
+                  <div className="flex items-center gap-1 text-[10px] text-muted-foreground">
                     <AlertTriangle className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
                     <span>Resolved prior to later edit</span>
                   </div>

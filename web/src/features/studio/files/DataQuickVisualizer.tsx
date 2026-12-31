@@ -277,7 +277,7 @@ export function CsvQuickChart({
                     width={barW}
                     height={bh}
                     rx={3}
-                    fill={"var(--hue-blue)"}
+                    fill="var(--hue-blue)"
                     fillOpacity={isHover ? 0.95 : 0.78}
                   />
                 </g>
@@ -303,7 +303,7 @@ export function CsvQuickChart({
                     cx={cx}
                     cy={cy}
                     r={isHover ? 5.5 : 3.5}
-                    fill={"var(--hue-blue)"}
+                    fill="var(--hue-blue)"
                     stroke="var(--card)"
                     strokeWidth="1.5"
                     onMouseEnter={() => setHoverIdx(i)}

@@ -230,7 +230,7 @@ export function LiveStatusWidget({ enabled }: { enabled: boolean }) {
         )}
         <span className="truncate">{pill.label}</span>
         {pill.secondary && (
-          <span className="hidden shrink-0 truncate text-[10.5px] opacity-75 tabular-nums xl:inline">
+          <span className="hidden shrink-0 truncate text-[10.5px] tabular-nums xl:inline">
             · {pill.secondary}
           </span>
         )}

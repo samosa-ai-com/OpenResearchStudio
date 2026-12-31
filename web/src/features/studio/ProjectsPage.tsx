@@ -907,7 +907,7 @@ export default function ProjectsPage() {
                 key={p.id}
                 className={cn(
                   "flex flex-col justify-between transition-colors hover:border-primary/50",
-                  isArchived && "opacity-75"
+                  isArchived && "bg-muted/35"
                 )}
               >
                 <CardHeader className="pb-3">
@@ -1164,7 +1164,7 @@ export default function ProjectsPage() {
                                     ? "text-success"
                                     : driftAhead
                                       ? "font-medium text-warning"
-                                      : "text-muted-foreground/75"
+                                      : "text-muted-foreground"
                               )}
                             >
                               {stage.label}
