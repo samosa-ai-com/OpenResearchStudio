@@ -136,8 +136,13 @@ export function useDialog<T extends HTMLElement = HTMLDivElement>({
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     let edited = false;
     let asking = false;
-    const markEdited = () => {
-      edited = true;
+    const markEdited = (event: Event) => {
+      // Typing in a panel inside this dialog, such as a search box, is not an edit of the form.
+      const owner =
+        event.target instanceof Element
+          ? event.target.closest('[role="dialog"], [role="alertdialog"]')
+          : null;
+      if (!owner || owner === element) edited = true;
     };
     element.addEventListener("input", markEdited);
 
@@ -161,7 +166,9 @@ export function useDialog<T extends HTMLElement = HTMLDivElement>({
     layers.push(layer);
     syncListeners();
     if (!element.contains(document.activeElement)) {
-      (element.querySelector<HTMLElement>("[data-autofocus]") ?? element).focus();
+      (element.querySelector<HTMLElement>("[data-autofocus]") ?? element).focus({
+        preventScroll: true,
+      });
     }
 
     return () => {
@@ -172,7 +179,7 @@ export function useDialog<T extends HTMLElement = HTMLDivElement>({
       // Leave focus alone if the person has already moved on, for example by clicking elsewhere.
       const active = document.activeElement;
       const movedOn = active && active !== document.body && !element.contains(active);
-      if (wasTop && !movedOn && opener?.isConnected) opener.focus();
+      if (wasTop && !movedOn && opener?.isConnected) opener.focus({ preventScroll: true });
     };
   }, [open, modal]);
 

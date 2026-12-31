@@ -27,6 +27,7 @@ export function SecretVaultPicker({
   const [filter, setFilter] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const pickerRef = useDialog({ open, onClose: () => setOpen(false), modal: false });
 
   const secretsQuery = useQuery({
     queryKey: ["secrets"],
@@ -54,6 +55,11 @@ export function SecretVaultPicker({
     s.name.toLowerCase().includes(filter.trim().toLowerCase())
   );
 
+  function pick(secretName: string) {
+    onSelectRef(`\${secret:${secretName}}`);
+    setOpen(false);
+  }
+
   return (
     <div ref={containerRef} className="relative inline-block">
       <Button
@@ -61,6 +67,7 @@ export function SecretVaultPicker({
         variant="outline"
         size="sm"
         onClick={() => setOpen((prev) => !prev)}
+        aria-haspopup="dialog"
         aria-expanded={open}
         aria-label="Pick secret from vault"
         title="Insert secret reference from Vault"
@@ -72,16 +79,25 @@ export function SecretVaultPicker({
 
       {open && (
         <div
+          ref={pickerRef}
+          tabIndex={-1}
           role="dialog"
           aria-label="Secret Vault Picker"
-          className="absolute right-0 z-50 mt-1.5 w-72 rounded-lg border border-border bg-popover p-2 text-popover-foreground shadow-xl"
+          className="focus:outline-none absolute right-0 z-50 mt-1.5 w-72 rounded-lg border border-border bg-popover p-2 text-popover-foreground shadow-xl"
         >
-          <div className="mb-2 flex items-center gap-1.5 rounded-md border border-input bg-background px-2 py-1">
+          <div className="mb-2 flex items-center gap-1.5 rounded-md border border-input bg-background px-2 py-1 focus-within:ring-1 focus-within:ring-ring">
             <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
             <input
               type="text"
+              data-autofocus
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter") return;
+                // The picker sits inside the server form, which Enter would otherwise submit.
+                e.preventDefault();
+                if (filter.trim() && filtered.length === 1) pick(filtered[0].name);
+              }}
               placeholder="Filter secret names..."
               aria-label="Filter secrets"
               className="w-full bg-transparent text-xs outline-none placeholder:text-muted-foreground"
@@ -105,15 +121,12 @@ export function SecretVaultPicker({
                   : "No matching secret names."}
               </div>
             ) : (
-              <ul className="space-y-0.5" role="listbox" aria-label="Vault secrets">
+              <ul className="space-y-0.5" aria-label="Vault secrets">
                 {filtered.map((secret) => (
                   <li key={secret.name}>
                     <button
                       type="button"
-                      onClick={() => {
-                        onSelectRef(`\${secret:${secret.name}}`);
-                        setOpen(false);
-                      }}
+                      onClick={() => pick(secret.name)}
                       className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent hover:text-accent-foreground"
                     >
                       <div className="min-w-0 flex-1">

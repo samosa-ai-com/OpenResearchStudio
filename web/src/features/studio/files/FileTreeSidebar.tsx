@@ -29,6 +29,7 @@ import {
   X,
 } from "lucide-react";
 import { plural } from "@/lib/labels";
+import { moveFocus } from "@/lib/moveFocus";
 import { useDialog } from "@/lib/useDialog";
 import { cn } from "@/lib/utils";
 import { formatBytes } from "../studioApi";
@@ -147,6 +148,16 @@ export function FileTreeSidebar({
   const [dragOverPath, setDragOverPath] = useState<string | null>(null);
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [focusedPath, setFocusedPath] = useState<string>("");
+  const contextMenuRef = useDialog({
+    open: Boolean(contextMenu),
+    onClose: () => setContextMenu(null),
+    modal: false,
+  });
+  const sortMenuRef = useDialog({
+    open: sortMenuOpen,
+    onClose: () => setSortMenuOpen(false),
+    modal: false,
+  });
 
   const flatNodes = useMemo(
     () => flattenVisibleNodes(nodes, expanded),
@@ -159,17 +170,9 @@ export function FileTreeSidebar({
       setContextMenu(null);
       setSortMenuOpen(false);
     };
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setContextMenu(null);
-        setSortMenuOpen(false);
-      }
-    };
     window.addEventListener("click", onGlobalClick);
-    window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("click", onGlobalClick);
-      window.removeEventListener("keydown", onKey);
     };
   }, [contextMenu, sortMenuOpen]);
 
@@ -238,6 +241,14 @@ export function FileTreeSidebar({
     const x = Math.min(e.clientX, window.innerWidth - menuW - 8);
     const y = Math.min(e.clientY, window.innerHeight - menuH - 8);
     setContextMenu({ x: Math.max(8, x), y: Math.max(8, y), node });
+  };
+
+  const handleMenuKeyDown = (e: KeyboardEvent<HTMLDivElement>, close: () => void) => {
+    if (moveFocus(e, e.currentTarget, "[role^=menuitem]", { wrap: true })) return;
+    if (e.key === "Tab") {
+      e.preventDefault();
+      close();
+    }
   };
 
   const handleTreeKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -658,6 +669,8 @@ export function FileTreeSidebar({
             type="button"
             title={`Sort files (${SORT_LABELS[sortMode]})`}
             aria-label="Sort files"
+            aria-haspopup="menu"
+            aria-expanded={sortMenuOpen}
             onClick={(e) => {
               e.stopPropagation();
               setSortMenuOpen((o) => !o);
@@ -698,19 +711,28 @@ export function FileTreeSidebar({
 
           {sortMenuOpen && (
             <div
+              ref={sortMenuRef}
+              tabIndex={-1}
+              role="menu"
+              aria-label="Sort files by"
               onClick={(e) => e.stopPropagation()}
-              className="absolute right-0 top-8 z-30 w-36 rounded-md border border-border bg-popover p-1 shadow-md"
+              onKeyDown={(e) => handleMenuKeyDown(e, () => setSortMenuOpen(false))}
+              className="focus:outline-none absolute right-0 top-8 z-30 w-36 rounded-md border border-border bg-popover p-1 shadow-md"
             >
               {(["name", "modified", "size"] as SortMode[]).map((mode) => (
                 <button
                   key={mode}
                   type="button"
+                  role="menuitemradio"
+                  aria-checked={sortMode === mode}
+                  tabIndex={-1}
+                  data-autofocus={sortMode === mode ? true : undefined}
                   onClick={() => {
                     onSortModeChange(mode);
                     setSortMenuOpen(false);
                   }}
                   className={cn(
-                    "flex w-full items-center justify-between rounded px-2 py-1 text-left text-xs transition-colors hover:bg-accent",
+                    "flex w-full items-center justify-between rounded px-2 py-1 text-left text-xs transition-colors hover:bg-accent focus:bg-accent focus:outline-none",
                     sortMode === mode && "bg-primary/10 font-medium text-primary"
                   )}
                 >
@@ -841,18 +863,23 @@ export function FileTreeSidebar({
           <div
             style={{ left: contextMenu.x, top: contextMenu.y }}
             onClick={(e) => e.stopPropagation()}
-            className="fixed z-50 w-52 rounded-md border border-border bg-popover p-1 text-xs shadow-lg"
+            className="focus:outline-none fixed z-50 w-52 rounded-md border border-border bg-popover p-1 text-xs shadow-lg"
+            ref={contextMenuRef}
+            tabIndex={-1}
             role="menu"
+            aria-label={`Actions for ${contextMenu.node.path}`}
+            onKeyDown={(e) => handleMenuKeyDown(e, () => setContextMenu(null))}
           >
             {contextMenu.node.type === "file" && (
               <button
                 type="button"
                 role="menuitem"
+                tabIndex={-1}
                 onClick={() => {
                   onSelectFile(contextMenu.node.path);
                   setContextMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent"
+                className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent focus:bg-accent focus:outline-none"
               >
                 <FileNodeIcon kind={contextMenu.node.kind} />
                 Open
@@ -861,6 +888,7 @@ export function FileTreeSidebar({
             <button
               type="button"
               role="menuitem"
+              tabIndex={-1}
               onClick={() =>
                 startNewFile(
                   contextMenu.node.type === "folder"
@@ -868,7 +896,7 @@ export function FileTreeSidebar({
                     : getParentDir(contextMenu.node.path)
                 )
               }
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent"
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent focus:bg-accent focus:outline-none"
             >
               <FilePlus2 className="h-3.5 w-3.5 text-muted-foreground" />
               New File…
@@ -876,6 +904,7 @@ export function FileTreeSidebar({
             <button
               type="button"
               role="menuitem"
+              tabIndex={-1}
               onClick={() =>
                 startNewFolder(
                   contextMenu.node.type === "folder"
@@ -883,7 +912,7 @@ export function FileTreeSidebar({
                     : getParentDir(contextMenu.node.path)
                 )
               }
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent"
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent focus:bg-accent focus:outline-none"
             >
               <FolderPlus className="h-3.5 w-3.5 text-muted-foreground" />
               New Folder…
@@ -892,22 +921,24 @@ export function FileTreeSidebar({
               <button
                 type="button"
                 role="menuitem"
+                tabIndex={-1}
                 onClick={() => {
                   triggerUpload(contextMenu.node.path);
                   setContextMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent"
+                className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent focus:bg-accent focus:outline-none"
               >
                 <Upload className="h-3.5 w-3.5 text-muted-foreground" />
                 Upload File Here…
               </button>
             )}
-            <div className="my-1 border-t border-border" />
+            <div role="separator" className="my-1 border-t border-border" />
             <button
               type="button"
               role="menuitem"
+              tabIndex={-1}
               onClick={() => startRename(contextMenu.node)}
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent"
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent focus:bg-accent focus:outline-none"
             >
               <Pencil className="h-3.5 w-3.5 text-muted-foreground" />
               Rename
@@ -915,25 +946,27 @@ export function FileTreeSidebar({
             <button
               type="button"
               role="menuitem"
+              tabIndex={-1}
               onClick={() => {
                 setMoveModalNode(contextMenu.node);
                 setMoveDestDir(getParentDir(contextMenu.node.path));
                 setContextMenu(null);
               }}
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent"
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent focus:bg-accent focus:outline-none"
             >
               <FolderInput className="h-3.5 w-3.5 text-muted-foreground" />
               Move to…
             </button>
-            <div className="my-1 border-t border-border" />
+            <div role="separator" className="my-1 border-t border-border" />
             <button
               type="button"
               role="menuitem"
+              tabIndex={-1}
               onClick={() => {
                 onCopyText(contextMenu.node.path, "Relative path");
                 setContextMenu(null);
               }}
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent"
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent focus:bg-accent focus:outline-none"
             >
               <Copy className="h-3.5 w-3.5 text-muted-foreground" />
               Copy Relative Path
@@ -941,12 +974,13 @@ export function FileTreeSidebar({
             <button
               type="button"
               role="menuitem"
+              tabIndex={-1}
               onClick={() => {
                 const full = rootPath ? `${rootPath}/${contextMenu.node.path}` : contextMenu.node.path;
                 onCopyText(full, "Full path");
                 setContextMenu(null);
               }}
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent"
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent focus:bg-accent focus:outline-none"
             >
               <Copy className="h-3.5 w-3.5 text-muted-foreground" />
               Copy Full Path
@@ -954,24 +988,26 @@ export function FileTreeSidebar({
             {contextMenu.node.type === "file" && (
               <a
                 role="menuitem"
+                tabIndex={-1}
                 href={downloadUrlFor(contextMenu.node.path)}
                 download
                 onClick={() => setContextMenu(null)}
-                className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent"
+                className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent focus:bg-accent focus:outline-none"
               >
                 <Download className="h-3.5 w-3.5 text-muted-foreground" />
                 Download
               </a>
             )}
-            <div className="my-1 border-t border-border" />
+            <div role="separator" className="my-1 border-t border-border" />
             <button
               type="button"
               role="menuitem"
+              tabIndex={-1}
               onClick={() => {
                 setDeleteTarget(contextMenu.node);
                 setContextMenu(null);
               }}
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-destructive hover:bg-destructive/10"
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-destructive hover:bg-destructive/10 focus:bg-destructive/10 focus:outline-none"
             >
               <Trash2 className="h-3.5 w-3.5" />
               Delete

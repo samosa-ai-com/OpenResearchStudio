@@ -11,6 +11,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { Status, Tag } from "@/components/ui/status";
+import { useDialog } from "@/lib/useDialog";
 import { cn } from "@/lib/utils";
 import { humanizeStage, plural } from "@/lib/labels";
 import {
@@ -65,7 +66,7 @@ export function LiveStatusWidget({ enabled }: { enabled: boolean }) {
   const { data } = useLiveStudioStatus(enabled);
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const popoverRef = useRef<HTMLDivElement | null>(null);
+  const popoverRef = useDialog({ open, onClose: () => setOpen(false), modal: false });
   const [pos, setPos] = useState<{ top: number; left: number }>({ top: 52, left: 16 });
 
   const pill = getPillSummary(data);
@@ -82,9 +83,6 @@ export function LiveStatusWidget({ enabled }: { enabled: boolean }) {
     };
     updatePos();
 
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
     const onMouseDown = (e: MouseEvent) => {
       const target = e.target as Node;
       if (
@@ -96,15 +94,13 @@ export function LiveStatusWidget({ enabled }: { enabled: boolean }) {
         setOpen(false);
       }
     };
-    window.addEventListener("keydown", onKey);
     window.addEventListener("mousedown", onMouseDown);
     window.addEventListener("resize", updatePos);
     return () => {
-      window.removeEventListener("keydown", onKey);
       window.removeEventListener("mousedown", onMouseDown);
       window.removeEventListener("resize", updatePos);
     };
-  }, [open]);
+  }, [open, popoverRef]);
 
   if (!enabled) return null;
 
@@ -113,8 +109,9 @@ export function LiveStatusWidget({ enabled }: { enabled: boolean }) {
       <button
         ref={triggerRef}
         type="button"
+        aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label="Live agent and studio status"
+        aria-label={`${pill.label}. Show live status`}
         data-testid="live-status-pill"
         onClick={() => setOpen((o) => !o)}
         className={cn(
@@ -148,11 +145,12 @@ export function LiveStatusWidget({ enabled }: { enabled: boolean }) {
         createPortal(
           <div
             ref={popoverRef}
+            tabIndex={-1}
             role="dialog"
             aria-label="Live agent activity and status"
             data-testid="live-status-popover"
             style={{ top: pos.top, left: pos.left }}
-            className="fixed z-50 w-[420px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-xl"
+            className="focus:outline-none fixed z-50 w-[420px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-xl"
           >
             {/* Header */}
             <div className="flex items-center justify-between border-b border-border bg-muted/30 px-4 py-2.5">
