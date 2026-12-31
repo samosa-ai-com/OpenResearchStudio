@@ -158,7 +158,7 @@ export function LocalFsBrowserModal({
   onClose,
   onSelect,
   initialPath,
-  title = "Browse Local Files & Folders",
+  title = "Choose a file or folder",
 }: LocalFsBrowserModalProps) {
   const [currentPath, setCurrentPath] = useState<string>(initialPath ?? "");
   const [showHidden, setShowHidden] = useState(false);
@@ -259,16 +259,11 @@ export function LocalFsBrowserModal({
       <div className="flex h-[min(86vh,42rem)] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-border bg-muted/30 px-5 py-3.5">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-secondary text-foreground">
-              <Folder className="h-4 w-4 text-primary" aria-hidden="true" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="truncate text-sm font-semibold">{title}</h2>
-              <p className="truncate text-xs text-muted-foreground">
-                Click to select, double-click a folder to open — no manual path typing required.
-              </p>
-            </div>
+          <div className="min-w-0">
+            <h2 className="truncate text-sm font-semibold">{title}</h2>
+            <p className="truncate text-xs text-muted-foreground">
+              Double-click a folder to open it.
+            </p>
           </div>
           <Button
             type="button"
@@ -285,8 +280,8 @@ export function LocalFsBrowserModal({
         <div className="flex min-h-0 flex-1">
           {/* Quick-access sidebar */}
           <aside className="hidden w-48 shrink-0 flex-col border-r border-border bg-muted/20 p-3 sm:flex">
-            <div className="mb-2 px-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Quick Access
+            <div className="mb-2 px-2 text-xs font-medium text-muted-foreground">
+              Places
             </div>
             <div className="space-y-1">
               {browseQuery.isPending && roots.length === 0 ? (
@@ -333,7 +328,7 @@ export function LocalFsBrowserModal({
                 type="button"
                 variant="outline"
                 size="sm"
-                aria-label="Go to parent directory"
+                aria-label="Go up"
                 disabled={!data?.parentPath || browseQuery.isFetching}
                 onClick={() => data?.parentPath && navigateTo(data.parentPath)}
                 className="h-8 w-8 shrink-0 p-0"
@@ -342,8 +337,8 @@ export function LocalFsBrowserModal({
               </Button>
 
               <nav
-                aria-label="Directory path"
-                className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto rounded-md border border-border bg-background px-2 py-1 text-xs"
+                aria-label="Path"
+                className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto px-1 text-xs"
               >
                 {breadcrumbs.map((crumb, idx) => {
                   const isLast = idx === breadcrumbs.length - 1;
@@ -377,7 +372,7 @@ export function LocalFsBrowserModal({
                 type="button"
                 variant="ghost"
                 size="sm"
-                aria-label="Refresh directory"
+                aria-label="Reload"
                 onClick={() => void browseQuery.refetch()}
                 className="h-8 w-8 shrink-0 p-0"
               >
@@ -400,8 +395,8 @@ export function LocalFsBrowserModal({
                 <Input
                   value={filterText}
                   onChange={(e) => setFilterText(e.target.value)}
-                  placeholder="Filter current folder..."
-                  aria-label="Filter files and folders"
+                  placeholder="Search this folder"
+                  aria-label="Search this folder"
                   className="h-8 pl-8 text-xs"
                 />
               </div>
@@ -413,7 +408,7 @@ export function LocalFsBrowserModal({
                   onChange={(e) => setShowHidden(e.target.checked)}
                   className="h-3.5 w-3.5 rounded border-border accent-primary"
                 />
-                <span>Show hidden</span>
+                <span>Show hidden files</span>
               </label>
             </div>
 
@@ -450,12 +445,12 @@ export function LocalFsBrowserModal({
                 <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
                   <AlertCircle className="h-7 w-7 text-destructive" aria-hidden="true" />
                   <div className="space-y-1">
-                    <p className="text-sm font-medium">Unable to open this directory</p>
-                    <p className="max-w-sm text-xs text-muted-foreground">
-                      {browseQuery.error instanceof Error
-                        ? browseQuery.error.message
-                        : "Check directory permissions or choose another quick-access folder."}
-                    </p>
+                    <p className="text-sm font-medium">This folder cannot be opened</p>
+                    {browseQuery.error instanceof Error && (
+                      <p className="max-w-sm text-xs text-muted-foreground">
+                        {browseQuery.error.message}
+                      </p>
+                    )}
                   </div>
                   <div className="flex items-center gap-2">
                     <Button
@@ -473,23 +468,17 @@ export function LocalFsBrowserModal({
                         size="sm"
                         onClick={() => navigateTo(data.parentPath!)}
                       >
-                        Go Up
+                        Go up
                       </Button>
                     )}
                   </div>
                 </div>
               ) : filteredEntries.length === 0 ? (
                 <div className="flex h-full flex-col items-center justify-center gap-1.5 p-6 text-center">
-                  <Folder className="h-7 w-7 text-muted-foreground" aria-hidden="true" />
                   <p className="text-sm font-medium">
                     {filterText.trim()
-                      ? "No items match your filter"
+                      ? "Nothing matches your search"
                       : "This folder is empty"}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {filterText.trim()
-                      ? "Clear the filter or navigate to another directory."
-                      : "You can still choose this folder using Select Current Folder below."}
                   </p>
                 </div>
               ) : (
@@ -499,7 +488,7 @@ export function LocalFsBrowserModal({
                   className="w-full table-fixed border-collapse text-left text-xs"
                 >
                   <thead className="sticky top-0 z-10 border-b border-border bg-card/95 backdrop-blur-xs">
-                    <tr className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                    <tr className="text-xs font-medium text-muted-foreground">
                       <th className="py-2 pl-4 pr-2">Name</th>
                       <th className="w-24 px-2 py-2 text-right">Size</th>
                       <th className="hidden w-40 py-2 pl-2 pr-4 text-right md:table-cell">
@@ -596,8 +585,8 @@ export function LocalFsBrowserModal({
               )}
 
               {data?.truncated && (
-                <div className="border-t border-border bg-muted/30 px-4 py-2 text-xs text-muted-foreground">
-                  Showing first entries only — use the filter box or enter a subdirectory to narrow results.
+                <div className="border-t border-border px-4 py-2 text-xs text-muted-foreground">
+                  Only the first entries are shown. Search, or open a folder.
                 </div>
               )}
             </div>
@@ -606,13 +595,10 @@ export function LocalFsBrowserModal({
 
         {/* Footer */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/25 px-5 py-3">
-          <div className="min-w-0 flex-1 text-xs">
-            <span className="text-muted-foreground">
-              {selectedEntry ? "Selected: " : "Current folder: "}
-            </span>
-            <code className="block truncate rounded bg-background px-1.5 py-0.5 font-mono text-xs text-foreground border border-border">
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-mono text-xs text-foreground">
               {selectedEntry?.path ?? data?.currentPath ?? (currentPath || "—")}
-            </code>
+            </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <Button
@@ -630,7 +616,7 @@ export function LocalFsBrowserModal({
               disabled={!data}
               onClick={handleSelectCurrentFolder}
             >
-              Select Current Folder
+              Use this folder
             </Button>
             <Button
               type="button"
@@ -638,7 +624,7 @@ export function LocalFsBrowserModal({
               disabled={!selectedEntry}
               onClick={handleUseSelected}
             >
-              Use Selected Item
+              Use selected
             </Button>
           </div>
         </div>

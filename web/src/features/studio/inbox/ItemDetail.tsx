@@ -257,7 +257,9 @@ export function ItemDetail({ source, onDone, onChanged }: { source: InboxSource 
           </p>
           <Actions>
             <Link
-              to={dataset.project_slug ? projectPath(dataset.project_slug, "data") : "/data"}
+              to={`${
+                dataset.project_slug ? projectPath(dataset.project_slug, "data") : "/data"
+              }?dataset=${encodeURIComponent(dataset.id)}`}
               className={primaryLink}
             >
               Check the findings

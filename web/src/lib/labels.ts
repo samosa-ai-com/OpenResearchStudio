@@ -61,6 +61,12 @@ export const PRIVACY_TIER_LABELS: Record<string, string> = {
   "restricted-phi": "Patient data",
 };
 
+export const PRIVACY_TIER_NOTES: Record<string, string> = {
+  public: "Anyone may see it.",
+  deidentified: "No names or other direct identifiers.",
+  "restricted-phi": "Cloud agents cannot see its rows.",
+};
+
 /** How much a change to the study affects it, in plain words. */
 export function describePivotImpact(impactClass: string): {
   tone: "warning" | "neutral";

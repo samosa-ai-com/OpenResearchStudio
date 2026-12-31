@@ -252,7 +252,10 @@ describe("ActionInboxPage unified state", () => {
 
     // PHI findings can only be reviewed, never dismissed.
     fireEvent.click(await screen.findByRole("link", { name: /^Clinical Cohort/ }));
-    expect(screen.getByRole("link", { name: "Check the findings" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Check the findings" })).toHaveAttribute(
+      "href",
+      "/projects/study-a/data?dataset=ds-1"
+    );
     expect(screen.queryByRole("button", { name: /Hide|Dismiss|Acknowledge/ })).toBeNull();
 
     fireEvent.click(screen.getByRole("link", { name: /^Clarify endpoint/ }));

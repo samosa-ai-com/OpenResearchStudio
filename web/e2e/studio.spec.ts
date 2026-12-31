@@ -33,7 +33,7 @@ test("all OpenResearchStudio desktop screens & flows work end-to-end with zero c
   await expect(page.getByRole("heading", { name: "Demo Gait Study", exact: true })).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/01-projects.png`, fullPage: true });
 
-  // 2. Data Organizer — unified dropzone, ZERO manual path typing, Workstation File Browser modal
+  // 2. Data Organizer — unified dropzone, ZERO manual path typing, file browser
   await page.goto("/projects/demo-gait-study/data");
   await expect(page.getByRole("heading", { name: /^Data/, level: 1 })).toBeVisible();
   await expect(page.getByText(/Link Large Local Folder/)).toHaveCount(0);
@@ -46,9 +46,9 @@ test("all OpenResearchStudio desktop screens & flows work end-to-end with zero c
   await expect(page.getByText("sample_gait.csv").first()).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/02-data-organizer.png`, fullPage: true });
 
-  // Open Workstation File Browser modal
-  await page.getByRole("button", { name: /Browse Workstation Files/i }).click();
-  await expect(page.getByRole("button", { name: /Select Current Folder/i })).toBeVisible();
+  // Open the file browser
+  await page.getByRole("button", { name: "Already on this computer" }).click();
+  await expect(page.getByRole("button", { name: "Use this folder" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Home", exact: true })).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/02b-workstation-fs-browser.png`, fullPage: true });
   await page.getByRole("button", { name: "Cancel", exact: true }).click();

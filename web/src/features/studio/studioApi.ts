@@ -157,9 +157,3 @@ export function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
   return `${(bytes / 1024 / 1024 / 1024).toFixed(2)} GB`;
 }
-
-export const TIER_STYLES: Record<string, string> = {
-  public: "bg-success-fill/15 text-success border-success-fill/30",
-  deidentified: "bg-warning-fill/15 text-warning border-warning-fill/30",
-  "restricted-phi": "bg-danger-fill/15 text-danger border-danger-fill/30",
-};
