@@ -1,395 +1,142 @@
-import { useMemo, useState } from "react";
-import { ApiClientError, api } from "@/lib/api";
-import { plural } from "@/lib/labels";
+import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { pushToast } from "@/components/ui/toast";
-import { CommitSummary } from "./CommitSummary";
-import { ConfigInputZone } from "./ConfigInputZone";
-import { LocalScanPanel } from "./LocalScanPanel";
-import { ReviewTable } from "./ReviewTable";
+import { api } from "@/lib/api";
+import { plural } from "@/lib/labels";
+import { ChooseServers, type Outcome } from "./ChooseServers";
+import { FindApps } from "./FindApps";
+import { PasteConfig } from "./PasteConfig";
+import { buildCommit, isDone, toRows, type ImportRow } from "./rows";
 import type {
-  CandidateRowState,
-  ImportCandidate,
-  ImportCommitItem,
-  ImportCommitRequest,
   ImportCommitResponse,
-  ImportCommitResult,
-  ImportFormat,
   ImportParseRequest,
   ImportParseResponse,
-  LocalScanResponse,
-  LocalScanSource,
   ParseOrigin,
-  RowAction,
 } from "./types";
-import { extractSecretValueFromContent, rewriteSecretRef } from "./utils";
 
-function buildRowStates(candidates: ImportCandidate[]): CandidateRowState[] {
-  return candidates.map((candidate) => ({
-    candidate,
-    action: candidate.default_action,
-    renameSlug: candidate.suggested_rename_slug ?? `${candidate.slug}-2`,
-    secrets: (candidate.detected_secrets ?? []).map((sec) => ({
-      id: `${sec.field}:${sec.key}`,
-      field: sec.field,
-      key: sec.key,
-      originalSecretName: sec.secret_name,
-      secretName: sec.secret_name,
-      maskedPreview: sec.masked_preview,
-      alreadyInVault: sec.already_in_vault,
-      reason: sec.reason,
-      promote: !sec.already_in_vault,
-    })),
-  }));
-}
-
-function toErrorPair(err: unknown, fallback: string): { code: string; message: string } {
-  if (err instanceof ApiClientError) {
-    return { code: err.code, message: err.message };
-  }
-  if (err instanceof Error) {
-    return { code: "ERROR", message: err.message };
-  }
-  return { code: "ERROR", message: fallback };
+interface Found {
+  origin: ParseOrigin;
+  parsed: ImportParseResponse;
 }
 
 export default function ImporterPage() {
-  // Local scan state
-  const [scanSources, setScanSources] = useState<LocalScanSource[] | null>(null);
-  const [isScanning, setIsScanning] = useState(false);
-  const [scanError, setScanError] = useState<string | null>(null);
-  const [parsingSourceId, setParsingSourceId] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const [found, setFound] = useState<Found | null>(null);
+  const [rows, setRows] = useState<ImportRow[]>([]);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
 
-  // Paste / drop state
-  const [rawContent, setRawContent] = useState("");
-  const [format, setFormat] = useState<ImportFormat>("auto");
-  const [droppedFileName, setDroppedFileName] = useState<string | null>(null);
-  const [isParsingInline, setIsParsingInline] = useState(false);
-  const [parseError, setParseError] = useState<{ code: string; message: string } | null>(
-    null
-  );
+  const readM = useMutation({
+    mutationFn: ({ request }: { request: ImportParseRequest; origin: ParseOrigin }) =>
+      api.post<ImportParseResponse>("/api/v1/importers/parse", request),
+    onSuccess: (parsed, { origin }) => {
+      setFound({ origin, parsed });
+      setRows(toRows(parsed.candidates ?? []));
+    },
+  });
+  const reading = readM.isPending ? readM.variables.origin : null;
+  const readProblem = (kind: ParseOrigin["kind"]) =>
+    readM.isError && readM.variables.origin.kind === kind ? readM.error.message : null;
 
-  // Review & commit state
-  const [parseOrigin, setParseOrigin] = useState<ParseOrigin | null>(null);
-  const [parseResult, setParseResult] = useState<ImportParseResponse | null>(null);
-  const [rows, setRows] = useState<CandidateRowState[]>([]);
-  const [isCommitting, setIsCommitting] = useState(false);
-  const [commitError, setCommitError] = useState<{ code: string; message: string } | null>(
-    null
-  );
-  const [commitResponse, setCommitResponse] = useState<ImportCommitResponse | null>(null);
-
-  const commitResultsBySlug = useMemo(() => {
-    const map: Record<string, ImportCommitResult> = {};
-    for (const res of commitResponse?.results ?? []) {
-      map[res.slug] = res;
-    }
-    return map;
-  }, [commitResponse]);
-
-  async function handleLocalScan() {
-    setIsScanning(true);
-    setScanError(null);
-    try {
-      const res = await api.get<LocalScanResponse>("/api/v1/importers/local-scan");
-      setScanSources(res.sources);
-    } catch (err) {
-      setScanError(toErrorPair(err, "Local scan failed.").message);
-    } finally {
-      setIsScanning(false);
-    }
-  }
-
-  async function handleParseSource(source: LocalScanSource) {
-    setParsingSourceId(source.source_id);
-    setParseError(null);
-    setCommitError(null);
-    setCommitResponse(null);
-    try {
-      const payload: ImportParseRequest = {
-        source_id: source.source_id,
-        format: "auto",
-      };
-      const res = await api.post<ImportParseResponse>(
-        "/api/v1/importers/parse",
-        payload
+  const importM = useMutation({
+    mutationFn: async ({ testFirst }: { testFirst: boolean }) => {
+      if (!found) throw new Error("There is nothing to import.");
+      const sent = rows.filter((row) => row.chosen && !isDone(row));
+      const { body, unread } = buildCommit(sent, found.parsed, found.origin, testFirst);
+      const response = await api.post<ImportCommitResponse>("/api/v1/importers/commit", body);
+      return { response, sent, unread };
+    },
+    onSuccess: ({ response, sent, unread }) => {
+      // The answers come in the order in which the servers were sent.
+      const results = new Map(
+        sent.map((row, i) => [row.candidate.source_key, response.results?.[i]])
       );
-      setParseOrigin({
-        kind: "local_scan",
-        sourceId: source.source_id,
-        displayName: source.display_name,
-        path: source.path,
+      setRows((now) =>
+        now.map((row) => ({ ...row, result: results.get(row.candidate.source_key) ?? row.result }))
+      );
+      setOutcome({
+        imported: response.imported_count,
+        failed: response.failed_count,
+        stored: response.secrets_created ?? [],
+        unread: response.imported_count > 0 ? unread : [],
       });
-      setParseResult(res);
-      setRows(buildRowStates(res.candidates ?? []));
-    } catch (err) {
-      setParseError(toErrorPair(err, "Failed to parse local config."));
-    } finally {
-      setParsingSourceId(null);
-    }
-  }
-
-  async function handleParseInline() {
-    if (!rawContent.trim()) return;
-    setIsParsingInline(true);
-    setParseError(null);
-    setCommitError(null);
-    setCommitResponse(null);
-    try {
-      const payload: ImportParseRequest = {
-        content: rawContent,
-        format,
-      };
-      const res = await api.post<ImportParseResponse>(
-        "/api/v1/importers/parse",
-        payload
-      );
-      setParseOrigin({ kind: "inline", content: rawContent });
-      setParseResult(res);
-      setRows(buildRowStates(res.candidates ?? []));
-      setRawContent("");
-      setDroppedFileName(null);
-    } catch (err) {
-      setParseError(toErrorPair(err, "Failed to parse configuration."));
-    } finally {
-      setIsParsingInline(false);
-    }
-  }
-
-  function handleClearInline() {
-    setRawContent("");
-    setDroppedFileName(null);
-    setParseError(null);
-    if (parseOrigin?.kind === "inline") {
-      setParseOrigin(null);
-      setParseResult(null);
-      setRows([]);
-      setCommitResponse(null);
-      setCommitError(null);
-    }
-  }
-
-  function handleActionChange(sourceKey: string, action: RowAction) {
-    setRows((prev) =>
-      prev.map((row) =>
-        row.candidate.source_key === sourceKey ? { ...row, action } : row
-      )
-    );
-  }
-
-  function handleRenameSlugChange(sourceKey: string, nextSlug: string) {
-    setRows((prev) =>
-      prev.map((row) =>
-        row.candidate.source_key === sourceKey
-          ? { ...row, renameSlug: nextSlug }
-          : row
-      )
-    );
-  }
-
-  function handleToggleSecretPromote(sourceKey: string, secretId: string) {
-    setRows((prev) =>
-      prev.map((row) =>
-        row.candidate.source_key === sourceKey
-          ? {
-              ...row,
-              secrets: row.secrets.map((sec) =>
-                sec.id === secretId ? { ...sec, promote: !sec.promote } : sec
-              ),
-            }
-          : row
-      )
-    );
-  }
-
-  function handleSecretNameChange(
-    sourceKey: string,
-    secretId: string,
-    nextName: string
-  ) {
-    setRows((prev) =>
-      prev.map((row) =>
-        row.candidate.source_key === sourceKey
-          ? {
-              ...row,
-              secrets: row.secrets.map((sec) =>
-                sec.id === secretId ? { ...sec, secretName: nextName } : sec
-              ),
-            }
-          : row
-      )
-    );
-  }
-
-  async function handleCommit(testBeforeImport: boolean) {
-    if (!parseResult || !parseOrigin) return;
-    setIsCommitting(true);
-    setCommitError(null);
-
-    try {
-      const createSecrets: NonNullable<ImportCommitRequest["create_secrets"]> = [];
-      const promoteLocalSecrets: NonNullable<
-        ImportCommitRequest["promote_local_secrets"]
-      > = [];
-      const seenSecretNames = new Set<string>();
-
-      const items: ImportCommitItem[] = rows.map((row) => {
-        const { candidate, action, renameSlug, secrets } = row;
-        let envRefs = { ...(candidate.env_refs ?? {}) };
-        let headersRefs = { ...(candidate.headers_refs ?? {}) };
-
-        if (action !== "skip") {
-          for (const sec of secrets) {
-            if (!sec.promote) continue;
-            const trimmedName = sec.secretName.trim();
-            if (!trimmedName) continue;
-
-            if (trimmedName !== sec.originalSecretName) {
-              if (sec.field === "env_refs") {
-                envRefs = rewriteSecretRef(envRefs, sec.key, trimmedName);
-              } else {
-                headersRefs = rewriteSecretRef(headersRefs, sec.key, trimmedName);
-              }
-            }
-
-            if (!seenSecretNames.has(trimmedName)) {
-              if (parseOrigin.kind === "local_scan") {
-                seenSecretNames.add(trimmedName);
-                promoteLocalSecrets.push({
-                  source_id: parseOrigin.sourceId,
-                  source_key: candidate.source_key,
-                  field: sec.field,
-                  key: sec.key,
-                  secret_name: trimmedName,
-                });
-              } else {
-                const rawSecretVal = extractSecretValueFromContent(
-                  parseOrigin.content,
-                  parseResult.detected_format,
-                  candidate.source_key,
-                  sec.field,
-                  sec.key
-                );
-                if (rawSecretVal !== null) {
-                  seenSecretNames.add(trimmedName);
-                  createSecrets.push({
-                    name: trimmedName,
-                    value: rawSecretVal,
-                  });
-                }
-              }
-            }
-          }
-        }
-
-        const effectiveSlug =
-          action === "rename"
-            ? renameSlug.trim() || candidate.slug
-            : candidate.slug;
-
-        return {
-          action,
-          slug: effectiveSlug,
-          display_name: candidate.display_name,
-          transport: candidate.transport,
-          command: candidate.command ?? null,
-          args: candidate.args ?? [],
-          cwd: candidate.cwd ?? null,
-          env_refs: envRefs,
-          url: candidate.url ?? null,
-          headers_refs: headersRefs,
-          session_mode: candidate.session_mode,
-          startup_mode: candidate.startup_mode,
-          enabled: true,
-        };
-      });
-
-      const payload: ImportCommitRequest = {
-        items,
-        create_secrets: createSecrets,
-        promote_local_secrets: promoteLocalSecrets,
-        test_before_import: testBeforeImport,
-        commit_on_test_failure: false,
-      };
-
-      const res = await api.post<ImportCommitResponse>(
-        "/api/v1/importers/commit",
-        payload
-      );
-      setCommitResponse(res);
-
-      if (res.failed_count > 0) {
-        pushToast(
-          `Imported ${plural(res.imported_count, "server")}, ${res.failed_count} failed`,
-          "destructive"
-        );
-      } else {
-        pushToast(`Imported ${plural(res.imported_count, "server")}`);
+      for (const key of ["servers", "mcp-presets"]) {
+        void queryClient.invalidateQueries({ queryKey: [key] });
       }
-    } catch (err) {
-      setCommitError(toErrorPair(err, "Failed to commit imported servers."));
-    } finally {
-      setIsCommitting(false);
-    }
-  }
+      pushToast(
+        response.failed_count > 0
+          ? `Imported ${plural(response.imported_count, "server")}, ${response.failed_count} failed`
+          : `Imported ${plural(response.imported_count, "server")}`,
+        response.failed_count > 0 ? "destructive" : undefined
+      );
+    },
+  });
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-          Import Config
-        </h1>
+    <div className="space-y-8">
+      <div className="space-y-2">
+        <h1 className="text-2xl font-semibold tracking-tight">Import Config</h1>
         <p className="text-sm text-muted-foreground">
-          Discover local MCP client configurations or paste/drop a config file
-          to extract secrets into the Vault, resolve slug collisions, and
-          hot-reload servers into the gateway.
+          Bring over the tool servers that you already use in another app.
         </p>
       </div>
 
-      <LocalScanPanel
-        sources={scanSources}
-        isScanning={isScanning}
-        scanError={scanError}
-        parsingSourceId={parsingSourceId}
-        activeSourceId={
-          parseOrigin?.kind === "local_scan" ? parseOrigin.sourceId : null
-        }
-        onScan={handleLocalScan}
-        onParseSource={handleParseSource}
-      />
-
-      <ConfigInputZone
-        content={rawContent}
-        format={format}
-        droppedFileName={droppedFileName}
-        isParsing={isParsingInline}
-        parseError={parseError}
-        onContentChange={(next, fileName) => {
-          setRawContent(next);
-          if (fileName !== undefined) setDroppedFileName(fileName);
-          if (parseError) setParseError(null);
-        }}
-        onFormatChange={setFormat}
-        onParse={handleParseInline}
-        onClear={handleClearInline}
-      />
-
-      {parseResult && (
-        <ReviewTable
-          detectedFormat={parseResult.detected_format}
-          warnings={parseResult.warnings ?? []}
+      {found ? (
+        <ChooseServers
+          from={found.origin.kind === "local_scan" ? found.origin.displayName : "your file"}
           rows={rows}
-          isCommitting={isCommitting}
-          commitError={commitError}
-          commitResultsBySlug={commitResultsBySlug}
-          onActionChange={handleActionChange}
-          onRenameSlugChange={handleRenameSlugChange}
-          onToggleSecretPromote={handleToggleSecretPromote}
-          onSecretNameChange={handleSecretNameChange}
-          onCommit={handleCommit}
+          warnings={found.parsed.warnings ?? []}
+          busy={importM.isPending}
+          error={importM.isError ? importM.error.message : null}
+          outcome={outcome}
+          onChange={(index, patch) =>
+            setRows((now) => now.map((row, i) => (i === index ? { ...row, ...patch } : row)))
+          }
+          onImport={(testFirst) => importM.mutate({ testFirst })}
+          onBack={() => {
+            setFound(null);
+            setRows([]);
+            setOutcome(null);
+            readM.reset();
+            importM.reset();
+          }}
         />
+      ) : (
+        <>
+          <div className="space-y-3">
+            <FindApps
+              busyWith={reading?.kind === "local_scan" ? reading.sourceId : null}
+              onPick={(source) =>
+                readM.mutate({
+                  request: { source_id: source.source_id, format: "auto" },
+                  origin: {
+                    kind: "local_scan",
+                    sourceId: source.source_id,
+                    displayName: source.display_name,
+                    path: source.path,
+                  },
+                })
+              }
+            />
+            {readProblem("local_scan") && (
+              <p role="alert" className="text-sm text-danger">
+                Could not read these settings. {readProblem("local_scan")}
+              </p>
+            )}
+          </div>
+          <PasteConfig
+            busy={reading?.kind === "inline"}
+            error={
+              readProblem("inline") && `Could not read these settings. ${readProblem("inline")}`
+            }
+            onRead={(content, format) =>
+              readM.mutate({
+                request: { content, format },
+                origin: { kind: "inline", content },
+              })
+            }
+          />
+        </>
       )}
-
-      {commitResponse && <CommitSummary response={commitResponse} />}
     </div>
   );
 }

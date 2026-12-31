@@ -1,84 +1,11 @@
 import type { DetectedFormat, ImportFormat } from "./types";
 
-export interface FormatHint {
-  format: ImportFormat;
-  label: string;
-}
-
-/**
- * Lightweight client-side format hint for pasted or dropped config text.
- * The backend remains the authoritative parser when `format: "auto"` is sent.
- */
-export function detectFormatHint(raw: string): FormatHint {
-  const trimmed = raw.trim();
-  if (!trimmed) {
-    return { format: "auto", label: "Auto-detect (JSON / TOML)" };
-  }
-
-  if (trimmed.startsWith("{")) {
-    try {
-      const parsed = JSON.parse(trimmed) as Record<string, unknown>;
-      if (parsed && typeof parsed === "object") {
-        if ("mcp" in parsed && typeof parsed.mcp === "object") {
-          return { format: "opencode_json", label: "Detected: OpenCode JSON" };
-        }
-        if ("mcpServers" in parsed || "servers" in parsed) {
-          return {
-            format: "mcp_servers_json",
-            label: "Detected: MCP Servers JSON (Claude / Cursor / VS Code)",
-          };
-        }
-      }
-    } catch {
-      // Partial or JSON5/commented JSON; fall back to substring heuristics
-    }
-    if (trimmed.includes('"mcp"') && !trimmed.includes('"mcpServers"')) {
-      return { format: "opencode_json", label: "Likely: OpenCode JSON" };
-    }
-    if (trimmed.includes('"mcpServers"') || trimmed.includes('"servers"')) {
-      return {
-        format: "mcp_servers_json",
-        label: "Likely: MCP Servers JSON (Claude / Cursor / VS Code)",
-      };
-    }
-    return { format: "mcp_servers_json", label: "JSON config" };
-  }
-
-  if (
-    trimmed.includes("[mcp_servers") ||
-    /^\s*[a-zA-Z0-9_-]+\s*=\s*/m.test(trimmed)
-  ) {
-    return { format: "codex_toml", label: "Detected: Codex TOML" };
-  }
-
-  return { format: "auto", label: "Auto-detect (JSON / TOML)" };
-}
-
-export function formatLabel(format: DetectedFormat | ImportFormat): string {
-  switch (format) {
-    case "mcp_servers_json":
-      return "MCP Servers JSON";
-    case "opencode_json":
-      return "OpenCode JSON";
-    case "codex_toml":
-      return "Codex TOML";
-    case "auto":
-      return "Auto-detect";
-  }
-}
-
-export function transportLabel(transport: string): string {
-  switch (transport) {
-    case "stdio":
-      return "stdio";
-    case "streamable_http":
-      return "Streamable HTTP";
-    case "sse":
-      return "Legacy SSE";
-    default:
-      return transport;
-  }
-}
+export const FORMAT_LABELS: Record<ImportFormat, string> = {
+  auto: "Find out",
+  mcp_servers_json: "Claude, Cursor or VS Code (JSON)",
+  opencode_json: "OpenCode (JSON)",
+  codex_toml: "Codex (TOML)",
+};
 
 /**
  * Extracts a raw secret value from in-memory pasted/dropped config text so it
@@ -152,6 +79,7 @@ export function extractSecretValueFromContent(
   return null;
 }
 
+/** Points a setting to another name in the vault and keeps the rest of it, such as "Bearer ". */
 export function rewriteSecretRef(
   refs: Record<string, string> | undefined,
   key: string,
@@ -159,7 +87,7 @@ export function rewriteSecretRef(
 ): Record<string, string> {
   const next = { ...(refs ?? {}) };
   if (key in next) {
-    next[key] = `\${SECRET:${newSecretName}}`;
+    next[key] = next[key].replace(/\$\{secret:[^}]*\}/, () => `\${secret:${newSecretName}}`);
   }
   return next;
 }

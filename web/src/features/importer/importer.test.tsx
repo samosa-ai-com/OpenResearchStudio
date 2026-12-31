@@ -1,7 +1,10 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import ImporterPage from "./index";
+import { buildCommit, toRows } from "./rows";
+import type { ImportParseResponse } from "./types";
 
 const RAW_GITHUB_SECRET = "ghp_super_secret_raw_token_99999";
 
@@ -14,18 +17,22 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 function renderImporter() {
   return render(
-    <MemoryRouter>
-      <ImporterPage />
-    </MemoryRouter>
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { mutations: { retry: false } } })}
+    >
+      <MemoryRouter>
+        <ImporterPage />
+      </MemoryRouter>
+    </QueryClientProvider>
   );
 }
 
-describe("ImporterPage (Screen 4)", () => {
+describe("Import Config", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it("parses pasted config, shows masked secret callout without raw secret in DOM, and sends collision rename/skip + create_secrets on commit", async () => {
+  it("imports the chosen servers and never shows a secret", async () => {
     const pastedJson = JSON.stringify({
       mcpServers: {
         github: {
@@ -61,7 +68,7 @@ describe("ImporterPage (Screen 4)", () => {
           args: ["-y", "@modelcontextprotocol/server-github"],
           cwd: null,
           env_refs: {
-            GITHUB_PERSONAL_ACCESS_TOKEN: "${SECRET:GITHUB_TOKEN}",
+            GITHUB_PERSONAL_ACCESS_TOKEN: "${secret:GITHUB_TOKEN}",
           },
           url: null,
           headers_refs: {},
@@ -120,12 +127,11 @@ describe("ImporterPage (Screen 4)", () => {
     const commitResponse = {
       secrets_created: ["GITHUB_TOKEN"],
       imported_count: 2,
-      skipped_count: 1,
+      skipped_count: 0,
       failed_count: 0,
       results: [
         { slug: "github", action: "create", status: "imported" },
         { slug: "filesystem-custom", action: "rename", status: "imported" },
-        { slug: "extra-http", action: "skip", status: "skipped" },
       ],
     };
 
@@ -143,14 +149,10 @@ describe("ImporterPage (Screen 4)", () => {
 
     renderImporter();
 
-    const textarea = screen.getByLabelText("Config content");
+    const textarea = screen.getByLabelText("Settings to import");
     fireEvent.change(textarea, { target: { value: pastedJson } });
 
-    expect(screen.getByTestId("format-auto-detect-hint")).toHaveTextContent(
-      /MCP Servers JSON/i
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Parse Config" }));
+    fireEvent.click(screen.getByRole("button", { name: "Choose servers" }));
 
     await waitFor(() => {
       expect(screen.getByTestId("importer-row-github")).toBeInTheDocument();
@@ -161,30 +163,21 @@ describe("ImporterPage (Screen 4)", () => {
     expect(within(secretCallout).getByText("ghp_••••9999")).toBeInTheDocument();
     expect(
       within(secretCallout).getByLabelText(
-        "Vault secret name for GITHUB_PERSONAL_ACCESS_TOKEN"
+        "Name in the vault for GITHUB_PERSONAL_ACCESS_TOKEN"
       )
     ).toHaveValue("GITHUB_TOKEN");
     expect(document.body.textContent).not.toContain(RAW_GITHUB_SECRET);
 
-    // Collision row: switch from Skip to Rename Slug and customize slug
-    const fsGroup = screen.getByRole("group", {
-      name: "Import action for filesystem",
-    });
-    fireEvent.click(within(fsGroup).getByRole("button", { name: "Rename Slug" }));
-    const renameInput = screen.getByLabelText("Rename slug for filesystem");
-    expect(renameInput).toHaveValue("filesystem-2");
-    fireEvent.change(renameInput, { target: { value: "filesystem-custom" } });
+    // One that is there already is left out until it is chosen, and then gets a name of its own
+    const filesystem = screen.getByRole("checkbox", { name: "Filesystem" });
+    expect(filesystem).not.toBeChecked();
+    fireEvent.click(filesystem);
+    const shortName = screen.getByLabelText("Short name for Filesystem");
+    expect(shortName).toHaveValue("filesystem-2");
+    fireEvent.change(shortName, { target: { value: "filesystem-custom" } });
 
-    // Skip the extra-http row
-    const extraGroup = screen.getByRole("group", {
-      name: "Import action for extra-http",
-    });
-    fireEvent.click(within(extraGroup).getByRole("button", { name: "Skip" }));
-
-    // Commit with Test All & Import
-    fireEvent.click(
-      screen.getByRole("button", { name: /Test All & Import \(2\)/i })
-    );
+    fireEvent.click(screen.getByRole("checkbox", { name: "Extra HTTP" }));
+    fireEvent.click(screen.getByRole("button", { name: "Import 2 servers" }));
 
     await waitFor(() => {
       expect(screen.getByTestId("importer-commit-summary")).toBeInTheDocument();
@@ -209,17 +202,20 @@ describe("ImporterPage (Screen 4)", () => {
     expect(sentBody.items).toEqual([
       expect.objectContaining({ slug: "github", action: "create" }),
       expect.objectContaining({ slug: "filesystem-custom", action: "rename" }),
-      expect.objectContaining({ slug: "extra-http", action: "skip" }),
     ]);
 
-    // Summary links to /servers
-    const serversLink = screen.getByRole("link", {
-      name: /Go to Upstream Servers/i,
-    });
-    expect(serversLink).toHaveAttribute("href", "/servers");
+    // What is left to do, and nothing that is done can be sent twice
+    const summary = within(screen.getByTestId("importer-commit-summary"));
+    expect(summary.getByText("Imported 2 servers")).toBeInTheDocument();
+    expect(summary.getByRole("link", { name: "Access & Roles" })).toHaveAttribute(
+      "href",
+      "/clients"
+    );
+    expect(screen.queryByRole("checkbox", { name: "GitHub" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Import" })).toBeDisabled();
   });
 
-  it("shows per-row spinners during Test All & Import and surfaces partial failures", async () => {
+  it("says which servers did not work, and why", async () => {
     let resolveCommit!: (res: Response) => void;
     const commitPromise = new Promise<Response>((resolve) => {
       resolveCommit = resolve;
@@ -273,21 +269,19 @@ describe("ImporterPage (Screen 4)", () => {
 
     renderImporter();
 
-    fireEvent.change(screen.getByLabelText("Config content"), {
+    fireEvent.change(screen.getByLabelText("Settings to import"), {
       target: { value: '[mcp_servers.good]\ncommand = "node"' },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Parse Config" }));
+    fireEvent.click(screen.getByRole("button", { name: "Choose servers" }));
 
     await waitFor(() => {
       expect(screen.getByTestId("importer-row-good")).toBeInTheDocument();
     });
 
-    fireEvent.click(
-      screen.getByRole("button", { name: /Test All & Import \(2\)/i })
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Import 2 servers" }));
 
     // Per-row spinners visible while commit is pending
-    expect(screen.getByTestId("row-spinner-good")).toBeInTheDocument();
+    expect(await screen.findByTestId("row-spinner-good")).toBeInTheDocument();
     expect(screen.getByTestId("row-spinner-bad")).toBeInTheDocument();
 
     // Resolve with partial failure
@@ -350,9 +344,8 @@ describe("ImporterPage (Screen 4)", () => {
       expect(screen.getByTestId("importer-commit-summary")).toBeInTheDocument();
     });
 
-    expect(
-      screen.getByText("Import Completed with Partial Failures")
-    ).toBeInTheDocument();
+    expect(screen.getByText("Imported 1 server")).toBeInTheDocument();
+    expect(screen.getByText("1 did not work")).toBeInTheDocument();
     expect(
       screen.getByText("Connection refused on 127.0.0.1:9999")
     ).toBeInTheDocument();
@@ -360,11 +353,12 @@ describe("ImporterPage (Screen 4)", () => {
       within(screen.getByTestId("importer-row-good")).getByText("Imported")
     ).toBeInTheDocument();
     expect(
-      within(screen.getByTestId("importer-row-bad")).getByText("Failed")
+      within(screen.getByTestId("importer-row-bad")).getByText("Did not work")
     ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Import 1 server" })).toBeEnabled();
   });
 
-  it("supports Local Scan and inline parse error envelopes", async () => {
+  it("finds the apps on this computer and says when settings cannot be read", async () => {
     const fetchMock = vi.fn<typeof fetch>(async (input) => {
       const url = typeof input === "string" ? input : input.toString();
       if (url === "/api/v1/importers/local-scan") {
@@ -378,6 +372,16 @@ describe("ImporterPage (Screen 4)", () => {
               exists: true,
               readable: true,
               server_count: 1,
+              error: null,
+            },
+            {
+              source_id: "cursor",
+              client_type: "cursor",
+              display_name: "Cursor",
+              path: "/home/user/.cursor/mcp.json",
+              exists: false,
+              readable: false,
+              server_count: 0,
               error: null,
             },
           ],
@@ -401,25 +405,76 @@ describe("ImporterPage (Screen 4)", () => {
 
     renderImporter();
 
-    fireEvent.click(screen.getByRole("button", { name: "Local Scan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Look for apps" }));
     await waitFor(() => {
       expect(screen.getByText("Claude Desktop")).toBeInTheDocument();
     });
+    expect(screen.getByText("Not found: Cursor")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Choose servers from Claude Desktop" })
+    ).toBeInTheDocument();
 
     // Trigger inline parse error
-    fireEvent.change(screen.getByLabelText("Config content"), {
+    fireEvent.change(screen.getByLabelText("Settings to import"), {
       target: { value: "{bad json" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Parse Config" }));
+    fireEvent.click(screen.getByRole("button", { name: "Choose servers" }));
 
     await waitFor(() => {
       expect(screen.getByRole("alert")).toHaveTextContent(
-        /IMPORT_PARSE_ERROR: Invalid JSON syntax at line 1/
+        /Could not read these settings. Invalid JSON syntax at line 1/
       );
     });
   });
 
-  it("supports collision badges, custom vault secret name editing, and Import Without Testing", async () => {
+  it("stores a token without the word Bearer and keeps that word in the header", () => {
+    const content = JSON.stringify({
+      mcpServers: { api: { url: "https://x.org/mcp", headers: { Authorization: "Bearer abc123" } } },
+    });
+    const parsed: ImportParseResponse = {
+      detected_format: "mcp_servers_json",
+      warnings: [],
+      candidates: [
+        {
+          source_key: "api",
+          slug: "api",
+          display_name: "api",
+          collision_status: "new",
+          default_action: "create",
+          transport: "streamable_http",
+          args: [],
+          url: "https://x.org/mcp",
+          env_refs: {},
+          headers_refs: { Authorization: "Bearer ${secret:api_authorization}" },
+          session_mode: "shared_pool",
+          startup_mode: "eager",
+          detected_secrets: [
+            {
+              secret_name: "api_authorization",
+              field: "headers_refs",
+              key: "Authorization",
+              masked_preview: "ab••23",
+              already_in_vault: false,
+              reason: "Bearer token",
+            },
+          ],
+        },
+      ],
+    };
+    const [row] = toRows(parsed.candidates ?? []);
+    row.secrets[0].name = "my_token";
+    const { body, unread } = buildCommit([row], parsed, { kind: "inline", content }, true);
+    expect(body.create_secrets).toEqual([{ name: "my_token", value: "abc123" }]);
+    expect(body.items[0].headers_refs).toEqual({ Authorization: "Bearer ${secret:my_token}" });
+    expect(unread).toEqual([]);
+
+    // A value that cannot be found is reported and not left out in silence
+    const other = buildCommit([row], parsed, { kind: "inline", content: "// notes" }, true);
+    expect(other.body.create_secrets).toEqual([]);
+    expect(other.unread).toEqual(["my_token"]);
+  });
+
+  it("stores a secret under another name and can skip the test", async () => {
     const rawKey = "sk-dummy-test-key-abcdef123456";
     const pastedJson = JSON.stringify({
       mcpServers: {
@@ -449,7 +504,7 @@ describe("ImporterPage (Screen 4)", () => {
               command: "npx",
               args: ["-y", "existing-mcp"],
               cwd: null,
-              env_refs: { API_KEY: "${SECRET:EXISTING_API_KEY}" },
+              env_refs: { API_KEY: "${secret:EXISTING_API_KEY}" },
               url: null,
               headers_refs: {},
               session_mode: "shared_pool",
@@ -483,32 +538,26 @@ describe("ImporterPage (Screen 4)", () => {
 
     renderImporter();
 
-    fireEvent.change(screen.getByLabelText("Config content"), {
+    fireEvent.change(screen.getByLabelText("Settings to import"), {
       target: { value: pastedJson },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Parse Config" }));
+    fireEvent.click(screen.getByRole("button", { name: "Choose servers" }));
 
     const row = await screen.findByTestId("importer-row-existing");
-    expect(within(row).getByText("Collision")).toBeInTheDocument();
-    expect(screen.getByText("Parser Warnings")).toBeInTheDocument();
+    expect(
+      within(row).getByText("You already have one with this name")
+    ).toBeInTheDocument();
     expect(screen.getByText("Deprecated field ignored")).toBeInTheDocument();
     expect(document.body.textContent).not.toContain(rawKey);
 
-    // Rename secret name before importing
+    fireEvent.click(within(row).getByRole("checkbox", { name: "Existing Server" }));
     const secretNameInput = within(row).getByLabelText(
-      "Vault secret name for API_KEY"
+      "Name in the vault for API_KEY"
     );
     fireEvent.change(secretNameInput, { target: { value: "CUSTOM_API_KEY" } });
 
-    // Switch collision from Skip to Rename Slug
-    const actionGroup = within(row).getByRole("group", {
-      name: "Import action for existing",
-    });
-    fireEvent.click(within(actionGroup).getByRole("button", { name: "Rename Slug" }));
-
-    fireEvent.click(
-      screen.getByRole("button", { name: /Import Without Testing/i })
-    );
+    fireEvent.click(screen.getByRole("checkbox", { name: /Test each one first/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Import 1 server" }));
 
     await waitFor(() => {
       expect(screen.getByTestId("importer-commit-summary")).toBeInTheDocument();
@@ -528,6 +577,6 @@ describe("ImporterPage (Screen 4)", () => {
     expect(sentBody.create_secrets).toEqual([
       { name: "CUSTOM_API_KEY", value: rawKey },
     ]);
-    expect(sentBody.items[0].env_refs.API_KEY).toBe("${SECRET:CUSTOM_API_KEY}");
+    expect(sentBody.items[0].env_refs.API_KEY).toBe("${secret:CUSTOM_API_KEY}");
   });
 });
