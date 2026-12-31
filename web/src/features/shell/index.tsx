@@ -618,7 +618,7 @@ export function AppShell() {
       {/* Desktop persistent sidebar */}
       <aside
         className={cn(
-          "hidden shrink-0 border-r border-border bg-card/60 transition-[width] duration-150 md:sticky md:top-0 md:flex md:h-screen md:flex-col",
+          "hidden shrink-0 border-r border-border bg-sidebar transition-[width] duration-150 md:sticky md:top-0 md:flex md:h-screen md:flex-col",
           desktopNavCollapsed ? "w-14" : "w-60"
         )}
       >
@@ -632,7 +632,7 @@ export function AppShell() {
             className="fixed inset-0 bg-black/50"
             onClick={() => setMobileNavOpen(false)}
           />
-          <aside className="relative z-50 flex w-64 flex-col border-r border-border bg-card shadow-xl">
+          <aside className="relative z-50 flex w-64 flex-col border-r border-border bg-sidebar shadow-xl">
             {renderNavContent(false)}
           </aside>
         </div>
@@ -645,7 +645,7 @@ export function AppShell() {
         )}
       >
         {/* Top status bar */}
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-border bg-card/85 px-4 backdrop-blur-sm md:px-6">
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-border bg-sidebar px-4 md:px-6">
           <div className="flex min-w-0 items-center gap-2">
             <Button
               variant="ghost"
