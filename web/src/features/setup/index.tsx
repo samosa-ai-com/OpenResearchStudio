@@ -1,42 +1,39 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, Check } from "lucide-react";
+import { Check } from "lucide-react";
 import { BrandLogo } from "@/components/brand/BrandLogo";
+import { LoadError } from "@/components/ui/listParts";
+import { Skeleton } from "@/components/ui/skeleton";
+import { factLinkClass } from "@/components/ui/status";
+import { pushToast } from "@/components/ui/toast";
 import { FirstRunPrivacyDialog } from "@/features/shell/FirstRunPrivacyDialog";
 import { LoginGate } from "@/features/shell/LoginGate";
 import { studioApi } from "@/features/studio/studioApi";
-import { ApiClientError, api } from "@/lib/api";
+import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { Tag } from "@/components/ui/status";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
-import { pushToast } from "@/components/ui/toast";
-import { Step1ResearchFields } from "./components/Step1ResearchFields";
-import { Step2ConnectAgent } from "./components/Step2ConnectAgent";
-import { Step3SystemReadiness } from "./components/Step3SystemReadiness";
-import { Step4NetworkAndTools } from "./components/Step4NetworkAndTools";
+import { AgentStep } from "./components/AgentStep";
+import { ComputerStep } from "./components/ComputerStep";
+import { FieldsStep } from "./components/FieldsStep";
+import { NetworkStep } from "./components/NetworkStep";
+import { STEPS } from "./constants";
 import type {
   AuthStatusResponse,
   SettingsResponseDTO,
   WizardStep,
 } from "./types";
 
-const STEPS: Array<{ step: WizardStep; title: string }> = [
-  { step: 1, title: "Research Fields" },
-  { step: 2, title: "Connect Your Agent" },
-  { step: 3, title: "System Readiness" },
-  { step: 4, title: "Network & Tools" },
-];
-
 export default function SetupPage() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [step, setStep] = useState<WizardStep>(1);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<Error | null>(null);
   const [authStatus, setAuthStatus] = useState<AuthStatusResponse | null>(null);
   const [settings, setSettings] = useState<SettingsResponseDTO | null>(null);
   const [finishing, setFinishing] = useState(false);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const previousStep = useRef<WizardStep | null>(null);
 
   const loadInitial = useCallback(async () => {
     setLoading(true);
@@ -51,12 +48,9 @@ export default function SetupPage() {
       const settingsRes = await api.get<SettingsResponseDTO>("/api/v1/settings");
       setSettings(settingsRes);
     } catch (err) {
-      const msg =
-        err instanceof ApiClientError
-          ? err.message
-          : "Failed to load setup status.";
-      setLoadError(msg);
-      pushToast(msg, "destructive");
+      setLoadError(
+        err instanceof Error ? err : new Error("Could not load setup.")
+      );
     } finally {
       setLoading(false);
     }
@@ -66,10 +60,17 @@ export default function SetupPage() {
     void loadInitial();
   }, [loadInitial]);
 
+  useEffect(() => {
+    if (previousStep.current !== null && previousStep.current !== step) {
+      titleRef.current?.focus();
+    }
+    previousStep.current = step;
+  }, [step]);
+
   const reportSetupStep = useCallback(
     (
       stepName: "complete" | "connect_agent" | "fields" | "network" | "readiness" | "terms",
-      action: "shown" | "completed" | "skipped"
+      action: "shown" | "completed"
     ) => {
       void studioApi
         .post("/telemetry/setup-step", { step: stepName, action })
@@ -78,28 +79,21 @@ export default function SetupPage() {
     []
   );
 
-  const completeAndExit = async (skipped: boolean) => {
+  const completeAndExit = async () => {
     setFinishing(true);
     try {
       await api.patch<SettingsResponseDTO>("/api/v1/settings", {
         setup_completed: true,
       });
-      reportSetupStep("complete", skipped ? "skipped" : "completed");
-      pushToast(skipped ? "Setup skipped" : "Setup completed");
+      reportSetupStep("complete", "completed");
+      // The other pages may still hold what was true before.
+      void queryClient.invalidateQueries();
+      pushToast("Setup finished");
       navigate("/");
-    } catch (err) {
-      const msg =
-        err instanceof ApiClientError
-          ? err.message
-          : "Failed to update setup completion status.";
-      pushToast(msg, "destructive");
     } finally {
       setFinishing(false);
     }
   };
-
-  const isFirstRun =
-    authStatus?.setup_completed === false || settings?.setup_completed === false;
 
   if (
     !loading &&
@@ -116,102 +110,90 @@ export default function SetupPage() {
 
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <div className="mx-auto max-w-4xl space-y-6 px-4 py-8 sm:px-6">
-        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2.5">
-              <BrandLogo variant={finishing ? "verified" : "idle"} size={28} />
-              <h1 className="text-xl font-semibold tracking-tight">
-                OpenResearchStudio — Setup Wizard
-              </h1>
-              {!loading && (
-                <Tag>
-                  {isFirstRun ? "First-run setup" : "Re-running wizard"}
-                </Tag>
-              )}
-            </div>
-            <p className="text-sm text-muted-foreground">
-              Choose your research fields, connect your AI coding agent, check host
-              readiness, and review optional network or tool presets.
-            </p>
+      <main className="mx-auto max-w-3xl space-y-8 px-4 py-8 sm:px-6">
+        <header className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5">
+            <BrandLogo variant={finishing ? "verified" : "idle"} size={28} />
+            <h1
+              data-focus="page"
+              tabIndex={-1}
+              className="text-xl font-semibold tracking-tight focus:outline-none"
+            >
+              Setup Wizard
+            </h1>
           </div>
-
-          <Link
-            to="/"
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          <Link to="/" className={factLinkClass}>
             Back to Projects
           </Link>
         </header>
 
-        <nav aria-label="Setup steps" className="grid grid-cols-1 gap-2 sm:grid-cols-4">
-          {STEPS.map((item) => {
-            const isActive = step === item.step;
-            const isDone = step > item.step;
-            return (
-              <button
-                key={item.step}
-                type="button"
-                aria-current={isActive ? "step" : undefined}
-                onClick={() => {
-                  if (!loading && settings) setStep(item.step);
-                }}
-                className={cn(
-                  "flex items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-left text-xs transition-colors",
-                  isActive
-                    ? "border-primary bg-accent/60 text-foreground"
-                    : isDone
-                      ? "border-border bg-card text-foreground hover:bg-muted/50"
-                      : "border-border bg-card/50 text-muted-foreground hover:bg-muted/40"
-                )}
-              >
-                <span
-                  className={cn(
-                    "flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-xs font-semibold",
-                    isActive
-                      ? "bg-primary text-primary-foreground"
-                      : isDone
-                        ? "bg-success-fill/15 text-status-healthy"
-                        : "bg-muted text-muted-foreground"
-                  )}
-                >
-                  {isDone ? <Check className="h-3 w-3" /> : item.step}
-                </span>
-                <span className="font-medium">{item.title}</span>
-              </button>
-            );
-          })}
+        <nav aria-label="Setup steps">
+          <ol className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            {STEPS.map((item) => {
+              const isActive = step === item.step;
+              const isDone = step > item.step;
+              return (
+                <li key={item.step}>
+                  <button
+                    type="button"
+                    aria-label={item.name}
+                    aria-current={isActive ? "step" : undefined}
+                    disabled={loading || !settings}
+                    onClick={() => setStep(item.step)}
+                    className={cn(
+                      "flex min-h-8 items-center gap-2 rounded-sm text-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
+                      isActive
+                        ? "font-semibold text-foreground"
+                        : "text-muted-foreground"
+                    )}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-medium",
+                        isActive
+                          ? "bg-primary text-primary-foreground"
+                          : "bg-muted text-muted-foreground"
+                      )}
+                    >
+                      {isDone ? <Check className="h-3 w-3" /> : item.step}
+                    </span>
+                    <span
+                      className={cn("font-medium", !isActive && "hidden sm:inline")}
+                    >
+                      {item.name}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
         </nav>
 
         {loading ? (
-          <Card>
-            <CardHeader>
-              <Skeleton className="h-5 w-48" />
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <Skeleton className="h-24 w-full" />
-              <Skeleton className="h-10 w-36" />
-            </CardContent>
-          </Card>
-        ) : loadError || !settings ? (
-          <Card>
-            <CardHeader>
-              <CardTitle>Unable to load setup configuration</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <p className="text-sm text-destructive">
-                {loadError ?? "Settings payload was empty."}
-              </p>
-              <Button type="button" onClick={() => void loadInitial()}>
-                Retry
-              </Button>
-            </CardContent>
-          </Card>
+          <div className="space-y-3">
+            <Skeleton className="h-6 w-52" />
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-5/6" />
+            <Skeleton className="h-28 w-full" />
+          </div>
+        ) : loadError ? (
+          <LoadError
+            what="the setup"
+            error={loadError}
+            onRetry={() => void loadInitial()}
+          />
+        ) : !settings ? (
+          <LoadError
+            what="the setup"
+            error={new Error("The setup settings were empty.")}
+            onRetry={() => void loadInitial()}
+          />
         ) : (
           <>
             {step === 1 && (
-              <Step1ResearchFields
+              <FieldsStep
+                titleRef={titleRef}
                 onNext={() => {
                   reportSetupStep("fields", "completed");
                   setStep(2);
@@ -220,7 +202,8 @@ export default function SetupPage() {
             )}
 
             {step === 2 && (
-              <Step2ConnectAgent
+              <AgentStep
+                titleRef={titleRef}
                 onBack={() => setStep(1)}
                 onNext={() => {
                   reportSetupStep("connect_agent", "completed");
@@ -230,7 +213,8 @@ export default function SetupPage() {
             )}
 
             {step === 3 && (
-              <Step3SystemReadiness
+              <ComputerStep
+                titleRef={titleRef}
                 onBack={() => setStep(2)}
                 onNext={() => {
                   reportSetupStep("readiness", "completed");
@@ -240,7 +224,8 @@ export default function SetupPage() {
             )}
 
             {step === 4 && (
-              <Step4NetworkAndTools
+              <NetworkStep
+                titleRef={titleRef}
                 settings={settings}
                 authStatus={authStatus}
                 onSettingsUpdated={setSettings}
@@ -250,16 +235,15 @@ export default function SetupPage() {
                   )
                 }
                 onBack={() => setStep(3)}
-                onFinish={async () => {
+                onComplete={async () => {
                   reportSetupStep("network", "completed");
-                  await completeAndExit(false);
+                  await completeAndExit();
                 }}
-                finishing={finishing}
               />
             )}
           </>
         )}
-      </div>
+      </main>
       <FirstRunPrivacyDialog
         enabled={!loading && Boolean(authStatus?.authenticated)}
       />
