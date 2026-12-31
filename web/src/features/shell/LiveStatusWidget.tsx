@@ -5,29 +5,23 @@ import {
   Activity,
   AlertTriangle,
   ArrowRight,
-  BookOpen,
-  Brain,
   CheckCircle2,
-  Database,
-  FileText,
-  GitBranch,
-  Inbox,
+  ChevronDown,
   Loader2,
-  MessageSquare,
-  Send,
-  ShieldAlert,
   XCircle,
 } from "lucide-react";
 import { Status, Tag } from "@/components/ui/status";
 import { cn } from "@/lib/utils";
-import { humanizeGate, humanizeStage } from "@/lib/labels";
+import { humanizeStage, plural } from "@/lib/labels";
 import {
   formatElapsedMs,
   formatRelativeTime,
   targetHrefForActivity,
   useLiveStudioStatus,
+  waitingForYou,
   type LiveStudioStatusResponse,
 } from "@/features/studio/useLiveStudioStatus";
+import { WaitingBreakdown } from "@/features/studio/WaitingForYou";
 
 function getPillSummary(data: LiveStudioStatusResponse | undefined): {
   tone: "running" | "active" | "attention" | "idle";
@@ -35,7 +29,7 @@ function getPillSummary(data: LiveStudioStatusResponse | undefined): {
   secondary?: string;
 } {
   if (!data) {
-    return { tone: "idle", label: "Agents Idle" };
+    return { tone: "idle", label: "No agent working" };
   }
   if (data.state === "running" && data.in_flight.length > 0) {
     const first = data.in_flight[0];
@@ -60,94 +54,12 @@ function getPillSummary(data: LiveStudioStatusResponse | undefined): {
       label: `${ag.agent_display_name} · ${formatRelativeTime(ag.last_seen_at)}`,
     };
   }
-  if (data.state === "attention") {
-    const reqsCnt = data.attention.open_human_requests_count ?? data.attention.open_human_requests?.length ?? 0;
-    if (reqsCnt > 0) {
-      return {
-        tone: "attention",
-        label: `Needs Input · ${reqsCnt} request${reqsCnt === 1 ? "" : "s"}`,
-      };
-    }
-    const pvCnt = data.attention.pending_pivots_count ?? 0;
-    if (pvCnt > 0) {
-      return {
-        tone: "attention",
-        label: `${pvCnt} study pivot${pvCnt === 1 ? "" : "s"} awaiting decision`,
-      };
-    }
-    const gCnt = data.attention.pending_gates_count ?? data.attention.pending_gates.length;
-    if (gCnt > 0) {
-      if (data.attention.pending_gates.length > 0) {
-        const g = data.attention.pending_gates[0];
-        return {
-          tone: "attention",
-          label: `${humanizeGate(g.gate_key, true)} awaiting approval`,
-        };
-      }
-      return {
-        tone: "attention",
-        label: `${gCnt} gate${gCnt === 1 ? "" : "s"} awaiting action`,
-      };
-    }
-    const htCnt = data.attention.pending_human_tasks_count ?? 0;
-    if (htCnt > 0) {
-      return {
-        tone: "attention",
-        label: `${htCnt} task${htCnt === 1 ? "" : "s"} waiting on you`,
-      };
-    }
-    const pw = data.attention.open_paywall_count ?? 0;
-    if (pw > 0) {
-      return {
-        tone: "attention",
-        label: `${pw} paywalled paper${pw === 1 ? "" : "s"} queued`,
-      };
-    }
-    const tp = data.attention.open_templates_count ?? 0;
-    if (tp > 0) {
-      return {
-        tone: "attention",
-        label: `${tp} journal template${tp === 1 ? "" : "s"} needed`,
-      };
-    }
-    const alertsCnt =
-      (data.attention.blocker_comments_count ?? 0) +
-      (data.attention.unreviewed_high_phi_count ?? 0) +
-      (data.attention.failed_batches_count ?? 0) +
-      (data.attention.phase_drift_projects_count ?? 0);
-    if (alertsCnt > 0) {
-      return {
-        tone: "attention",
-        label: `${alertsCnt} alert${alertsCnt === 1 ? "" : "s"} to review`,
-      };
-    }
-    if (data.attention.open_comments > 0) {
-      return {
-        tone: "attention",
-        label: `${data.attention.open_comments} open comment${data.attention.open_comments === 1 ? "" : "s"}`,
-      };
-    }
-    if (data.attention.proposed_memories > 0) {
-      return {
-        tone: "attention",
-        label: `${data.attention.proposed_memories} memory proposal${data.attention.proposed_memories === 1 ? "" : "s"}`,
-      };
-    }
+  const { total } = waitingForYou(data);
+  if (total > 0) {
+    return { tone: "attention", label: `${total} waiting for you` };
   }
-  return {
-    tone: "idle",
-    label: "Agents Idle",
-    secondary: data.active_project?.name,
-  };
+  return { tone: "idle", label: "No agent working" };
 }
-
-const PROJECT_SHORTCUTS = [
-  { key: "data", label: "Data", Icon: Database },
-  { key: "files", label: "Files", Icon: FileText },
-  { key: "pipeline", label: "Pipeline", Icon: GitBranch },
-  { key: "literature", label: "Lit", Icon: BookOpen },
-  { key: "submission", label: "Submit", Icon: Send },
-] as const;
 
 export function LiveStatusWidget({ enabled }: { enabled: boolean }) {
   const { data } = useLiveStudioStatus(enabled);
@@ -157,6 +69,7 @@ export function LiveStatusWidget({ enabled }: { enabled: boolean }) {
   const [pos, setPos] = useState<{ top: number; left: number }>({ top: 52, left: 16 });
 
   const pill = getPillSummary(data);
+  const waiting = waitingForYou(data).total;
 
   useEffect(() => {
     if (!open) return;
@@ -205,19 +118,12 @@ export function LiveStatusWidget({ enabled }: { enabled: boolean }) {
         data-testid="live-status-pill"
         onClick={() => setOpen((o) => !o)}
         className={cn(
-          "inline-flex h-7 min-w-0 max-w-[340px] items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          pill.tone === "running" &&
-            "border-primary/40 bg-primary/10 text-primary hover:bg-primary/15",
-          pill.tone === "active" &&
-            "border-success-fill/40 bg-success-fill/10 text-success hover:bg-success-fill/15",
-          pill.tone === "attention" &&
-            "border-warning-fill/40 bg-warning-fill/10 text-warning hover:bg-warning-fill/15",
-          pill.tone === "idle" &&
-            "border-border bg-background/80 text-muted-foreground hover:bg-muted hover:text-foreground"
+          "inline-flex h-8 min-w-0 max-w-[340px] items-center gap-2 rounded-md border border-border px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          open && "bg-accent"
         )}
       >
         {pill.tone === "running" ? (
-          <Loader2 className="h-3 w-3 shrink-0 animate-spin" aria-hidden="true" />
+          <Loader2 className="h-3 w-3 shrink-0 animate-spin text-primary" aria-hidden="true" />
         ) : (
           <span
             className={cn(
@@ -230,10 +136,11 @@ export function LiveStatusWidget({ enabled }: { enabled: boolean }) {
         )}
         <span className="truncate">{pill.label}</span>
         {pill.secondary && (
-          <span className="hidden shrink-0 truncate text-xs tabular-nums xl:inline">
+          <span className="hidden shrink-0 truncate text-xs text-muted-foreground tabular-nums xl:inline">
             · {pill.secondary}
           </span>
         )}
+        <ChevronDown className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
       </button>
 
       {open &&
@@ -253,20 +160,6 @@ export function LiveStatusWidget({ enabled }: { enabled: boolean }) {
                 <Activity className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                 <span className="text-xs font-semibold">Live Agent &amp; Studio Status</span>
               </div>
-              <Status
-                tone={
-                  pill.tone === "running"
-                    ? "info"
-                    : pill.tone === "active"
-                      ? "success"
-                      : pill.tone === "attention"
-                        ? "warning"
-                        : "neutral"
-                }
-                className="capitalize"
-              >
-                {data?.state ?? "idle"}
-              </Status>
             </div>
 
             <div className="ors-scroll max-h-[72vh] divide-y divide-border overflow-y-auto">
@@ -342,16 +235,30 @@ export function LiveStatusWidget({ enabled }: { enabled: boolean }) {
                 )}
               </div>
 
-              {/* Active Project */}
-              {data?.active_project && (
-                <div className="space-y-2 p-3.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                      Active Project
+              {/* Waiting for you */}
+              {data && waiting > 0 && (
+                <div className="space-y-2.5 p-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold text-foreground">
+                      {plural(waiting, "thing")} waiting for you
                     </span>
-                    <Tag className="capitalize">
-                      {data.active_project.current_phase.replace(/_/g, " ")}
-                    </Tag>
+                    <Link
+                      to="/inbox"
+                      onClick={() => setOpen(false)}
+                      className="inline-flex h-7 items-center rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      Open inbox
+                    </Link>
+                  </div>
+                  <WaitingBreakdown status={data} onNavigate={() => setOpen(false)} />
+                </div>
+              )}
+
+              {/* Current project */}
+              {data?.active_project && (
+                <div className="space-y-1 p-3.5">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Current Project
                   </div>
                   <Link
                     to={`/projects/${encodeURIComponent(data.active_project.slug)}/${data.active_project.suggested_tab}`}
@@ -360,176 +267,35 @@ export function LiveStatusWidget({ enabled }: { enabled: boolean }) {
                   >
                     {data.active_project.name}
                   </Link>
-                  <div className="flex flex-wrap gap-1.5">
-                    {PROJECT_SHORTCUTS.map(({ key, label, Icon }) => (
+                  <Tag>{humanizeStage(data.active_project.current_phase)}</Tag>
+                </div>
+              )}
+
+              {/* Ongoing tasks */}
+              {data && data.ongoing_tasks.length > 0 && (
+                <div className="space-y-1.5 p-3.5">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Ongoing Tasks
+                  </div>
+                  <div className="space-y-0.5">
+                    {data.ongoing_tasks.slice(0, 4).map((t) => (
                       <Link
-                        key={key}
-                        to={`/projects/${encodeURIComponent(data.active_project!.slug)}/${key}`}
+                        key={t.id}
+                        to={`/projects/${encodeURIComponent(t.project_slug)}/pipeline`}
                         onClick={() => setOpen(false)}
-                        className="inline-flex h-6 items-center gap-1 rounded border border-border bg-background px-2 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-accent"
+                        className="flex items-center justify-between gap-3 rounded-md px-1.5 py-1 text-xs hover:bg-muted/60"
                       >
-                        <Icon className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
-                        <span>{label}</span>
+                        <span className="truncate text-foreground">{t.title}</span>
+                        {t.status === "blocked" ? (
+                          <Status tone="danger" className="shrink-0">Blocked</Status>
+                        ) : (
+                          <Tag className="shrink-0">{humanizeStage(t.phase)}</Tag>
+                        )}
                       </Link>
                     ))}
                   </div>
                 </div>
               )}
-
-              {/* Ongoing Tasks & Attention */}
-              {data &&
-                ((data.attention.open_human_requests_count ?? data.attention.open_human_requests?.length ?? 0) > 0 ||
-                    (data.attention.pending_pivots_count ?? 0) > 0 ||
-                    (data.attention.pending_human_tasks_count ?? 0) > 0 ||
-                    (data.attention.open_paywall_count ?? 0) > 0 ||
-                    (data.attention.open_templates_count ?? 0) > 0 ||
-                    (data.attention.blocker_comments_count ?? 0) +
-                      (data.attention.unreviewed_high_phi_count ?? 0) +
-                      (data.attention.failed_batches_count ?? 0) +
-                      (data.attention.phase_drift_projects_count ?? 0) >
-                      0 ||
-                    (data.attention.pending_gates_count ?? 0) > 0 ||
-                    data.attention.pending_gates.length > 0 ||
-                    data.attention.open_comments > 0 ||
-                    data.attention.proposed_memories > 0 ||
-                    data.ongoing_tasks.length > 0) && (
-                  <div className="space-y-2.5 p-3.5">
-                    <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                      Ongoing Tasks &amp; Attention
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {(data.attention.open_human_requests ?? []).slice(0, 3).map((req) => (
-                        <Link
-                          key={req.id}
-                          to={`/inbox?id=${encodeURIComponent(req.id)}`}
-                          onClick={() => setOpen(false)}
-                          className="inline-flex max-w-full items-center gap-1 rounded-full border border-warning-fill/40 bg-warning-fill/15 px-2 py-0.5 text-xs font-medium text-warning hover:bg-warning-fill/25"
-                        >
-                          <Inbox className="h-3 w-3 shrink-0" aria-hidden="true" />
-                          <span className="truncate">{req.title}</span>
-                        </Link>
-                      ))}
-                      {(data.attention.pending_pivots_count ?? 0) > 0 && (
-                        <Link
-                          to="/inbox?tab=pivots"
-                          onClick={() => setOpen(false)}
-                          className="inline-flex items-center gap-1 rounded-full border border-hue-orange/40 bg-hue-orange/10 px-2 py-0.5 text-xs font-medium text-hue-orange hover:bg-hue-orange/20 tabular-nums"
-                        >
-                          <span>{data.attention.pending_pivots_count} pivot(s)</span>
-                        </Link>
-                      )}
-                      {(data.attention.pending_human_tasks_count ?? 0) > 0 && (
-                        <Link
-                          to="/inbox?tab=tasks"
-                          onClick={() => setOpen(false)}
-                          className="inline-flex items-center gap-1 rounded-full border border-hue-violet/40 bg-hue-violet/10 px-2 py-0.5 text-xs font-medium text-hue-violet hover:bg-hue-violet/20 tabular-nums"
-                        >
-                          <span>{data.attention.pending_human_tasks_count} task(s) for you</span>
-                        </Link>
-                      )}
-                      {(data.attention.open_paywall_count ?? 0) > 0 && (
-                        <Link
-                          to="/inbox?tab=media"
-                          onClick={() => setOpen(false)}
-                          className="inline-flex items-center gap-1 rounded-full border border-info-fill/40 bg-info-fill/10 px-2 py-0.5 text-xs font-medium text-info hover:bg-info-fill/20 tabular-nums"
-                        >
-                          <span>{data.attention.open_paywall_count} paywalled PDF(s)</span>
-                        </Link>
-                      )}
-                      {(data.attention.open_templates_count ?? 0) > 0 && (
-                        <Link
-                          to="/inbox?tab=media"
-                          onClick={() => setOpen(false)}
-                          className="inline-flex items-center gap-1 rounded-full border border-success-fill/40 bg-success-fill/10 px-2 py-0.5 text-xs font-medium text-success hover:bg-success-fill/20 tabular-nums"
-                        >
-                          <span>{data.attention.open_templates_count} template(s) needed</span>
-                        </Link>
-                      )}
-                      {(() => {
-                        const alertsCnt =
-                          (data.attention.blocker_comments_count ?? 0) +
-                          (data.attention.unreviewed_high_phi_count ?? 0) +
-                          (data.attention.failed_batches_count ?? 0) +
-                          (data.attention.phase_drift_projects_count ?? 0);
-                        return alertsCnt > 0 ? (
-                          <Link
-                            to="/inbox?tab=alerts"
-                            onClick={() => setOpen(false)}
-                            className="inline-flex items-center gap-1 rounded-full border border-warning-fill/40 bg-warning-fill/10 px-2 py-0.5 text-xs font-medium text-warning hover:bg-warning-fill/20 tabular-nums"
-                          >
-                            <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                            <span>{alertsCnt} alert(s)</span>
-                          </Link>
-                        ) : null;
-                      })()}
-                      {data.attention.pending_gates.slice(0, 3).map((g) => (
-                        <Link
-                          key={`${g.project_id}-${g.gate_key}`}
-                          to={`/projects/${encodeURIComponent(g.project_slug)}/pipeline?gate=${encodeURIComponent(g.gate_key)}`}
-                          onClick={() => setOpen(false)}
-                          className="inline-flex items-center gap-1 rounded-full border border-warning-fill/40 bg-warning-fill/10 px-2 py-0.5 text-xs font-medium text-warning hover:bg-warning-fill/20"
-                        >
-                          <ShieldAlert className="h-3 w-3" aria-hidden="true" />
-                          <span>{humanizeGate(g.gate_key, true)}</span>
-                        </Link>
-                      ))}
-                      {(data.attention.pending_gates_count ?? 0) > data.attention.pending_gates.length && (
-                        <Link
-                          to="/inbox?tab=gates"
-                          onClick={() => setOpen(false)}
-                          className="inline-flex items-center gap-1 rounded-full border border-warning-fill/40 bg-warning-fill/10 px-2 py-0.5 text-xs font-medium text-warning hover:bg-warning-fill/20 tabular-nums"
-                        >
-                          <ShieldAlert className="h-3 w-3" aria-hidden="true" />
-                          <span>{data.attention.pending_gates_count} gate(s)</span>
-                        </Link>
-                      )}
-                      {data.attention.open_comments > 0 && (
-                        <Link
-                          to={
-                            (data.attention.blocker_comments_count ?? 0) > 0
-                              ? "/inbox?tab=alerts"
-                              : (data.attention.open_comments_by_project ?? []).length > 0
-                                ? `/projects/${encodeURIComponent(data.attention.open_comments_by_project![0].project_slug)}/files`
-                                : "/inbox?tab=alerts"
-                          }
-                          onClick={() => setOpen(false)}
-                          className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-xs font-medium text-foreground hover:bg-accent tabular-nums"
-                        >
-                          <MessageSquare className="h-3 w-3 text-primary" aria-hidden="true" />
-                          <span>{data.attention.open_comments} open comment(s)</span>
-                        </Link>
-                      )}
-                      {data.attention.proposed_memories > 0 && (
-                        <Link
-                          to="/hub?tab=memory"
-                          onClick={() => setOpen(false)}
-                          className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-xs font-medium text-foreground hover:bg-accent tabular-nums"
-                        >
-                          <Brain className="h-3 w-3 text-primary" aria-hidden="true" />
-                          <span>{data.attention.proposed_memories} proposed memory</span>
-                        </Link>
-                      )}
-                    </div>
-
-                    {data.ongoing_tasks.length > 0 && (
-                      <div className="space-y-1">
-                        {data.ongoing_tasks.slice(0, 4).map((t) => (
-                          <Link
-                            key={t.id}
-                            to={`/projects/${encodeURIComponent(t.project_slug)}/pipeline`}
-                            onClick={() => setOpen(false)}
-                            className="flex items-center justify-between gap-2 rounded px-1.5 py-1 text-xs hover:bg-muted/60"
-                          >
-                            <span className="truncate text-foreground">{t.title}</span>
-                            <Status tone={t.status === "blocked" ? "danger" : "neutral"} className="shrink-0">
-                              {t.owner} · {humanizeStage(t.phase)}
-                            </Status>
-                          </Link>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
 
               {/* Recent MCP Activity */}
               <div className="space-y-1.5 p-3.5">

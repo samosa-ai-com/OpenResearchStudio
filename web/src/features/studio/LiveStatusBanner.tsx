@@ -1,230 +1,79 @@
 import { Link } from "react-router-dom";
-import {
-  Activity,
-  AlertTriangle,
-  ArrowRight,
-  Brain,
-  CheckCircle2,
-  Inbox,
-  Loader2,
-  MessageSquare,
-  ShieldAlert,
-  XCircle,
-} from "lucide-react";
-import { Status, Tag } from "@/components/ui/status";
+import { AlertTriangle, CheckCircle2, Loader2, XCircle } from "lucide-react";
+import { factLinkClass, Status } from "@/components/ui/status";
+import { plural } from "@/lib/labels";
 import { cn } from "@/lib/utils";
-import { humanizeGate, humanizeStage } from "@/lib/labels";
 import {
   formatElapsedMs,
   formatRelativeTime,
   targetHrefForActivity,
   useLiveStudioStatus,
+  waitingForYou,
 } from "./useLiveStudioStatus";
+import { WaitingBreakdown } from "./WaitingForYou";
 
 export function LiveStatusBanner() {
   const { data } = useLiveStudioStatus(true);
 
   if (!data) return null;
 
-  const tone = data.state;
-  const activeProj = data.active_project;
-  const firstInFlight = data.in_flight[0];
-  const firstActiveAgent = data.active_agents[0];
-
-  const badgeLabel =
-    tone === "running"
-      ? "Agent Running"
-      : tone === "active"
-        ? "Agent Active"
-        : tone === "attention"
-          ? "Needs Attention"
-          : "Agents Idle";
-
-  const openReqs = data.attention.open_human_requests ?? [];
-  const openReqsCnt = data.attention.open_human_requests_count ?? openReqs.length;
-  const pendingGatesCnt = data.attention.pending_gates_count ?? data.attention.pending_gates.length;
-  const pendingPivotsCnt = data.attention.pending_pivots_count ?? 0;
-  const pendingHumanTasksCnt = data.attention.pending_human_tasks_count ?? 0;
-  const alertsCnt =
-    (data.attention.blocker_comments_count ?? 0) +
-    (data.attention.unreviewed_high_phi_count ?? 0) +
-    (data.attention.failed_batches_count ?? 0) +
-    (data.attention.phase_drift_projects_count ?? 0);
-  const commentsByProj = data.attention.open_comments_by_project ?? [];
-  const commentsHref =
-    (data.attention.blocker_comments_count ?? 0) > 0
-      ? "/inbox?tab=alerts"
-      : commentsByProj.length > 0
-        ? `/projects/${encodeURIComponent(commentsByProj[0].project_slug)}/files`
-        : "/inbox?tab=alerts";
-
-  const headline = firstInFlight
-    ? `${firstInFlight.agent_display_name}: ${firstInFlight.action_label}`
-    : firstActiveAgent
-      ? `${firstActiveAgent.agent_display_name} active ${formatRelativeTime(firstActiveAgent.last_seen_at)}`
-      : openReqsCnt > 0
-        ? `${openReqsCnt} Action Inbox request(s) waiting on you`
-        : pendingPivotsCnt > 0
-          ? `${pendingPivotsCnt} study pivot proposal(s) awaiting decision`
-          : pendingGatesCnt > 0
-            ? `${pendingGatesCnt} approval gate(s) awaiting sign-off`
-            : pendingHumanTasksCnt > 0
-              ? `${pendingHumanTasksCnt} task(s) waiting on you`
-              : alertsCnt > 0
-                ? `${alertsCnt} alert(s) waiting for review`
-                : "No agent is currently running an MCP call";
+  const { total } = waitingForYou(data);
+  const call = data.in_flight[0];
+  const agent = data.active_agents[0];
+  const mostUrgent = data.attention.open_human_requests?.[0];
 
   return (
     <section
-      aria-label="Live activity and mission status"
+      aria-label="What is waiting for you and recent agent activity"
       data-testid="live-status-banner"
-      className={cn(
-        "grid grid-cols-1 gap-4 rounded-xl border bg-card px-4 py-3.5 lg:grid-cols-12",
-        tone === "running" && "border-primary/40",
-        tone === "active" && "border-success-fill/35",
-        tone === "attention" && "border-warning-fill/35",
-        tone === "idle" && "border-border"
-      )}
+      className="grid grid-cols-1 gap-4 rounded-xl border border-border bg-card px-4 py-3.5 lg:grid-cols-12"
     >
-      {/* Left: Live Status, Active Project & Attention */}
-      <div className="flex flex-col justify-between gap-2.5 lg:col-span-6">
-        <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <Status
-              tone={
-                tone === "running"
-                  ? "info"
-                  : tone === "active"
-                    ? "success"
-                    : tone === "attention"
-                      ? "warning"
-                      : "neutral"
-              }
-            >
-              {tone === "running" ? (
-                <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
-              ) : (
-                <Activity className="h-3 w-3" aria-hidden="true" />
-              )}
-              <span>{badgeLabel}</span>
-            </Status>
-            <span className="text-sm font-medium text-foreground">{headline}</span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            {activeProj ? (
-              <>
-                <span>Active project:</span>
-                <Link
-                  to={`/projects/${encodeURIComponent(activeProj.slug)}/${activeProj.suggested_tab}`}
-                  className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
-                >
-                  <span>{activeProj.name}</span>
-                  <ArrowRight className="h-3 w-3" aria-hidden="true" />
-                </Link>
-                <Tag>
-                  {humanizeStage(activeProj.current_phase)}
-                </Tag>
-              </>
-            ) : (
-              <span>Create a project to start tracking MCP agent activity.</span>
-            )}
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          {openReqs.slice(0, 2).map((req) => (
+      <div className="space-y-3 lg:col-span-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold text-foreground">
+            {total > 0 ? `${plural(total, "thing")} waiting for you` : "Nothing is waiting for you"}
+          </h2>
+          {total > 0 && (
             <Link
-              key={req.id}
-              to={`/inbox?id=${encodeURIComponent(req.id)}`}
-              className="inline-flex max-w-[330px] items-center gap-1 rounded-full border border-warning-fill/40 bg-warning-fill/15 px-2.5 py-0.5 text-xs font-medium text-warning hover:bg-warning-fill/25"
+              to="/inbox"
+              className="inline-flex h-8 items-center rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <Inbox className="h-3 w-3 shrink-0" aria-hidden="true" />
-              <span className="truncate">{req.title}</span>
-            </Link>
-          ))}
-          {(data.attention.open_paywall_count ?? 0) > 0 && (
-            <Link
-              to="/inbox?tab=media"
-              className="inline-flex items-center gap-1 rounded-full border border-info-fill/40 bg-info-fill/10 px-2.5 py-0.5 text-xs font-medium text-info hover:bg-info-fill/20 tabular-nums"
-            >
-              <span>{data.attention.open_paywall_count} paywalled PDF(s)</span>
-            </Link>
-          )}
-          {(data.attention.open_templates_count ?? 0) > 0 && (
-            <Link
-              to="/inbox?tab=media"
-              className="inline-flex items-center gap-1 rounded-full border border-success-fill/40 bg-success-fill/10 px-2.5 py-0.5 text-xs font-medium text-success hover:bg-success-fill/20 tabular-nums"
-            >
-              <span>{data.attention.open_templates_count} template(s)</span>
-            </Link>
-          )}
-          {pendingPivotsCnt > 0 && (
-            <Link
-              to="/inbox?tab=pivots"
-              className="inline-flex items-center gap-1 rounded-full border border-hue-orange/40 bg-hue-orange/10 px-2.5 py-0.5 text-xs font-medium text-hue-orange hover:bg-hue-orange/20 tabular-nums"
-            >
-              <span>{pendingPivotsCnt} pivot(s)</span>
-            </Link>
-          )}
-          {data.attention.pending_gates.slice(0, 2).map((g) => (
-            <Link
-              key={`${g.project_id}-${g.gate_key}`}
-              to={`/projects/${encodeURIComponent(g.project_slug)}/pipeline?gate=${encodeURIComponent(g.gate_key)}`}
-              className="inline-flex items-center gap-1 rounded-full border border-warning-fill/40 bg-warning-fill/10 px-2.5 py-0.5 text-xs font-medium text-warning hover:bg-warning-fill/20"
-            >
-              <ShieldAlert className="h-3 w-3" aria-hidden="true" />
-              <span>{humanizeGate(g.gate_key, true)} pending</span>
-            </Link>
-          ))}
-          {pendingGatesCnt > data.attention.pending_gates.length && (
-            <Link
-              to="/inbox?tab=gates"
-              className="inline-flex items-center gap-1 rounded-full border border-warning-fill/40 bg-warning-fill/10 px-2.5 py-0.5 text-xs font-medium text-warning hover:bg-warning-fill/20 tabular-nums"
-            >
-              <ShieldAlert className="h-3 w-3" aria-hidden="true" />
-              <span>{pendingGatesCnt} gate(s) awaiting action</span>
-            </Link>
-          )}
-          {pendingHumanTasksCnt > 0 && (
-            <Link
-              to="/inbox?tab=tasks"
-              className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2.5 py-0.5 text-xs font-medium text-foreground hover:bg-accent tabular-nums"
-            >
-              <span>{pendingHumanTasksCnt} task(s) for you</span>
-            </Link>
-          )}
-          {alertsCnt > 0 && (
-            <Link
-              to="/inbox?tab=alerts"
-              className="inline-flex items-center gap-1 rounded-full border border-warning-fill/40 bg-warning-fill/10 px-2.5 py-0.5 text-xs font-medium text-warning hover:bg-warning-fill/20 tabular-nums"
-            >
-              <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-              <span>{alertsCnt} alert(s)</span>
-            </Link>
-          )}
-          {data.attention.open_comments > 0 && (
-            <Link
-              to={commentsHref}
-              className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2.5 py-0.5 text-xs font-medium text-foreground hover:bg-accent tabular-nums"
-            >
-              <MessageSquare className="h-3 w-3 text-primary" aria-hidden="true" />
-              <span>{data.attention.open_comments} open comment(s)</span>
-            </Link>
-          )}
-          {data.attention.proposed_memories > 0 && (
-            <Link
-              to="/hub?tab=memory"
-              className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2.5 py-0.5 text-xs font-medium text-foreground hover:bg-accent tabular-nums"
-            >
-              <Brain className="h-3 w-3 text-primary" aria-hidden="true" />
-              <span>{data.attention.proposed_memories} proposed memory</span>
+              Open inbox
             </Link>
           )}
         </div>
+        {mostUrgent && (
+          <p className="flex min-w-0 items-baseline gap-1.5 text-sm text-muted-foreground">
+            <span className="shrink-0">Most urgent:</span>
+            <Link
+              to={`/inbox?id=${encodeURIComponent(mostUrgent.id)}`}
+              title={mostUrgent.title}
+              className={cn(factLinkClass, "font-medium text-foreground")}
+            >
+              <span className="truncate">{mostUrgent.title}</span>
+            </Link>
+          </p>
+        )}
+        <WaitingBreakdown status={data} />
+        {call ? (
+          <Status tone="info">
+            <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+            {call.agent_display_name}: {call.action_label}
+          </Status>
+        ) : agent ? (
+          <Status tone="success">
+            {agent.agent_display_name} active {formatRelativeTime(agent.last_seen_at)}
+          </Status>
+        ) : (
+          <Status>
+            {data.active_project
+              ? "No agent is working right now"
+              : "Create a project, and what your agents do will show up here"}
+          </Status>
+        )}
       </div>
 
-      {/* Right: Compact Recent MCP Activity Feed */}
+      {/* Recent MCP activity */}
       <div className="border-t border-border pt-3 lg:col-span-6 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0">
         <div className="mb-1.5 flex items-center justify-between text-xs">
           <span className="font-semibold uppercase tracking-wider text-muted-foreground">

@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSseEvent } from "@/lib/sse";
+import { plural } from "@/lib/labels";
 import { studioApi } from "./studioApi";
 
 export type LiveStudioState = "running" | "active" | "attention" | "idle";
@@ -184,6 +185,81 @@ export function targetHrefForActivity(item: {
   if (item.target_tab === "hub") return "/hub";
   if (item.target_tab === "inbox") return "/inbox";
   return "/logs";
+}
+
+export interface WaitingItem {
+  key: "requests" | "gates" | "pivots" | "tasks" | "media" | "alerts";
+  label: string;
+  count: number;
+  href: string;
+}
+
+/**
+ * What is waiting for the person, split the way the inbox tabs are. The header, the sidebar and the
+ * Projects page all read this, so they always show the same number as the inbox.
+ */
+export function waitingForYou(status: LiveStudioStatusResponse | undefined): {
+  total: number;
+  items: WaitingItem[];
+} {
+  const a = status?.attention;
+  if (!a) return { total: 0, items: [] };
+  const counts: Array<[WaitingItem["key"], number, string, string?]> = [
+    ["requests", a.open_human_requests_count ?? a.open_human_requests?.length ?? 0, "request"],
+    ["gates", a.pending_gates_count ?? a.pending_gates.length, "gate"],
+    ["pivots", a.pending_pivots_count ?? 0, "study pivot"],
+    ["tasks", a.pending_human_tasks_count ?? 0, "task"],
+    [
+      "media",
+      (a.open_paywall_count ?? 0) + (a.open_templates_count ?? 0),
+      "PDF or template",
+      "PDFs or templates",
+    ],
+    [
+      "alerts",
+      (a.blocker_comments_count ?? 0) +
+        (a.unreviewed_high_phi_count ?? 0) +
+        (a.failed_batches_count ?? 0) +
+        (a.phase_drift_projects_count ?? 0),
+      "alert",
+    ],
+  ];
+  const items = counts
+    .filter(([, count]) => count > 0)
+    .map(([key, count, one, many]) => ({
+      key,
+      count,
+      label: plural(count, one, many),
+      href: `/inbox?tab=${key}`,
+    }));
+  const sum = items.reduce((n, item) => n + item.count, 0);
+  return { total: a.total_actionable_count ?? sum, items };
+}
+
+export interface ProjectLiveState {
+  tone: "info" | "success" | "warning" | "neutral";
+  heading: string;
+  /** Absent when there is nothing to add; the caller then shows the project's phase. */
+  detail?: string;
+}
+
+/** The state of the current project from its own calls, agents and gates, never from other projects. */
+export function activeProjectState(status: LiveStudioStatusResponse): ProjectLiveState | null {
+  const project = status.active_project;
+  if (!project) return null;
+  const call = status.in_flight.find((c) => c.project_slug === project.slug);
+  if (call) return { tone: "info", heading: "Agent working", detail: call.action_label };
+  if (status.active_agents.some((agent) => agent.project_slug === project.slug)) {
+    return { tone: "success", heading: "Agent active" };
+  }
+  if (project.pending_gates_count > 0) {
+    return {
+      tone: "warning",
+      heading: "Needs your review",
+      detail: `${plural(project.pending_gates_count, "gate")} awaiting approval`,
+    };
+  }
+  return { tone: "neutral", heading: "Current project" };
 }
 
 export function useLiveStudioStatus(enabled = true) {
