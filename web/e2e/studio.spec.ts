@@ -73,7 +73,7 @@ test("all OpenResearchStudio desktop screens & flows work end-to-end with zero c
   expect(putResp.ok()).toBeTruthy();
 
   await page.goto("/projects/demo-gait-study/files");
-  await page.getByRole("button", { name: "figures/fig1.svg", exact: true }).click();
+  await page.getByRole("treeitem", { name: "figures/fig1.svg", exact: true }).click();
   const surface = page.getByTestId("image-pin-surface");
   await expect(surface).toBeVisible();
   await surface.click({ position: { x: 180, y: 120 } });
