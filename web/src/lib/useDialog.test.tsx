@@ -68,6 +68,20 @@ describe("useDialog", () => {
     expect(document.activeElement).toBe(screen.getByText("A first"));
   });
 
+  it("counts a group of radio buttons as one stop, at the chosen one", () => {
+    render(
+      <Dialog name="A" open onClose={() => {}}>
+        <input type="radio" name="who" aria-label="me" defaultChecked />
+        <input type="radio" name="who" aria-label="agents" />
+      </Dialog>
+    );
+    screen.getByLabelText("me").focus();
+    press("Tab");
+    expect(document.activeElement).toBe(screen.getByText("A first"));
+    press("Tab", { shiftKey: true });
+    expect(document.activeElement).toBe(screen.getByLabelText("me"));
+  });
+
   it("brings the focus back when it lands behind a modal, but not behind a panel", () => {
     openPage();
     act(() => screen.getByText("Behind").focus());

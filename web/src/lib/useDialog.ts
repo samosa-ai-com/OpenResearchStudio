@@ -28,7 +28,15 @@ let unlockScroll: (() => void) | null = null;
 
 function focusables(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-    (el) => el.tabIndex >= 0 && (el.checkVisibility?.() ?? true)
+    (el) => el.tabIndex >= 0 && (el.checkVisibility?.() ?? true) && !isPassedByTab(el, root)
+  );
+}
+
+/** Tab stops only at the chosen one of a group of radio buttons. */
+function isPassedByTab(el: HTMLElement, root: HTMLElement): boolean {
+  if (!(el instanceof HTMLInputElement) || el.type !== "radio" || el.checked || !el.name) return false;
+  return Array.from(root.querySelectorAll<HTMLInputElement>("input[type=radio]:checked")).some(
+    (other) => other.name === el.name && other.form === el.form
   );
 }
 
