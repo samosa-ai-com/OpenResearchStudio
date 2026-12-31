@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import os
-import shutil
 import sqlite3
 import tempfile
 import zipfile
@@ -266,16 +265,37 @@ def _build_full_archive(data_dir: Path, db_path: Path, out_zip: Path) -> dict[st
         _unlink_quietly(tmp_db_path)
 
 
-def _validate_sqlite_file(path: Path) -> bool:
+def _check_backup_file(path: Path) -> str | None:
+    """Return why ``path`` cannot be restored, or None when it is an intact studio database."""
     try:
         conn = sqlite3.connect(str(path))
         try:
             row = conn.execute("PRAGMA integrity_check").fetchone()
-            return bool(row and str(row[0]).lower() == "ok")
+            if not row or str(row[0]).lower() != "ok":
+                return "This database file is damaged."
+            names = {str(r[0]) for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         finally:
             conn.close()
-    except Exception:
-        return False
+    except sqlite3.Error:
+        return "This is not a database file."
+    # An empty file is a valid SQLite database too, and restoring it would erase everything.
+    if not {"projects", "app_settings"} <= names:
+        return "This database does not come from OpenResearchStudio."
+    return None
+
+
+def _overwrite_live_database(source: Path, db_path: Path) -> None:
+    """Replace the content of the open database page by page, through SQLite itself.
+
+    Copying the file over it does nothing: SQLite puts the newer pages from the ``-wal`` file back.
+    """
+    src = sqlite3.connect(str(source))
+    dst = sqlite3.connect(str(db_path), timeout=10.0)
+    try:
+        src.backup(dst)
+    finally:
+        dst.close()
+        src.close()
 
 
 @router.get("/full-archive", operation_id="download_full_archive_backup")
@@ -331,12 +351,15 @@ async def restore_sqlite_backup(
                 if not chunk:
                     break
                 out.write(chunk)
-        ok = await asyncio.to_thread(_validate_sqlite_file, temp_db)
-        if not ok:
-            raise ApiError(400, "INVALID_BACKUP", "Uploaded file failed SQLite PRAGMA integrity_check.")
+        problem = await asyncio.to_thread(_check_backup_file, temp_db)
+        if problem:
+            raise ApiError(400, "INVALID_BACKUP", problem)
         bak_path = backups_dir / f"pre-restore-{_timestamp_slug()}.db.bak"
         await asyncio.to_thread(create_sqlite_backup, env_config.db_path, bak_path)
-        await asyncio.to_thread(shutil.copy2, str(temp_db), str(env_config.db_path))
+        try:
+            await asyncio.to_thread(_overwrite_live_database, temp_db, env_config.db_path)
+        except sqlite3.Error as exc:
+            raise ApiError(503, "DATABASE_BUSY", "The database is busy. Nothing was changed. Try again.") from exc
         return {
             "restored": True,
             "rollback_backup": str(bak_path),
