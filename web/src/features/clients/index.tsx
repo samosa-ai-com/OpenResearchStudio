@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useInRouterContext } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
-  ArrowRight,
   Bot,
   Clock,
   Edit3,
@@ -20,15 +18,15 @@ import {
 import { api } from "@/lib/api";
 import { moveAndSelect } from "@/lib/moveFocus";
 import { cn } from "@/lib/utils";
-import { Status, Tag } from "@/components/ui/status";
+import { factLinkClass, Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pushToast } from "@/components/ui/toast";
 import { AgentFormModal } from "./AgentFormModal";
-import { ConnectedAgentsPanel } from "./ConnectedAgentsPanel";
 import { MachinesSidebar } from "./MachinesSidebar";
+import { SafeLink } from "./SafeLink";
 import { PermissionMatrix } from "./PermissionMatrix";
 import { TokensTab } from "./TokensTab";
 import {
@@ -48,30 +46,6 @@ type ScopeView = "agents" | "machine_ceiling";
 
 const SCOPED_ROLE_SLUGS = new Set(["reviewer", "advisory-qa", "data-curator"]);
 
-function SafeLink({
-  to,
-  className,
-  children,
-}: {
-  to: string;
-  className?: string;
-  children: React.ReactNode;
-}) {
-  const inRouter = useInRouterContext();
-  if (inRouter) {
-    return (
-      <Link to={to} className={className}>
-        {children}
-      </Link>
-    );
-  }
-  return (
-    <a href={to} className={className}>
-      {children}
-    </a>
-  );
-}
-
 export default function ClientsPage() {
   const queryClient = useQueryClient();
 
@@ -79,7 +53,12 @@ export default function ClientsPage() {
     null
   );
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<AgentTab>("matrix");
+  // A connection on Connect Agent links here with its device and role.
+  const [wanted] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return { machine: params.get("machine"), agent: params.get("agent") };
+  });
+  const [activeTab, setActiveTab] = useState<AgentTab>(wanted.agent ? "tokens" : "matrix");
   const [scopeView, setScopeView] = useState<ScopeView>("agents");
 
   const [agentModalOpen, setAgentModalOpen] = useState(false);
@@ -123,9 +102,9 @@ export default function ClientsPage() {
       return;
     }
     if (!selectedMachineId || !machines.some((m) => m.id === selectedMachineId)) {
-      setSelectedMachineId(machines[0].id);
+      setSelectedMachineId((machines.find((m) => m.id === wanted.machine) ?? machines[0]).id);
     }
-  }, [machines, selectedMachineId]);
+  }, [machines, selectedMachineId, wanted]);
 
   const selectedMachine = useMemo(
     () => machines.find((m) => m.id === selectedMachineId) ?? null,
@@ -156,10 +135,13 @@ export default function ClientsPage() {
       !selectedAgentId ||
       !machineAgents.some((a) => a.id === selectedAgentId)
     ) {
-      const lead = machineAgents.find((a) => a.slug === "lead-researcher");
-      setSelectedAgentId((lead ?? machineAgents[0]).id);
+      const first =
+        machineAgents.find((a) => a.id === wanted.agent) ??
+        machineAgents.find((a) => a.slug === "lead-researcher") ??
+        machineAgents[0];
+      setSelectedAgentId(first.id);
     }
-  }, [machineAgents, selectedAgentId]);
+  }, [machineAgents, selectedAgentId, wanted]);
 
   const selectedAgent = useMemo(
     () => machineAgents.find((a) => a.id === selectedAgentId) ?? null,
@@ -356,28 +338,14 @@ export default function ClientsPage() {
           <Info className="h-4 w-4 shrink-0 text-primary" />
           <span>
             Most users only connect <strong>Lead Researcher</strong> once in{" "}
-            <strong>Connect Agent</strong>. Use scoped roles below only when you
+            <SafeLink to="/snippets" className={cn(factLinkClass, "font-semibold")}>
+              Connect Agent
+            </SafeLink>
+            . Use scoped roles below only when you
             want separate read-only or dataset-only tokens.
           </span>
         </div>
-        <SafeLink
-          to="/snippets"
-          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent"
-        >
-          Go to Connect Agent
-          <ArrowRight className="h-3.5 w-3.5" />
-        </SafeLink>
       </div>
-
-      {/* Global Active Connections / Tokens Overview */}
-      <ConnectedAgentsPanel
-        onSelectDeviceRole={(machineId, agentId) => {
-          setSelectedMachineId(machineId);
-          setSelectedAgentId(agentId);
-          setScopeView("agents");
-          setActiveTab("tokens");
-        }}
-      />
 
       <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
         {machinesCollapsed ? (

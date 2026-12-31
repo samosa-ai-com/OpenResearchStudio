@@ -3,28 +3,14 @@ import { useMatch, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Command } from "cmdk";
 import {
-  Activity,
-  BookOpen,
   Bot,
-  Compass,
-  Database,
-  FileCode2,
-  FileText,
   FolderGit2,
-  FolderInput,
-  GitBranch,
-  Inbox,
   Laptop,
   Palette,
   PenTool,
   RotateCw,
-  ScrollText,
   Search,
-  Send,
   Server,
-  Settings,
-  ShieldCheck,
-  Sparkles,
   Wrench,
 } from "lucide-react";
 import { Status, Tag } from "@/components/ui/status";
@@ -34,6 +20,7 @@ import { ApiClientError, api, type ApiSchemas } from "@/lib/api";
 import { humanizeStage } from "@/lib/labels";
 import { useDialog } from "@/lib/useDialog";
 import { formatShortcut, isPrimaryModEvent } from "@/lib/shortcuts";
+import { PROJECT_TABS, SECTIONS } from "./pages";
 
 type UpstreamServerListResponse = ApiSchemas["UpstreamServerListResponse"];
 type ToolCatalogListResponse = ApiSchemas["ToolCatalogListResponse"];
@@ -166,31 +153,17 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
     "flex cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 text-sm text-foreground aria-selected:bg-accent aria-selected:text-accent-foreground data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground";
 
   const studioActions = [
-    { label: "Research Projects", path: "/", keywords: "home dashboard studies", Icon: FolderGit2 },
-    { label: "Action Inbox", path: "/inbox", keywords: "requests human handoff upload antibot paywall secret", Icon: Inbox },
-    { label: "Data Organizer", path: "/data", keywords: "datasets upload discover phi", Icon: Database },
-    { label: "Skills & Memory Hub", path: "/hub", keywords: "skills memory second brain", Icon: Sparkles },
+    ...SECTIONS.flatMap((section) => section.pages),
     { label: "Author Voice Profile", path: "/hub?tab=voice", keywords: "voice style stylometry writing edits", Icon: PenTool },
-    { label: "Connect Agent", path: "/snippets", keywords: "snippet token harness claude codex cursor", Icon: FileCode2 },
-    { label: "Access & Roles", path: "/clients", keywords: "clients devices rbac permissions", Icon: ShieldCheck },
-    { label: "Upstream Tools", path: "/servers", keywords: "mcp servers upstream tools", Icon: Server },
-    { label: "Gateway Status", path: "/gateway", keywords: "health dashboard overview metrics", Icon: Activity },
-    { label: "Tools Catalog", path: "/tools", keywords: "mcp tool catalog search schemas", Icon: Wrench },
-    { label: "Import Config", path: "/import", keywords: "import claude desktop json mcp", Icon: FolderInput },
-    { label: "Setup Wizard", path: "/setup", keywords: "onboarding wizard install fields agent", Icon: Compass },
-    { label: "Logs & Audit", path: "/logs", keywords: "stderr audit trail logs", Icon: ScrollText },
-    { label: "Settings", path: "/settings", keywords: "preferences presets air defaults", Icon: Settings },
     { label: "Appearance", path: "/settings?tab=appearance", keywords: "theme dark light colors graphite slate", Icon: Palette },
   ];
 
   const activeProjectLinks = activeSlug
-    ? [
-        { label: "Data Organizer", path: `/projects/${encodeURIComponent(activeSlug)}/data`, Icon: Database },
-        { label: "Files & Comments", path: `/projects/${encodeURIComponent(activeSlug)}/files`, Icon: FileText },
-        { label: "Pipeline & Gates", path: `/projects/${encodeURIComponent(activeSlug)}/pipeline`, Icon: GitBranch },
-        { label: "Literature", path: `/projects/${encodeURIComponent(activeSlug)}/literature`, Icon: BookOpen },
-        { label: "Submission", path: `/projects/${encodeURIComponent(activeSlug)}/submission`, Icon: Send },
-      ]
+    ? PROJECT_TABS.map(({ segment, label, Icon }) => ({
+        label,
+        path: `/projects/${encodeURIComponent(activeSlug)}/${segment}`,
+        Icon,
+      }))
     : [];
 
   return (

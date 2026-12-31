@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link, useInRouterContext } from "react-router-dom";
+import { SafeLink } from "./SafeLink";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
@@ -69,30 +69,6 @@ interface UpdateRulesVariables {
   rules: AccessRuleInputDTO[];
   expectedPolicyVersion: number;
   optimisticUpdate: (server: MatrixServerEntryDTO) => MatrixServerEntryDTO;
-}
-
-function SafeLink({
-  to,
-  className,
-  children,
-}: {
-  to: string;
-  className?: string;
-  children: React.ReactNode;
-}) {
-  const inRouter = useInRouterContext();
-  if (inRouter) {
-    return (
-      <Link to={to} className={className}>
-        {children}
-      </Link>
-    );
-  }
-  return (
-    <a href={to} className={className}>
-      {children}
-    </a>
-  );
 }
 
 export function PermissionMatrix({

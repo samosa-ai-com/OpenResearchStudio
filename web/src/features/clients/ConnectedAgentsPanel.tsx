@@ -17,7 +17,7 @@ import { useSseEvent } from "@/lib/sse";
 import { moveAndSelect } from "@/lib/moveFocus";
 import { cn } from "@/lib/utils";
 import { askToConfirm } from "@/components/ui/ask";
-import { Status, Tag } from "@/components/ui/status";
+import { factLinkClass, Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
@@ -35,6 +35,7 @@ import {
   type GlobalClientTokenDTO,
   type GlobalClientTokenListResponse,
 } from "./utils";
+import { SafeLink } from "./SafeLink";
 
 type StatusFilter = "active" | "all" | "inactive";
 
@@ -46,12 +47,10 @@ const OVERLAP_PRESETS = [
 ];
 
 export interface ConnectedAgentsPanelProps {
-  onSelectDeviceRole?: (machineId: string, agentId: string) => void;
   defaultCollapsed?: boolean;
 }
 
 export function ConnectedAgentsPanel({
-  onSelectDeviceRole,
   defaultCollapsed = false,
 }: ConnectedAgentsPanelProps) {
   const queryClient = useQueryClient();
@@ -504,23 +503,12 @@ export function ConnectedAgentsPanel({
                         <td className="px-3.5 py-2.5 align-top">
                           <div className="flex flex-wrap items-center gap-1.5 text-xs">
                             <Laptop className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                            {onSelectDeviceRole ? (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  onSelectDeviceRole(tok.machine_id, tok.agent_id)
-                                }
-                                className="rounded text-left font-medium text-foreground underline-offset-2 hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                              >
-                                {tok.machine_display_name} /{" "}
-                                {tok.agent_display_name}
-                              </button>
-                            ) : (
-                              <span className="font-medium text-foreground">
-                                {tok.machine_display_name} /{" "}
-                                {tok.agent_display_name}
-                              </span>
-                            )}
+                            <SafeLink
+                              to={`/clients?machine=${encodeURIComponent(tok.machine_id)}&agent=${encodeURIComponent(tok.agent_id)}`}
+                              className={cn(factLinkClass, "font-medium text-foreground")}
+                            >
+                              {tok.machine_display_name} / {tok.agent_display_name}
+                            </SafeLink>
                           </div>
                           <div className="mt-1 flex flex-wrap items-center gap-1.5">
                             {!tok.machine_enabled && (

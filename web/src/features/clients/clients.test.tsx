@@ -761,19 +761,18 @@ describe("ClientsPage (Screen 6)", () => {
         return jsonResponse({});
       });
 
+    // The link from a connection on Connect Agent
+    window.history.pushState({}, "", "/clients?machine=m-2&agent=a-2");
     renderWithQuery(<ClientsPage />);
 
-    const panel = await screen.findByTestId("connected-agents-panel");
-    const jumpBtn = await within(panel).findByRole("button", {
-      name: "Lab PC / Lead Researcher",
-    });
-    fireEvent.click(jumpBtn);
-
-    // Switches to Lab PC and opens the Tokens tab
+    // Opens that device and role on the Tokens tab
+    expect(await screen.findByText(/ors_lab12345/)).toBeInTheDocument();
     await waitFor(() => {
       const tokensTab = screen.getByRole("tab", { name: /Tokens/i });
       expect(tokensTab).toHaveAttribute("aria-selected", "true");
     });
+
+    window.history.pushState({}, "", "/");
 
     // Adding a device in MachinesSidebar sends scaffold_default_roles: true by default
     fireEvent.click(screen.getByRole("button", { name: "Add" }));

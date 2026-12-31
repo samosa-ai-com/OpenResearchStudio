@@ -207,7 +207,7 @@ export default function SnippetsPage() {
     <div className="space-y-5">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">
-          Connect Your Agent
+          Connect Agent
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Generate a connection token, copy the self-setup prompt, or grab
@@ -230,11 +230,7 @@ export default function SnippetsPage() {
       </div>
 
       {/* Live Overview of All Configured Connections */}
-      <ConnectedAgentsPanel
-        onSelectDeviceRole={(_machineId, agentId) =>
-          setSelectedAgentId(agentId)
-        }
-      />
+      <ConnectedAgentsPanel />
 
       {agentsQuery.isLoading && (
         <div className="space-y-4" aria-busy="true">

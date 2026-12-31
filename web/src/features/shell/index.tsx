@@ -2,30 +2,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Activity,
-  BookOpen,
   ChevronRight,
-  Compass,
-  Database,
-  FileCode2,
-  FileText,
-  FolderInput,
-  GitBranch,
-  Inbox,
-  KeyRound,
-  LayoutDashboard,
   LogOut,
   Menu,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
-  ScrollText,
   Search,
-  Send,
-  ShieldCheck,
-  Sparkles,
   Sun,
-  Wrench,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -51,74 +35,11 @@ import { CommandPalette } from "./CommandPalette";
 import { FirstRunPrivacyDialog } from "./FirstRunPrivacyDialog";
 import { LiveStatusWidget } from "./LiveStatusWidget";
 import { LoginGate } from "./LoginGate";
+import { findPage, pageTitle, PROJECT_TABS, SECTIONS } from "./pages";
 
 type AuthStatusResponse = ApiSchemas["AuthStatusResponse"];
 type ReadyzResponse = ApiSchemas["ReadyzResponse"];
 type HealthzResponse = ApiSchemas["HealthzResponse"];
-
-interface NavItemConfig {
-  to: string;
-  label: string;
-  icon: LucideIcon;
-  end?: boolean;
-  matchPrefixes?: string[];
-}
-
-interface NavGroupConfig {
-  heading: string;
-  items: NavItemConfig[];
-}
-
-const NAV_GROUPS: NavGroupConfig[] = [
-  {
-    heading: "Research",
-    items: [
-      {
-        to: "/",
-        label: "Projects",
-        icon: LayoutDashboard,
-        end: true,
-        matchPrefixes: ["/projects/"],
-      },
-      { to: "/inbox", label: "Action Inbox", icon: Inbox },
-      { to: "/data", label: "Data Organizer", icon: Database },
-      { to: "/hub", label: "Skills & Memory", icon: Sparkles },
-    ],
-  },
-  {
-    heading: "Connect",
-    items: [
-      { to: "/snippets", label: "Connect Agent", icon: FileCode2 },
-      { to: "/clients", label: "Access & Roles", icon: ShieldCheck },
-      { to: "/servers", label: "Upstream Tools", icon: Wrench },
-    ],
-  },
-  {
-    heading: "System",
-    items: [
-      { to: "/setup", label: "Setup Wizard", icon: Compass },
-      { to: "/gateway", label: "Gateway Status", icon: Activity },
-      { to: "/tools", label: "Tools Catalog", icon: Wrench },
-      { to: "/import", label: "Import Config", icon: FolderInput },
-      { to: "/logs", label: "Logs & Audit", icon: ScrollText },
-      { to: "/settings", label: "Settings", icon: KeyRound },
-    ],
-  },
-];
-
-interface ProjectTabConfig {
-  segment: string;
-  label: string;
-  icon: LucideIcon;
-}
-
-const PROJECT_TABS: ProjectTabConfig[] = [
-  { segment: "data", label: "Data", icon: Database },
-  { segment: "files", label: "Files & Comments", icon: FileText },
-  { segment: "pipeline", label: "Pipeline & Gates", icon: GitBranch },
-  { segment: "literature", label: "Literature", icon: BookOpen },
-  { segment: "submission", label: "Submission", icon: Send },
-];
 
 function extractProjectSlug(pathname: string): string | null {
   const match = /^\/projects\/([^/]+)(?:\/|$)/.exec(pathname);
@@ -161,6 +82,25 @@ function getGatewayHealthSummary(
   return { status: "initializing", label: "Checking gateway…" };
 }
 
+function TabLink({ to, label, Icon }: { to: string; label: string; Icon: LucideIcon }) {
+  return (
+    <NavLink
+      to={to}
+      className={({ isActive }) =>
+        cn(
+          "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          isActive
+            ? "bg-primary text-primary-foreground shadow-xs"
+            : "text-muted-foreground hover:bg-muted hover:text-foreground"
+        )
+      }
+    >
+      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <span>{label}</span>
+    </NavLink>
+  );
+}
+
 const NAV_COLLAPSED_KEY = "ors.nav.collapsed";
 
 export function AppShell() {
@@ -182,6 +122,14 @@ export function AppShell() {
       return false;
     }
   });
+  // The button moves when the sidebar changes size, so the focus has to move with it.
+  const collapseRef = useRef<HTMLButtonElement | null>(null);
+  const refocusToggleRef = useRef(false);
+  useEffect(() => {
+    if (!refocusToggleRef.current) return;
+    refocusToggleRef.current = false;
+    collapseRef.current?.focus();
+  }, [desktopNavCollapsed]);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
@@ -228,6 +176,7 @@ export function AppShell() {
   }, [mobileNavOpen]);
 
   const activeProjectSlug = extractProjectSlug(location.pathname);
+  const { section: currentSection, page: currentPage } = findPage(location.pathname);
   const isWorkbenchRoute = /^\/projects\/[^/]+\/files\/?$/.test(location.pathname);
 
   const authQuery = useQuery({
@@ -246,6 +195,25 @@ export function AppShell() {
     queryFn: () => studioApi.get<{ projects: ProjectSummary[] }>("/projects"),
     staleTime: 15_000,
   });
+  // On a narrow screen the current tab may be outside the row, so bring it in.
+  const tabRowRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const row = tabRowRef.current;
+    const current = row?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!row || !current) return;
+    row.scrollLeft = current.offsetLeft - (row.clientWidth - current.offsetWidth) / 2;
+  }, [location.pathname, isAuthenticated]);
+
+  const activeProjectName = projectsListQ.data?.projects.find(
+    (p) => p.slug === activeProjectSlug
+  )?.name;
+  useEffect(() => {
+    document.title = pageTitle(
+      location.pathname,
+      activeProjectName ?? activeProjectSlug ?? undefined
+    );
+  }, [location.pathname, activeProjectName, activeProjectSlug]);
+
   const showLogout =
     isAuthenticated && authQuery.data?.auth_mode !== "loopback_unlocked";
 
@@ -404,12 +372,36 @@ export function AppShell() {
   const cmdKLabel = formatShortcut("K");
   const modBLabel = formatShortcut("B");
 
-  const renderNavContent = (collapsed: boolean) => (
+  const sidebarToggle = (collapsed: boolean) => {
+    const label = collapsed ? "Expand sidebar" : "Collapse sidebar";
+    const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
+    return (
+      <Button
+        ref={collapseRef}
+        variant="ghost"
+        size="icon"
+        className={cn(
+          "text-muted-foreground hover:text-foreground",
+          collapsed ? "h-9 w-full" : "h-8 w-8 shrink-0"
+        )}
+        onClick={() => {
+          refocusToggleRef.current = true;
+          toggleDesktopNav();
+        }}
+        aria-label={label}
+        title={`${label} (${modBLabel})`}
+      >
+        <ToggleIcon className="h-4 w-4" aria-hidden="true" />
+      </Button>
+    );
+  };
+
+  const renderNavContent = (collapsed: boolean, inPhoneMenu = false) => (
     <>
       <div
         className={cn(
           "flex h-14 items-center border-b border-border",
-          collapsed ? "justify-center px-2" : "justify-between px-4"
+          collapsed ? "justify-center px-2" : "justify-between pl-3.5 pr-2"
         )}
       >
         <Link
@@ -426,83 +418,72 @@ export function AppShell() {
             </span>
           )}
         </Link>
-        {!collapsed && (
+        {inPhoneMenu ? (
           <Button
             variant="ghost"
             size="icon"
-            className="md:hidden"
             onClick={() => setMobileNavOpen(false)}
             aria-label="Close navigation"
           >
             <X className="h-4 w-4" />
           </Button>
+        ) : (
+          !collapsed && sidebarToggle(false)
         )}
       </div>
+      {collapsed && <div className="flex justify-center px-2 pt-2">{sidebarToggle(true)}</div>}
 
       <nav
         aria-label="Primary navigation"
         className={cn(
-          "flex-1 overflow-y-auto pt-3 pb-4",
-          collapsed ? "space-y-3 px-2" : "space-y-5 px-3"
+          "flex-1 space-y-1 overflow-y-auto pb-4",
+          collapsed ? "px-2 pt-1" : "px-3 pt-3"
         )}
       >
-        {NAV_GROUPS.map((group) => (
-          <div key={group.heading} className="space-y-1">
-            {!collapsed && (
-              <div className="px-2.5 pb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                {group.heading}
-              </div>
-            )}
-            {group.items.map(({ to, label, icon: Icon, end, matchPrefixes }) => {
-              const prefixMatch = Boolean(
-                matchPrefixes?.some((prefix) =>
-                  location.pathname.startsWith(prefix)
-                )
-              );
-              return (
-                <NavLink
-                  key={to}
-                  to={to}
-                  end={end}
-                  title={collapsed ? label : undefined}
-                  aria-label={collapsed ? label : undefined}
-                  onClick={() => setMobileNavOpen(false)}
-                  className={({ isActive }) =>
-                    cn(
-                      "relative flex items-center rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                      collapsed
-                        ? "h-9 w-full justify-center px-0"
-                        : "gap-2.5 px-2.5 py-1.5",
-                      isActive || prefixMatch
-                        ? "bg-accent text-accent-foreground"
-                        : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                    )
-                  }
-                >
-                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  {!collapsed && <span className="min-w-0 flex-1 truncate">{label}</span>}
-                  {to === "/inbox" && inboxCount > 0 && (
-                    collapsed ? (
-                      <span
-                        data-testid="nav-inbox-badge"
-                        className="absolute right-0.5 top-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-warning px-1 text-xs font-bold leading-none text-on-status tabular-nums"
-                      >
-                        {inboxCount > 99 ? "99+" : inboxCount}
-                      </span>
-                    ) : (
-                      <span
-                        data-testid="nav-inbox-badge"
-                        className="ml-auto inline-flex min-w-[18px] items-center justify-center rounded-full bg-warning px-1.5 py-0.5 text-xs font-semibold text-on-status tabular-nums"
-                      >
-                        {inboxCount}
-                      </span>
-                    )
+        {SECTIONS.map((section) => {
+          const { label, Icon, pages } = section;
+          const isCurrent = section === currentSection;
+          const isInbox = pages[0].path === "/inbox";
+          return (
+            <Link
+              key={label}
+              to={pages[0].path}
+              title={collapsed ? label : undefined}
+              aria-label={
+                collapsed
+                  ? isInbox && inboxCount > 0
+                    ? `${label}, ${inboxCount} waiting`
+                    : label
+                  : undefined
+              }
+              aria-current={isCurrent ? "page" : undefined}
+              onClick={() => setMobileNavOpen(false)}
+              className={cn(
+                "relative flex items-center rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                collapsed ? "h-9 w-full justify-center px-0" : "gap-2.5 px-2.5 py-2",
+                isCurrent
+                  ? "bg-accent text-accent-foreground"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
+              )}
+            >
+              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {!collapsed && <span className="min-w-0 flex-1 truncate">{label}</span>}
+              {isInbox && inboxCount > 0 && (
+                <span
+                  data-testid="nav-inbox-badge"
+                  className={cn(
+                    "inline-flex min-w-[18px] items-center justify-center rounded-full bg-warning text-xs text-on-status tabular-nums",
+                    collapsed
+                      ? "absolute right-0.5 top-0.5 h-[18px] px-1 font-bold leading-none"
+                      : "px-1.5 py-0.5 font-semibold"
                   )}
-                </NavLink>
-              );
-            })}
-          </div>
-        ))}
+                >
+                  {collapsed && inboxCount > 99 ? "99+" : inboxCount}
+                </span>
+              )}
+            </Link>
+          );
+        })}
       </nav>
 
       {liveStatus?.active_project && projectState && (
@@ -620,7 +601,7 @@ export function AppShell() {
             aria-label="Menu"
             className="relative z-50 flex w-64 flex-col border-r border-border bg-sidebar shadow-xl focus:outline-none"
           >
-            {renderNavContent(false)}
+            {renderNavContent(false, true)}
           </div>
         </div>
       )}
@@ -642,25 +623,6 @@ export function AppShell() {
               aria-label="Open navigation"
             >
               <Menu className="h-4 w-4" />
-            </Button>
-
-            <Button
-              variant="ghost"
-              size="icon"
-              className="hidden h-8 w-8 text-muted-foreground hover:text-foreground md:inline-flex"
-              onClick={toggleDesktopNav}
-              aria-label={desktopNavCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-              title={
-                desktopNavCollapsed
-                  ? `Expand sidebar (${modBLabel})`
-                  : `Collapse sidebar (${modBLabel})`
-              }
-            >
-              {desktopNavCollapsed ? (
-                <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
-              )}
             </Button>
 
             {/* The gateway only takes header space when something is wrong; otherwise see the sidebar's foot. */}
@@ -788,28 +750,38 @@ export function AppShell() {
               </nav>
 
               <nav
+                ref={tabRowRef}
                 aria-label="Project workspace tabs"
-                className="flex items-center gap-1 overflow-x-auto"
+                className="relative flex items-center gap-1 overflow-x-auto"
               >
-                {PROJECT_TABS.map(({ segment, label, icon: Icon }) => (
-                  <NavLink
+                {PROJECT_TABS.map(({ segment, label, Icon }) => (
+                  <TabLink
                     key={segment}
                     to={`/projects/${encodeURIComponent(activeProjectSlug)}/${segment}`}
-                    className={({ isActive }) =>
-                      cn(
-                        "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                        isActive
-                          ? "bg-primary text-primary-foreground shadow-xs"
-                          : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                      )
-                    }
-                  >
-                    <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>{label}</span>
-                  </NavLink>
+                    label={label}
+                    Icon={Icon}
+                  />
                 ))}
               </nav>
             </div>
+          </div>
+        )}
+
+        {/* The pages of a section, in the same place as a project's tabs */}
+        {currentPage && currentSection && currentSection.pages.length > 1 && (
+          <div className="shrink-0 border-b border-border bg-muted/25">
+            <nav
+              ref={tabRowRef}
+              aria-label={`${currentSection.label} pages`}
+              className={cn(
+                "relative mx-auto flex w-full items-center gap-1 overflow-x-auto px-3 py-2.5 md:px-5",
+                desktopNavCollapsed ? "max-w-[1680px]" : "max-w-[1440px]"
+              )}
+            >
+              {currentSection.pages.map(({ path, label, Icon }) => (
+                <TabLink key={path} to={path} label={label} Icon={Icon} />
+              ))}
+            </nav>
           </div>
         )}
 
