@@ -440,7 +440,7 @@ export default function DataOrganizerPage() {
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-semibold tracking-tight">
-              Data Organizer {activeProj ? `— ${activeProj.name}` : "(All Projects)"}
+              Data {activeProj ? `— ${activeProj.name}` : "(All Projects)"}
             </h1>
             <InfoTooltip
               title="Zero-Copy & Privacy Governance"
@@ -481,7 +481,7 @@ export default function DataOrganizerPage() {
             to={`/inbox?id=${encodeURIComponent(openDatasetReqs[0].id)}`}
             className="shrink-0 font-semibold text-warning underline hover:opacity-80"
           >
-            Fulfill in Action Inbox →
+            Fulfill in Inbox →
           </Link>
         </div>
       )}

@@ -36,7 +36,7 @@ test("all OpenResearchStudio desktop screens & flows work end-to-end with zero c
 
   // 2. Data Organizer — unified dropzone, ZERO manual path typing, Workstation File Browser modal
   await page.goto("/projects/demo-gait-study/data");
-  await expect(page.getByRole("heading", { name: /Data Organizer/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Data/, level: 1 })).toBeVisible();
   await expect(page.getByText(/Link Large Local Folder/)).toHaveCount(0);
   await expect(page.getByTestId("ask-agent-add-data")).toBeVisible();
   await page.getByTestId("dataset-file-input").setInputFiles({
@@ -142,7 +142,7 @@ test("all OpenResearchStudio desktop screens & flows work end-to-end with zero c
 
   // 9. Connect Agent — single-agent default, 1-click Generate Token, self-setup prompt
   await page.goto("/snippets");
-  await expect(page.getByRole("heading", { name: /Connect Your Agent/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Connect Agent", level: 1 })).toBeVisible();
   await expect(page.getByTestId("copy-self-setup-prompt")).toBeVisible();
   const snippetsText = await page.locator("body").innerText();
   expect(snippetsText).toContain("OpenResearchStudio");
@@ -152,13 +152,13 @@ test("all OpenResearchStudio desktop screens & flows work end-to-end with zero c
 
   // 10. Upstream MCP Tools
   await page.goto("/servers");
-  await expect(page.getByRole("heading", { name: /Upstream MCP Tools/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Upstream Tools", level: 1 })).toBeVisible();
   await expect(page.getByTestId("ask-agent-add-server")).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/09-upstream-tools.png`, fullPage: true });
 
   // 10b. Live Logs & Audit Trail
   await page.goto("/logs");
-  await expect(page.getByRole("heading", { name: /Live Logs & Audit Trail/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Logs & Audit", level: 1 })).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/09b-logs-audit.png`, fullPage: true });
 
   // 11. Settings — Desktop tabs + interactive Model Endpoint Presets + Coming Soon AIR cards

@@ -374,7 +374,7 @@ export default function ToolsPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">
-            Tools Browser &amp; Playground
+            Tools Catalog
           </h1>
           <p className="text-sm text-muted-foreground">
             Inspect discovered MCP capabilities, preview per-agent visibility,

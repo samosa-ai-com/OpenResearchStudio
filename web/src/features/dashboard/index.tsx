@@ -92,7 +92,7 @@ export function DashboardPage() {
         : "Failed to load gateway overview.";
     return (
       <div className="space-y-4">
-        <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Gateway Status</h1>
         <Card className="border-destructive/40">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-destructive">
@@ -128,7 +128,7 @@ export function DashboardPage() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Gateway Status</h1>
           <p className="text-sm text-muted-foreground">
             Live upstream health, agent topology, and recent gateway activity
           </p>

@@ -160,7 +160,7 @@ export default function LogsPage() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">
-            Live Logs &amp; Audit Trail
+            Logs &amp; Audit
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Inspect redacted MCP call history, export compliance logs, and tail

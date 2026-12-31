@@ -566,7 +566,7 @@ export default function PipelineGatesPage() {
           <div className="flex min-w-0 items-center gap-2">
             <Inbox className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
             <span className="truncate font-medium">
-              {plural(openReqs.length, "Action Inbox request")} waiting on you:{" "}
+              {plural(openReqs.length, "inbox request")} waiting on you:{" "}
               <strong>{openReqs[0].title}</strong>
             </span>
           </div>
@@ -574,7 +574,7 @@ export default function PipelineGatesPage() {
             to={`/inbox?id=${encodeURIComponent(openReqs[0].id)}`}
             className="shrink-0 font-semibold text-warning underline hover:opacity-80"
           >
-            Open Action Inbox →
+            Open Inbox →
           </Link>
         </div>
       )}

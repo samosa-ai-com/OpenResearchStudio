@@ -56,7 +56,7 @@ const TIER_DESCRIPTIONS: Record<string, string> = {
 };
 
 const QUICK_ACTIONS = [
-  { key: "data", label: "Data", title: "Data Organizer", Icon: Database },
+  { key: "data", label: "Data", title: "Data", Icon: Database },
   { key: "files", label: "Files", title: "Files & Comments", Icon: FileText },
   { key: "pipeline", label: "Pipeline", title: "Pipeline & Gates", Icon: GitBranch },
   { key: "literature", label: "Lit", title: "Literature & PDF Library", Icon: BookOpen },

@@ -417,7 +417,7 @@ describe("Dashboard & AppShell (T-M4-02)", () => {
 
     renderWithShell("/");
 
-    await screen.findByText("Overview");
+    await screen.findByRole("heading", { name: "Gateway Status" });
 
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
 

@@ -336,7 +336,7 @@ export default function ImporterPage() {
     <div className="space-y-6">
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-          Config Importer
+          Import Config
         </h1>
         <p className="text-sm text-muted-foreground">
           Discover local MCP client configurations or paste/drop a config file
