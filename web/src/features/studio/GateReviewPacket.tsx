@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   AlertCircle,
-  CheckCircle2,
   ExternalLink,
   FileImage,
   FileText,
@@ -69,6 +68,7 @@ interface GateReviewPacketProps {
 }
 
 const FIGURES_TAB_ID = "__figures__";
+const factsClass = "flex flex-wrap gap-x-6 gap-y-1 text-sm";
 
 export function GateReviewPacket({
   slug,
@@ -153,7 +153,7 @@ export function GateReviewPacket({
 
   if (packetQ.isPending) {
     return (
-      <div className="mt-3 space-y-2 rounded-lg border border-border bg-muted/20 p-4">
+      <div className="space-y-2">
         <Skeleton className="h-5 w-64" />
         <Skeleton className="h-32 w-full" />
       </div>
@@ -162,7 +162,7 @@ export function GateReviewPacket({
 
   if (packetQ.isError || !data) {
     return (
-      <div className="mt-3 flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+      <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">
         <AlertCircle className="h-4 w-4 shrink-0" />
         <span>Failed to load review evidence packet.</span>
       </div>
@@ -178,12 +178,12 @@ export function GateReviewPacket({
       const pw = Number(snap.paywall_open_count ?? 0);
       const openComments = Number(snap.open_comments ?? 0);
       return (
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <KpiTile label="Saved Papers" value={String(total)} />
-          <KpiTile label="Core-Cited" value={String(byPurpose["core-cited"] ?? 0)} />
-          <KpiTile label="Paywall Queued" value={String(pw)} tone={pw > 0 ? "amber" : "default"} />
-          <KpiTile label="Open Comments" value={String(openComments)} tone={openComments > 0 ? "amber" : "default"} />
-        </div>
+        <dl className={factsClass}>
+          <Fact label="Saved Papers" value={String(total)} />
+          <Fact label="Core papers" value={String(byPurpose["core-cited"] ?? 0)} />
+          <Fact label="Papers behind a paywall" value={String(pw)} tone={pw > 0 ? "attention" : "default"} />
+          <Fact label="Open Comments" value={String(openComments)} tone={openComments > 0 ? "attention" : "default"} />
+        </dl>
       );
     }
     if (gateKey === "gate_2_data_prereg") {
@@ -192,11 +192,11 @@ export function GateReviewPacket({
       const verdict = pilot ? String(pilot.recommendation ?? pilot.verdict ?? "—") : "Missing";
       const score = pilot ? String(pilot.feasibility_score ?? pilot.score ?? "—") : "—";
       return (
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          <KpiTile label="Linked Datasets" value={String(dsTotal)} />
-          <KpiTile label="Pilot Verdict" value={verdict} tone={verdict.toUpperCase() === "GO" ? "emerald" : "amber"} />
-          <KpiTile label="Feasibility Score" value={score !== "—" ? `${score}/100` : "—"} />
-        </div>
+        <dl className={factsClass}>
+          <Fact label="Linked Datasets" value={String(dsTotal)} />
+          <Fact label="Pilot Verdict" value={verdict} tone={verdict.toUpperCase() === "GO" ? "good" : "attention"} />
+          <Fact label="Feasibility Score" value={score !== "—" ? `${score}/100` : "—"} />
+        </dl>
       );
     }
     if (gateKey === "gate_3_analysis_lock") {
@@ -205,42 +205,42 @@ export function GateReviewPacket({
         ? Object.entries(metrics).filter(([, v]) => typeof v === "number").slice(0, 1)
         : [];
       return (
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <KpiTile label="Figures" value={String(Number(snap.figures_count ?? 0))} />
-          <KpiTile label="Git Commits" value={String(Number(snap.commits_count ?? 0))} />
-          <KpiTile label="QC Batches" value={String(Number(snap.batches_count ?? 0))} />
-          <KpiTile
-            label={metricEntries[0]?.[0] ?? "metrics.json"}
+        <dl className={factsClass}>
+          <Fact label="Figures" value={String(Number(snap.figures_count ?? 0))} />
+          <Fact label="Saved changes" value={String(Number(snap.commits_count ?? 0))} />
+          <Fact label="Checked data batches" value={String(Number(snap.batches_count ?? 0))} />
+          <Fact
+            label={metricEntries[0]?.[0] ?? "Metrics file"}
             value={metricEntries[0] ? String(Number(metricEntries[0][1]).toFixed(3)) : metrics ? "Present" : "Missing"}
           />
-        </div>
+        </dl>
       );
     }
     if (gateKey === "gate_4_journal") {
       return (
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <KpiTile label="Target Journal" value={String(snap.target_journal || "Not set")} />
-          <KpiTile label="Standard" value={String(snap.reporting_standard || "Not set")} />
-          <KpiTile label="Templates Queued" value={String(Number(snap.open_templates_count ?? 0))} />
-          <KpiTile
-            label="journal_selection.yaml"
+        <dl className={factsClass}>
+          <Fact label="Target Journal" value={String(snap.target_journal || "Not set")} />
+          <Fact label="Reporting standard" value={String(snap.reporting_standard || "Not set")} />
+          <Fact label="Templates to add" value={String(Number(snap.open_templates_count ?? 0))} />
+          <Fact
+            label="Journal choice"
             value={snap.journal_selection_exists ? "Ready" : "Missing"}
-            tone={snap.journal_selection_exists ? "emerald" : "amber"}
+            tone={snap.journal_selection_exists ? "good" : "attention"}
           />
-        </div>
+        </dl>
       );
     }
     const verdicts = (snap.review_verdicts as Array<{ reviewer_role: string; verdict: string }>) ?? [];
     return (
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <KpiTile label="Review Rounds" value={String(Number(snap.review_packets_count ?? 0))} />
-        <KpiTile
+      <dl className={factsClass}>
+        <Fact label="Review Rounds" value={String(Number(snap.review_packets_count ?? 0))} />
+        <Fact
           label="Verdicts"
           value={verdicts.length > 0 ? verdicts.map((v) => v.verdict).slice(0, 2).join(", ") : "None"}
         />
-        <KpiTile label="Open Comments" value={String(Number(snap.open_comments ?? 0))} />
-        <KpiTile label="Exported Bundles" value={String(Number(snap.bundles_count ?? 0))} />
-      </div>
+        <Fact label="Open Comments" value={String(Number(snap.open_comments ?? 0))} />
+        <Fact label="Exported Bundles" value={String(Number(snap.bundles_count ?? 0))} />
+      </dl>
     );
   };
 
@@ -507,7 +507,7 @@ export function GateReviewPacket({
 
   return (
     <div
-      className="mt-3 w-full space-y-3 rounded-lg border border-border bg-muted/20 p-3.5"
+      className="w-full space-y-3"
       data-testid={`gate-packet-${gateKey}`}
     >
       {/* Live Snapshot Strip */}
@@ -522,6 +522,7 @@ export function GateReviewPacket({
               <button
                 key={tab.id}
                 type="button"
+                aria-pressed={active}
                 onClick={() => setSelectedTab(tab.id)}
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
@@ -547,15 +548,7 @@ export function GateReviewPacket({
                 {tab.isBrief && !active && (
                   <Tag>Brief</Tag>
                 )}
-                {!tab.isBrief && !tab.isFigures && (
-                  tab.exists ? (
-                    <CheckCircle2 className="h-3 w-3 shrink-0 text-success" />
-                  ) : (
-                    <Status tone="warning">
-                      missing
-                    </Status>
-                  )
-                )}
+                {!tab.exists && <Status tone="warning">missing</Status>}
               </button>
             );
           })}
@@ -625,33 +618,26 @@ export function GateReviewPacket({
   );
 }
 
-function KpiTile({
+function Fact({
   label,
   value,
   tone = "default",
 }: {
   label: string;
   value: string;
-  tone?: "default" | "emerald" | "amber";
+  tone?: "default" | "good" | "attention";
 }) {
   return (
-    <div className="rounded-md border border-border bg-card px-3 py-2">
-      <div className="truncate text-xs font-medium uppercase tracking-wider text-muted-foreground">
-        {label}
-      </div>
-      <div
+    <div className="flex items-baseline gap-1.5">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd
         className={cn(
-          "mt-0.5 truncate text-sm font-semibold tabular-nums",
-          tone === "emerald"
-            ? "text-success"
-            : tone === "amber"
-              ? "text-warning"
-              : "text-foreground"
+          "font-semibold tabular-nums",
+          tone === "good" ? "text-success" : tone === "attention" ? "text-warning" : "text-foreground"
         )}
-        title={value}
       >
         {value}
-      </div>
+      </dd>
     </div>
   );
 }
