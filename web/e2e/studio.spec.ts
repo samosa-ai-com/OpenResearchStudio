@@ -84,6 +84,8 @@ test("all OpenResearchStudio desktop screens & flows work end-to-end with zero c
   // 4. Project overview & gates
   await page.goto("/projects/demo-gait-study/pipeline");
   await expect(page.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible();
+  await page.getByRole("main").getByRole("listitem").getByRole("link", { name: /Gate 1 .*Locked/ }).last().click();
+  await page.getByRole("button", { name: "Manual Override…" }).click();
   await page.getByTestId("approve-gate_1_direction").click();
   await expect(page.getByText("approved").first()).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/04-pipeline-gates.png`, fullPage: true });
