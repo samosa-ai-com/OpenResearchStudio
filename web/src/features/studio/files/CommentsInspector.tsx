@@ -258,12 +258,12 @@ export function CommentsInspector({
                     {pinNo !== undefined && (
                       <span
                         className={cn(
-                          "inline-flex h-4 w-4 items-center justify-center rounded-full text-[9.5px] font-bold text-white",
+                          "inline-flex h-4 w-4 items-center justify-center rounded-full text-[9.5px] font-bold text-on-status",
                           c.status === "resolved"
-                            ? "bg-emerald-500"
+                            ? "bg-success"
                             : c.stale_anchor
-                              ? "bg-amber-500"
-                              : "bg-rose-500"
+                              ? "bg-warning"
+                              : "bg-danger"
                         )}
                       >
                         {pinNo}
@@ -288,7 +288,7 @@ export function CommentsInspector({
                       aria-label="Resolve comment"
                       title="Mark comment resolved"
                       onClick={() => void onToggleStatus(c.id, "resolved")}
-                      className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-400"
+                      className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-success hover:bg-success-fill/10"
                     >
                       <Check className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
@@ -336,7 +336,7 @@ export function CommentsInspector({
                 )}
 
                 {c.stale_anchor && c.status !== "resolved" && (
-                  <div className="flex items-center gap-1 text-[10.5px] text-amber-700 dark:text-amber-400">
+                  <div className="flex items-center gap-1 text-[10.5px] text-warning">
                     <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
                     <span>Stale anchor (file changed)</span>
                   </div>

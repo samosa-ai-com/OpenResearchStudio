@@ -123,13 +123,13 @@ export interface HealthVisualMeta {
 const HEALTH_META: Record<UpstreamHealthState, HealthVisualMeta> = {
   healthy: {
     label: "Healthy",
-    dotClass: "bg-status-healthy",
+    dotClass: "bg-success-fill",
     textClass: "text-status-healthy",
     pulse: false,
   },
   degraded: {
     label: "Degraded",
-    dotClass: "bg-status-degraded",
+    dotClass: "bg-warning-fill",
     textClass: "text-status-degraded",
     pulse: false,
   },
@@ -147,7 +147,7 @@ const HEALTH_META: Record<UpstreamHealthState, HealthVisualMeta> = {
   },
   failed: {
     label: "Failed",
-    dotClass: "bg-status-failed",
+    dotClass: "bg-danger-fill",
     textClass: "text-status-failed",
     pulse: false,
   },

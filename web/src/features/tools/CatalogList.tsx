@@ -74,7 +74,7 @@ function QuickToggle({
       className={cn(
         "h-7 gap-1.5 px-2.5 text-xs font-medium",
         allowed
-          ? "border border-status-healthy/40 bg-status-healthy/10 text-status-healthy hover:bg-status-healthy/20"
+          ? "border border-success-fill/40 bg-success-fill/10 text-status-healthy hover:bg-success-fill/20"
           : "border border-border text-muted-foreground hover:text-foreground"
       )}
     >

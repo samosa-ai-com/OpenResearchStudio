@@ -249,7 +249,7 @@ function AuditBadge({ status, notes }: { status: string; notes?: string }) {
     return (
       <span
         title={notes || "Verified by skill audit"}
-        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400"
+        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-success-fill/30 bg-success-fill/10 px-2 py-0.5 text-[11px] font-medium text-success"
       >
         <ShieldCheck className="h-3 w-3" aria-hidden="true" />
         verified
@@ -260,7 +260,7 @@ function AuditBadge({ status, notes }: { status: string; notes?: string }) {
     return (
       <span
         title={notes || "Audited with warning / patch"}
-        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400"
+        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-warning-fill/30 bg-warning-fill/10 px-2 py-0.5 text-[11px] font-medium text-warning"
       >
         <AlertTriangle className="h-3 w-3" aria-hidden="true" />
         warn
@@ -271,7 +271,7 @@ function AuditBadge({ status, notes }: { status: string; notes?: string }) {
     return (
       <span
         title={notes || "Quarantined — blocked from loading"}
-        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 text-[11px] font-medium text-rose-700 dark:text-rose-400"
+        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-danger-fill/30 bg-danger-fill/10 px-2 py-0.5 text-[11px] font-medium text-danger"
       >
         <AlertTriangle className="h-3 w-3" aria-hidden="true" />
         quarantined
@@ -288,14 +288,14 @@ function AuditBadge({ status, notes }: { status: string; notes?: string }) {
 function MemoryStatusBadge({ status }: { status: string }) {
   if (status === "active") {
     return (
-      <span className="inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+      <span className="inline-flex items-center rounded-full border border-success-fill/30 bg-success-fill/10 px-2 py-0.5 text-[11px] font-medium text-success">
         Active
       </span>
     );
   }
   if (status === "proposed") {
     return (
-      <span className="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400">
+      <span className="inline-flex items-center rounded-full border border-warning-fill/30 bg-warning-fill/10 px-2 py-0.5 text-[11px] font-medium text-warning">
         Proposed
       </span>
     );
@@ -783,7 +783,7 @@ export default function HubPage() {
           {memCounts.proposed > 0 && (
             <span
               title={`${memCounts.proposed} proposed awaiting approval`}
-              className="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-amber-700 dark:text-amber-400"
+              className="inline-flex items-center rounded-full border border-warning-fill/30 bg-warning-fill/10 px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-warning"
             >
               {memCounts.proposed} pending
             </span>
@@ -875,13 +875,13 @@ export default function HubPage() {
 
           {/* Compact Stats Pills */}
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 font-medium tabular-nums text-emerald-700 dark:text-emerald-400">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-success-fill/30 bg-success-fill/10 px-2.5 py-1 font-medium tabular-nums text-success">
               Active: {counts.enabled}
             </span>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/60 px-2.5 py-1 font-medium tabular-nums text-muted-foreground">
               Ignored: {counts.disabled}
             </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 font-medium tabular-nums text-amber-700 dark:text-amber-400">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-warning-fill/30 bg-warning-fill/10 px-2.5 py-1 font-medium tabular-nums text-warning">
               <Languages className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Non-English (Optional): {counts.non_english}</span>
               <InfoTooltip
@@ -890,11 +890,11 @@ export default function HubPage() {
               />
             </span>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 font-medium tabular-nums text-foreground">
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+              <ShieldCheck className="h-3.5 w-3.5 text-success" aria-hidden="true" />
               Verified: {counts.verified}
             </span>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 font-medium tabular-nums text-foreground">
-              <AlertTriangle className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+              <AlertTriangle className="h-3.5 w-3.5 text-warning" aria-hidden="true" />
               Warn: {counts.patched}
             </span>
           </div>
@@ -1183,7 +1183,7 @@ export default function HubPage() {
                             className={cn(
                               "inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors",
                               skill.enabled
-                                ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-400"
+                                ? "border-success-fill/30 bg-success-fill/10 text-success hover:bg-success-fill/15"
                                 : "border-border bg-muted text-muted-foreground hover:text-foreground"
                             )}
                           >
@@ -1235,7 +1235,7 @@ export default function HubPage() {
                           className={cn(
                             "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium",
                             langInfo.isNonEnglish
-                              ? "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400"
+                              ? "border-warning-fill/30 bg-warning-fill/10 text-warning"
                               : "border-border bg-muted/40 text-muted-foreground"
                           )}
                         >
@@ -1530,10 +1530,10 @@ export default function HubPage() {
             <span className="inline-flex items-center rounded-full border border-border bg-card px-2.5 py-1 font-medium tabular-nums text-foreground">
               Total: {memCounts.total}
             </span>
-            <span className="inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 font-medium tabular-nums text-emerald-700 dark:text-emerald-400">
+            <span className="inline-flex items-center rounded-full border border-success-fill/30 bg-success-fill/10 px-2.5 py-1 font-medium tabular-nums text-success">
               Active: {memCounts.active}
             </span>
-            <span className="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 font-medium tabular-nums text-amber-700 dark:text-amber-400">
+            <span className="inline-flex items-center rounded-full border border-warning-fill/30 bg-warning-fill/10 px-2.5 py-1 font-medium tabular-nums text-warning">
               Proposed: {memCounts.proposed}
             </span>
             <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 font-medium tabular-nums text-foreground">
@@ -1718,7 +1718,7 @@ export default function HubPage() {
                     className={cn(
                       "flex flex-col gap-3 rounded-xl border bg-card p-4 transition-colors",
                       m.status === "proposed"
-                        ? "border-amber-500/40"
+                        ? "border-warning-fill/40"
                         : m.status === "archived"
                           ? "border-border/80 bg-muted/25 opacity-80"
                           : "border-border"
@@ -1765,7 +1765,7 @@ export default function HubPage() {
                             disabled={patchMemM.isPending}
                             title="Approve and activate this memory entry"
                             onClick={() => patchMemM.mutate({ id: m.id, status: "active" })}
-                            className="h-7 gap-1 border-emerald-500/40 px-2 text-xs text-emerald-700 hover:bg-emerald-500/10 hover:text-emerald-700 dark:text-emerald-400"
+                            className="h-7 gap-1 border-success-fill/40 px-2 text-xs text-success hover:bg-success-fill/10 hover:text-success"
                           >
                             <Check className="h-3.5 w-3.5" aria-hidden="true" />
                             Approve
@@ -2135,7 +2135,7 @@ export default function HubPage() {
                       <Button
                         size="sm"
                         variant="ghost"
-                        className="h-7 shrink-0 px-2 text-[11px] text-rose-600"
+                        className="h-7 shrink-0 px-2 text-[11px] text-danger"
                         onClick={(e) => {
                           e.stopPropagation();
                           if (window.confirm(`Delete custom skill "${skill.name}"?`)) {

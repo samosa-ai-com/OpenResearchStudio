@@ -550,7 +550,7 @@ export function SkillDetailDrawer({
           ) : (
             <>
               {data?.truncated && (
-                <div className="mb-4 flex items-start gap-2 rounded-lg border border-status-degraded/40 bg-status-degraded/10 px-3 py-2 text-xs text-status-degraded">
+                <div className="mb-4 flex items-start gap-2 rounded-lg border border-warning-fill/40 bg-warning-fill/10 px-3 py-2 text-xs text-status-degraded">
                   <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>
                     This preview was truncated at 24,000 characters. Ask your agent to load specific sections with <code className="font-mono">studio__skills_load</code>.

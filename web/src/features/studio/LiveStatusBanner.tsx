@@ -81,8 +81,8 @@ export function LiveStatusBanner() {
       className={cn(
         "grid gap-4 rounded-xl border bg-card px-4 py-3.5 lg:grid-cols-12",
         tone === "running" && "border-primary/40",
-        tone === "active" && "border-emerald-500/35",
-        tone === "attention" && "border-amber-500/35",
+        tone === "active" && "border-success-fill/35",
+        tone === "attention" && "border-warning-fill/35",
         tone === "idle" && "border-border"
       )}
     >
@@ -138,7 +138,7 @@ export function LiveStatusBanner() {
             <Link
               key={req.id}
               to={`/inbox?id=${encodeURIComponent(req.id)}`}
-              className="inline-flex max-w-[260px] items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-medium text-amber-800 hover:bg-amber-500/25 dark:text-amber-300"
+              className="inline-flex max-w-[260px] items-center gap-1 rounded-full border border-warning-fill/40 bg-warning-fill/15 px-2.5 py-0.5 text-[11px] font-medium text-warning hover:bg-warning-fill/25"
             >
               <Inbox className="h-3 w-3 shrink-0" aria-hidden="true" />
               <span className="truncate">{req.title}</span>
@@ -147,7 +147,7 @@ export function LiveStatusBanner() {
           {(data.attention.open_paywall_count ?? 0) > 0 && (
             <Link
               to="/inbox?tab=media"
-              className="inline-flex items-center gap-1 rounded-full border border-sky-500/40 bg-sky-500/10 px-2.5 py-0.5 text-[11px] font-medium text-sky-700 hover:bg-sky-500/20 dark:text-sky-300 tabular-nums"
+              className="inline-flex items-center gap-1 rounded-full border border-info-fill/40 bg-info-fill/10 px-2.5 py-0.5 text-[11px] font-medium text-info hover:bg-info-fill/20 tabular-nums"
             >
               <span>{data.attention.open_paywall_count} paywalled PDF(s)</span>
             </Link>
@@ -155,7 +155,7 @@ export function LiveStatusBanner() {
           {(data.attention.open_templates_count ?? 0) > 0 && (
             <Link
               to="/inbox?tab=media"
-              className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300 tabular-nums"
+              className="inline-flex items-center gap-1 rounded-full border border-success-fill/40 bg-success-fill/10 px-2.5 py-0.5 text-[11px] font-medium text-success hover:bg-success-fill/20 tabular-nums"
             >
               <span>{data.attention.open_templates_count} template(s)</span>
             </Link>
@@ -163,7 +163,7 @@ export function LiveStatusBanner() {
           {pendingPivotsCnt > 0 && (
             <Link
               to="/inbox?tab=pivots"
-              className="inline-flex items-center gap-1 rounded-full border border-orange-500/40 bg-orange-500/10 px-2.5 py-0.5 text-[11px] font-medium text-orange-700 hover:bg-orange-500/20 dark:text-orange-300 tabular-nums"
+              className="inline-flex items-center gap-1 rounded-full border border-hue-orange/40 bg-hue-orange/10 px-2.5 py-0.5 text-[11px] font-medium text-hue-orange hover:bg-hue-orange/20 tabular-nums"
             >
               <span>{pendingPivotsCnt} pivot(s)</span>
             </Link>
@@ -172,7 +172,7 @@ export function LiveStatusBanner() {
             <Link
               key={`${g.project_id}-${g.gate_key}`}
               to={`/projects/${encodeURIComponent(g.project_slug)}/pipeline?gate=${encodeURIComponent(g.gate_key)}`}
-              className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-medium text-amber-700 hover:bg-amber-500/20 dark:text-amber-400"
+              className="inline-flex items-center gap-1 rounded-full border border-warning-fill/40 bg-warning-fill/10 px-2.5 py-0.5 text-[11px] font-medium text-warning hover:bg-warning-fill/20"
             >
               <ShieldAlert className="h-3 w-3" aria-hidden="true" />
               <span>{humanizeGate(g.gate_key, true)} pending</span>
@@ -181,7 +181,7 @@ export function LiveStatusBanner() {
           {pendingGatesCnt > data.attention.pending_gates.length && (
             <Link
               to="/inbox?tab=gates"
-              className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-medium text-amber-700 hover:bg-amber-500/20 dark:text-amber-400 tabular-nums"
+              className="inline-flex items-center gap-1 rounded-full border border-warning-fill/40 bg-warning-fill/10 px-2.5 py-0.5 text-[11px] font-medium text-warning hover:bg-warning-fill/20 tabular-nums"
             >
               <ShieldAlert className="h-3 w-3" aria-hidden="true" />
               <span>{pendingGatesCnt} gate(s) awaiting action</span>
@@ -198,7 +198,7 @@ export function LiveStatusBanner() {
           {alertsCnt > 0 && (
             <Link
               to="/inbox?tab=alerts"
-              className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-medium text-amber-800 hover:bg-amber-500/20 dark:text-amber-300 tabular-nums"
+              className="inline-flex items-center gap-1 rounded-full border border-warning-fill/40 bg-warning-fill/10 px-2.5 py-0.5 text-[11px] font-medium text-warning hover:bg-warning-fill/20 tabular-nums"
             >
               <AlertTriangle className="h-3 w-3" aria-hidden="true" />
               <span>{alertsCnt} alert(s)</span>
@@ -250,17 +250,17 @@ export function LiveStatusBanner() {
                 <div className="flex min-w-0 items-center gap-2">
                   {item.status === "ok" ? (
                     <CheckCircle2
-                      className="h-3 w-3 shrink-0 text-emerald-600 dark:text-emerald-400"
+                      className="h-3 w-3 shrink-0 text-success"
                       aria-hidden="true"
                     />
                   ) : item.status === "denied" ? (
                     <AlertTriangle
-                      className="h-3 w-3 shrink-0 text-amber-600 dark:text-amber-400"
+                      className="h-3 w-3 shrink-0 text-warning"
                       aria-hidden="true"
                     />
                   ) : (
                     <XCircle
-                      className="h-3 w-3 shrink-0 text-rose-600 dark:text-rose-400"
+                      className="h-3 w-3 shrink-0 text-danger"
                       aria-hidden="true"
                     />
                   )}

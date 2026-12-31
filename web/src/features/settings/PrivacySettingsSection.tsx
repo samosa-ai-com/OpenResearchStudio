@@ -215,7 +215,7 @@ export function PrivacySettingsSection() {
                 <ul className="space-y-1.5 text-xs text-muted-foreground">
                   {COLLECTED_ITEMS.map((item) => (
                     <li key={item} className="flex gap-2 leading-relaxed">
-                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-status-healthy/80" />
+                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-success-fill/80" />
                       <span>{item}</span>
                     </li>
                   ))}

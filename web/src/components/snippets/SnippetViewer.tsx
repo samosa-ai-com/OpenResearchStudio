@@ -473,7 +473,7 @@ export function SnippetViewer({
         <div className="flex items-center gap-2">
           {pulseEvent ? (
             <Badge variant="healthy" className="gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-status-healthy" />
+              <span className="h-2 w-2 rounded-full bg-success-fill" />
               Connected ({pulseEvent.client_name || pulseEvent.transport})
             </Badge>
           ) : (
@@ -592,7 +592,7 @@ export function SnippetViewer({
           {mintedToken && (
             <div
               data-testid="minted-token-panel"
-              className="space-y-2.5 rounded-lg border border-status-healthy/40 bg-status-healthy/5 p-3.5"
+              className="space-y-2.5 rounded-lg border border-success-fill/40 bg-success-fill/5 p-3.5"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
@@ -709,7 +709,7 @@ export function SnippetViewer({
                 })}
               </div>
               {isLoopbackActive && hasRemoteCandidate && (
-                <p className="text-xs text-amber-700 dark:text-amber-300">
+                <p className="text-xs text-warning">
                   Currently using Localhost — click your Tailscale IP chip above
                   if pasting into an agent on another computer.
                 </p>

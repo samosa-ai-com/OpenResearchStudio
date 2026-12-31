@@ -173,8 +173,8 @@ export function Step2ConnectAgent({ onBack, onNext }: Step2ConnectAgentProps) {
             className={cn(
               "inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium",
               isConnected
-                ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                : "border-status-degraded/30 bg-status-degraded/10 text-status-degraded"
+                ? "border-success-fill/40 bg-success-fill/10 text-success"
+                : "border-warning-fill/30 bg-warning-fill/10 text-status-degraded"
             )}
           >
             {isConnected ? (
@@ -185,8 +185,8 @@ export function Step2ConnectAgent({ onBack, onNext }: Step2ConnectAgentProps) {
             ) : (
               <>
                 <span className="relative flex h-2.5 w-2.5">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-status-degraded opacity-75" />
-                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-status-degraded" />
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-warning-fill opacity-75" />
+                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-warning-fill" />
                 </span>
                 <span>Waiting to connect…</span>
               </>
@@ -312,7 +312,7 @@ export function Step2ConnectAgent({ onBack, onNext }: Step2ConnectAgentProps) {
           {mintedToken && (
             <div
               data-testid="setup-minted-token-notice"
-              className="rounded-md border border-status-degraded/40 bg-status-degraded/10 px-3 py-2 text-xs text-foreground"
+              className="rounded-md border border-warning-fill/40 bg-warning-fill/10 px-3 py-2 text-xs text-foreground"
             >
               One-time token minted (prefix{" "}
               <code className="font-mono font-semibold">{mintedPrefix}</code>).
@@ -332,7 +332,7 @@ export function Step2ConnectAgent({ onBack, onNext }: Step2ConnectAgentProps) {
         </div>
 
         {connectedEvent && (
-          <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-700 dark:text-emerald-300">
+          <div className="rounded-md border border-success-fill/30 bg-success-fill/10 px-4 py-3 text-xs text-success">
             Live client connected:{" "}
             <span className="font-semibold">{connectedEvent.client_name}</span>{" "}
             <span className="font-mono">({connectedEvent.client_version})</span> via{" "}

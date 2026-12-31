@@ -461,7 +461,7 @@ export default function ServersPage() {
           </CardContent>
         </Card>
       ) : serversQuery.isError ? (
-        <Card className="border-status-failed/40">
+        <Card className="border-danger-fill/40">
           <CardContent className="flex flex-wrap items-center justify-between gap-4 p-5">
             <div className="flex items-center gap-3 text-status-failed">
               <AlertCircle className="h-5 w-5 shrink-0" />

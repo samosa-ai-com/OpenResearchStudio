@@ -116,7 +116,7 @@ export function ReviewTable({
 
       <CardContent className="space-y-4">
         {warnings.length > 0 && (
-          <div className="space-y-1 rounded-md border border-status-degraded/40 bg-status-degraded/10 px-3 py-2.5 text-xs text-foreground">
+          <div className="space-y-1 rounded-md border border-warning-fill/40 bg-warning-fill/10 px-3 py-2.5 text-xs text-foreground">
             <div className="flex items-center gap-1.5 font-medium text-status-degraded">
               <AlertTriangle className="h-3.5 w-3.5" />
               Parser Warnings
@@ -319,7 +319,7 @@ export function ReviewTable({
                   {secrets.length > 0 && (
                     <div
                       data-testid={`secrets-callout-${candidate.source_key}`}
-                      className="mt-3 rounded-md border border-status-degraded/30 bg-status-degraded/5 p-3"
+                      className="mt-3 rounded-md border border-warning-fill/30 bg-warning-fill/5 p-3"
                     >
                       <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-foreground">
                         <KeyRound className="h-3.5 w-3.5 text-status-degraded" />

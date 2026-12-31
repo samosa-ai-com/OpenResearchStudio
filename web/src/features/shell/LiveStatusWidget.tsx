@@ -209,9 +209,9 @@ export function LiveStatusWidget({ enabled }: { enabled: boolean }) {
           pill.tone === "running" &&
             "border-primary/40 bg-primary/10 text-primary hover:bg-primary/15",
           pill.tone === "active" &&
-            "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-400",
+            "border-success-fill/40 bg-success-fill/10 text-success hover:bg-success-fill/15",
           pill.tone === "attention" &&
-            "border-amber-500/40 bg-amber-500/10 text-amber-700 hover:bg-amber-500/15 dark:text-amber-400",
+            "border-warning-fill/40 bg-warning-fill/10 text-warning hover:bg-warning-fill/15",
           pill.tone === "idle" &&
             "border-border bg-background/80 text-muted-foreground hover:bg-muted hover:text-foreground"
         )}
@@ -222,8 +222,8 @@ export function LiveStatusWidget({ enabled }: { enabled: boolean }) {
           <span
             className={cn(
               "h-1.5 w-1.5 shrink-0 rounded-full",
-              pill.tone === "active" && "bg-emerald-500",
-              pill.tone === "attention" && "bg-amber-500",
+              pill.tone === "active" && "bg-success-fill",
+              pill.tone === "attention" && "bg-warning-fill",
               pill.tone === "idle" && "bg-muted-foreground/60"
             )}
           />
@@ -314,7 +314,7 @@ export function LiveStatusWidget({ enabled }: { enabled: boolean }) {
                       >
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 font-medium text-foreground">
-                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                            <span className="h-1.5 w-1.5 rounded-full bg-success-fill" />
                             <span className="truncate">{ag.agent_display_name}</span>
                           </div>
                           <div className="truncate text-[11px] text-muted-foreground">
@@ -403,7 +403,7 @@ export function LiveStatusWidget({ enabled }: { enabled: boolean }) {
                           key={req.id}
                           to={`/inbox?id=${encodeURIComponent(req.id)}`}
                           onClick={() => setOpen(false)}
-                          className="inline-flex max-w-full items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10.5px] font-medium text-amber-800 hover:bg-amber-500/25 dark:text-amber-300"
+                          className="inline-flex max-w-full items-center gap-1 rounded-full border border-warning-fill/40 bg-warning-fill/15 px-2 py-0.5 text-[10.5px] font-medium text-warning hover:bg-warning-fill/25"
                         >
                           <Inbox className="h-3 w-3 shrink-0" aria-hidden="true" />
                           <span className="truncate">{req.title}</span>
@@ -413,7 +413,7 @@ export function LiveStatusWidget({ enabled }: { enabled: boolean }) {
                         <Link
                           to="/inbox?tab=pivots"
                           onClick={() => setOpen(false)}
-                          className="inline-flex items-center gap-1 rounded-full border border-orange-500/40 bg-orange-500/10 px-2 py-0.5 text-[10.5px] font-medium text-orange-700 hover:bg-orange-500/20 dark:text-orange-300 tabular-nums"
+                          className="inline-flex items-center gap-1 rounded-full border border-hue-orange/40 bg-hue-orange/10 px-2 py-0.5 text-[10.5px] font-medium text-hue-orange hover:bg-hue-orange/20 tabular-nums"
                         >
                           <span>{data.attention.pending_pivots_count} pivot(s)</span>
                         </Link>
@@ -422,7 +422,7 @@ export function LiveStatusWidget({ enabled }: { enabled: boolean }) {
                         <Link
                           to="/inbox?tab=tasks"
                           onClick={() => setOpen(false)}
-                          className="inline-flex items-center gap-1 rounded-full border border-indigo-500/40 bg-indigo-500/10 px-2 py-0.5 text-[10.5px] font-medium text-indigo-700 hover:bg-indigo-500/20 dark:text-indigo-300 tabular-nums"
+                          className="inline-flex items-center gap-1 rounded-full border border-hue-violet/40 bg-hue-violet/10 px-2 py-0.5 text-[10.5px] font-medium text-hue-violet hover:bg-hue-violet/20 tabular-nums"
                         >
                           <span>{data.attention.pending_human_tasks_count} task(s) for you</span>
                         </Link>
@@ -431,7 +431,7 @@ export function LiveStatusWidget({ enabled }: { enabled: boolean }) {
                         <Link
                           to="/inbox?tab=media"
                           onClick={() => setOpen(false)}
-                          className="inline-flex items-center gap-1 rounded-full border border-sky-500/40 bg-sky-500/10 px-2 py-0.5 text-[10.5px] font-medium text-sky-700 hover:bg-sky-500/20 dark:text-sky-300 tabular-nums"
+                          className="inline-flex items-center gap-1 rounded-full border border-info-fill/40 bg-info-fill/10 px-2 py-0.5 text-[10.5px] font-medium text-info hover:bg-info-fill/20 tabular-nums"
                         >
                           <span>{data.attention.open_paywall_count} paywalled PDF(s)</span>
                         </Link>
@@ -440,7 +440,7 @@ export function LiveStatusWidget({ enabled }: { enabled: boolean }) {
                         <Link
                           to="/inbox?tab=media"
                           onClick={() => setOpen(false)}
-                          className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-[10.5px] font-medium text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300 tabular-nums"
+                          className="inline-flex items-center gap-1 rounded-full border border-success-fill/40 bg-success-fill/10 px-2 py-0.5 text-[10.5px] font-medium text-success hover:bg-success-fill/20 tabular-nums"
                         >
                           <span>{data.attention.open_templates_count} template(s) needed</span>
                         </Link>
@@ -455,7 +455,7 @@ export function LiveStatusWidget({ enabled }: { enabled: boolean }) {
                           <Link
                             to="/inbox?tab=alerts"
                             onClick={() => setOpen(false)}
-                            className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[10.5px] font-medium text-amber-800 hover:bg-amber-500/20 dark:text-amber-300 tabular-nums"
+                            className="inline-flex items-center gap-1 rounded-full border border-warning-fill/40 bg-warning-fill/10 px-2 py-0.5 text-[10.5px] font-medium text-warning hover:bg-warning-fill/20 tabular-nums"
                           >
                             <AlertTriangle className="h-3 w-3" aria-hidden="true" />
                             <span>{alertsCnt} alert(s)</span>
@@ -467,7 +467,7 @@ export function LiveStatusWidget({ enabled }: { enabled: boolean }) {
                           key={`${g.project_id}-${g.gate_key}`}
                           to={`/projects/${encodeURIComponent(g.project_slug)}/pipeline?gate=${encodeURIComponent(g.gate_key)}`}
                           onClick={() => setOpen(false)}
-                          className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[10.5px] font-medium text-amber-700 hover:bg-amber-500/20 dark:text-amber-400"
+                          className="inline-flex items-center gap-1 rounded-full border border-warning-fill/40 bg-warning-fill/10 px-2 py-0.5 text-[10.5px] font-medium text-warning hover:bg-warning-fill/20"
                         >
                           <ShieldAlert className="h-3 w-3" aria-hidden="true" />
                           <span>{humanizeGate(g.gate_key, true)}</span>
@@ -477,7 +477,7 @@ export function LiveStatusWidget({ enabled }: { enabled: boolean }) {
                         <Link
                           to="/inbox?tab=gates"
                           onClick={() => setOpen(false)}
-                          className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[10.5px] font-medium text-amber-700 hover:bg-amber-500/20 dark:text-amber-400 tabular-nums"
+                          className="inline-flex items-center gap-1 rounded-full border border-warning-fill/40 bg-warning-fill/10 px-2 py-0.5 text-[10.5px] font-medium text-warning hover:bg-warning-fill/20 tabular-nums"
                         >
                           <ShieldAlert className="h-3 w-3" aria-hidden="true" />
                           <span>{data.attention.pending_gates_count} gate(s)</span>
@@ -548,17 +548,17 @@ export function LiveStatusWidget({ enabled }: { enabled: boolean }) {
                         <div className="flex min-w-0 items-center gap-2">
                           {item.status === "ok" ? (
                             <CheckCircle2
-                              className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
+                              className="h-3.5 w-3.5 shrink-0 text-success"
                               aria-hidden="true"
                             />
                           ) : item.status === "denied" ? (
                             <AlertTriangle
-                              className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400"
+                              className="h-3.5 w-3.5 shrink-0 text-warning"
                               aria-hidden="true"
                             />
                           ) : (
                             <XCircle
-                              className="h-3.5 w-3.5 shrink-0 text-rose-600 dark:text-rose-400"
+                              className="h-3.5 w-3.5 shrink-0 text-danger"
                               aria-hidden="true"
                             />
                           )}

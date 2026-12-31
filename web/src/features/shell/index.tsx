@@ -469,14 +469,14 @@ export function AppShell() {
                     collapsed ? (
                       <span
                         data-testid="nav-inbox-badge"
-                        className="absolute right-1 top-1 inline-flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-amber-500 px-1 text-[9px] font-bold leading-none text-white tabular-nums"
+                        className="absolute right-1 top-1 inline-flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-warning px-1 text-[9px] font-bold leading-none text-on-status tabular-nums"
                       >
                         {inboxCount > 99 ? "99+" : inboxCount}
                       </span>
                     ) : (
                       <span
                         data-testid="nav-inbox-badge"
-                        className="ml-auto inline-flex min-w-[18px] items-center justify-center rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 tabular-nums dark:text-amber-300"
+                        className="ml-auto inline-flex min-w-[18px] items-center justify-center rounded-full bg-warning-fill/20 px-1.5 py-0.5 text-[10px] font-semibold text-warning tabular-nums"
                       >
                         {inboxCount}
                       </span>
@@ -505,9 +505,9 @@ export function AppShell() {
                   liveStatus.state === "running"
                     ? "animate-pulse bg-primary"
                     : liveStatus.state === "active"
-                      ? "bg-emerald-500"
+                      ? "bg-success-fill"
                       : liveStatus.state === "attention"
-                        ? "bg-amber-500"
+                        ? "bg-warning-fill"
                         : "bg-muted-foreground/50"
                 )}
               />
@@ -522,9 +522,9 @@ export function AppShell() {
                   liveStatus.state === "running"
                     ? "animate-pulse bg-primary"
                     : liveStatus.state === "active"
-                      ? "bg-emerald-500"
+                      ? "bg-success-fill"
                       : liveStatus.state === "attention"
-                        ? "bg-amber-500"
+                        ? "bg-warning-fill"
                         : "bg-muted-foreground/50"
                 )}
               />
@@ -552,7 +552,7 @@ export function AppShell() {
                   {liveStatus.in_flight[0].action_label}
                 </span>
               ) : activeProjectGatesCount > 0 ? (
-                <span className="normal-case text-amber-700 dark:text-amber-400">
+                <span className="normal-case text-warning">
                   {activeProjectGatesCount} gate(s) awaiting approval
                 </span>
               ) : (
@@ -574,9 +574,9 @@ export function AppShell() {
             className={cn(
               "h-2.5 w-2.5 rounded-full",
               sseState === "open"
-                ? "bg-status-healthy"
+                ? "bg-success-fill"
                 : sseState === "reconnecting" || sseState === "connecting"
-                  ? "bg-status-degraded"
+                  ? "bg-warning-fill"
                   : "bg-status-disabled"
             )}
           />
@@ -587,9 +587,9 @@ export function AppShell() {
                 className={cn(
                   "h-2 w-2 rounded-full",
                   sseState === "open"
-                    ? "bg-status-healthy"
+                    ? "bg-success-fill"
                     : sseState === "reconnecting" || sseState === "connecting"
-                      ? "bg-status-degraded"
+                      ? "bg-warning-fill"
                       : "bg-status-disabled"
                 )}
               />
@@ -691,11 +691,11 @@ export function AppShell() {
                 className={cn(
                   "h-1.5 w-1.5 rounded-full",
                   gatewayHealth.status === "ok"
-                    ? "bg-status-healthy"
+                    ? "bg-success-fill"
                     : gatewayHealth.status === "degraded" ||
                         gatewayHealth.status === "initializing"
-                      ? "bg-status-degraded"
-                      : "bg-status-failed"
+                      ? "bg-warning-fill"
+                      : "bg-danger-fill"
                 )}
               />
               <span>{gatewayHealth.label}</span>

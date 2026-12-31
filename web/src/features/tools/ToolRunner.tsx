@@ -340,7 +340,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
         {validationError && (
           <div
             role="alert"
-            className="flex items-center gap-2 rounded-md border border-status-failed/40 bg-status-failed/10 px-3 py-2 text-xs text-status-failed"
+            className="flex items-center gap-2 rounded-md border border-danger-fill/40 bg-danger-fill/10 px-3 py-2 text-xs text-status-failed"
           >
             <AlertCircle className="h-4 w-4 shrink-0" />
             <span>{validationError}</span>
@@ -361,7 +361,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
       {invokeError && (
         <div
           role="alert"
-          className="space-y-1.5 rounded-md border border-status-failed/40 bg-status-failed/10 p-3 text-xs"
+          className="space-y-1.5 rounded-md border border-danger-fill/40 bg-danger-fill/10 p-3 text-xs"
         >
           <div className="flex items-center justify-between gap-2">
             <span className="font-mono font-semibold text-status-failed">
@@ -406,7 +406,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
           </div>
 
           {invokeResult.error_message && (
-            <div className="rounded border border-status-failed/30 bg-status-failed/10 px-2.5 py-2 font-mono text-xs text-status-failed">
+            <div className="rounded border border-danger-fill/30 bg-danger-fill/10 px-2.5 py-2 font-mono text-xs text-status-failed">
               {invokeResult.error_code ? `[${invokeResult.error_code}] ` : ""}
               {invokeResult.error_message}
             </div>

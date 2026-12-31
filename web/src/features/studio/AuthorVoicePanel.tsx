@@ -352,10 +352,10 @@ export function AuthorVoicePanel() {
       />
 
       {/* Science-First Guardrail Banner */}
-      <div className="flex flex-wrap items-start justify-between gap-4 rounded-xl border border-emerald-500/35 bg-emerald-500/8 p-4">
+      <div className="flex flex-wrap items-start justify-between gap-4 rounded-xl border border-success-fill/35 bg-success-fill/8 p-4">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
+            <ShieldCheck className="h-4 w-4 text-success" aria-hidden="true" />
             <h2 className="text-sm font-semibold text-foreground">
               Science-First Author Voice Profiler
             </h2>
@@ -734,13 +734,13 @@ export function AuthorVoicePanel() {
         </Card>
 
         {/* Science-First Filtered Flaws */}
-        <Card className={cn("lg:col-span-5", profile.filtered_out_flaws.length > 0 && "border-amber-500/40")}>
+        <Card className={cn("lg:col-span-5", profile.filtered_out_flaws.length > 0 && "border-warning-fill/40")}>
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-sm">
               {profile.filtered_out_flaws.length > 0 ? (
-                <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                <AlertTriangle className="h-4 w-4 text-warning" aria-hidden="true" />
               ) : (
-                <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                <CheckCircle2 className="h-4 w-4 text-success" aria-hidden="true" />
               )}
               Science-First Filtered Flaws
               <Badge variant={profile.filtered_out_flaws.length > 0 ? "degraded" : "healthy"} className="text-[10px]">
@@ -757,9 +757,9 @@ export function AuthorVoicePanel() {
               profile.filtered_out_flaws.map((f, idx) => (
                 <div
                   key={`${f.kind}-${idx}`}
-                  className="rounded-md border border-amber-500/30 bg-amber-500/8 p-2.5"
+                  className="rounded-md border border-warning-fill/30 bg-warning-fill/8 p-2.5"
                 >
-                  <div className="flex items-center justify-between gap-2 text-[10.5px] font-semibold text-amber-800 dark:text-amber-300">
+                  <div className="flex items-center justify-between gap-2 text-[10.5px] font-semibold text-warning">
                     <span>{f.kind.replace(/_/g, " ")}</span>
                     <span className="truncate font-normal opacity-80">{f.scope}</span>
                   </div>
@@ -854,8 +854,8 @@ export function AuthorVoicePanel() {
               {diffScan.diff_snippets.slice(0, 3).map((sn, i) => (
                 <div key={i} className="space-y-0.5 rounded border border-border bg-background p-2 font-mono text-[10.5px]">
                   <div className="text-[10px] text-muted-foreground">{sn.project} / {sn.file}</div>
-                  <div className="truncate text-rose-700 dark:text-rose-400">− {sn.before}</div>
-                  <div className="truncate text-emerald-700 dark:text-emerald-400">+ {sn.after}</div>
+                  <div className="truncate text-danger">− {sn.before}</div>
+                  <div className="truncate text-success">+ {sn.after}</div>
                 </div>
               ))}
             </div>
@@ -1015,7 +1015,7 @@ function MetricTile({
     <div
       className={cn(
         "rounded-lg border p-3",
-        clamped ? "border-amber-500/40 bg-amber-500/8" : "border-border bg-card"
+        clamped ? "border-warning-fill/40 bg-warning-fill/8" : "border-border bg-card"
       )}
     >
       <div className="truncate text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
@@ -1024,7 +1024,7 @@ function MetricTile({
       <div className="mt-1 font-mono text-lg font-bold tabular-nums text-foreground">
         {value}
       </div>
-      <div className={cn("truncate text-[10.5px]", clamped ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground")}>
+      <div className={cn("truncate text-[10.5px]", clamped ? "text-warning" : "text-muted-foreground")}>
         {sub}
       </div>
     </div>

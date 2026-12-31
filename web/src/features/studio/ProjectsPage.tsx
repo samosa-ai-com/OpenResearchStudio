@@ -999,7 +999,7 @@ export default function ProjectsPage() {
                           setDeleteFilesToo(false);
                           setConfirmDeleteId(isConfirmDelete ? null : p.id);
                         }}
-                        className="rounded p-1 text-muted-foreground transition-colors hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="rounded p-1 text-muted-foreground transition-colors hover:bg-danger-fill/10 hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
@@ -1077,7 +1077,7 @@ export default function ProjectsPage() {
                   )}
 
                   {isConfirmDelete && (
-                    <div className="space-y-2.5 rounded-lg border border-rose-500/40 bg-rose-500/5 p-3 text-xs">
+                    <div className="space-y-2.5 rounded-lg border border-danger-fill/40 bg-danger-fill/5 p-3 text-xs">
                       <p className="font-medium text-foreground">
                         Remove <span className="font-semibold">{p.name}</span> from the registry?
                       </p>
@@ -1086,7 +1086,7 @@ export default function ProjectsPage() {
                           type="checkbox"
                           checked={deleteFilesToo}
                           onChange={(e) => setDeleteFilesToo(e.target.checked)}
-                          className="h-3.5 w-3.5 rounded border-border accent-rose-600"
+                          className="h-3.5 w-3.5 rounded border-border accent-danger"
                         />
                         <span>Also permanently delete workspace folder on disk</span>
                       </label>
@@ -1147,11 +1147,11 @@ export default function ProjectsPage() {
                               className={cn(
                                 "h-1.5 rounded-full transition-colors",
                                 done
-                                  ? "bg-emerald-500/80"
+                                  ? "bg-success-fill/80"
                                   : current
                                     ? "bg-primary"
                                     : driftAhead
-                                      ? "bg-amber-500/70"
+                                      ? "bg-warning-fill/70"
                                       : "bg-muted"
                               )}
                             />
@@ -1161,9 +1161,9 @@ export default function ProjectsPage() {
                                 current
                                   ? "font-semibold text-primary"
                                   : done
-                                    ? "text-emerald-700 dark:text-emerald-400"
+                                    ? "text-success"
                                     : driftAhead
-                                      ? "font-medium text-amber-700 dark:text-amber-400"
+                                      ? "font-medium text-warning"
                                       : "text-muted-foreground/75"
                               )}
                             >
@@ -1187,7 +1187,7 @@ export default function ProjectsPage() {
                       <Link to={`/projects/${encodeURIComponent(p.slug)}/pipeline?gate=${encodeURIComponent(p.pending_gate)}`}>
                         <Badge
                           variant="outline"
-                          className="border-amber-500/40 bg-amber-500/10 text-amber-700 hover:bg-amber-500/20 dark:text-amber-400"
+                          className="border-warning-fill/40 bg-warning-fill/10 text-warning hover:bg-warning-fill/20"
                         >
                           <ShieldAlert className="h-3 w-3" aria-hidden="true" />
                           <span>{humanizeGate(p.pending_gate, true)}</span>
@@ -1198,7 +1198,7 @@ export default function ProjectsPage() {
                       <Link to={`/projects/${encodeURIComponent(p.slug)}/pipeline`}>
                         <Badge
                           variant="outline"
-                          className="border-orange-500/40 bg-orange-500/10 text-orange-700 hover:bg-orange-500/20 dark:text-orange-300 tabular-nums"
+                          className="border-hue-orange/40 bg-hue-orange/10 text-hue-orange hover:bg-hue-orange/20 tabular-nums"
                         >
                           <GitBranch className="h-3 w-3" aria-hidden="true" />
                           <span>{p.pending_pivots_count} pivot(s)</span>
@@ -1210,7 +1210,7 @@ export default function ProjectsPage() {
                         <Link to={`/projects/${encodeURIComponent(p.slug)}/pipeline`}>
                           <Badge
                             variant="outline"
-                            className="border-amber-500/45 bg-amber-500/10 text-amber-700 hover:bg-amber-500/20 dark:text-amber-400"
+                            className="border-warning-fill/45 bg-warning-fill/10 text-warning hover:bg-warning-fill/20"
                           >
                             <AlertTriangle className="h-3 w-3" aria-hidden="true" />
                             <span>
@@ -1286,7 +1286,7 @@ export default function ProjectsPage() {
                       <strong className="font-medium text-foreground">{p.pending_ai_tasks}</strong>
                     </span>
                     {(p.blocked_tasks_count ?? 0) > 0 && (
-                      <span className="text-rose-600 dark:text-rose-400">
+                      <span className="text-danger">
                         Blocked: <strong>{p.blocked_tasks_count}</strong>
                       </span>
                     )}

@@ -544,7 +544,7 @@ export function LocalFsBrowserModal({
                                 <Folder
                                   className={cn(
                                     "h-4 w-4 shrink-0",
-                                    isSelected ? "text-primary" : "text-sky-600 dark:text-sky-400"
+                                    isSelected ? "text-primary" : "text-info"
                                   )}
                                   aria-hidden="true"
                                 />

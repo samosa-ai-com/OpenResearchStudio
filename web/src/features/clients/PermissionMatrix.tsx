@@ -511,11 +511,11 @@ export function PermissionMatrix({
                         className={cn(
                           "h-2 w-2 shrink-0 rounded-full",
                           server.health_state === "healthy"
-                            ? "bg-status-healthy"
+                            ? "bg-success-fill"
                             : server.health_state === "degraded"
-                              ? "bg-status-degraded"
+                              ? "bg-warning-fill"
                               : server.health_state === "failed"
-                                ? "bg-status-failed"
+                                ? "bg-danger-fill"
                                 : "bg-muted-foreground/50"
                         )}
                         aria-hidden="true"
@@ -539,7 +539,7 @@ export function PermissionMatrix({
                           {isCeilingBlocked && (
                             <Badge
                               variant="outline"
-                              className="border-amber-500/40 bg-amber-500/10 px-1.5 py-0 text-[10px] text-amber-700 dark:text-amber-300"
+                              className="border-warning-fill/40 bg-warning-fill/10 px-1.5 py-0 text-[10px] text-warning"
                               title="Denied by parent device ceiling"
                             >
                               <Lock className="h-3 w-3" />
@@ -586,7 +586,7 @@ export function PermissionMatrix({
                         className={cn(
                           "rounded px-2.5 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
                           derived.mode === "all_tools"
-                            ? "bg-status-healthy/15 text-status-healthy shadow-xs"
+                            ? "bg-success-fill/15 text-status-healthy shadow-xs"
                             : "text-muted-foreground hover:text-foreground"
                         )}
                       >
@@ -742,7 +742,7 @@ function BuiltinToolGroup({
                     ) : (
                       <Badge
                         variant="outline"
-                        className="shrink-0 border-rose-500/30 bg-rose-500/5 px-2 py-0 text-[10px] text-rose-600 dark:text-rose-400"
+                        className="shrink-0 border-danger-fill/30 bg-danger-fill/5 px-2 py-0 text-[10px] text-danger"
                       >
                         <XCircle className="h-3 w-3" />
                         Denied
@@ -851,7 +851,7 @@ function CapabilitySection({
                 )}
                 {locked && (
                   <span
-                    className="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300"
+                    className="inline-flex items-center gap-1 rounded border border-warning-fill/40 bg-warning-fill/10 px-1.5 py-0.5 text-[10px] font-medium text-warning"
                     title="Locked by machine ceiling"
                     aria-label={`Locked by machine ceiling for ${key}`}
                   >

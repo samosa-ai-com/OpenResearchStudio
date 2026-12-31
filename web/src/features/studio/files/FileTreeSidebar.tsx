@@ -426,7 +426,7 @@ export function FileTreeSidebar({
             {node.staleCommentCount > 0 && (
               <span
                 title={`${node.staleCommentCount} stale comment anchor(s)`}
-                className="inline-flex h-4 items-center gap-0.5 rounded bg-amber-500/15 px-1 text-[10px] font-medium tabular-nums text-amber-700 dark:text-amber-400"
+                className="inline-flex h-4 items-center gap-0.5 rounded bg-warning-fill/15 px-1 text-[10px] font-medium tabular-nums text-warning"
               >
                 <AlertTriangle className="h-2.5 w-2.5" aria-hidden="true" />
                 {node.staleCommentCount}

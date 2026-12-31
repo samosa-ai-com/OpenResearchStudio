@@ -108,7 +108,7 @@ export function LiveTesterPanel({
       </div>
 
       {errorMessage && (
-        <div className="mt-3 rounded-md border border-status-failed/40 bg-status-failed/10 px-3 py-2 text-xs text-status-failed">
+        <div className="mt-3 rounded-md border border-danger-fill/40 bg-danger-fill/10 px-3 py-2 text-xs text-status-failed">
           {errorMessage}
         </div>
       )}
@@ -156,9 +156,9 @@ export function LiveTesterPanel({
                 className={cn(
                   "rounded-md border px-3 py-2 transition-colors",
                   stage.status === "passed" &&
-                    "border-status-healthy/25 bg-card",
+                    "border-success-fill/25 bg-card",
                   stage.status === "failed" &&
-                    "border-status-failed/40 bg-status-failed/5",
+                    "border-danger-fill/40 bg-danger-fill/5",
                   stage.status === "skipped" &&
                     "border-border/60 bg-muted/40 opacity-75"
                 )}
@@ -212,8 +212,8 @@ export function LiveTesterPanel({
                   <div
                     className={cn(
                       "h-full rounded-full transition-all",
-                      stage.status === "passed" && "bg-status-healthy",
-                      stage.status === "failed" && "bg-status-failed",
+                      stage.status === "passed" && "bg-success-fill",
+                      stage.status === "failed" && "bg-danger-fill",
                       stage.status === "skipped" && "bg-transparent"
                     )}
                     style={{ width: `${barWidthPct}%` }}

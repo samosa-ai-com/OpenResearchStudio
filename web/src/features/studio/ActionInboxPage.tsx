@@ -346,7 +346,7 @@ function OpenRequestCard({
       data-testid={`human-request-card-${req.id}`}
       className={cn(
         "transition-colors",
-        highlighted ? "border-amber-500 ring-2 ring-amber-500/25" : "border-border"
+        highlighted ? "border-warning-fill ring-2 ring-warning-fill/25" : "border-border"
       )}
     >
       <CardHeader className="space-y-2 pb-3">
@@ -390,7 +390,7 @@ function OpenRequestCard({
 
       <CardContent className="space-y-3.5 text-xs">
         {req.reason && (
-          <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-200">
+          <div className="rounded-md border border-warning-fill/30 bg-warning-fill/10 px-3 py-2 text-warning">
             <strong className="font-semibold">Why the agent paused: </strong>
             {req.reason}
           </div>
@@ -481,7 +481,7 @@ function OpenRequestCard({
               }}
             >
               <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                <Lock className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                <Lock className="h-3.5 w-3.5 text-success" aria-hidden="true" />
                 <span>
                   Stored encrypted in Studio&apos;s Vault. Raw secret values are never persisted in Action Inbox logs or chat transcripts.
                 </span>
@@ -782,7 +782,7 @@ function PivotDecisionCard({
   });
 
   return (
-    <Card className="border-amber-500/40">
+    <Card className="border-warning-fill/40">
       <CardHeader className="space-y-1.5 pb-2">
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="degraded" className="text-[10px]">
@@ -1029,11 +1029,11 @@ export default function ActionInboxPage() {
       {data && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
           {[
-            { id: "requests" as const, label: "Agent Requests", val: data.counts.open, tone: "text-amber-500", Icon: Inbox },
+            { id: "requests" as const, label: "Agent Requests", val: data.counts.open, tone: "text-warning", Icon: Inbox },
             { id: "gates" as const, label: "Gates", val: data.pending_gates.length, tone: "text-primary", Icon: ShieldAlert },
-            { id: "pivots" as const, label: "Study Pivots", val: openPivots.length, tone: "text-orange-500", Icon: GitBranch },
-            { id: "tasks" as const, label: "My Tasks", val: openHumanTasks.length, tone: "text-indigo-500", Icon: CheckCircle2 },
-            { id: "media" as const, label: "PDFs & Templates", val: mediaCount, tone: "text-sky-500", Icon: FileText },
+            { id: "pivots" as const, label: "Study Pivots", val: openPivots.length, tone: "text-hue-orange", Icon: GitBranch },
+            { id: "tasks" as const, label: "My Tasks", val: openHumanTasks.length, tone: "text-hue-violet", Icon: CheckCircle2 },
+            { id: "media" as const, label: "PDFs & Templates", val: mediaCount, tone: "text-info", Icon: FileText },
             { id: "alerts" as const, label: "Alerts & PHI", val: alertsCount, tone: "text-destructive", Icon: AlertTriangle },
           ].map(({ id, label, val, tone, Icon }) => (
             <button
@@ -1106,7 +1106,7 @@ export default function ActionInboxPage() {
           {totalActionable === 0 && tab === "all" && (
             <Card className="border-dashed">
               <CardContent className="flex flex-col items-center justify-center py-12 text-center">
-                <CheckCircle2 className="mb-2 h-8 w-8 text-emerald-500" aria-hidden="true" />
+                <CheckCircle2 className="mb-2 h-8 w-8 text-success" aria-hidden="true" />
                 <h2 className="text-sm font-semibold">Inbox clear — nothing waiting on you</h2>
                 <p className="mt-1 max-w-md text-xs text-muted-foreground">
                   When an agent encounters anti-bot/CAPTCHA downloads, paywalled full text, missing API keys, study pivots, approval gates, or blocking tasks, they appear here.
@@ -1282,7 +1282,7 @@ export default function ActionInboxPage() {
           {(tab === "all" || tab === "alerts") && alertsCount > 0 && (
             <div className="grid gap-4 lg:grid-cols-2">
               {phaseDriftItems.length > 0 && (
-                <Card className="border-amber-500/40">
+                <Card className="border-warning-fill/40">
                   <CardHeader className="pb-2">
                     <CardTitle className="text-sm">Phase / Gate Drift Alerts ({phaseDriftItems.length})</CardTitle>
                   </CardHeader>
@@ -1290,7 +1290,7 @@ export default function ActionInboxPage() {
                     {phaseDriftItems.map((pd) => (
                       <div
                         key={pd.project_id}
-                        className="space-y-2 rounded border border-amber-500/30 bg-amber-500/5 p-2.5"
+                        className="space-y-2 rounded border border-warning-fill/30 bg-warning-fill/5 p-2.5"
                       >
                         <div>
                           <Link
@@ -1586,7 +1586,7 @@ export default function ActionInboxPage() {
                       key={req.id}
                       id={`req-${req.id}`}
                       className={cn(
-                        highlightId === req.id && "border-amber-500 ring-2 ring-amber-500/25"
+                        highlightId === req.id && "border-warning-fill ring-2 ring-warning-fill/25"
                       )}
                     >
                       <CardContent className="flex flex-wrap items-start justify-between gap-3 p-4 text-xs">

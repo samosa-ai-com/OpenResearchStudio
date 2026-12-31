@@ -428,7 +428,7 @@ export function EditorWorkbench({
             className={cn(
               "ors-scroll flex min-h-0 flex-1 items-center justify-center overflow-auto p-6",
               imageBackdrop === "checker" && "ors-checker",
-              imageBackdrop === "dark" && "bg-zinc-950",
+              imageBackdrop === "dark" && "bg-terminal",
               imageBackdrop === "light" && "bg-white"
             )}
           >
@@ -471,12 +471,12 @@ export function EditorWorkbench({
                       style={{ left: `${c.anchor.x_pct}%`, top: `${c.anchor.y_pct}%` }}
                       title={c.body}
                       className={cn(
-                        "absolute flex h-6 w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white text-[10px] font-bold text-white shadow transition-transform hover:scale-110",
+                        "absolute flex h-6 w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-on-status text-[10px] font-bold text-on-status shadow transition-transform hover:scale-110",
                         c.status === "resolved"
-                          ? "bg-emerald-500"
+                          ? "bg-success"
                           : c.stale_anchor
-                            ? "bg-amber-500"
-                            : "bg-rose-500",
+                            ? "bg-warning"
+                            : "bg-danger",
                         isActive && "scale-110 ring-2 ring-primary ring-offset-1"
                       )}
                     >
@@ -549,7 +549,7 @@ export function EditorWorkbench({
         <div className="ors-scroll flex min-h-0 flex-1 flex-col overflow-auto p-6">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-orange-500/10 text-orange-600 dark:text-orange-400">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-hue-orange/10 text-hue-orange">
                 <FileArchive className="h-5 w-5" aria-hidden="true" />
               </div>
               <div>
@@ -838,7 +838,7 @@ export function EditorWorkbench({
                 {tabDirty && (
                   <span
                     title="Unsaved changes"
-                    className="h-1.5 w-1.5 rounded-full bg-amber-500"
+                    className="h-1.5 w-1.5 rounded-full bg-warning-fill"
                     aria-label="Unsaved changes"
                   />
                 )}
@@ -1097,7 +1097,7 @@ export function EditorWorkbench({
             </span>
           )}
           {fileData?.truncated && (
-            <Badge variant="outline" className="h-4 px-1.5 text-[9.5px] text-amber-600 dark:text-amber-400">
+            <Badge variant="outline" className="h-4 px-1.5 text-[9.5px] text-warning">
               Truncated preview
             </Badge>
           )}
@@ -1110,7 +1110,7 @@ export function EditorWorkbench({
 
         <div className="flex shrink-0 items-center gap-3">
           {typingLockActive && (
-            <span className="inline-flex items-center gap-1 font-medium text-amber-700 dark:text-amber-400">
+            <span className="inline-flex items-center gap-1 font-medium text-warning">
               <Lock className="h-3 w-3" aria-hidden="true" />
               8s lock active
             </span>
@@ -1118,12 +1118,12 @@ export function EditorWorkbench({
           {isTextEditable && (
             <span className="inline-flex items-center gap-1">
               {isDirty ? (
-                <span className="font-medium text-amber-700 dark:text-amber-400">
+                <span className="font-medium text-warning">
                   Unsaved
                 </span>
               ) : (
                 <>
-                  <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                  <Check className="h-3 w-3 text-success" aria-hidden="true" />
                   Saved
                 </>
               )}

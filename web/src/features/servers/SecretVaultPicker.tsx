@@ -309,7 +309,7 @@ function CreateSecretModal({ onClose, onCreated }: CreateSecretModalProps) {
           </div>
 
           {errorMsg && (
-            <div className="rounded-md border border-status-failed/40 bg-status-failed/10 px-3 py-2 text-xs text-status-failed">
+            <div className="rounded-md border border-danger-fill/40 bg-danger-fill/10 px-3 py-2 text-xs text-status-failed">
               {errorMsg}
             </div>
           )}

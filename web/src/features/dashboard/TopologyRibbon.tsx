@@ -16,14 +16,14 @@ function healthDotClass(state: string, enabled: boolean): string {
   if (!enabled) return "bg-status-disabled";
   switch (state) {
     case "healthy":
-      return "bg-status-healthy";
+      return "bg-success-fill";
     case "degraded":
     case "restarting":
-      return "bg-status-degraded";
+      return "bg-warning-fill";
     case "starting":
       return "bg-status-starting";
     case "failed":
-      return "bg-status-failed";
+      return "bg-danger-fill";
     default:
       return "bg-status-unknown";
   }

@@ -172,7 +172,7 @@ export default function SetupPage() {
                     isActive
                       ? "bg-primary text-primary-foreground"
                       : isDone
-                        ? "bg-status-healthy/15 text-status-healthy"
+                        ? "bg-success-fill/15 text-status-healthy"
                         : "bg-muted text-muted-foreground"
                   )}
                 >

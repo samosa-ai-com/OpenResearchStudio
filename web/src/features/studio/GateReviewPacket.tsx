@@ -294,7 +294,7 @@ export function GateReviewPacket({
     if (!activeTab.exists) {
       return (
         <div className="flex flex-col items-center justify-center gap-2 px-6 py-8 text-center text-xs text-muted-foreground">
-          <AlertCircle className="h-5 w-5 text-amber-500" />
+          <AlertCircle className="h-5 w-5 text-warning" />
           <p>
             Required artifact <code className="rounded bg-muted px-1 py-0.5 font-mono">{activeTab.id}</code> has not been created yet.
           </p>
@@ -527,7 +527,7 @@ export function GateReviewPacket({
                   active
                     ? "border-primary bg-primary text-primary-foreground"
                     : tab.isBrief
-                      ? "border-fuchsia-500/40 bg-fuchsia-500/10 text-fuchsia-700 hover:bg-fuchsia-500/20 dark:text-fuchsia-300"
+                      ? "border-hue-pink/40 bg-hue-pink/10 text-hue-pink hover:bg-hue-pink/20"
                       : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
                 )}
               >
@@ -544,13 +544,13 @@ export function GateReviewPacket({
                 )}
                 <span className="max-w-[180px] truncate">{tab.label}</span>
                 {tab.isBrief && !active && (
-                  <span className="rounded bg-fuchsia-500/20 px-1 text-[9px] font-semibold uppercase">
+                  <span className="rounded bg-hue-pink/20 px-1 text-[9px] font-semibold uppercase">
                     Brief
                   </span>
                 )}
                 {!tab.isBrief && !tab.isFigures && (
                   tab.exists ? (
-                    <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-500" />
+                    <CheckCircle2 className="h-3 w-3 shrink-0 text-success" />
                   ) : (
                     <Badge variant="degraded" className="px-1 py-0 text-[9px]">
                       missing
@@ -644,9 +644,9 @@ function KpiTile({
         className={cn(
           "mt-0.5 truncate text-sm font-semibold tabular-nums",
           tone === "emerald"
-            ? "text-emerald-700 dark:text-emerald-400"
+            ? "text-success"
             : tone === "amber"
-              ? "text-amber-700 dark:text-amber-400"
+              ? "text-warning"
               : "text-foreground"
         )}
         title={value}

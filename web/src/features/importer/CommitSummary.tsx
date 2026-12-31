@@ -24,8 +24,8 @@ export function CommitSummary({ response }: CommitSummaryProps) {
       data-testid="importer-commit-summary"
       className={
         hasFailures
-          ? "border-status-degraded/50 bg-status-degraded/5"
-          : "border-status-healthy/50 bg-status-healthy/5"
+          ? "border-warning-fill/50 bg-warning-fill/5"
+          : "border-success-fill/50 bg-success-fill/5"
       }
     >
       <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

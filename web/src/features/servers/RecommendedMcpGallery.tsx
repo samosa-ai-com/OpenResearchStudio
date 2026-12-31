@@ -291,8 +291,8 @@ export function RecommendedMcpGallery({
                           className={cn(
                             "shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px]",
                             preset.runtime_ready
-                              ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-                              : "bg-amber-500/10 text-amber-700 dark:text-amber-400"
+                              ? "bg-success-fill/10 text-success"
+                              : "bg-warning-fill/10 text-warning"
                           )}
                         >
                           {preset.runtime_detail}

@@ -586,7 +586,7 @@ export default function SubmissionPage() {
             <a
               href={latestExport.download_url}
               download
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2.5 text-xs font-medium text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-400"
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-success-fill/40 bg-success-fill/10 px-2.5 text-xs font-medium text-success hover:bg-success-fill/20"
             >
               <FileArchive className="h-3.5 w-3.5" aria-hidden="true" />
               Download Latest ZIP
@@ -615,7 +615,7 @@ export default function SubmissionPage() {
                   onClick={() => setExpandedAuditor((cur) => (cur === name ? null : name))}
                   className={cn(
                     "rounded-lg border bg-card p-3.5 text-left text-xs transition-colors hover:bg-accent/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    res.passed ? "border-emerald-500/40" : "border-rose-500/40",
+                    res.passed ? "border-success-fill/40" : "border-danger-fill/40",
                     isOpen && "ring-2 ring-primary/40"
                   )}
                 >
@@ -630,12 +630,12 @@ export default function SubmissionPage() {
                     </div>
                     {res.passed ? (
                       <CheckCircle2
-                        className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                        className="mt-0.5 h-4 w-4 shrink-0 text-success"
                         aria-hidden="true"
                       />
                     ) : (
                       <ShieldAlert
-                        className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400"
+                        className="mt-0.5 h-4 w-4 shrink-0 text-danger"
                         aria-hidden="true"
                       />
                     )}
@@ -668,7 +668,7 @@ export default function SubmissionPage() {
               </CardHeader>
               <CardContent className="pt-0 text-xs">
                 {expandedAuditEntry.data.findings.length === 0 ? (
-                  <p className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-emerald-700 dark:text-emerald-400">
+                  <p className="rounded-md border border-success-fill/30 bg-success-fill/10 px-3 py-2 text-success">
                     No issues reported by {expandedAuditEntry.name}
                     {typeof expandedAuditEntry.data.checked_count === "number"
                       ? ` (${expandedAuditEntry.data.checked_count} item(s) verified).`
@@ -716,7 +716,7 @@ export default function SubmissionPage() {
                         {(f.expected !== undefined || f.actual !== undefined || f.reported !== undefined) && (
                           <div className="mt-1 font-mono text-[11px] text-muted-foreground">
                             expected: <span className="text-foreground">{String(f.expected ?? "—")}</span> · reported:{" "}
-                            <span className="text-rose-600 dark:text-rose-400">{String(f.reported ?? f.actual ?? "—")}</span>
+                            <span className="text-danger">{String(f.reported ?? f.actual ?? "—")}</span>
                           </div>
                         )}
                         {(f.excerpt || f.source || f.label) && (
@@ -871,7 +871,7 @@ export default function SubmissionPage() {
           {verifyResult && (
             <div className="rounded border border-border bg-muted/30 p-2 font-mono text-[11px]">
               Bundle verify ({String(verifyResult.bundle)}):{" "}
-              <strong className={verifyResult.ok ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600"}>
+              <strong className={verifyResult.ok ? "text-success" : "text-danger"}>
                 {verifyResult.ok ? "VERIFIED" : "FAILED"}
               </strong>{" "}
               · checked={String(verifyResult.checked_files)} · sig={String(verifyResult.signature_verified ?? "unsigned")}
@@ -1194,7 +1194,7 @@ export default function SubmissionPage() {
                         <Button
                           size="sm"
                           variant="ghost"
-                          className="h-7 px-2 text-[11px] text-rose-600"
+                          className="h-7 px-2 text-[11px] text-danger"
                           onClick={() => deleteTemplateM.mutate(t.id)}
                         >
                           Delete
@@ -1241,13 +1241,13 @@ export default function SubmissionPage() {
                   const isOpen = expandedPacketId === p.id;
                   const verdictClass = (verdict: string) => {
                     if (verdict === "accept") {
-                      return "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400";
+                      return "border-success-fill/40 bg-success-fill/10 text-success";
                     }
                     if (verdict === "minor_revision") {
-                      return "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400";
+                      return "border-warning-fill/40 bg-warning-fill/10 text-warning";
                     }
                     if (verdict === "major_revision" || verdict === "reject") {
-                      return "border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-400";
+                      return "border-danger-fill/40 bg-danger-fill/10 text-danger";
                     }
                     return "";
                   };
@@ -1534,7 +1534,7 @@ export default function SubmissionPage() {
                         isActive
                           ? "bg-primary-foreground/20 text-primary-foreground"
                           : complete
-                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                            ? "bg-success-fill/15 text-success"
                             : "bg-muted text-muted-foreground"
                       )}
                     >

@@ -420,7 +420,7 @@ export function ServerFormDrawer({
             {generalError && (
               <div
                 role="alert"
-                className="rounded-md border border-status-failed/40 bg-status-failed/10 px-3.5 py-2.5 text-xs text-status-failed"
+                className="rounded-md border border-danger-fill/40 bg-danger-fill/10 px-3.5 py-2.5 text-xs text-status-failed"
               >
                 {generalError}
               </div>
@@ -467,7 +467,7 @@ export function ServerFormDrawer({
 
             {/* Legacy SSE notice + Try Streamable HTTP */}
             {isSse && (
-              <div className="rounded-lg border border-status-degraded/35 bg-status-degraded/10 p-3">
+              <div className="rounded-lg border border-warning-fill/35 bg-warning-fill/10 p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Badge variant="degraded" className="gap-1">

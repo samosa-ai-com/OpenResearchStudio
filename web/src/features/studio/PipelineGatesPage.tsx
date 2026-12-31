@@ -554,9 +554,9 @@ export default function PipelineGatesPage() {
 
       {/* Visual 9-Stage Research Lifecycle Stepper */}
       {openReqs.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-900 dark:text-amber-200">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning-fill/40 bg-warning-fill/10 px-4 py-2.5 text-xs text-warning">
           <div className="flex min-w-0 items-center gap-2">
-            <Inbox className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+            <Inbox className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
             <span className="truncate font-medium">
               {openReqs.length} Action Inbox request(s) waiting on you:{" "}
               <strong>{openReqs[0].title}</strong>
@@ -564,7 +564,7 @@ export default function PipelineGatesPage() {
           </div>
           <Link
             to={`/inbox?id=${encodeURIComponent(openReqs[0].id)}`}
-            className="shrink-0 font-semibold text-amber-800 underline hover:opacity-80 dark:text-amber-300"
+            className="shrink-0 font-semibold text-warning underline hover:opacity-80"
           >
             Open Action Inbox →
           </Link>
@@ -575,12 +575,12 @@ export default function PipelineGatesPage() {
         <div
           role="status"
           data-testid="phase-drift-banner"
-          className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-amber-500/45 bg-amber-500/10 px-4 py-3 text-xs text-amber-950 dark:text-amber-100"
+          className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-warning-fill/45 bg-warning-fill/10 px-4 py-3 text-xs text-warning"
         >
           <div className="min-w-0 flex-1 space-y-1.5">
             <div className="flex flex-wrap items-center gap-2 font-semibold">
               <AlertCircle
-                className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400"
+                className="h-4 w-4 shrink-0 text-warning"
                 aria-hidden="true"
               />
               <span>
@@ -589,7 +589,7 @@ export default function PipelineGatesPage() {
                   : `Recorded phase '${phaseDrift.recorded_phase}' is behind detected activity '${phaseDrift.detected_stage}'`}
               </span>
             </div>
-            <p className="leading-relaxed text-amber-900/90 dark:text-amber-200/90">
+            <p className="leading-relaxed text-warning">
               {phaseDrift.summary}
             </p>
             {phaseDrift.evidence.length > 0 && (
@@ -598,7 +598,7 @@ export default function PipelineGatesPage() {
                   <Badge
                     key={ev}
                     variant="outline"
-                    className="border-amber-500/40 bg-background/60 px-2 py-0 font-mono text-[10.5px] text-amber-800 dark:text-amber-300"
+                    className="border-warning-fill/40 bg-background/60 px-2 py-0 font-mono text-[10.5px] text-warning"
                   >
                     {ev}
                   </Badge>
@@ -660,7 +660,7 @@ export default function PipelineGatesPage() {
           className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-3.5 py-2 text-[11.5px] text-muted-foreground"
         >
           <span className="flex items-center gap-1.5">
-            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success" aria-hidden="true" />
             Phase/gate drift acknowledged (will re-alert if new gates are bypassed).
           </span>
           <Button
@@ -720,11 +720,11 @@ export default function PipelineGatesPage() {
                         className={cn(
                           "flex h-6 w-6 items-center justify-center rounded-full border text-[10.5px] font-semibold tabular-nums transition-colors",
                           done
-                            ? "border-emerald-500/60 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                            ? "border-success-fill/60 bg-success-fill/15 text-success"
                             : current
                               ? "border-primary bg-primary text-primary-foreground"
                               : driftAhead
-                                ? "border-dashed border-amber-500/70 bg-amber-500/15 text-amber-700 dark:text-amber-400"
+                                ? "border-dashed border-warning-fill/70 bg-warning-fill/15 text-warning"
                                 : "border-border bg-muted/40 text-muted-foreground"
                         )}
                       >
@@ -736,9 +736,9 @@ export default function PipelineGatesPage() {
                           current
                             ? "font-semibold text-foreground"
                             : done
-                              ? "text-emerald-700 dark:text-emerald-400"
+                              ? "text-success"
                               : driftAhead
-                                ? "font-medium text-amber-700 dark:text-amber-400"
+                                ? "font-medium text-warning"
                                 : "text-muted-foreground"
                         )}
                       >
@@ -751,15 +751,15 @@ export default function PipelineGatesPage() {
                         className={cn(
                           "mb-4 flex shrink-0 items-center rounded border px-1 py-0.5 font-mono text-[9px] font-semibold",
                           gateStatus === "approved" || gateStatus === "delegated_approved"
-                            ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                            ? "border-success-fill/40 bg-success-fill/10 text-success"
                             : gateStatus === "waived"
-                              ? "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-400"
+                              ? "border-info-fill/40 bg-info-fill/10 text-info"
                               : gateStatus === "revision_requested"
-                                ? "border-orange-500/40 bg-orange-500/10 text-orange-700 dark:text-orange-400"
+                                ? "border-hue-orange/40 bg-hue-orange/10 text-hue-orange"
                                 : gateStatus === "rejected"
-                                  ? "border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-400"
+                                  ? "border-danger-fill/40 bg-danger-fill/10 text-danger"
                                   : gateStatus === "pending"
-                                    ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400"
+                                    ? "border-warning-fill/40 bg-warning-fill/10 text-warning"
                                     : "border-border bg-muted/40 text-muted-foreground"
                         )}
                       >
@@ -770,7 +770,7 @@ export default function PipelineGatesPage() {
                       <div
                         className={cn(
                           "mb-4 h-px w-3 shrink-0",
-                          done ? "bg-emerald-500/50" : "bg-border"
+                          done ? "bg-success-fill/50" : "bg-border"
                         )}
                       />
                     )}
@@ -1059,15 +1059,15 @@ export default function PipelineGatesPage() {
                           variant="outline"
                           className={
                             g.status === "approved" || g.status === "delegated_approved"
-                              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                              ? "border-success-fill/40 bg-success-fill/10 text-success"
                               : g.status === "waived"
-                                ? "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-400"
+                                ? "border-info-fill/40 bg-info-fill/10 text-info"
                                 : g.status === "revision_requested"
-                                  ? "border-orange-500/40 bg-orange-500/10 text-orange-700 dark:text-orange-400"
+                                  ? "border-hue-orange/40 bg-hue-orange/10 text-hue-orange"
                                   : g.status === "rejected"
-                                    ? "border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-400"
+                                    ? "border-danger-fill/40 bg-danger-fill/10 text-danger"
                                     : g.status === "pending"
-                                      ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400"
+                                      ? "border-warning-fill/40 bg-warning-fill/10 text-warning"
                                       : ""
                           }
                         >
@@ -1076,7 +1076,7 @@ export default function PipelineGatesPage() {
                         {hasBrief && (
                           <Badge
                             variant="outline"
-                            className="border-fuchsia-500/40 bg-fuchsia-500/10 text-[10px] text-fuchsia-700 dark:text-fuchsia-300"
+                            className="border-hue-pink/40 bg-hue-pink/10 text-[10px] text-hue-pink"
                           >
                             Brief Attached
                           </Badge>
@@ -1122,8 +1122,8 @@ export default function PipelineGatesPage() {
                             <p className={cn(
                               "font-mono",
                               g.status === "waived"
-                                ? "text-sky-700 dark:text-sky-400"
-                                : "text-emerald-700 dark:text-emerald-400"
+                                ? "text-info"
+                                : "text-success"
                             )}>
                               Signed attestation: {g.attestation_id.slice(0, 12)}…
                             </p>
@@ -1204,7 +1204,7 @@ export default function PipelineGatesPage() {
                                 variant="ghost"
                                 aria-label={`Reject ${g.title}`}
                                 title={`Reject ${g.title}`}
-                                className="text-rose-600 hover:bg-rose-500/10 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300"
+                                className="text-danger hover:bg-danger-fill/10 hover:text-danger"
                                 disabled={decideM.isPending}
                                 onClick={() => decideM.mutate({ gateKey: g.gate_key, decision: "rejected" })}
                               >
@@ -1270,7 +1270,7 @@ export default function PipelineGatesPage() {
                             variant="ghost"
                             aria-label={`Reject ${g.title}`}
                             title={`Reject ${g.title}`}
-                            className="text-rose-600 hover:bg-rose-500/10 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300"
+                            className="text-danger hover:bg-danger-fill/10 hover:text-danger"
                             disabled={decideM.isPending}
                             onClick={() => decideM.mutate({ gateKey: g.gate_key, decision: "rejected" })}
                           >
@@ -1461,7 +1461,7 @@ export default function PipelineGatesPage() {
                       key={t.id}
                       className={cn(
                         "rounded-md border bg-background px-3 py-2 text-xs transition-colors",
-                        t.status === "blocked" ? "border-rose-500/40 bg-rose-500/5" : "border-border hover:bg-muted/30"
+                        t.status === "blocked" ? "border-danger-fill/40 bg-danger-fill/5" : "border-border hover:bg-muted/30"
                       )}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1505,11 +1505,11 @@ export default function PipelineGatesPage() {
                             className={cn(
                               "h-7 rounded-md border px-2 text-[11px] font-medium",
                               t.status === "blocked"
-                                ? "border-rose-500/50 bg-rose-500/10 text-rose-700 dark:text-rose-300"
+                                ? "border-danger-fill/50 bg-danger-fill/10 text-danger"
                                 : t.status === "in_progress"
                                   ? "border-primary/40 bg-primary/10 text-primary"
                                   : t.status === "done"
-                                    ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                                    ? "border-success-fill/40 bg-success-fill/10 text-success"
                                     : "border-input bg-background text-foreground"
                             )}
                           >
@@ -1524,7 +1524,7 @@ export default function PipelineGatesPage() {
                             title="Delete task"
                             disabled={deleteTaskM.isPending}
                             onClick={() => deleteTaskM.mutate(t.id)}
-                            className="rounded p-1 text-muted-foreground transition-colors hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
+                            className="rounded p-1 text-muted-foreground transition-colors hover:bg-danger-fill/10 hover:text-danger"
                           >
                             <Trash2 className="h-3 w-3" aria-hidden="true" />
                           </button>
@@ -1946,7 +1946,7 @@ export default function PipelineGatesPage() {
                   </div>
                 </div>
                 {b.anomalies.length > 0 && (
-                  <ul className="list-disc space-y-0.5 pl-4 text-[11px] text-amber-700 dark:text-amber-400">
+                  <ul className="list-disc space-y-0.5 pl-4 text-[11px] text-warning">
                     {b.anomalies.map((a, idx) => (
                       <li key={idx}>{a}</li>
                     ))}

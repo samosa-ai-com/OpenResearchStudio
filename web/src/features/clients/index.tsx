@@ -418,7 +418,7 @@ export default function ClientsPage() {
                   <span
                     className={cn(
                       "absolute right-1 top-1 h-1.5 w-1.5 rounded-full",
-                      m.enabled ? "bg-status-healthy" : "bg-status-failed"
+                      m.enabled ? "bg-success-fill" : "bg-danger-fill"
                     )}
                   />
                 </button>
@@ -637,8 +637,8 @@ export default function ClientsPage() {
                             className={cn(
                               "h-2 w-2 rounded-full",
                               agent.enabled
-                                ? "bg-status-healthy"
-                                : "bg-status-failed"
+                                ? "bg-success-fill"
+                                : "bg-danger-fill"
                             )}
                           />
                           <span>{agent.display_name}</span>

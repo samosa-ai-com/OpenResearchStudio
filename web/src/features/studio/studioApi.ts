@@ -159,7 +159,7 @@ export function formatBytes(bytes: number): string {
 }
 
 export const TIER_STYLES: Record<string, string> = {
-  public: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30",
-  deidentified: "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30",
-  "restricted-phi": "bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30",
+  public: "bg-success-fill/15 text-success border-success-fill/30",
+  deidentified: "bg-warning-fill/15 text-warning border-warning-fill/30",
+  "restricted-phi": "bg-danger-fill/15 text-danger border-danger-fill/30",
 };

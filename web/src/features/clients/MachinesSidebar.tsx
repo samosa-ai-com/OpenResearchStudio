@@ -384,8 +384,8 @@ export function MachinesSidebar({
                       className={cn(
                         "h-2 w-2 shrink-0 rounded-full",
                         machine.enabled
-                          ? "bg-status-healthy"
-                          : "bg-status-failed"
+                          ? "bg-success-fill"
+                          : "bg-danger-fill"
                       )}
                       aria-hidden="true"
                     />
@@ -447,13 +447,13 @@ export function MachinesSidebar({
               className={cn(
                 "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
                 selectedMachine.enabled
-                  ? "border-status-healthy/40 bg-status-healthy"
-                  : "border-status-failed/40 bg-status-failed/80"
+                  ? "border-success-fill/40 bg-success-fill"
+                  : "border-danger-fill/40 bg-danger-fill/80"
               )}
             >
               <span
                 className={cn(
-                  "pointer-events-none block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform",
+                  "pointer-events-none block h-3.5 w-3.5 rounded-full bg-card shadow transition-transform",
                   selectedMachine.enabled ? "translate-x-4" : "translate-x-0.5"
                 )}
               />
@@ -461,7 +461,7 @@ export function MachinesSidebar({
           </div>
 
           {!selectedMachine.enabled && (
-            <div className="flex items-start gap-2 rounded-md border border-status-failed/30 bg-status-failed/10 px-2.5 py-2 text-xs text-status-failed">
+            <div className="flex items-start gap-2 rounded-md border border-danger-fill/30 bg-danger-fill/10 px-2.5 py-2 text-xs text-status-failed">
               <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               <span>
                 Kill switch active — all MCP requests from{" "}

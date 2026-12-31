@@ -220,7 +220,7 @@ export function FirstRunPrivacyDialog({ enabled }: FirstRunPrivacyDialogProps) {
                   <span className="text-sm font-semibold text-foreground">
                     Help improve OpenResearchStudio (anonymous usage &amp; crash counts)
                   </span>
-                  <span className="inline-flex items-center gap-1 rounded-full border border-status-healthy/40 bg-status-healthy/10 px-2 py-0.5 text-[10px] font-medium text-status-healthy">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-success-fill/40 bg-success-fill/10 px-2 py-0.5 text-[10px] font-medium text-status-healthy">
                     <ShieldCheck className="h-3 w-3" aria-hidden="true" />
                     Zero research data
                   </span>
