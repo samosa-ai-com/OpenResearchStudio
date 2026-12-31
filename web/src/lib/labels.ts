@@ -80,3 +80,21 @@ export function humanizeAutonomyMode(mode: string | null | undefined): string {
 export function plural(count: number, one: string, many = `${one}s`): string {
   return `${count} ${count === 1 ? one : many}`;
 }
+
+/** "Gate 1, Gate 2 and Gate 3" */
+export function joinWords(words: string[]): string {
+  if (words.length < 2) return words.join("");
+  return `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+}
+
+/** Why a project's recorded phase and its files disagree, without the keys the server uses. */
+export function describePhaseDrift(drift: {
+  recorded_phase: string;
+  detected_stage: string;
+  bypassed_gates: string[];
+}): string {
+  const phases = `The files already look like ${humanizeStage(drift.detected_stage)}, but the project is recorded at ${humanizeStage(drift.recorded_phase)}`;
+  const gates = drift.bypassed_gates.map((gate) => humanizeGate(gate, true));
+  if (gates.length === 0) return `${phases}.`;
+  return `${phases}, and ${joinWords(gates)} ${gates.length === 1 ? "is" : "are"} not signed off.`;
+}

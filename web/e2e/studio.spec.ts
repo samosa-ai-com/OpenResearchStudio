@@ -82,9 +82,9 @@ test("all OpenResearchStudio desktop screens & flows work end-to-end with zero c
   await expect(page.getByText("Verify confidence band on Fig 1").first()).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/03b-figure-pin-comment.png`, fullPage: true });
 
-  // 4. Pipeline & Gates
+  // 4. Project overview & gates
   await page.goto("/projects/demo-gait-study/pipeline");
-  await expect(page.getByRole("heading", { name: /Pipeline, Gates/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible();
   await page.getByTestId("approve-gate_1_direction").click();
   await expect(page.getByText("approved").first()).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/04-pipeline-gates.png`, fullPage: true });

@@ -159,8 +159,9 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
   ];
 
   const activeProjectLinks = activeSlug
-    ? PROJECT_TABS.map(({ segment, label, Icon }) => ({
+    ? PROJECT_TABS.map(({ segment, label, Icon, keywords = "" }) => ({
         label,
+        keywords,
         path: `/projects/${encodeURIComponent(activeSlug)}/${segment}`,
         Icon,
       }))
@@ -203,11 +204,11 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
             </Command.Empty>
 
             {(projects.length > 0 || activeProjectLinks.length > 0) && (
-              <Command.Group heading="Research Projects" className={headingClass}>
-                {activeProjectLinks.map(({ label, path, Icon }) => (
+              <Command.Group heading="Projects" className={headingClass}>
+                {activeProjectLinks.map(({ label, keywords, path, Icon }) => (
                   <Command.Item
                     key={path}
-                    value={`active project ${activeSlug} ${label}`}
+                    value={`active project ${activeSlug} ${label} ${keywords}`}
                     onSelect={() => goTo(path)}
                     className={itemClass}
                   >

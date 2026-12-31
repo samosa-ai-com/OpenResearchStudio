@@ -8,8 +8,8 @@ import {
   FileText,
   FolderGit2,
   FolderInput,
-  GitBranch,
   Inbox,
+  ListChecks,
   ScrollText,
   Send,
   Settings,
@@ -135,10 +135,20 @@ export const SECTIONS: Section[] = [
   },
 ];
 
-export const PROJECT_TABS = [
+export const PROJECT_TABS: ReadonlyArray<{
+  segment: string;
+  label: string;
+  Icon: LucideIcon;
+  keywords?: string;
+}> = [
+  {
+    segment: "pipeline",
+    label: "Overview",
+    Icon: ListChecks,
+    keywords: "pipeline gates sign approve plan tasks pivots history settings",
+  },
   { segment: "data", label: "Data", Icon: Database },
   { segment: "files", label: "Files & Comments", Icon: FileText },
-  { segment: "pipeline", label: "Pipeline & Gates", Icon: GitBranch },
   { segment: "literature", label: "Literature", Icon: BookOpen },
   { segment: "submission", label: "Submission", Icon: Send },
 ];

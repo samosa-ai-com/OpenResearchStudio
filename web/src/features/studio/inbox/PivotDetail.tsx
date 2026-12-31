@@ -6,8 +6,10 @@ import { cn } from "@/lib/utils";
 import { studioApi } from "../studioApi";
 import type { PivotInboxItem } from "./types";
 
+type DecidablePivot = Pick<PivotInboxItem, "id" | "project_slug" | "title" | "rationale" | "options">;
+
 /** A proposed change to the study: read the reason, pick an option, approve or reject. */
-export function PivotDetail({ pivot, onDone }: { pivot: PivotInboxItem; onDone: () => void }) {
+export function PivotDetail({ pivot, onDone }: { pivot: DecidablePivot; onDone: () => void }) {
   const options = Array.isArray(pivot.options) ? pivot.options : [];
   const [selectedOpt, setSelectedOpt] = useState(options[0]?.label || options[0]?.name || "");
 
