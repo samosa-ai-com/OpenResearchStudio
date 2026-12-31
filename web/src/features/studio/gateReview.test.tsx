@@ -192,5 +192,6 @@ describe("Gate review", () => {
       method: "PUT",
       body: { autonomy_mode: "delegated_gates", delegated_gates: ["gate_1_direction"] },
     });
+    await waitFor(() => expect(dialog).toHaveFocus());
   });
 });

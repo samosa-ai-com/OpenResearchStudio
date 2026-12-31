@@ -258,7 +258,11 @@ export function ProjectSettings({
             // Start over from what was saved whenever that changes.
             key={`${project.autonomy_mode}:${project.delegated_gates?.join()}`}
             project={project}
-            onChanged={onChanged}
+            onChanged={() => {
+              // The save button goes away now, and would take the focus with it.
+              dialogRef.current?.focus();
+              onChanged();
+            }}
           />
 
           {project.root_path && (

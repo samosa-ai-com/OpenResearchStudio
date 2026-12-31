@@ -120,7 +120,9 @@ export function GateReview({
 
         {missing.length > 0 && (
           <div className="space-y-1 text-sm">
-            <h3 className="font-semibold text-warning">Still missing</h3>
+            <h3 className={cn("font-semibold", settled ? "text-foreground" : "text-warning")}>
+              {settled ? "Still missing when signed" : "Still missing"}
+            </h3>
             <ul className="list-disc space-y-0.5 pl-5 text-foreground">
               {missing.map((check) => (
                 <li key={check}>{check}</li>
@@ -187,7 +189,7 @@ export function GateReview({
                 Approving or waiving moves the project on to {humanizeStage(gate.unlocks_stage)}
               </label>
             )}
-            <div className="flex flex-wrap items-center gap-2 max-sm:sticky max-sm:bottom-0 max-sm:z-10 max-sm:rounded-b-lg max-sm:border-t max-sm:border-border max-sm:gap-1.5 max-sm:bg-card max-sm:px-3 max-sm:py-3 max-sm:[&_button]:px-2.5 max-sm:[&_svg]:hidden">
+            <div className="flex flex-wrap items-center gap-2 max-sm:sticky max-sm:bottom-0 max-sm:z-10 max-sm:rounded-b-lg max-sm:border-t max-sm:border-border max-sm:gap-1 max-sm:bg-card max-sm:px-3 max-sm:py-3 max-sm:[&_button]:px-2 max-sm:[&_svg]:hidden">
               {!settled && (
                 <>
                   <Button
