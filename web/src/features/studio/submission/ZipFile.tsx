@@ -121,8 +121,9 @@ export function ZipFile({ slug }: { slug: string }) {
           <Button
             type="button"
             size="sm"
-            disabled={bundleM.isPending}
+            aria-disabled={bundleM.isPending}
             onClick={() => {
+              if (bundleM.isPending) return;
               setExportError(null);
               bundleM.mutate();
             }}

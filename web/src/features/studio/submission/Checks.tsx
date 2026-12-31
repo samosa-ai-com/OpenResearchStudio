@@ -161,8 +161,10 @@ export function Checks({ slug }: { slug: string }) {
           type="button"
           size="sm"
           variant="outline"
-          disabled={auditM.isPending}
-          onClick={() => auditM.mutate()}
+          aria-disabled={auditM.isPending}
+          onClick={() => {
+            if (!auditM.isPending) auditM.mutate();
+          }}
         >
           {buttonLabel}
         </Button>

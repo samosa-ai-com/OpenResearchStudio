@@ -51,18 +51,28 @@ function ChecklistRow({
   const [draft, setDraft] = useState("");
   const inputRef = useRef<HTMLInputElement | null>(null);
   const noteWrapRef = useRef<HTMLSpanElement | null>(null);
-  const hadEditor = useRef(false);
+  // The note that is expected once the editor is closed: until then the button may still move.
+  const awaitedNote = useRef<string | null>(null);
+  const note = item.note ?? "";
   const queryKey = ["studio", "checklists", slug];
 
   useEffect(() => {
-    if (editing) {
-      hadEditor.current = true;
-      inputRef.current?.focus();
-    } else if (hadEditor.current) {
-      hadEditor.current = false;
+    if (editing) inputRef.current?.focus();
+  }, [editing]);
+
+  useEffect(() => {
+    if (editing || awaitedNote.current === null) return;
+    const active = document.activeElement;
+    if (!active || active === document.body) {
       noteWrapRef.current?.querySelector("button")?.focus();
     }
-  }, [editing]);
+    if (note === awaitedNote.current) awaitedNote.current = null;
+  }, [editing, note]);
+
+  const closeEditor = (expected: string) => {
+    awaitedNote.current = expected;
+    setEditing(false);
+  };
 
   const saveNoteM = useMutation({
     mutationFn: (note: string) =>
@@ -77,6 +87,7 @@ function ChecklistRow({
       return { prev };
     },
     onError: (e: Error, _note, ctx) => {
+      awaitedNote.current = null;
       if (ctx?.prev) qc.setQueryData(queryKey, ctx.prev);
       pushToast(e.message, "destructive");
     },
@@ -89,8 +100,6 @@ function ChecklistRow({
     setDraft(item.note ?? "");
     setEditing(true);
   };
-
-  const note = item.note ?? "";
 
   const noteButton = (
     <span ref={noteWrapRef}>
@@ -131,7 +140,7 @@ function ChecklistRow({
           onSubmit={(e) => {
             e.preventDefault();
             saveNoteM.mutate(draft);
-            setEditing(false);
+            closeEditor(draft);
           }}
         >
           <Input
@@ -140,14 +149,14 @@ function ChecklistRow({
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Escape") setEditing(false);
+              if (e.key === "Escape") closeEditor(note);
             }}
             className="h-8 max-w-sm"
           />
           <Button type="submit" size="sm">
             Save
           </Button>
-          <Button type="button" size="sm" variant="outline" onClick={() => setEditing(false)}>
+          <Button type="button" size="sm" variant="outline" onClick={() => closeEditor(note)}>
             Cancel
           </Button>
         </form>
