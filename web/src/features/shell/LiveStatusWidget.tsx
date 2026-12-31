@@ -205,7 +205,7 @@ export function LiveStatusWidget({ enabled }: { enabled: boolean }) {
         data-testid="live-status-pill"
         onClick={() => setOpen((o) => !o)}
         className={cn(
-          "inline-flex h-7 max-w-[340px] items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "inline-flex h-7 min-w-0 max-w-[340px] items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           pill.tone === "running" &&
             "border-primary/40 bg-primary/10 text-primary hover:bg-primary/15",
           pill.tone === "active" &&

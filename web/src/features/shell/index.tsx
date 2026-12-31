@@ -581,7 +581,7 @@ export function AppShell() {
             )}
           />
         ) : (
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2 whitespace-nowrap">
             <span className="flex items-center gap-1.5">
               <span
                 className={cn(
@@ -595,7 +595,7 @@ export function AppShell() {
               />
               <span>Live: {sseState}</span>
             </span>
-            <span className="flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
+            <span className="flex items-center gap-1 text-xs tabular-nums text-muted-foreground">
               <a
                 href="https://github.com/samosa-ai-com/OpenResearchStudio"
                 target="_blank"
@@ -685,7 +685,8 @@ export function AppShell() {
                     ? "degraded"
                     : "failed"
               }
-              className="gap-1.5 whitespace-nowrap"
+              className="relative shrink-0 gap-1.5 whitespace-nowrap"
+              title={gatewayHealth.label}
             >
               <span
                 className={cn(
@@ -698,13 +699,14 @@ export function AppShell() {
                       : "bg-danger-fill"
                 )}
               />
-              <span>{gatewayHealth.label}</span>
+              {/* Narrow windows have room for the dot only; the label stays available to screen readers. */}
+              <span className="sr-only lg:not-sr-only">{gatewayHealth.label}</span>
             </Badge>
 
             {authQuery.data && (
               <Badge
                 variant="outline"
-                className="hidden gap-1.5 whitespace-nowrap text-muted-foreground sm:inline-flex"
+                className="hidden gap-1.5 whitespace-nowrap text-muted-foreground lg:inline-flex"
               >
                 {authQuery.data.lan_mode_enabled ? (
                   <>
