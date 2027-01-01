@@ -1,0 +1,485 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+  </head>
+  <body>
+    <template>
+      <style>
+        #root {
+          position: absolute;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          overflow: hidden;
+          font-family: "Schibsted Grotesk", sans-serif;
+          color: #f8fafc;
+        }
+
+        .s5-bg-glow {
+          position: absolute;
+          inset: 0;
+          background:
+            radial-gradient(ellipse 52% 48% at 78% 26%, rgba(244, 63, 94, 0.16), transparent 62%),
+            radial-gradient(ellipse 50% 48% at 22% 76%, rgba(16, 185, 129, 0.16), transparent 64%);
+          pointer-events: none;
+        }
+
+        .s5-layout {
+          position: relative;
+          width: 100%;
+          height: 100%;
+          padding: 58px 84px 56px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 58px;
+        }
+
+        /* Left Column: Headline + 5 staggered protection pills */
+        .s5-left {
+          width: 790px;
+          display: flex;
+          flex-direction: column;
+          justify-content: center;
+          z-index: 6;
+        }
+
+        .s5-eyebrow {
+          display: inline-flex;
+          align-items: center;
+          gap: 12px;
+          width: fit-content;
+          padding: 9px 20px;
+          border-radius: 999px;
+          background: rgba(244, 63, 94, 0.14);
+          border: 1px solid rgba(251, 113, 133, 0.48);
+          color: #fecdd3;
+          font-family: "JetBrains Mono", monospace;
+          font-size: 20px;
+          font-weight: 600;
+          letter-spacing: 0.05em;
+          text-transform: uppercase;
+          margin-bottom: 24px;
+        }
+
+        .s5-headline {
+          margin: 0 0 38px 0;
+          font-size: 68px;
+          font-weight: 800;
+          line-height: 1.02;
+          letter-spacing: -0.038em;
+          color: #f8fafc;
+        }
+
+        .s5-headline span {
+          background: linear-gradient(95deg, #fb7185 0%, #f43f5e 38%, #34d399 100%);
+          -webkit-background-clip: text;
+          background-clip: text;
+          color: transparent;
+        }
+
+        .s5-pills {
+          display: flex;
+          flex-direction: column;
+          gap: 16px;
+        }
+
+        .s5-pill {
+          display: flex;
+          align-items: center;
+          gap: 18px;
+          padding: 18px 24px;
+          border-radius: 16px;
+          background: rgba(11, 16, 29, 0.88);
+          border: 1px solid rgba(255, 255, 255, 0.12);
+          box-shadow: 0 18px 40px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        }
+
+        .s5-pill-rose {
+          border-color: rgba(251, 113, 133, 0.48);
+          background: rgba(34, 10, 20, 0.72);
+        }
+
+        .s5-pill-emerald {
+          border-color: rgba(52, 211, 153, 0.42);
+        }
+
+        .s5-icon-box {
+          width: 44px;
+          height: 44px;
+          border-radius: 12px;
+          display: grid;
+          place-items: center;
+          flex-shrink: 0;
+        }
+
+        .s5-ib-emerald {
+          background: rgba(16, 185, 129, 0.16);
+          border: 1px solid rgba(52, 211, 153, 0.42);
+          color: #6ee7b7;
+        }
+
+        .s5-ib-rose {
+          background: rgba(244, 63, 94, 0.18);
+          border: 1px solid rgba(251, 113, 133, 0.5);
+          color: #fda4af;
+        }
+
+        .s5-ib-sky {
+          background: rgba(56, 189, 248, 0.16);
+          border: 1px solid rgba(56, 189, 248, 0.42);
+          color: #7dd3fc;
+        }
+
+        .s5-pill-text {
+          font-size: 26px;
+          font-weight: 600;
+          letter-spacing: -0.015em;
+          color: #f1f5f9;
+          line-height: 1.2;
+        }
+
+        .s5-pill-text code {
+          font-family: "JetBrains Mono", monospace;
+          font-size: 22px;
+          padding: 2px 8px;
+          border-radius: 6px;
+          background: rgba(244, 63, 94, 0.2);
+          color: #fda4af;
+          font-weight: 600;
+        }
+
+        .s5-pill-soon {
+          font-size: 22px;
+          font-weight: 600;
+          color: #e2e8f0;
+        }
+
+        /* Right Column: Stacked luminous real UI windows */
+        .s5-right {
+          width: 904px;
+          display: flex;
+          flex-direction: column;
+          gap: 26px;
+          z-index: 4;
+        }
+
+        .s5-win {
+          position: relative;
+          width: 904px;
+          border-radius: 20px;
+          background: #0b101d;
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          box-shadow: 0 36px 90px -20px rgba(0, 0, 0, 0.85);
+          overflow: hidden;
+        }
+
+        .s5-win-top {
+          height: 392px;
+          border-color: rgba(251, 113, 133, 0.45);
+          box-shadow: 0 36px 90px -20px rgba(0, 0, 0, 0.88), 0 0 42px rgba(244, 63, 94, 0.14);
+        }
+
+        .s5-win-bot {
+          height: 416px;
+          border-color: rgba(52, 211, 153, 0.36);
+          box-shadow: 0 36px 90px -20px rgba(0, 0, 0, 0.88), 0 0 36px rgba(16, 185, 129, 0.12);
+        }
+
+        .s5-winbar {
+          height: 40px;
+          background: linear-gradient(180deg, rgba(22, 30, 48, 0.98), rgba(14, 20, 34, 0.98));
+          border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          padding: 0 18px;
+        }
+
+        .s5-dots {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+
+        .s5-dot { width: 11px; height: 11px; border-radius: 50%; }
+        .s5-r { background: #fb7185; }
+        .s5-y { background: #fbbf24; }
+        .s5-g { background: #34d399; }
+
+        .s5-win-tag {
+          font-family: "JetBrains Mono", monospace;
+          font-size: 16px;
+          font-weight: 500;
+          color: #94a3b8;
+        }
+
+        .s5-badge-phi {
+          padding: 4px 12px;
+          border-radius: 999px;
+          background: rgba(244, 63, 94, 0.2);
+          border: 1px solid rgba(251, 113, 133, 0.65);
+          color: #fda4af;
+          font-family: "JetBrains Mono", monospace;
+          font-size: 15px;
+          font-weight: 600;
+        }
+
+        .s5-badge-ok {
+          padding: 4px 12px;
+          border-radius: 999px;
+          background: rgba(16, 185, 129, 0.18);
+          border: 1px solid rgba(52, 211, 153, 0.55);
+          color: #6ee7b7;
+          font-family: "JetBrains Mono", monospace;
+          font-size: 15px;
+          font-weight: 600;
+        }
+
+        .s5-vp-top {
+          position: relative;
+          width: 904px;
+          height: 352px;
+          overflow: hidden;
+          background: #111318;
+        }
+
+        /* Crop upper half of 07_privacy_hipaa_dark.png (1920x1080) cleanly onto restricted-phi row! */
+        .s5-img-top {
+          position: absolute;
+          left: -102px;
+          top: -66px;
+          width: 1016px;
+          height: 572px;
+          transform-origin: 64% 33%;
+        }
+
+        .s5-img-top img {
+          width: 100%;
+          height: 100%;
+          display: block;
+        }
+
+        .s5-vp-bot {
+          position: relative;
+          width: 904px;
+          height: 376px;
+          overflow: hidden;
+          background: #111318;
+        }
+
+        /* Frame Settings Privacy & Telemetry cleanly showing full "Settings" title + sidebar */
+        .s5-img-bot {
+          position: absolute;
+          left: -116px;
+          top: -18px;
+          width: 1030px;
+          height: 580px;
+          transform-origin: 48% 36%;
+        }
+
+        .s5-img-bot img {
+          width: 100%;
+          height: 100%;
+          display: block;
+        }
+      </style>
+
+      <div id="root" data-composition-id="s5-hipaa" data-width="1920" data-height="1080">
+        <div class="s5-bg-glow"></div>
+
+        <div class="s5-layout" id="s5-layout">
+          <div class="s5-left">
+            <div class="s5-eyebrow" id="s5-eyebrow">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              </svg>
+              <span>HIPAA &amp; Sovereign Research</span>
+            </div>
+
+            <h2 class="s5-headline" id="s5-headline">
+              Built for <span>Sensitive &amp; HIPAA</span> Research.
+            </h2>
+
+            <div class="s5-pills">
+              <div class="s5-pill s5-pill-emerald" id="s5-p1">
+                <div class="s5-icon-box s5-ib-emerald">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+                    <polyline points="9 22 9 12 15 12 15 22" />
+                  </svg>
+                </div>
+                <div class="s5-pill-text">100% Local-First Workspace</div>
+              </div>
+
+              <div class="s5-pill s5-pill-rose" id="s5-p2">
+                <div class="s5-icon-box s5-ib-rose">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                    <line x1="9" y1="9" x2="15" y2="15" />
+                    <line x1="15" y1="9" x2="9" y2="15" />
+                  </svg>
+                </div>
+                <div class="s5-pill-text">Hard <code>restricted-phi</code> Cloud Egress Firewall</div>
+              </div>
+
+              <div class="s5-pill" id="s5-p3">
+                <div class="s5-icon-box s5-ib-emerald">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                  </svg>
+                </div>
+                <div class="s5-pill-text">Raw Data Write-Lock (AI Cannot Fabricate)</div>
+              </div>
+
+              <div class="s5-pill" id="s5-p4">
+                <div class="s5-icon-box s5-ib-sky">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="7.5" cy="15.5" r="5.5" />
+                    <path d="m21 2-9.6 9.6" />
+                    <path d="m15.5 7.5 3 3L22 7l-3-3" />
+                  </svg>
+                </div>
+                <div class="s5-pill-text">Write-Only OS Keyring Vault</div>
+              </div>
+
+              <div class="s5-pill" id="s5-p5">
+                <div class="s5-icon-box s5-ib-sky">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="2" y="2" width="20" height="8" rx="2" ry="2" />
+                    <rect x="2" y="14" width="20" height="8" rx="2" ry="2" />
+                    <line x1="6" y1="6" x2="6.01" y2="6" />
+                    <line x1="6" y1="18" x2="6.01" y2="18" />
+                  </svg>
+                </div>
+                <div class="s5-pill-text s5-pill-soon">Local Ollama / vLLM · ZDR &amp; HIPAA Endpoints Coming Soon</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="s5-right">
+            <div class="s5-win s5-win-top" id="s5-win-top">
+              <div class="s5-winbar">
+                <div class="s5-dots">
+                  <span class="s5-dot s5-r"></span>
+                  <span class="s5-dot s5-y"></span>
+                  <span class="s5-dot s5-g"></span>
+                  <span class="s5-win-tag" style="margin-left: 10px" data-layout-ignore>Data Organizer · Privacy Tiers</span>
+                </div>
+                <span class="s5-badge-phi" data-layout-ignore>restricted-phi</span>
+              </div>
+              <div class="s5-vp-top">
+                <div class="s5-img-top" id="s5-img-top">
+                  <img src="assets/screens/07_privacy_hipaa_dark.png" alt="HIPAA restricted-phi Privacy Classification" />
+                </div>
+              </div>
+            </div>
+
+            <div class="s5-win s5-win-bot" id="s5-win-bot">
+              <div class="s5-winbar">
+                <div class="s5-dots">
+                  <span class="s5-dot s5-r"></span>
+                  <span class="s5-dot s5-y"></span>
+                  <span class="s5-dot s5-g"></span>
+                  <span class="s5-win-tag" style="margin-left: 10px" data-layout-ignore>Settings · Privacy &amp; Telemetry</span>
+                </div>
+                <span class="s5-badge-ok" data-layout-ignore>Zero Outbound Requests</span>
+              </div>
+              <div class="s5-vp-bot">
+                <div class="s5-img-bot" id="s5-img-bot">
+                  <img src="assets/screens/08_settings_privacy_dark.png" alt="Settings Privacy and Telemetry Off" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <script>
+        const tl = gsap.timeline({ paused: true });
+
+        tl.fromTo(
+          "#s5-eyebrow",
+          { y: -20, opacity: 0 },
+          { y: 0, opacity: 1, duration: 0.42, ease: "power3.out" },
+          0.08
+        );
+        tl.fromTo(
+          "#s5-headline",
+          { y: 32, opacity: 0 },
+          { y: 0, opacity: 1, duration: 0.56, ease: "power4.out" },
+          0.16
+        );
+
+        // Two stacked real UI windows glide in sharply from right
+        tl.fromTo(
+          "#s5-win-top",
+          { x: 110, opacity: 0, scale: 0.96 },
+          { x: 0, opacity: 1, scale: 1, duration: 0.62, ease: "power4.out" },
+          0.22
+        );
+        tl.fromTo(
+          "#s5-win-bot",
+          { x: 130, opacity: 0, scale: 0.96 },
+          { x: 0, opacity: 1, scale: 1, duration: 0.64, ease: "power4.out" },
+          0.62
+        );
+
+        // Gentle zoom drifts focusing on restricted-phi badge & telemetry-off confirmation
+        tl.fromTo(
+          "#s5-img-top",
+          { scale: 1.0, x: 0 },
+          { scale: 1.12, x: -18, duration: 6.4, ease: "sine.inOut" },
+          0.8
+        );
+        tl.fromTo(
+          "#s5-img-bot",
+          { scale: 1.0, x: 0 },
+          { scale: 1.07, x: -10, duration: 6.0, ease: "sine.inOut" },
+          1.2
+        );
+
+        // 5 staggered glass protection pills sweep cleanly into the left column
+        const pills = ["#s5-p1", "#s5-p2", "#s5-p3", "#s5-p4", "#s5-p5"];
+        tl.fromTo(
+          pills,
+          { x: -46, opacity: 0 },
+          { x: 0, opacity: 1, duration: 0.44, stagger: 0.36, ease: "power3.out" },
+          0.85
+        );
+
+        // Subtle pulse emphasis on restricted-phi pill
+        tl.to(
+          "#s5-p2",
+          {
+            borderColor: "rgba(251, 113, 133, 0.88)",
+            boxShadow: "0 18px 46px rgba(244, 63, 94, 0.25)",
+            duration: 0.35,
+            ease: "power2.out",
+          },
+          2.1
+        ).to(
+          "#s5-p2",
+          {
+            borderColor: "rgba(251, 113, 133, 0.48)",
+            boxShadow: "0 18px 40px rgba(0, 0, 0, 0.42)",
+            duration: 0.55,
+            ease: "power2.inOut",
+          },
+          2.8
+        );
+
+        // Clean exit wipe toward Scene 6 proof numbers
+        tl.to(
+          "#s5-layout",
+          { y: -32, opacity: 0, scale: 0.97, duration: 0.38, ease: "power2.in" },
+          7.62
+        );
+
+        window.__timelines["s5-hipaa"] = tl;
+      </script>
+    </template>
+  </body>
+</html>

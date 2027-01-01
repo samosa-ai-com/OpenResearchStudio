@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+  </head>
+  <body>
+    <template>
+      <style>
+        #root {
+          position: relative;
+          width: 100%;
+          height: 100%;
+          overflow: hidden;
+          font-family: "Schibsted Grotesk", sans-serif;
+          color: #f8fafc;
+        }
+
+        .s01-stage {
+          position: absolute;
+          inset: 0;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          padding: 0 120px;
+        }
+
+        .s01-logo-shell {
+          position: relative;
+          width: 132px;
+          height: 132px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          margin-bottom: 34px;
+        }
+
+        .s01-logo-halo {
+          position: absolute;
+          width: 220px;
+          height: 220px;
+          border-radius: 50%;
+          background: radial-gradient(circle, rgba(56, 189, 248, 0.34) 0%, rgba(99, 102, 241, 0.14) 44%, transparent 72%);
+          pointer-events: none;
+        }
+
+        .s01-logo-img {
+          position: relative;
+          width: 124px;
+          height: 124px;
+          border-radius: 28px;
+          display: block;
+          box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(148, 163, 184, 0.24);
+        }
+
+        .s01-brand-kicker {
+          font-family: "JetBrains Mono", monospace;
+          font-size: 21px;
+          font-weight: 600;
+          letter-spacing: 0.2em;
+          text-transform: uppercase;
+          color: #67e8f9;
+          margin-bottom: 18px;
+        }
+
+        .s01-title {
+          margin: 0;
+          font-size: 98px;
+          font-weight: 800;
+          letter-spacing: -0.04em;
+          line-height: 1.02;
+          color: #f8fafc;
+        }
+
+        .s01-subtitle {
+          margin: 20px 0 0 0;
+          font-size: 36px;
+          font-weight: 500;
+          letter-spacing: -0.02em;
+          background: linear-gradient(90deg, #e2e8f0 0%, #67e8f9 55%, #a5b4fc 100%);
+          -webkit-background-clip: text;
+          background-clip: text;
+          color: transparent;
+        }
+
+        /* Animated 5-step progress track */
+        .s01-track-wrap {
+          margin-top: 66px;
+          width: 1320px;
+          position: relative;
+          padding: 26px 36px;
+          border-radius: 22px;
+          background: rgba(12, 19, 34, 0.72);
+          border: 1px solid rgba(148, 163, 184, 0.18);
+          box-shadow: 0 28px 72px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+        }
+
+        .s01-track-line-bg {
+          position: absolute;
+          left: 112px;
+          right: 112px;
+          top: 48px;
+          height: 3px;
+          background: rgba(148, 163, 184, 0.22);
+          border-radius: 3px;
+        }
+
+        .s01-track-line-fill {
+          width: 100%;
+          height: 100%;
+          display: block;
+          border-radius: 3px;
+          transform-origin: left center;
+          background: linear-gradient(90deg, #6366f1 0%, #38bdf8 55%, #34d399 100%);
+          box-shadow: 0 0 18px rgba(56, 189, 248, 0.55);
+        }
+
+        .s01-track-nodes {
+          position: relative;
+          display: grid;
+          grid-template-columns: repeat(5, 1fr);
+          gap: 12px;
+          z-index: 2;
+        }
+
+        .s01-node {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 14px;
+        }
+
+        .s01-node-badge {
+          width: 46px;
+          height: 46px;
+          border-radius: 50%;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-family: "JetBrains Mono", monospace;
+          font-size: 20px;
+          font-weight: 600;
+          color: #e2e8f0;
+          background: #131c2e;
+          border: 2px solid rgba(56, 189, 248, 0.48);
+          box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+        }
+
+        .s01-node-badge.is-final {
+          border-color: rgba(52, 211, 153, 0.72);
+          color: #a7f3d0;
+        }
+
+        .s01-node-label {
+          font-size: 22px;
+          font-weight: 600;
+          color: #cbd5e1;
+          letter-spacing: -0.01em;
+          white-space: nowrap;
+        }
+      </style>
+
+      <div id="root" data-composition-id="s01-intro" data-width="1920" data-height="1080">
+        <div id="s01-wrap" class="s01-stage" data-layout-allow-overflow>
+          <div id="s01-logo-shell" class="s01-logo-shell">
+            <div id="s01-logo-halo" class="s01-logo-halo"></div>
+            <img id="s01-logo" class="s01-logo-img" src="assets/brand/logo.svg" alt="OpenResearchStudio" />
+          </div>
+
+          <div id="s01-kicker" class="s01-brand-kicker">OpenResearchStudio</div>
+          <h1 id="s01-title" class="s01-title">Setup Guide</h1>
+          <div id="s01-subtitle" class="s01-subtitle">Zero to connected in 60 seconds.</div>
+
+          <div id="s01-track" class="s01-track-wrap">
+            <div class="s01-track-line-bg">
+              <div id="s01-line-fill" class="s01-track-line-fill"></div>
+            </div>
+            <div class="s01-track-nodes">
+              <div id="s01-n1" class="s01-node">
+                <div class="s01-node-badge">01</div>
+                <div class="s01-node-label">Install</div>
+              </div>
+              <div id="s01-n2" class="s01-node">
+                <div class="s01-node-badge">02</div>
+                <div class="s01-node-label">Fields</div>
+              </div>
+              <div id="s01-n3" class="s01-node">
+                <div class="s01-node-badge">03</div>
+                <div class="s01-node-label">Connect Agent</div>
+              </div>
+              <div id="s01-n4" class="s01-node">
+                <div class="s01-node-badge">04</div>
+                <div class="s01-node-label">Readiness</div>
+              </div>
+              <div id="s01-n5" class="s01-node">
+                <div class="s01-node-badge is-final">05</div>
+                <div class="s01-node-label">First Prompt</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <script>
+        const tl = gsap.timeline({ paused: true });
+
+        tl.fromTo(
+          "#s01-logo-halo",
+          { scale: 0.72, opacity: 0.55 },
+          { scale: 1.15, opacity: 1, duration: 0.85, ease: "power3.out" },
+          0
+        );
+        tl.fromTo(
+          "#s01-logo",
+          { scale: 0.86, y: 12, opacity: 1 },
+          { scale: 1, y: 0, opacity: 1, duration: 0.62, ease: "back.out(1.4)" },
+          0
+        );
+        tl.fromTo(
+          "#s01-kicker",
+          { y: 10, opacity: 0.85 },
+          { y: 0, opacity: 1, duration: 0.45, ease: "power3.out" },
+          0
+        );
+        tl.fromTo(
+          "#s01-title",
+          { y: 18, opacity: 0.92, scale: 0.985 },
+          { y: 0, opacity: 1, scale: 1, duration: 0.6, ease: "power3.out" },
+          0
+        );
+        tl.fromTo(
+          "#s01-subtitle",
+          { y: 20, opacity: 0 },
+          { y: 0, opacity: 1, duration: 0.62, ease: "power3.out" },
+          0.45
+        );
+        tl.fromTo(
+          "#s01-track",
+          { y: 28, opacity: 0, scale: 0.96 },
+          { y: 0, opacity: 1, scale: 1, duration: 0.55, ease: "power3.out" },
+          0.78
+        );
+        tl.fromTo(
+          "#s01-line-fill",
+          { scaleX: 0 },
+          { scaleX: 1, duration: 1.35, ease: "power2.inOut" },
+          1.05
+        );
+        ["#s01-n1", "#s01-n2", "#s01-n3", "#s01-n4", "#s01-n5"].forEach((sel, i) => {
+          tl.fromTo(
+            sel,
+            { y: 16, opacity: 0, scale: 0.9 },
+            { y: 0, opacity: 1, scale: 1, duration: 0.4, ease: "back.out(1.5)" },
+            1.02 + i * 0.25
+          );
+        });
+        tl.to(
+          "#s01-logo-halo",
+          { scale: 1.28, opacity: 0.72, duration: 1.4, ease: "sine.inOut" },
+          2.2
+        );
+
+        // Clean exit
+        tl.to(
+          "#s01-wrap",
+          { y: -26, opacity: 0, scale: 0.985, duration: 0.45, ease: "power2.in" },
+          4.5
+        );
+
+        window.__timelines["s01-intro"] = tl;
+      </script>
+    </template>
+  </body>
+</html>

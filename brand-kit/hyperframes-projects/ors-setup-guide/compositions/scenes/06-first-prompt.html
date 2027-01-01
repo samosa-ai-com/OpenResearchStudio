@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+  </head>
+  <body>
+    <template>
+      <style>
+        #root {
+          position: relative;
+          width: 100%;
+          height: 100%;
+          overflow: hidden;
+          font-family: "Schibsted Grotesk", sans-serif;
+          color: #f8fafc;
+        }
+
+        .s06-stage {
+          position: absolute;
+          inset: 0;
+        }
+
+        /* Framed real Studio Projects window in background */
+        .s06-bg-window {
+          position: absolute;
+          left: 160px;
+          top: 146px;
+          width: 1600px;
+          height: 856px;
+        }
+
+        .s06-bg-viewport {
+          position: relative;
+          width: 1600px;
+          height: 810px;
+          overflow: hidden;
+          background: #17181a;
+        }
+
+        .s06-bg-img {
+          width: 1600px;
+          height: 900px;
+          display: block;
+          object-fit: cover;
+          object-position: top center;
+        }
+
+        .s06-scrim {
+          position: absolute;
+          inset: 0;
+          background: radial-gradient(ellipse 85% 85% at 50% 48%, rgba(8, 13, 24, 0.56) 0%, rgba(8, 13, 24, 0.84) 100%);
+        }
+
+        .s06-scrim-deep {
+          position: absolute;
+          inset: 0;
+          background: radial-gradient(ellipse 88% 88% at 50% 48%, rgba(8, 13, 24, 0.72) 0%, rgba(6, 10, 18, 0.96) 100%);
+          opacity: 0;
+        }
+
+        /* Beat A: Floating Paste Into Your Coding Agent card */
+        .s06-card-wrap {
+          position: absolute;
+          inset: 0;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          padding-top: 64px;
+          z-index: 50;
+        }
+
+        .s06-card {
+          position: relative;
+          width: 1180px;
+          border-radius: 26px;
+          background: linear-gradient(180deg, rgba(16, 24, 42, 0.97) 0%, rgba(10, 16, 29, 0.98) 100%);
+          border: 1px solid rgba(56, 189, 248, 0.45);
+          box-shadow:
+            0 48px 120px rgba(0, 0, 0, 0.82),
+            0 0 80px rgba(56, 189, 248, 0.16),
+            inset 0 1px 0 rgba(255, 255, 255, 0.22);
+          padding: 42px 48px 46px 48px;
+        }
+
+        .s06-card-eyebrow {
+          font-family: "JetBrains Mono", monospace;
+          font-size: 20px;
+          font-weight: 600;
+          letter-spacing: 0.14em;
+          text-transform: uppercase;
+          color: #67e8f9;
+          margin-bottom: 10px;
+        }
+
+        .s06-card-title {
+          margin: 0 0 26px 0;
+          font-size: 40px;
+          font-weight: 800;
+          letter-spacing: -0.025em;
+          color: #f8fafc;
+        }
+
+        .s06-prompt-box {
+          padding: 32px 34px;
+          border-radius: 18px;
+          background: #070d18;
+          border: 1px solid rgba(148, 163, 184, 0.24);
+          font-family: "JetBrains Mono", monospace;
+          font-size: 25px;
+          line-height: 1.56;
+          color: #e2e8f0;
+          margin-bottom: 32px;
+        }
+
+        .s06-hl {
+          color: #67e8f9;
+          font-weight: 600;
+        }
+
+        .s06-hl-green {
+          color: #6ee7b7;
+          font-weight: 600;
+        }
+
+        .s06-card-footer {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 24px;
+        }
+
+        .s06-card-note {
+          font-size: 22px;
+          color: #94a3b8;
+          font-weight: 500;
+        }
+
+        .s06-action-btn {
+          position: relative;
+          width: 356px;
+          height: 62px;
+          border-radius: 14px;
+          overflow: hidden;
+          flex-shrink: 0;
+        }
+
+        .s06-btn-state {
+          position: absolute;
+          inset: 0;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 10px;
+          border-radius: 14px;
+          font-size: 22px;
+          font-weight: 700;
+          white-space: nowrap;
+        }
+
+        #s06-btn-idle {
+          background: linear-gradient(135deg, #38bdf8 0%, #6366f1 100%);
+          color: #06101e;
+          box-shadow: 0 12px 32px rgba(56, 189, 248, 0.34);
+        }
+
+        #s06-btn-done {
+          background: linear-gradient(135deg, #34d399 0%, #10b981 100%);
+          color: #042419;
+          box-shadow: 0 14px 36px rgba(52, 211, 153, 0.44);
+          opacity: 0;
+        }
+
+        /* Beat B: Clean Closing Lockup */
+        .s06-lockup {
+          position: absolute;
+          inset: 0;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          padding: 0 140px;
+          text-align: center;
+          z-index: 70;
+          opacity: 0;
+        }
+
+        .s06-logo-shell {
+          position: relative;
+          width: 124px;
+          height: 124px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          margin-bottom: 30px;
+        }
+
+        .s06-logo-halo {
+          position: absolute;
+          width: 240px;
+          height: 240px;
+          border-radius: 50%;
+          background: radial-gradient(circle, rgba(52, 211, 153, 0.28) 0%, rgba(56, 189, 248, 0.16) 44%, transparent 72%);
+          pointer-events: none;
+        }
+
+        .s06-logo-img {
+          position: relative;
+          width: 112px;
+          height: 112px;
+          border-radius: 26px;
+          display: block;
+          box-shadow: 0 24px 60px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(148, 163, 184, 0.24);
+        }
+
+        .s06-done-title {
+          margin: 0;
+          font-size: 76px;
+          font-weight: 800;
+          letter-spacing: -0.038em;
+          line-height: 1.04;
+          color: #f8fafc;
+        }
+
+        .s06-done-sub {
+          margin: 22px 0 0 0;
+          font-size: 32px;
+          font-weight: 500;
+          color: #cbd5e1;
+          letter-spacing: -0.015em;
+          max-width: 1100px;
+        }
+
+        .s06-url-pill {
+          margin-top: 40px;
+          display: inline-flex;
+          align-items: center;
+          gap: 14px;
+          padding: 16px 34px;
+          border-radius: 999px;
+          background: rgba(11, 22, 38, 0.94);
+          border: 1px solid rgba(56, 189, 248, 0.55);
+          font-family: "JetBrains Mono", monospace;
+          font-size: 28px;
+          font-weight: 600;
+          color: #7dd3fc;
+          box-shadow: 0 20px 52px rgba(0, 0, 0, 0.55), 0 0 36px rgba(56, 189, 248, 0.22);
+        }
+
+        .s06-url-dot {
+          width: 12px;
+          height: 12px;
+          border-radius: 50%;
+          background: #34d399;
+          box-shadow: 0 0 14px rgba(52, 211, 153, 0.95);
+          display: inline-block;
+        }
+      </style>
+
+      <div id="root" data-composition-id="s06-first-prompt" data-width="1920" data-height="1080">
+        <div id="s06-wrap" class="s06-stage" data-layout-allow-overflow>
+          <!-- Shared Top Step Rail -->
+          <div class="ors-rail" id="s06-rail">
+            <div class="ors-rail-inner">
+              <div class="ors-rail-step is-done"><span class="ors-rail-num">✓</span>Install</div>
+              <div class="ors-rail-sep is-done"></div>
+              <div class="ors-rail-step is-done"><span class="ors-rail-num">✓</span>Fields</div>
+              <div class="ors-rail-sep is-done"></div>
+              <div class="ors-rail-step is-done"><span class="ors-rail-num">✓</span>Connect Agent</div>
+              <div class="ors-rail-sep is-done"></div>
+              <div class="ors-rail-step is-done"><span class="ors-rail-num">✓</span>Ready</div>
+              <div class="ors-rail-sep is-done"></div>
+              <div id="s06-rail-final" class="ors-rail-step is-active"><span class="ors-rail-num">05</span>First Prompt</div>
+            </div>
+          </div>
+
+          <!-- Background real Studio Projects window -->
+          <div id="s06-bg-window" class="ors-window s06-bg-window" data-layout-allow-occlusion>
+            <div class="ors-window-specular"></div>
+            <div class="ors-window-bar" data-layout-allow-occlusion>
+              <div class="ors-window-dots">
+                <div class="ors-window-dot red"></div>
+                <div class="ors-window-dot yel"></div>
+                <div class="ors-window-dot grn"></div>
+              </div>
+              <div class="ors-window-url" data-layout-allow-occlusion>http://127.0.0.1:8790</div>
+              <div class="ors-window-status" data-layout-allow-occlusion><span class="ors-live-dot"></span>Ready</div>
+            </div>
+            <div class="s06-bg-viewport">
+              <img class="s06-bg-img" src="assets/screens/01_projects_dark.png" alt="OpenResearchStudio Projects" />
+              <div class="s06-scrim"></div>
+            </div>
+          </div>
+
+          <div id="s06-scrim-deep" class="s06-scrim-deep"></div>
+
+          <!-- Beat A: Floating starter prompt card -->
+          <div id="s06-card-wrap" class="s06-card-wrap">
+            <div id="s06-card" class="s06-card">
+              <div class="ors-window-specular"></div>
+              <div class="s06-card-eyebrow">Step 05 · Start researching</div>
+              <h2 class="s06-card-title">Paste Into Your Coding Agent</h2>
+              <div class="s06-prompt-box">
+                “Create a new research project in OpenResearchStudio for
+                <span class="s06-hl" style="white-space: nowrap;">[my topic]</span>. Ask me the initial configuration
+                questions, then run <span class="s06-hl-green" style="white-space: nowrap;">Phase 0</span>.”
+              </div>
+              <div class="s06-card-footer">
+                <div class="s06-card-note">Your agent runs literature, code &amp; drafts via MCP.</div>
+                <div id="s06-action-btn" class="s06-action-btn">
+                  <div id="s06-btn-idle" class="s06-btn-state">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="9" y="9" width="13" height="13" rx="2"></rect>
+                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                    </svg>
+                    <span>Copy &amp; Paste Into Agent</span>
+                  </div>
+                  <div id="s06-btn-done" class="s06-btn-state">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="20 6 9 17 4 12"></polyline>
+                    </svg>
+                    <span>Copied — Ready!</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Cursor clicking Copy & Paste Into Agent button (lower-right edge so label stays crisp) -->
+          <div id="s06-ring" class="ors-click-ring emerald" style="left: 1368px; top: 738px; opacity: 0;"></div>
+          <div id="s06-cursor" class="ors-cursor-wrap" style="left: 1362px; top: 732px; opacity: 0;">
+            <svg class="ors-cursor-svg" viewBox="0 0 36 36" fill="none">
+              <path d="M7 4L28 19.5L18.4 20.6L23.2 30.8L18.5 33L13.7 22.8L7 29.2V4Z" fill="#FFFFFF" stroke="#0F172A" stroke-width="2.2" stroke-linejoin="round" />
+            </svg>
+          </div>
+
+          <!-- Beat B: Clean closing lockup -->
+          <div id="s06-lockup" class="s06-lockup">
+            <div class="s06-logo-shell">
+              <div id="s06-logo-halo" class="s06-logo-halo"></div>
+              <img id="s06-logo" class="s06-logo-img" src="assets/brand/logo.svg" alt="OpenResearchStudio" />
+            </div>
+            <h2 id="s06-done-title" class="s06-done-title">You're all set.</h2>
+            <p id="s06-done-sub" class="s06-done-sub">Talk to your agent — steer &amp; sign gates in Studio.</p>
+            <div id="s06-url-pill" class="s06-url-pill">
+              <span class="s06-url-dot"></span>
+              <span>http://127.0.0.1:8790</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <script>
+        const tl = gsap.timeline({ paused: true });
+
+        tl.fromTo(
+          "#s06-bg-window",
+          { y: 36, scale: 0.97, opacity: 0 },
+          { y: 0, scale: 1, opacity: 1, duration: 0.65, ease: "power3.out" },
+          0.08
+        );
+        tl.fromTo(
+          "#s06-card",
+          { y: 42, scale: 0.94, opacity: 0 },
+          { y: 0, scale: 1, opacity: 1, duration: 0.65, ease: "power3.out" },
+          0.26
+        );
+
+        // Cursor glides in & clicks button at local 2.45s (global 37.95s)
+        tl.fromTo(
+          "#s06-cursor",
+          { x: 180, y: 200, opacity: 0, scale: 1 },
+          { x: 0, y: 0, opacity: 1, scale: 1, duration: 0.95, ease: "power3.inOut" },
+          1.42
+        );
+        tl.to("#s06-cursor", { scale: 0.85, duration: 0.09, ease: "power2.in" }, 2.42);
+        tl.to("#s06-action-btn", { scale: 0.95, duration: 0.09, ease: "power2.in" }, 2.42);
+        tl.to("#s06-cursor", { scale: 1, duration: 0.14, ease: "back.out(2)" }, 2.51);
+        tl.to("#s06-action-btn", { scale: 1, duration: 0.18, ease: "back.out(2)" }, 2.51);
+        tl.fromTo(
+          "#s06-ring",
+          { scale: 0.25, opacity: 0.95 },
+          { scale: 1.95, opacity: 0, duration: 0.55, ease: "power2.out" },
+          2.45
+        );
+        tl.to("#s06-btn-idle", { opacity: 0, duration: 0.16, ease: "power2.out" }, 2.45);
+        tl.fromTo(
+          "#s06-btn-done",
+          { opacity: 0, scale: 0.92 },
+          { opacity: 1, scale: 1, duration: 0.24, ease: "back.out(1.6)" },
+          2.48
+        );
+        tl.to("#s06-cursor", { x: 60, y: 50, opacity: 0, duration: 0.4, ease: "power2.in" }, 3.15);
+
+        // Beat B: Smoothly transition into clean closing lockup
+        tl.to("#s06-card-wrap", { y: -34, scale: 0.95, opacity: 0, duration: 0.52, ease: "power2.inOut" }, 3.4);
+        tl.to("#s06-bg-window", { opacity: 0.28, duration: 0.6, ease: "power2.out" }, 3.45);
+        tl.to("#s06-scrim-deep", { opacity: 1, duration: 0.6, ease: "power2.out" }, 3.45);
+        tl.to("#s06-rail", { opacity: 0, y: -16, duration: 0.45, ease: "power2.in" }, 3.5);
+
+        tl.fromTo(
+          "#s06-lockup",
+          { opacity: 0, scale: 0.94, y: 24 },
+          { opacity: 1, scale: 1, y: 0, duration: 0.72, ease: "power3.out" },
+          3.75
+        );
+        tl.fromTo(
+          "#s06-logo-halo",
+          { scale: 0.65, opacity: 0 },
+          { scale: 1.2, opacity: 1, duration: 1.1, ease: "power3.out" },
+          3.8
+        );
+        tl.fromTo(
+          "#s06-url-pill",
+          { y: 18, opacity: 0 },
+          { y: 0, opacity: 1, duration: 0.55, ease: "power3.out" },
+          4.15
+        );
+        tl.to("#s06-logo-halo", { scale: 1.32, opacity: 0.78, duration: 1.5, ease: "sine.inOut" }, 4.94);
+
+        window.__timelines["s06-first-prompt"] = tl;
+      </script>
+    </template>
+  </body>
+</html>

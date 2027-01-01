@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+  </head>
+  <body>
+    <template>
+      <style>
+        #root {
+          position: relative;
+          width: 100%;
+          height: 100%;
+          overflow: hidden;
+          font-family: "Schibsted Grotesk", sans-serif;
+          color: #f8fafc;
+        }
+
+        .s04-stage {
+          position: absolute;
+          inset: 0;
+        }
+
+        .s04-header {
+          position: absolute;
+          top: 116px;
+          left: 180px;
+          right: 180px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 32px;
+        }
+
+        .s04-eyebrow {
+          font-family: "JetBrains Mono", monospace;
+          font-size: 20px;
+          font-weight: 600;
+          letter-spacing: 0.14em;
+          text-transform: uppercase;
+          color: #67e8f9;
+          margin-bottom: 6px;
+        }
+
+        .s04-title {
+          margin: 0;
+          font-size: 48px;
+          font-weight: 800;
+          letter-spacing: -0.03em;
+          line-height: 1.06;
+        }
+
+        .s04-hero-badge {
+          display: inline-flex;
+          align-items: center;
+          gap: 10px;
+          padding: 11px 22px;
+          border-radius: 999px;
+          background: rgba(245, 158, 11, 0.14);
+          border: 1px solid rgba(251, 191, 36, 0.55);
+          color: #fde68a;
+          font-family: "JetBrains Mono", monospace;
+          font-size: 20px;
+          font-weight: 600;
+          letter-spacing: 0.06em;
+          text-transform: uppercase;
+          box-shadow: 0 12px 32px rgba(245, 158, 11, 0.18);
+          white-space: nowrap;
+        }
+
+        .s04-amber-dot {
+          width: 10px;
+          height: 10px;
+          border-radius: 50%;
+          background: #fbbf24;
+          box-shadow: 0 0 12px rgba(251, 191, 36, 0.85);
+          display: inline-block;
+        }
+
+        /* Hero Connected badge (swaps in when chime hits) */
+        .s04-connected-hero {
+          position: absolute;
+          right: 180px;
+          top: 132px;
+          z-index: 60;
+          opacity: 0;
+        }
+
+        /* Real Setup Step 2 window */
+        .s04-window {
+          position: absolute;
+          left: 180px;
+          top: 230px;
+          width: 1560px;
+          height: 746px;
+        }
+
+        .s04-viewport {
+          position: relative;
+          width: 1560px;
+          height: 700px;
+          overflow: hidden;
+          background: #222427;
+        }
+
+        .s04-cam {
+          position: absolute;
+          left: 0;
+          top: 0;
+          width: 1920px;
+          height: 1080px;
+          transform-origin: 0 0;
+        }
+
+        .s04-screen-img {
+          width: 1920px;
+          height: 1080px;
+          display: block;
+        }
+
+        .s04-screen-dim {
+          position: absolute;
+          inset: 0;
+          background: rgba(8, 13, 24, 0.34);
+          pointer-events: none;
+          opacity: 0;
+        }
+
+        /* Native 1920x1080 highlight frames */
+        .s04-hl-important {
+          position: absolute;
+          left: 552px;
+          top: 722px;
+          width: 816px;
+          height: 142px;
+          border-radius: 14px;
+          border: 2.5px solid rgba(56, 189, 248, 0.85);
+          box-shadow: 0 0 36px rgba(56, 189, 248, 0.3);
+          pointer-events: none;
+          opacity: 0;
+        }
+
+        .s04-hl-harness {
+          position: absolute;
+          left: 551px;
+          top: 907px;
+          width: 726px;
+          height: 43px;
+          border-radius: 12px;
+          border: 2.5px solid rgba(129, 140, 248, 0.9);
+          box-shadow: 0 0 30px rgba(129, 140, 248, 0.35);
+          pointer-events: none;
+          opacity: 0;
+        }
+
+        .s04-hl-claude {
+          position: absolute;
+          left: 553px;
+          top: 909px;
+          width: 113px;
+          height: 39px;
+          border-radius: 10px;
+          border: 3px solid #38bdf8;
+          box-shadow: 0 0 0 5px rgba(56, 189, 248, 0.22), 0 0 32px rgba(56, 189, 248, 0.65);
+          pointer-events: none;
+          opacity: 0;
+        }
+
+        /* Native overlay replacing "Waiting to connect..." with "Connected ✓" */
+        .s04-native-connected {
+          position: absolute;
+          left: 552px;
+          top: 668px;
+          height: 29px;
+          padding: 0 14px;
+          border-radius: 999px;
+          background: #064e3b;
+          border: 1.5px solid #34d399;
+          color: #ecfdf5;
+          display: flex;
+          align-items: center;
+          gap: 7px;
+          font-family: "Schibsted Grotesk", sans-serif;
+          font-size: 14px;
+          font-weight: 700;
+          box-shadow: 0 0 24px rgba(52, 211, 153, 0.65);
+          opacity: 0;
+          pointer-events: none;
+          white-space: nowrap;
+        }
+
+        .s04-native-cursor {
+          position: absolute;
+          left: 604px;
+          top: 924px;
+          width: 38px;
+          height: 38px;
+          pointer-events: none;
+          opacity: 0;
+        }
+
+        .s04-native-ring {
+          position: absolute;
+          left: 587px;
+          top: 907px;
+          width: 44px;
+          height: 44px;
+          border-radius: 50%;
+          border: 3px solid #38bdf8;
+          box-shadow: 0 0 24px rgba(56, 189, 248, 0.85);
+          pointer-events: none;
+          opacity: 0;
+        }
+
+        /* Compact floating terminal running ors setup-agent */
+        .s04-float-term {
+          position: absolute;
+          left: 505px;
+          bottom: 34px;
+          width: 910px;
+          z-index: 65;
+          opacity: 0;
+          border-radius: 20px;
+          box-shadow:
+            0 40px 100px rgba(0, 0, 0, 0.85),
+            0 0 48px rgba(56, 189, 248, 0.18),
+            inset 0 1px 0 rgba(255, 255, 255, 0.18);
+        }
+
+        .s04-term-body {
+          padding: 22px 32px 24px 32px;
+          background: #0a0f1c;
+          font-family: "JetBrains Mono", monospace;
+          font-size: 21px;
+          line-height: 1.52;
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+        }
+
+        .s04-tline {
+          display: flex;
+          align-items: baseline;
+          gap: 12px;
+          opacity: 0;
+        }
+
+        .s04-tp { color: #67e8f9; font-weight: 600; }
+        .s04-tc { color: #f8fafc; font-weight: 600; }
+        .s04-tm { color: #94a3b8; }
+        .s04-tok { color: #34d399; font-weight: 700; }
+        .s04-tem { color: #a7f3d0; font-weight: 600; }
+
+        /* Crisp bottom-left harness summary strip */
+        .s04-harness-note {
+          position: absolute;
+          left: 180px;
+          bottom: 44px;
+          z-index: 55;
+          opacity: 0;
+        }
+      </style>
+
+      <div id="root" data-composition-id="s04-connect" data-width="1920" data-height="1080">
+        <div id="s04-wrap" class="s04-stage" data-layout-allow-overflow>
+          <!-- Shared Top Step Rail -->
+          <div class="ors-rail" id="s04-rail">
+            <div class="ors-rail-inner">
+              <div class="ors-rail-step is-done"><span class="ors-rail-num">✓</span>Install</div>
+              <div class="ors-rail-sep is-done"></div>
+              <div class="ors-rail-step is-done"><span class="ors-rail-num">✓</span>Fields</div>
+              <div class="ors-rail-sep is-done"></div>
+              <div class="ors-rail-step is-active"><span class="ors-rail-num">03</span>Connect Agent</div>
+              <div class="ors-rail-sep"></div>
+              <div class="ors-rail-step"><span class="ors-rail-num">04</span>Ready</div>
+              <div class="ors-rail-sep"></div>
+              <div class="ors-rail-step"><span class="ors-rail-num">05</span>First Prompt</div>
+            </div>
+          </div>
+
+          <div id="s04-header" class="s04-header">
+            <div>
+              <div class="s04-eyebrow">Step 03 · One-time MCP link</div>
+              <h2 class="s04-title">Connect Your Coding Agent</h2>
+            </div>
+            <div id="s04-badge-important" class="s04-hero-badge">
+              <span class="s04-amber-dot"></span>
+              <span>Most Important Step</span>
+            </div>
+          </div>
+
+          <div id="s04-badge-connected" class="ors-pill-emerald s04-connected-hero">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+            <span>Connected ✓</span>
+          </div>
+
+          <div id="s04-window" class="ors-window s04-window">
+            <div class="ors-window-specular"></div>
+            <div class="ors-window-bar">
+              <div class="ors-window-dots">
+                <div class="ors-window-dot red"></div>
+                <div class="ors-window-dot yel"></div>
+                <div class="ors-window-dot grn"></div>
+              </div>
+              <div class="ors-window-url">http://127.0.0.1:8790/setup</div>
+              <div class="ors-window-status"><span class="ors-live-dot"></span>Step 2 of 4</div>
+            </div>
+            <div class="s04-viewport">
+              <div id="s04-cam" class="s04-cam">
+                <img class="s04-screen-img" src="assets/screens/10_setup_step2_connect_dark.png" alt="Setup Wizard Step 2 — Connect Your AI Coding Agent" />
+                <div id="s04-hl-important" class="s04-hl-important"></div>
+                <div id="s04-hl-harness" class="s04-hl-harness"></div>
+                <div id="s04-hl-claude" class="s04-hl-claude"></div>
+                <div id="s04-native-connected" class="s04-native-connected">
+                  <span>●</span>
+                  <span>Connected — Claude Code (MCP)</span>
+                </div>
+                <div id="s04-ring" class="s04-native-ring"></div>
+                <div id="s04-cursor" class="s04-native-cursor">
+                  <svg width="36" height="36" viewBox="0 0 36 36" fill="none" style="display:block;filter:drop-shadow(0 6px 12px rgba(0,0,0,0.68));">
+                    <path d="M7 4L28 19.5L18.4 20.6L23.2 30.8L18.5 33L13.7 22.8L7 29.2V4Z" fill="#FFFFFF" stroke="#0F172A" stroke-width="2.2" stroke-linejoin="round" />
+                  </svg>
+                </div>
+              </div>
+              <div id="s04-dim" class="s04-screen-dim"></div>
+            </div>
+          </div>
+
+          <!-- Compact floating terminal -->
+          <div id="s04-float-term" class="ors-window s04-float-term">
+            <div class="ors-window-specular"></div>
+            <div class="ors-window-bar">
+              <div class="ors-window-dots">
+                <div class="ors-window-dot red"></div>
+                <div class="ors-window-dot yel"></div>
+                <div class="ors-window-dot grn"></div>
+              </div>
+              <div class="ors-window-url">Terminal · Auto-configure MCP</div>
+              <div class="ors-window-status"><span class="ors-live-dot"></span>live</div>
+            </div>
+            <div class="s04-term-body">
+              <div id="s04-tl1" class="s04-tline">
+                <span class="s04-tp">$</span>
+                <span class="s04-tc">ors setup-agent claude-code --verify</span>
+              </div>
+              <div id="s04-tl2" class="s04-tline">
+                <span class="s04-tm">→ Merging into ~/.claude.json (backup saved)</span>
+              </div>
+              <div id="s04-tl3" class="s04-tline">
+                <span class="s04-tok">✓</span>
+                <span class="s04-tem">Existing MCP servers preserved</span>
+              </div>
+              <div id="s04-tl4" class="s04-tline">
+                <span class="s04-tok">✓</span>
+                <span class="s04-tem">MCP handshake verified · Ready</span>
+              </div>
+            </div>
+          </div>
+
+          <div id="s04-harness-note" class="ors-pill-cyan s04-harness-note">
+            <span>7 Supported Harnesses · Existing Configs Preserved</span>
+          </div>
+        </div>
+      </div>
+
+      <script>
+        const tl = gsap.timeline({ paused: true });
+        // Viewport W=1560, H=700 -> half = (780, 350)
+        const camWide = { x: 780 - 960 * 1.4, y: 350 - 805 * 1.4, scale: 1.4 };
+        const camZoom = { x: 780 - 870 * 1.62, y: 350 - 855 * 1.62, scale: 1.62 };
+        const camTerm = { x: 780 - 960 * 1.32, y: 350 - 880 * 1.32, scale: 1.32 };
+
+        tl.fromTo("#s04-rail", { opacity: 0.9 }, { opacity: 1, duration: 0.25 }, 0);
+        tl.fromTo("#s04-header", { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, ease: "power3.out" }, 0.08);
+        tl.fromTo(
+          "#s04-window",
+          { y: 46, scale: 0.96, opacity: 0 },
+          { y: 0, scale: 1, opacity: 1, duration: 0.65, ease: "power3.out" },
+          0.12
+        );
+
+        // Beat A: Spotlight "Most important step" callout & 7 harness buttons
+        tl.fromTo(
+          "#s04-cam",
+          { x: camWide.x, y: camWide.y + 36, scale: 1.32 },
+          { x: camWide.x, y: camWide.y, scale: camWide.scale, duration: 1.0, ease: "power3.out" },
+          0.15
+        );
+        tl.fromTo("#s04-hl-important", { opacity: 0 }, { opacity: 1, duration: 0.45, ease: "power2.out" }, 0.65);
+        tl.fromTo("#s04-hl-harness", { opacity: 0 }, { opacity: 1, duration: 0.45, ease: "power2.out" }, 1.15);
+        tl.fromTo("#s04-harness-note", { y: 16, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45, ease: "power3.out" }, 1.1);
+
+        // Beat B: Smooth zoom onto harness row & click Claude Code (local 3.15s = global 23.15s)
+        tl.to("#s04-hl-important", { opacity: 0, duration: 0.3, ease: "power2.out" }, 2.15);
+        tl.to("#s04-harness-note", { opacity: 0, y: 12, duration: 0.3, ease: "power2.in" }, 2.15);
+        tl.to("#s04-cam", { x: camZoom.x, y: camZoom.y, scale: camZoom.scale, duration: 0.95, ease: "power3.inOut" }, 2.0);
+        tl.fromTo(
+          "#s04-cursor",
+          { x: 240, y: 90, opacity: 0, scale: 1 },
+          { x: 0, y: 0, opacity: 1, scale: 1, duration: 0.8, ease: "power3.inOut" },
+          2.3
+        );
+        // Click press at local 3.15s
+        tl.to("#s04-cursor", { scale: 0.84, duration: 0.08, ease: "power2.in" }, 3.12);
+        tl.to("#s04-cursor", { scale: 1, duration: 0.14, ease: "back.out(2)" }, 3.2);
+        tl.fromTo(
+          "#s04-ring",
+          { scale: 0.25, opacity: 1 },
+          { scale: 2.0, opacity: 0, duration: 0.55, ease: "power2.out" },
+          3.15
+        );
+        tl.fromTo("#s04-hl-claude", { opacity: 0, scale: 0.95 }, { opacity: 1, scale: 1, duration: 0.28, ease: "back.out(1.6)" }, 3.15);
+        tl.to("#s04-hl-harness", { opacity: 0.28, duration: 0.35 }, 3.25);
+        tl.to("#s04-cursor", { opacity: 0, x: 40, y: 30, duration: 0.38, ease: "power2.in" }, 3.85);
+
+        // Beat C: Pull slightly back & rise floating terminal running ors setup-agent
+        tl.to("#s04-cam", { x: camTerm.x, y: camTerm.y, scale: camTerm.scale, duration: 0.8, ease: "power3.inOut" }, 4.05);
+        tl.to("#s04-dim", { opacity: 1, duration: 0.6, ease: "power2.out" }, 4.15);
+        tl.fromTo(
+          "#s04-float-term",
+          { y: 56, scale: 0.95, opacity: 0 },
+          { y: 0, scale: 1, opacity: 1, duration: 0.58, ease: "power3.out" },
+          4.25
+        );
+        tl.fromTo("#s04-tl1", { x: -14, opacity: 0 }, { x: 0, opacity: 1, duration: 0.32, ease: "power2.out" }, 4.72);
+        tl.fromTo("#s04-tl2", { x: -10, opacity: 0 }, { x: 0, opacity: 1, duration: 0.3, ease: "power2.out" }, 5.25);
+        tl.fromTo("#s04-tl3", { x: -10, opacity: 0 }, { x: 0, opacity: 1, duration: 0.34, ease: "power2.out" }, 5.82);
+        tl.fromTo("#s04-tl4", { x: -10, opacity: 0 }, { x: 0, opacity: 1, duration: 0.34, ease: "power2.out" }, 6.38);
+
+        // Beat D: Connected! (local 7.05s = global 27.05s, soft chime SFX)
+        tl.to("#s04-badge-important", { opacity: 0, scale: 0.92, duration: 0.25, ease: "power2.in" }, 6.85);
+        tl.to("#s04-dim", { opacity: 0.35, duration: 0.45, ease: "power2.out" }, 6.95);
+        tl.fromTo(
+          "#s04-native-connected",
+          { opacity: 0, scale: 0.86 },
+          { opacity: 1, scale: 1, duration: 0.42, ease: "back.out(1.8)" },
+          7.02
+        );
+        tl.fromTo(
+          "#s04-badge-connected",
+          { opacity: 0, scale: 0.84, y: 10 },
+          { opacity: 1, scale: 1, y: 0, duration: 0.46, ease: "back.out(1.8)" },
+          7.05
+        );
+
+        // Subtle pulse on Connected badge then clean exit
+        tl.to("#s04-badge-connected", { scale: 1.05, duration: 0.35, ease: "sine.inOut" }, 7.85);
+        tl.to("#s04-badge-connected", { scale: 1, duration: 0.35, ease: "sine.inOut" }, 8.2);
+        tl.to("#s04-wrap", { opacity: 0, y: -18, duration: 0.42, ease: "power2.in" }, 9.52);
+
+        window.__timelines["s04-connect"] = tl;
+      </script>
+    </template>
+  </body>
+</html>

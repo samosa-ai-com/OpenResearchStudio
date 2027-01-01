@@ -47,3 +47,6 @@ Thumbs.db
 *.log
 *.swp
 *~
+
+# Rendered brand videos (large; the previews and editable sources are tracked)
+brand-kit/videos/*.mp4

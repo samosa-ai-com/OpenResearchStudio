@@ -1,0 +1,192 @@
+/* Modular Hex Gate & Constellation (Tetrahedral Hub Core) animations */
+
+.ors-brand-logo {
+  display: inline-block;
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+.ors-brand-logo g,
+.ors-brand-logo path,
+.ors-brand-logo line,
+.ors-brand-logo circle {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* Light/dark adaptive node & edge tokens */
+.ors-brand-logo .ors-edge-stroke {
+  stroke: #1e293b;
+}
+.ors-brand-logo .ors-node-fill {
+  fill: #0f172a;
+}
+.ors-brand-logo .ors-hub-bg {
+  fill: #f8fafc;
+}
+.dark .ors-brand-logo .ors-edge-stroke {
+  stroke: #e2e8f0;
+}
+.dark .ors-brand-logo .ors-node-fill {
+  fill: #f8fafc;
+}
+.dark .ors-brand-logo .ors-hub-bg {
+  fill: #0b1020;
+}
+
+/* Force dark-surface palette when placed inside an explicitly dark container */
+.ors-brand-logo.ors-surface-dark .ors-edge-stroke {
+  stroke: #e2e8f0;
+}
+.ors-brand-logo.ors-surface-dark .ors-node-fill {
+  fill: #f8fafc;
+}
+.ors-brand-logo.ors-surface-dark .ors-hub-bg {
+  fill: #0b1020;
+}
+
+@keyframes ors-draw {
+  0% { stroke-dasharray: 100; stroke-dashoffset: 100; opacity: 0.25; }
+  100% { stroke-dasharray: 100; stroke-dashoffset: 0; opacity: 1; }
+}
+
+@keyframes ors-pop {
+  0% { transform: scale(0.2); opacity: 0; }
+  65% { transform: scale(1.16); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes ors-glow-breathe {
+  0%, 100% { transform: scale(0.95); opacity: 0.72; }
+  50% { transform: scale(1.06); opacity: 1; }
+}
+
+@keyframes ors-edge-pulse {
+  0% { stroke-dasharray: 22 78; stroke-dashoffset: 100; opacity: 0.48; }
+  50% { opacity: 1; }
+  100% { stroke-dasharray: 22 78; stroke-dashoffset: 0; opacity: 0.48; }
+}
+
+@keyframes ors-node-active {
+  0%, 100% { transform: scale(1); opacity: 0.86; }
+  50% { transform: scale(1.2); opacity: 1; }
+}
+
+@keyframes ors-ripple {
+  0% { transform: scale(0.9); opacity: 0.95; stroke-width: 3; }
+  100% { transform: scale(2.8); opacity: 0; stroke-width: 0.8; }
+}
+
+@keyframes ors-latch-lock {
+  0% { stroke-dasharray: 100; stroke-dashoffset: 100; opacity: 0.25; }
+  45% { stroke-dasharray: 100; stroke-dashoffset: 0; opacity: 1; filter: drop-shadow(0 0 8px #34d399); }
+  80% { stroke-dasharray: 100; stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dasharray: 100; stroke-dashoffset: 0; opacity: 0.7; }
+}
+
+@keyframes ors-spark-flash {
+  0%, 100% { transform: scale(1); }
+  40% { transform: scale(1.24); filter: drop-shadow(0 0 10px #34d399); }
+}
+
+@keyframes ors-spoke-verify {
+  0%, 100% { stroke: #38bdf8; opacity: 0.8; }
+  45% { stroke: #34d399; opacity: 1; filter: drop-shadow(0 0 5px #34d399); }
+}
+
+/* Preset: verified (favorite Gate Verified animation) */
+.ors-brand-logo.ors-anim-verified [data-layer="gate-latch"] line {
+  animation: ors-latch-lock 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.ors-brand-logo.ors-anim-verified [data-layer="verify-ripple"] {
+  animation: ors-ripple 1.3s ease-out infinite;
+}
+.ors-brand-logo.ors-anim-verified [data-layer="node-verified"] {
+  animation: ors-spark-flash 1.3s ease-in-out infinite;
+}
+.ors-brand-logo.ors-anim-verified [data-layer="spoke-top"] {
+  animation: ors-spoke-verify 1.3s ease-in-out infinite;
+}
+.ors-brand-logo.ors-anim-verified [data-layer="spoke-left"] {
+  animation: ors-spoke-verify 1.3s ease-in-out 0.16s infinite;
+}
+.ors-brand-logo.ors-anim-verified [data-layer="spoke-right"] {
+  animation: ors-spoke-verify 1.3s ease-in-out 0.32s infinite;
+}
+.ors-brand-logo.ors-anim-verified [data-layer="hub-dot"] {
+  animation: ors-node-active 1.3s ease-in-out infinite;
+}
+
+/* Preset: launch */
+.ors-brand-logo.ors-anim-launch [data-layer="outer-gate"] path {
+  animation: ors-draw 0.85s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.ors-brand-logo.ors-anim-launch [data-layer="node-literature"] {
+  animation: ors-pop 0.45s ease 0.4s both;
+}
+.ors-brand-logo.ors-anim-launch [data-layer="node-analysis"] {
+  animation: ors-pop 0.45s ease 0.55s both;
+}
+.ors-brand-logo.ors-anim-launch [data-layer="node-verified"] {
+  animation: ors-pop 0.45s ease 0.7s both;
+}
+.ors-brand-logo.ors-anim-launch [data-layer="edge-lit-analysis"] {
+  animation: ors-draw 0.45s ease 0.65s both;
+}
+.ors-brand-logo.ors-anim-launch [data-layer="edge-analysis-verify"] {
+  animation: ors-draw 0.45s ease 0.8s both;
+}
+.ors-brand-logo.ors-anim-launch [data-layer="edge-verify-lit"] {
+  animation: ors-draw 0.45s ease 0.95s both;
+}
+.ors-brand-logo.ors-anim-launch [data-layer="core-motif"] {
+  animation: ors-pop 0.55s cubic-bezier(0.16, 1, 0.3, 1) 1.05s both;
+}
+.ors-brand-logo.ors-anim-launch [data-layer="verify-ripple"] {
+  animation: ors-ripple 0.95s ease-out 1.25s both;
+}
+.ors-brand-logo.ors-anim-launch [data-layer="ambient-glow"] {
+  animation: ors-glow-breathe 2.4s ease-in-out 0.9s infinite;
+}
+
+/* Preset: thinking */
+.ors-brand-logo.ors-anim-thinking [data-layer="edge-lit-analysis"] {
+  animation: ors-edge-pulse 1.6s linear infinite;
+}
+.ors-brand-logo.ors-anim-thinking [data-layer="edge-analysis-verify"] {
+  animation: ors-edge-pulse 1.6s linear 0.53s infinite;
+}
+.ors-brand-logo.ors-anim-thinking [data-layer="edge-verify-lit"] {
+  animation: ors-edge-pulse 1.6s linear 1.06s infinite;
+}
+.ors-brand-logo.ors-anim-thinking [data-layer="node-literature"] {
+  animation: ors-node-active 1.6s ease-in-out infinite;
+}
+.ors-brand-logo.ors-anim-thinking [data-layer="node-analysis"] {
+  animation: ors-node-active 1.6s ease-in-out 0.53s infinite;
+}
+.ors-brand-logo.ors-anim-thinking [data-layer="node-verified"] {
+  animation: ors-node-active 1.6s ease-in-out 1.06s infinite;
+}
+.ors-brand-logo.ors-anim-thinking [data-layer="hub-ring"] {
+  animation: ors-node-active 1.6s ease-in-out infinite;
+}
+.ors-brand-logo.ors-anim-thinking [data-layer="ambient-glow"] {
+  animation: ors-glow-breathe 2.2s ease-in-out infinite;
+}
+
+/* Preset: idle */
+.ors-brand-logo.ors-anim-idle [data-layer="ambient-glow"] {
+  animation: ors-glow-breathe 5.5s ease-in-out infinite;
+}
+.ors-brand-logo.ors-anim-idle [data-layer="core-motif"] {
+  animation: ors-node-active 5.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ors-brand-logo *,
+  .ors-brand-logo [data-layer] {
+    animation: none !important;
+    transition: none !important;
+  }
+}

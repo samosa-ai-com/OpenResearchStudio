@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <title>OpenResearchStudio — Setup Guide</title>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <style>
+      @font-face {
+        font-family: "Schibsted Grotesk";
+        src: url("assets/fonts/schibsted-grotesk-latin-400-normal.woff2") format("woff2");
+        font-weight: 400;
+        font-style: normal;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "Schibsted Grotesk";
+        src: url("assets/fonts/schibsted-grotesk-latin-500-normal.woff2") format("woff2");
+        font-weight: 500;
+        font-style: normal;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "Schibsted Grotesk";
+        src: url("assets/fonts/schibsted-grotesk-latin-600-normal.woff2") format("woff2");
+        font-weight: 600;
+        font-style: normal;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "Schibsted Grotesk";
+        src: url("assets/fonts/schibsted-grotesk-latin-700-normal.woff2") format("woff2");
+        font-weight: 700;
+        font-style: normal;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "Schibsted Grotesk";
+        src: url("assets/fonts/schibsted-grotesk-latin-800-normal.woff2") format("woff2");
+        font-weight: 800;
+        font-style: normal;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "Schibsted Grotesk";
+        src: url("assets/fonts/schibsted-grotesk-latin-900-normal.woff2") format("woff2");
+        font-weight: 900;
+        font-style: normal;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "JetBrains Mono";
+        src: url("assets/fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2");
+        font-weight: 400;
+        font-style: normal;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "JetBrains Mono";
+        src: url("assets/fonts/jetbrains-mono-latin-500-normal.woff2") format("woff2");
+        font-weight: 500;
+        font-style: normal;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "JetBrains Mono";
+        src: url("assets/fonts/jetbrains-mono-latin-600-normal.woff2") format("woff2");
+        font-weight: 600;
+        font-style: normal;
+        font-display: swap;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #080d18;
+        color: #f8fafc;
+        font-family: "Schibsted Grotesk", sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      #root {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #080d18;
+      }
+
+      /* Persistent studio canvas backdrop */
+      #bg-stage {
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+        background: #080d18;
+        z-index: 0;
+      }
+
+      .bg-orb {
+        position: absolute;
+        border-radius: 50%;
+        pointer-events: none;
+      }
+
+      #bg-orb-indigo {
+        width: 1180px;
+        height: 1180px;
+        left: -220px;
+        top: -360px;
+        background: radial-gradient(circle, rgba(99, 102, 241, 0.22) 0%, rgba(99, 102, 241, 0.06) 44%, transparent 72%);
+      }
+
+      #bg-orb-cyan {
+        width: 1100px;
+        height: 1100px;
+        right: -240px;
+        bottom: -360px;
+        background: radial-gradient(circle, rgba(34, 211, 238, 0.18) 0%, rgba(56, 189, 248, 0.06) 46%, transparent 72%);
+      }
+
+      #bg-orb-top {
+        width: 960px;
+        height: 520px;
+        left: 480px;
+        top: -210px;
+        background: radial-gradient(ellipse, rgba(56, 189, 248, 0.13) 0%, transparent 70%);
+      }
+
+      #bg-dot-grid {
+        position: absolute;
+        inset: 0;
+        background-image: radial-gradient(rgba(148, 163, 184, 0.14) 1.2px, transparent 1.2px);
+        background-size: 32px 32px;
+        -webkit-mask-image: radial-gradient(ellipse 84% 78% at 50% 48%, #000 30%, transparent 96%);
+        mask-image: radial-gradient(ellipse 84% 78% at 50% 48%, #000 30%, transparent 96%);
+      }
+
+      #bg-vignette {
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(ellipse 90% 90% at 50% 50%, transparent 52%, rgba(4, 7, 14, 0.72) 100%);
+      }
+
+      /* Shared scene host slot */
+      .scene-slot {
+        position: absolute;
+        inset: 0;
+        z-index: 10;
+      }
+
+      /* Shared numbered step header rail */
+      .ors-rail {
+        position: absolute;
+        top: 38px;
+        left: 0;
+        right: 0;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        pointer-events: none;
+        z-index: 40;
+      }
+
+      .ors-rail-inner {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 14px;
+        border-radius: 999px;
+        background: rgba(11, 18, 32, 0.84);
+        border: 1px solid rgba(148, 163, 184, 0.18);
+        box-shadow: 0 18px 48px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      }
+
+      .ors-rail-step {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 18px;
+        border-radius: 999px;
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+        color: #a3b3c9;
+        white-space: nowrap;
+      }
+
+      .ors-rail-num {
+        font-family: "JetBrains Mono", monospace;
+        font-size: 20px;
+        font-weight: 600;
+        color: #94a3b8;
+      }
+
+      .ors-rail-step.is-active {
+        color: #f8fafc;
+        background: linear-gradient(135deg, rgba(99, 102, 241, 0.34), rgba(34, 211, 238, 0.28));
+        border: 1px solid rgba(56, 189, 248, 0.55);
+        box-shadow: 0 0 28px rgba(56, 189, 248, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+      }
+
+      .ors-rail-step.is-active .ors-rail-num {
+        color: #67e8f9;
+      }
+
+      .ors-rail-step.is-done {
+        color: #a7f3d0;
+      }
+
+      .ors-rail-step.is-done .ors-rail-num {
+        color: #34d399;
+      }
+
+      .ors-rail-sep {
+        width: 18px;
+        height: 2px;
+        background: rgba(148, 163, 184, 0.24);
+        border-radius: 2px;
+      }
+
+      .ors-rail-sep.is-done {
+        background: rgba(52, 211, 153, 0.58);
+      }
+
+      /* Shared frameless luminous app window */
+      .ors-window {
+        position: relative;
+        border-radius: 20px;
+        background: #141923;
+        border: 1px solid rgba(148, 163, 184, 0.22);
+        box-shadow:
+          0 42px 110px rgba(0, 0, 0, 0.72),
+          0 12px 36px rgba(0, 0, 0, 0.45),
+          0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+        overflow: hidden;
+      }
+
+      .ors-window-specular {
+        position: absolute;
+        top: 0;
+        left: 10%;
+        right: 10%;
+        height: 1px;
+        background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.42), rgba(103, 232, 249, 0.35), transparent);
+        z-index: 25;
+        pointer-events: none;
+      }
+
+      .ors-window-bar {
+        height: 46px;
+        padding: 0 20px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        background: #111622;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      }
+
+      .ors-window-dots {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+      }
+
+      .ors-window-dot {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        background: #334155;
+      }
+
+      .ors-window-dot.red { background: #64748b; opacity: 0.75; }
+      .ors-window-dot.yel { background: #64748b; opacity: 0.55; }
+      .ors-window-dot.grn { background: #34d399; opacity: 0.7; }
+
+      .ors-window-url {
+        font-family: "JetBrains Mono", monospace;
+        font-size: 20px;
+        font-weight: 500;
+        color: #94a3b8;
+        letter-spacing: -0.01em;
+      }
+
+      .ors-window-status {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-family: "JetBrains Mono", monospace;
+        font-size: 20px;
+        color: #67e8f9;
+      }
+
+      .ors-live-dot {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: #34d399;
+        box-shadow: 0 0 12px rgba(52, 211, 153, 0.85);
+      }
+
+      /* Shared big tactile SVG pointer cursor */
+      .ors-cursor-wrap {
+        position: absolute;
+        width: 52px;
+        height: 52px;
+        pointer-events: none;
+        z-index: 90;
+      }
+
+      .ors-cursor-svg {
+        display: block;
+        width: 50px;
+        height: 50px;
+        filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.65));
+      }
+
+      .ors-click-ring {
+        position: absolute;
+        left: -26px;
+        top: -26px;
+        width: 60px;
+        height: 60px;
+        border-radius: 50%;
+        border: 3px solid #38bdf8;
+        box-shadow: 0 0 24px rgba(56, 189, 248, 0.65);
+        pointer-events: none;
+        z-index: 88;
+      }
+
+      .ors-click-ring.emerald {
+        border-color: #34d399;
+        box-shadow: 0 0 28px rgba(52, 211, 153, 0.72);
+      }
+
+      /* Shared emerald & cyan callout pills */
+      .ors-pill-cyan {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 22px;
+        border-radius: 999px;
+        background: rgba(12, 24, 42, 0.94);
+        border: 1px solid rgba(56, 189, 248, 0.48);
+        color: #e0f2fe;
+        font-size: 21px;
+        font-weight: 600;
+        box-shadow: 0 18px 40px rgba(0, 0, 0, 0.52), 0 0 24px rgba(56, 189, 248, 0.16);
+        white-space: nowrap;
+      }
+
+      .ors-pill-emerald {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 22px;
+        border-radius: 999px;
+        background: rgba(6, 36, 28, 0.96);
+        border: 1px solid rgba(52, 211, 153, 0.72);
+        color: #ecfdf5;
+        font-size: 22px;
+        font-weight: 700;
+        box-shadow: 0 18px 44px rgba(0, 0, 0, 0.56), 0 0 32px rgba(52, 211, 153, 0.34);
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="ors-setup-guide"
+      data-start="0"
+      data-width="1920"
+      data-height="1080"
+      data-duration="42"
+    >
+      <!-- Persistent midnight slate studio lighting & subtle dot grid -->
+      <div id="bg-stage" data-layout-allow-overflow>
+        <div id="bg-orb-indigo" class="bg-orb"></div>
+        <div id="bg-orb-cyan" class="bg-orb"></div>
+        <div id="bg-orb-top" class="bg-orb"></div>
+        <div id="bg-dot-grid"></div>
+        <div id="bg-vignette"></div>
+      </div>
+
+      <!-- Scene 1: Title Opener (0 - 5s) -->
+      <div
+        id="s01-intro"
+        class="clip scene-slot"
+        data-composition-id="s01-intro"
+        data-composition-src="compositions/scenes/01-intro.html"
+        data-start="0"
+        data-duration="5"
+        data-track-index="1"
+        data-track-kind="graphics"
+        data-width="1920"
+        data-height="1080"
+      ></div>
+
+      <!-- Scene 2: Step 1 · Install (5 - 13s) -->
+      <div
+        id="s02-install"
+        class="clip scene-slot"
+        data-composition-id="s02-install"
+        data-composition-src="compositions/scenes/02-install.html"
+        data-start="5"
+        data-duration="8"
+        data-track-index="1"
+        data-track-kind="graphics"
+        data-width="1920"
+        data-height="1080"
+      ></div>
+
+      <!-- Scene 3: Step 2 · Research Fields (13 - 20s) -->
+      <div
+        id="s03-fields"
+        class="clip scene-slot"
+        data-composition-id="s03-fields"
+        data-composition-src="compositions/scenes/03-fields.html"
+        data-start="13"
+        data-duration="7"
+        data-track-index="1"
+        data-track-kind="graphics"
+        data-width="1920"
+        data-height="1080"
+      ></div>
+
+      <!-- Scene 4: Step 3 · Connect Your Coding Agent [HERO] (20 - 30s) -->
+      <div
+        id="s04-connect"
+        class="clip scene-slot"
+        data-composition-id="s04-connect"
+        data-composition-src="compositions/scenes/04-connect.html"
+        data-start="20"
+        data-duration="10"
+        data-track-index="1"
+        data-track-kind="graphics"
+        data-width="1920"
+        data-height="1080"
+      ></div>
+
+      <!-- Scene 5: Step 4 · Readiness & Local-First Network (30 - 35.5s) -->
+      <div
+        id="s05-readiness"
+        class="clip scene-slot"
+        data-composition-id="s05-readiness"
+        data-composition-src="compositions/scenes/05-readiness.html"
+        data-start="30"
+        data-duration="5.5"
+        data-track-index="1"
+        data-track-kind="graphics"
+        data-width="1920"
+        data-height="1080"
+      ></div>
+
+      <!-- Scene 6: Step 5 · First Prompt & Closing Lockup (35.5 - 42s) -->
+      <div
+        id="s06-first-prompt"
+        class="clip scene-slot"
+        data-composition-id="s06-first-prompt"
+        data-composition-src="compositions/scenes/06-first-prompt.html"
+        data-start="35.5"
+        data-duration="6.5"
+        data-track-index="1"
+        data-track-kind="graphics"
+        data-width="1920"
+        data-height="1080"
+      ></div>
+
+      <!-- Audio Mix: Calm tech focus bed + tactile UI clicks + subtle transitions + success chime -->
+      <audio id="bgm" src="assets/audio/bgm_setup.mp3" data-start="0" data-duration="42" data-volume="0.30"></audio>
+      <audio id="sfx-whoosh-1" src="assets/audio/sfx_whoosh.mp3" data-start="4.85" data-duration="0.58" data-volume="0.24"></audio>
+      <audio id="sfx-click-copy-install" src="assets/audio/sfx_click_a.mp3" data-start="7.15" data-duration="0.35" data-volume="0.42"></audio>
+      <audio id="sfx-click-field" src="assets/audio/sfx_click_a.mp3" data-start="17.35" data-duration="0.35" data-volume="0.36"></audio>
+      <audio id="sfx-whoosh-2" src="assets/audio/sfx_whoosh.mp3" data-start="19.85" data-duration="0.58" data-volume="0.24"></audio>
+      <audio id="sfx-click-claude" src="assets/audio/sfx_click_b.mp3" data-start="23.15" data-duration="0.37" data-volume="0.42"></audio>
+      <audio id="sfx-chime-connected" src="assets/audio/sfx_chime.mp3" data-start="27.05" data-duration="0.75" data-volume="0.36"></audio>
+      <audio id="sfx-whoosh-3" src="assets/audio/sfx_whoosh.mp3" data-start="35.35" data-duration="0.58" data-volume="0.24"></audio>
+      <audio id="sfx-click-first-prompt" src="assets/audio/sfx_click_b.mp3" data-start="37.95" data-duration="0.37" data-volume="0.42"></audio>
+    </div>
+
+    <script>
+      const rootTl = gsap.timeline({ paused: true });
+      // Subtle ambient studio light drift across full 42s
+      rootTl.fromTo(
+        "#bg-orb-indigo",
+        { x: 0, y: 0, scale: 1 },
+        { x: 110, y: 70, scale: 1.08, duration: 21, ease: "sine.inOut" },
+        0
+      );
+      rootTl.to(
+        "#bg-orb-indigo",
+        { x: -20, y: 10, scale: 0.96, duration: 21, ease: "sine.inOut" },
+        21
+      );
+      rootTl.fromTo(
+        "#bg-orb-cyan",
+        { x: 0, y: 0, scale: 1 },
+        { x: -120, y: -60, scale: 1.1, duration: 21, ease: "sine.inOut" },
+        0
+      );
+      rootTl.to(
+        "#bg-orb-cyan",
+        { x: 30, y: -10, scale: 0.98, duration: 21, ease: "sine.inOut" },
+        21
+      );
+      window.__timelines["ors-setup-guide"] = rootTl;
+    </script>
+  </body>
+</html>

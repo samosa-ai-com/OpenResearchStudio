@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+  </head>
+  <body>
+    <template>
+      <style>
+        #root {
+          position: relative;
+          width: 100%;
+          height: 100%;
+          overflow: hidden;
+          font-family: "Schibsted Grotesk", sans-serif;
+          color: #f8fafc;
+        }
+
+        .s03-stage {
+          position: absolute;
+          inset: 0;
+        }
+
+        .s03-header {
+          position: absolute;
+          top: 118px;
+          left: 160px;
+          right: 160px;
+          display: flex;
+          align-items: flex-end;
+          justify-content: space-between;
+          gap: 40px;
+        }
+
+        .s03-eyebrow {
+          font-family: "JetBrains Mono", monospace;
+          font-size: 20px;
+          font-weight: 600;
+          letter-spacing: 0.14em;
+          text-transform: uppercase;
+          color: #67e8f9;
+          margin-bottom: 8px;
+        }
+
+        .s03-title {
+          margin: 0;
+          font-size: 46px;
+          font-weight: 800;
+          letter-spacing: -0.03em;
+          line-height: 1.06;
+        }
+
+        .s03-sub {
+          font-size: 23px;
+          font-weight: 500;
+          color: #94a3b8;
+          text-align: right;
+          max-width: 620px;
+          line-height: 1.35;
+        }
+
+        /* Window framing real Setup Step 1 screenshot (cropped tightly to wizard column) */
+        .s03-window {
+          position: absolute;
+          left: 220px;
+          top: 236px;
+          width: 1480px;
+          height: 754px;
+        }
+
+        .s03-viewport {
+          position: relative;
+          width: 1480px;
+          height: 708px;
+          overflow: hidden;
+          background: #222427;
+        }
+
+        /* Virtual 1920x1080 native coordinate camera layer */
+        .s03-cam {
+          position: absolute;
+          left: 0;
+          top: 0;
+          width: 1920px;
+          height: 1080px;
+          transform-origin: 0 0;
+        }
+
+        .s03-screen-img {
+          width: 1920px;
+          height: 1080px;
+          display: block;
+        }
+
+        /* Native 1920x1080 highlight frames */
+        .s03-hl-banner {
+          position: absolute;
+          left: 531px;
+          top: 197px;
+          width: 857px;
+          height: 286px;
+          border-radius: 16px;
+          border: 3px solid #38bdf8;
+          box-shadow: 0 0 0 6px rgba(56, 189, 248, 0.14), 0 0 42px rgba(56, 189, 248, 0.35);
+          pointer-events: none;
+          opacity: 0;
+        }
+
+        .s03-hl-field {
+          position: absolute;
+          left: 553px;
+          top: 800px;
+          width: 270px;
+          height: 85px;
+          border-radius: 12px;
+          border: 3px solid #38bdf8;
+          box-shadow: 0 0 28px rgba(56, 189, 248, 0.4);
+          pointer-events: none;
+          opacity: 0;
+        }
+
+        .s03-hl-math {
+          position: absolute;
+          left: 553px;
+          top: 1007px;
+          width: 270px;
+          height: 70px;
+          border-radius: 12px;
+          border: 2.5px solid #818cf8;
+          box-shadow: 0 0 24px rgba(129, 140, 248, 0.35);
+          pointer-events: none;
+          opacity: 0;
+        }
+
+        .s03-hl-cs {
+          position: absolute;
+          left: 829px;
+          top: 1007px;
+          width: 266px;
+          height: 70px;
+          border-radius: 12px;
+          border: 2.5px solid #34d399;
+          box-shadow: 0 0 24px rgba(52, 211, 153, 0.35);
+          pointer-events: none;
+          opacity: 0;
+        }
+
+        /* Floating callout chips */
+        .s03-callout-a {
+          position: absolute;
+          right: 120px;
+          bottom: 58px;
+          z-index: 50;
+          opacity: 0;
+        }
+
+        .s03-callout-b {
+          position: absolute;
+          left: 50%;
+          bottom: 50px;
+          transform: translateX(-50%);
+          z-index: 50;
+          opacity: 0;
+        }
+
+        .s03-dot-cyan {
+          width: 10px;
+          height: 10px;
+          border-radius: 50%;
+          background: #38bdf8;
+          box-shadow: 0 0 12px rgba(56, 189, 248, 0.9);
+          display: inline-block;
+        }
+
+        /* Cursor placed inside native 1920x1080 camera coords */
+        .s03-native-cursor {
+          position: absolute;
+          left: 794px;
+          top: 816px;
+          width: 40px;
+          height: 40px;
+          pointer-events: none;
+          opacity: 0;
+        }
+
+        .s03-native-ring {
+          position: absolute;
+          left: 778px;
+          top: 800px;
+          width: 44px;
+          height: 44px;
+          border-radius: 50%;
+          border: 3px solid #38bdf8;
+          box-shadow: 0 0 22px rgba(56, 189, 248, 0.72);
+          pointer-events: none;
+          opacity: 0;
+        }
+
+        .s03-callout-b-wrap {
+          position: absolute;
+          left: 0;
+          right: 0;
+          bottom: 42px;
+          display: flex;
+          justify-content: center;
+          pointer-events: none;
+          z-index: 50;
+        }
+      </style>
+
+      <div id="root" data-composition-id="s03-fields" data-width="1920" data-height="1080">
+        <div id="s03-wrap" class="s03-stage" data-layout-allow-overflow>
+          <!-- Shared Top Step Rail -->
+          <div class="ors-rail" id="s03-rail">
+            <div class="ors-rail-inner">
+              <div class="ors-rail-step is-done"><span class="ors-rail-num">✓</span>Install</div>
+              <div class="ors-rail-sep is-done"></div>
+              <div class="ors-rail-step is-active"><span class="ors-rail-num">02</span>Fields</div>
+              <div class="ors-rail-sep"></div>
+              <div class="ors-rail-step"><span class="ors-rail-num">03</span>Connect Agent</div>
+              <div class="ors-rail-sep"></div>
+              <div class="ors-rail-step"><span class="ors-rail-num">04</span>Ready</div>
+              <div class="ors-rail-sep"></div>
+              <div class="ors-rail-step"><span class="ors-rail-num">05</span>First Prompt</div>
+            </div>
+          </div>
+
+          <div id="s03-header" class="s03-header">
+            <div>
+              <div class="s03-eyebrow">Step 02 · Setup Wizard</div>
+              <h2 class="s03-title">Research Fields &amp; Mental Model</h2>
+            </div>
+            <div class="s03-sub">Talk to your coding agent — Studio is your visual control plane.</div>
+          </div>
+
+          <div id="s03-window" class="ors-window s03-window">
+            <div class="ors-window-specular"></div>
+            <div class="ors-window-bar">
+              <div class="ors-window-dots">
+                <div class="ors-window-dot red"></div>
+                <div class="ors-window-dot yel"></div>
+                <div class="ors-window-dot grn"></div>
+              </div>
+              <div class="ors-window-url">http://127.0.0.1:8790/setup</div>
+              <div class="ors-window-status"><span class="ors-live-dot"></span>Step 1 of 4</div>
+            </div>
+            <div class="s03-viewport">
+              <div id="s03-cam" class="s03-cam">
+                <img class="s03-screen-img" src="assets/screens/09_setup_step1_dark.png" alt="Setup Wizard Step 1 — Research Fields" />
+                <div id="s03-hl-banner" class="s03-hl-banner"></div>
+                <div id="s03-hl-field" class="s03-hl-field"></div>
+                <div id="s03-hl-math" class="s03-hl-math"></div>
+                <div id="s03-hl-cs" class="s03-hl-cs"></div>
+                <div id="s03-ring" class="s03-native-ring"></div>
+                <div id="s03-cursor" class="s03-native-cursor">
+                  <svg width="38" height="38" viewBox="0 0 36 36" fill="none" style="display:block;filter:drop-shadow(0 6px 12px rgba(0,0,0,0.65));">
+                    <path d="M7 4L28 19.5L18.4 20.6L23.2 30.8L18.5 33L13.7 22.8L7 29.2V4Z" fill="#FFFFFF" stroke="#0F172A" stroke-width="2.2" stroke-linejoin="round" />
+                  </svg>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="s03-pill-a" class="ors-pill-cyan s03-callout-a">
+            <span class="s03-dot-cyan"></span>
+            <span>Agent drives via MCP · You steer &amp; sign gates</span>
+          </div>
+
+          <div class="s03-callout-b-wrap">
+            <div id="s03-pill-b" class="ors-pill-cyan" style="opacity: 0;">
+              <span class="s03-dot-cyan"></span>
+              <span>Pick your scientific fields from 12 built-in domain packs</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <script>
+        const tl = gsap.timeline({ paused: true });
+        // Viewport W=1480, H=708 -> x = 740 - cx*s, y = 354 - cy*s
+        const camBanner = { x: 740 - 960 * 1.48, y: 354 - 340 * 1.48, scale: 1.48 };
+        const camFields = { x: 740 - 960 * 1.32, y: 354 - 842 * 1.32, scale: 1.32 };
+
+        tl.fromTo("#s03-rail", { opacity: 0.9, y: -6 }, { opacity: 1, y: 0, duration: 0.35, ease: "power2.out" }, 0);
+        tl.fromTo("#s03-header", { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, ease: "power3.out" }, 0.08);
+        tl.fromTo(
+          "#s03-window",
+          { y: 46, scale: 0.96, opacity: 0 },
+          { y: 0, scale: 1, opacity: 1, duration: 0.68, ease: "power3.out" },
+          0.14
+        );
+
+        // Beat A: Spotlight the "How OpenResearchStudio Works" banner
+        tl.fromTo(
+          "#s03-cam",
+          { x: camBanner.x, y: camBanner.y + 40, scale: 1.38 },
+          { x: camBanner.x, y: camBanner.y, scale: camBanner.scale, duration: 1.1, ease: "power3.out" },
+          0.2
+        );
+        tl.fromTo(
+          "#s03-hl-banner",
+          { opacity: 0, scale: 0.985 },
+          { opacity: 1, scale: 1, duration: 0.55, ease: "power3.out" },
+          0.65
+        );
+        tl.fromTo(
+          "#s03-pill-a",
+          { y: 22, opacity: 0 },
+          { y: 0, opacity: 1, duration: 0.5, ease: "power3.out" },
+          0.85
+        );
+
+        // Beat B: Pan smoothly downward to the scientific field checkboxes
+        tl.to("#s03-hl-banner", { opacity: 0, duration: 0.32, ease: "power2.out" }, 2.75);
+        tl.to("#s03-pill-a", { y: 16, opacity: 0, duration: 0.32, ease: "power2.in" }, 2.75);
+        tl.to(
+          "#s03-cam",
+          { x: camFields.x, y: camFields.y, scale: camFields.scale, duration: 1.35, ease: "power3.inOut" },
+          2.85
+        );
+        tl.fromTo("#s03-hl-field", { opacity: 0 }, { opacity: 1, duration: 0.35, ease: "power2.out" }, 4.05);
+        tl.fromTo("#s03-hl-math", { opacity: 0 }, { opacity: 1, duration: 0.35, ease: "power2.out" }, 4.35);
+        tl.fromTo("#s03-hl-cs", { opacity: 0 }, { opacity: 1, duration: 0.35, ease: "power2.out" }, 4.55);
+
+        // Cursor clicks Biomedical checkbox at local 4.35s (global 17.35s)
+        tl.fromTo(
+          "#s03-cursor",
+          { x: 110, y: 80, opacity: 0, scale: 1 },
+          { x: 0, y: 0, opacity: 1, scale: 1, duration: 0.65, ease: "power3.inOut" },
+          3.65
+        );
+        tl.to("#s03-cursor", { scale: 0.84, duration: 0.08, ease: "power2.in" }, 4.32);
+        tl.to("#s03-cursor", { scale: 1, duration: 0.14, ease: "back.out(2)" }, 4.4);
+        tl.fromTo(
+          "#s03-ring",
+          { scale: 0.25, opacity: 0.95 },
+          { scale: 1.9, opacity: 0, duration: 0.55, ease: "power2.out" },
+          4.34
+        );
+        tl.fromTo(
+          "#s03-pill-b",
+          { y: 20, opacity: 0 },
+          { y: 0, opacity: 1, duration: 0.48, ease: "power3.out" },
+          4.2
+        );
+
+        // Clean exit
+        tl.to("#s03-wrap", { opacity: 0, y: -18, duration: 0.4, ease: "power2.in" }, 6.55);
+
+        window.__timelines["s03-fields"] = tl;
+      </script>
+    </template>
+  </body>
+</html>

@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+  </head>
+  <body>
+    <template>
+      <style>
+        #root {
+          position: relative;
+          width: 100%;
+          height: 100%;
+          overflow: hidden;
+          font-family: "Schibsted Grotesk", sans-serif;
+          color: #f8fafc;
+        }
+
+        .s05-stage {
+          position: absolute;
+          inset: 0;
+        }
+
+        .s05-header {
+          position: absolute;
+          top: 120px;
+          left: 0;
+          right: 0;
+          text-align: center;
+          padding: 0 120px;
+        }
+
+        .s05-eyebrow {
+          font-family: "JetBrains Mono", monospace;
+          font-size: 20px;
+          font-weight: 600;
+          letter-spacing: 0.14em;
+          text-transform: uppercase;
+          color: #6ee7b7;
+          margin-bottom: 10px;
+        }
+
+        .s05-title {
+          margin: 0;
+          font-size: 50px;
+          font-weight: 800;
+          letter-spacing: -0.03em;
+          line-height: 1.08;
+        }
+
+        .s05-subtitle {
+          margin: 12px 0 0 0;
+          font-size: 24px;
+          font-weight: 500;
+          color: #94a3b8;
+        }
+
+        /* Side-by-side luminous showcase */
+        .s05-grid {
+          position: absolute;
+          top: 294px;
+          left: 140px;
+          right: 140px;
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 40px;
+        }
+
+        .s05-col {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 24px;
+        }
+
+        .s05-win {
+          width: 800px;
+          height: 556px;
+        }
+
+        .s05-viewport {
+          position: relative;
+          width: 800px;
+          height: 510px;
+          overflow: hidden;
+          background: #222427;
+        }
+
+        .s05-cam {
+          position: absolute;
+          left: 0;
+          top: 0;
+          width: 1920px;
+          height: 1080px;
+          transform-origin: 0 0;
+        }
+
+        .s05-screen-img {
+          width: 1920px;
+          height: 1080px;
+          display: block;
+        }
+
+        .s05-hl-ready {
+          position: absolute;
+          left: 551px;
+          top: 980px;
+          width: 816px;
+          height: 49px;
+          border-radius: 12px;
+          border: 2.5px solid #34d399;
+          box-shadow: 0 0 26px rgba(52, 211, 153, 0.42);
+          pointer-events: none;
+          opacity: 0;
+        }
+
+        .s05-hl-local {
+          position: absolute;
+          left: 551px;
+          top: 785px;
+          width: 451px;
+          height: 107px;
+          border-radius: 12px;
+          border: 2.5px solid #38bdf8;
+          box-shadow: 0 0 28px rgba(56, 189, 248, 0.44);
+          pointer-events: none;
+          opacity: 0;
+        }
+
+        .s05-dot-em {
+          width: 10px;
+          height: 10px;
+          border-radius: 50%;
+          background: #34d399;
+          box-shadow: 0 0 12px rgba(52, 211, 153, 0.9);
+          display: inline-block;
+        }
+
+        .s05-dot-cy {
+          width: 10px;
+          height: 10px;
+          border-radius: 50%;
+          background: #38bdf8;
+          box-shadow: 0 0 12px rgba(56, 189, 248, 0.9);
+          display: inline-block;
+        }
+      </style>
+
+      <div id="root" data-composition-id="s05-readiness" data-width="1920" data-height="1080">
+        <div id="s05-wrap" class="s05-stage" data-layout-allow-overflow>
+          <!-- Shared Top Step Rail -->
+          <div class="ors-rail" id="s05-rail">
+            <div class="ors-rail-inner">
+              <div class="ors-rail-step is-done"><span class="ors-rail-num">✓</span>Install</div>
+              <div class="ors-rail-sep is-done"></div>
+              <div class="ors-rail-step is-done"><span class="ors-rail-num">✓</span>Fields</div>
+              <div class="ors-rail-sep is-done"></div>
+              <div class="ors-rail-step is-done"><span class="ors-rail-num">✓</span>Connect Agent</div>
+              <div class="ors-rail-sep is-done"></div>
+              <div class="ors-rail-step is-active"><span class="ors-rail-num">04</span>Ready</div>
+              <div class="ors-rail-sep"></div>
+              <div class="ors-rail-step"><span class="ors-rail-num">05</span>First Prompt</div>
+            </div>
+          </div>
+
+          <div id="s05-header" class="s05-header">
+            <div class="s05-eyebrow">Step 04 · System checks &amp; privacy</div>
+            <h2 class="s05-title">Verified Readiness. Private by Default.</h2>
+            <p class="s05-subtitle">Host runtime checks green out of the box, bound strictly to localhost.</p>
+          </div>
+
+          <div class="s05-grid">
+            <!-- Left: Step 3 System Readiness -->
+            <div id="s05-col-l" class="s05-col">
+              <div class="ors-window s05-win">
+                <div class="ors-window-specular"></div>
+                <div class="ors-window-bar">
+                  <div class="ors-window-dots">
+                    <div class="ors-window-dot red"></div>
+                    <div class="ors-window-dot yel"></div>
+                    <div class="ors-window-dot grn"></div>
+                  </div>
+                  <div class="ors-window-url">Step 3 · System Readiness</div>
+                  <div class="ors-window-status"><span class="ors-live-dot"></span>7/7 ok</div>
+                </div>
+                <div class="s05-viewport">
+                  <div id="s05-cam-l" class="s05-cam">
+                    <img class="s05-screen-img" src="assets/screens/11_setup_step3_readiness_dark.png" alt="Setup Wizard Step 3 — System Readiness" />
+                    <div id="s05-hl-ready" class="s05-hl-ready"></div>
+                  </div>
+                </div>
+              </div>
+              <div id="s05-pill-l" class="ors-pill-emerald" style="font-size: 21px;">
+                <span class="s05-dot-em"></span>
+                <span>All 7 runtime checks + pdftotext · pandoc · LaTeX</span>
+              </div>
+            </div>
+
+            <!-- Right: Step 4 Network & Tools -->
+            <div id="s05-col-r" class="s05-col">
+              <div class="ors-window s05-win">
+                <div class="ors-window-specular"></div>
+                <div class="ors-window-bar">
+                  <div class="ors-window-dots">
+                    <div class="ors-window-dot red"></div>
+                    <div class="ors-window-dot yel"></div>
+                    <div class="ors-window-dot grn"></div>
+                  </div>
+                  <div class="ors-window-url">Step 4 · Network Access</div>
+                  <div class="ors-window-status"><span class="ors-live-dot"></span>local</div>
+                </div>
+                <div class="s05-viewport">
+                  <div id="s05-cam-r" class="s05-cam">
+                    <img class="s05-screen-img" src="assets/screens/12_setup_step4_network_dark.png" alt="Setup Wizard Step 4 — Network Access" />
+                    <div id="s05-hl-local" class="s05-hl-local"></div>
+                  </div>
+                </div>
+              </div>
+              <div id="s05-pill-r" class="ors-pill-cyan">
+                <span class="s05-dot-cy"></span>
+                <span>This computer only · Optional LAN + password</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <script>
+        const tl = gsap.timeline({ paused: true });
+        // Each viewport W=800, H=510 -> half = (400, 255). Wizard width = 847px -> s = 0.91
+        const s = 0.91;
+        const leftCam = { x: 400 - 960 * s, y: 255 - 825 * s, scale: s };
+        const rightCam = { x: 400 - 960 * s, y: 255 - 812 * s, scale: s };
+
+        tl.set("#s05-cam-l", leftCam);
+        tl.set("#s05-cam-r", rightCam);
+
+        tl.fromTo("#s05-header", { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.48, ease: "power3.out" }, 0.08);
+        tl.fromTo(
+          "#s05-col-l",
+          { x: -36, y: 34, opacity: 0, scale: 0.96 },
+          { x: 0, y: 0, opacity: 1, scale: 1, duration: 0.65, ease: "power3.out" },
+          0.18
+        );
+        tl.fromTo(
+          "#s05-col-r",
+          { x: 36, y: 34, opacity: 0, scale: 0.96 },
+          { x: 0, y: 0, opacity: 1, scale: 1, duration: 0.65, ease: "power3.out" },
+          0.34
+        );
+
+        // Subtle highlight pulses
+        tl.fromTo("#s05-hl-ready", { opacity: 0 }, { opacity: 1, duration: 0.45, ease: "power2.out" }, 1.15);
+        tl.fromTo("#s05-hl-local", { opacity: 0 }, { opacity: 1, duration: 0.45, ease: "power2.out" }, 1.55);
+
+        // Subtle camera settle zoom
+        tl.to("#s05-cam-l", { y: leftCam.y - 12, scale: 0.935, x: 400 - 960 * 0.935, duration: 3.2, ease: "sine.inOut" }, 1.2);
+        tl.to("#s05-cam-r", { y: rightCam.y - 10, scale: 0.935, x: 400 - 960 * 0.935, duration: 3.2, ease: "sine.inOut" }, 1.2);
+
+        // Clean exit
+        tl.to("#s05-wrap", { opacity: 0, y: -18, duration: 0.42, ease: "power2.in" }, 5.02);
+
+        window.__timelines["s05-readiness"] = tl;
+      </script>
+    </template>
+  </body>
+</html>

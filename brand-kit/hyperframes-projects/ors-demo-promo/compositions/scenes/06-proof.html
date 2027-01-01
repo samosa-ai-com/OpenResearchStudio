@@ -1,0 +1,243 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+  </head>
+  <body>
+    <template>
+      <style>
+        #root {
+          position: absolute;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          overflow: hidden;
+          font-family: "Schibsted Grotesk", sans-serif;
+          color: #f8fafc;
+        }
+
+        .s6-wrap {
+          position: absolute;
+          inset: 0;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          padding: 72px 136px;
+        }
+
+        .s6-eyebrow {
+          font-family: "JetBrains Mono", monospace;
+          font-size: 21px;
+          font-weight: 600;
+          letter-spacing: 0.14em;
+          text-transform: uppercase;
+          color: #7dd3fc;
+          margin-bottom: 42px;
+        }
+
+        /* Clean monumental 2x2 architectural grid — hairlines, NOT generic rounded boxes */
+        .s6-grid {
+          position: relative;
+          width: 1560px;
+          height: 660px;
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          grid-template-rows: 1fr 1fr;
+        }
+
+        .s6-hline {
+          position: absolute;
+          left: 0;
+          right: 0;
+          top: 50%;
+          height: 1px;
+          background: linear-gradient(90deg, transparent, rgba(148, 163, 184, 0.45), transparent);
+          transform-origin: center center;
+        }
+
+        .s6-vline {
+          position: absolute;
+          top: 0;
+          bottom: 0;
+          left: 50%;
+          width: 1px;
+          background: linear-gradient(180deg, transparent, rgba(148, 163, 184, 0.45), transparent);
+          transform-origin: center center;
+        }
+
+        .s6-cell {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          padding: 24px 48px;
+          text-align: center;
+        }
+
+        .s6-num {
+          font-size: 132px;
+          font-weight: 800;
+          line-height: 0.96;
+          letter-spacing: -0.045em;
+          font-variant-numeric: tabular-nums;
+          margin-bottom: 18px;
+        }
+
+        .s6-num-sky {
+          background: linear-gradient(180deg, #f8fafc 0%, #38bdf8 100%);
+          -webkit-background-clip: text;
+          background-clip: text;
+          color: transparent;
+        }
+
+        .s6-num-indigo {
+          background: linear-gradient(180deg, #f8fafc 0%, #818cf8 100%);
+          -webkit-background-clip: text;
+          background-clip: text;
+          color: transparent;
+        }
+
+        .s6-num-emerald {
+          background: linear-gradient(180deg, #f8fafc 0%, #34d399 100%);
+          -webkit-background-clip: text;
+          background-clip: text;
+          color: transparent;
+        }
+
+        .s6-num-agpl {
+          font-size: 108px;
+          background: linear-gradient(180deg, #f8fafc 0%, #22d3ee 100%);
+          -webkit-background-clip: text;
+          background-clip: text;
+          color: transparent;
+        }
+
+        .s6-label {
+          font-family: "JetBrains Mono", monospace;
+          font-size: 28px;
+          font-weight: 500;
+          letter-spacing: 0.04em;
+          text-transform: uppercase;
+          color: #cbd5e1;
+        }
+      </style>
+
+      <div id="root" data-composition-id="s6-proof" data-width="1920" data-height="1080">
+        <div class="s6-wrap" id="s6-wrap">
+          <div class="s6-eyebrow" id="s6-eyebrow">Built for Rigor at Scale</div>
+
+          <div class="s6-grid">
+            <div class="s6-hline" id="s6-hline"></div>
+            <div class="s6-vline" id="s6-vline"></div>
+
+            <div class="s6-cell" id="s6-c1">
+              <div class="s6-num s6-num-sky" id="s6-n1">12</div>
+              <div class="s6-label">Scientific Domain Packs</div>
+            </div>
+
+            <div class="s6-cell" id="s6-c2">
+              <div class="s6-num s6-num-indigo" id="s6-n2">1,311</div>
+              <div class="s6-label">Audited Research Skills</div>
+            </div>
+
+            <div class="s6-cell" id="s6-c3">
+              <div class="s6-num s6-num-emerald" id="s6-n3">5</div>
+              <div class="s6-label">HMAC Approval Gates</div>
+            </div>
+
+            <div class="s6-cell" id="s6-c4">
+              <div class="s6-num s6-num-agpl" id="s6-n4">AGPL-3.0</div>
+              <div class="s6-label">Open Source &amp; Self-Hostable</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <script>
+        const tl = gsap.timeline({ paused: true });
+
+        tl.fromTo(
+          "#s6-eyebrow",
+          { y: -18, opacity: 0 },
+          { y: 0, opacity: 1, duration: 0.36, ease: "power3.out" },
+          0.05
+        );
+
+        tl.fromTo(
+          "#s6-hline",
+          { scaleX: 0 },
+          { scaleX: 1, duration: 0.55, ease: "expo.out" },
+          0.08
+        );
+        tl.fromTo(
+          "#s6-vline",
+          { scaleY: 0 },
+          { scaleY: 1, duration: 0.55, ease: "expo.out" },
+          0.12
+        );
+
+        tl.fromTo(
+          ["#s6-c1", "#s6-c2", "#s6-c3", "#s6-c4"],
+          { y: 36, opacity: 0, scale: 0.92 },
+          { y: 0, opacity: 1, scale: 1, duration: 0.48, stagger: 0.14, ease: "back.out(1.4)" },
+          0.18
+        );
+
+        // Deterministic seek-safe counters
+        const c1 = { val: 0 };
+        const c2 = { val: 0 };
+        const c3 = { val: 0 };
+        const el1 = document.getElementById("s6-n1");
+        const el2 = document.getElementById("s6-n2");
+        const el3 = document.getElementById("s6-n3");
+
+        tl.to(
+          c1,
+          {
+            val: 12,
+            duration: 0.95,
+            ease: "power3.out",
+            onUpdate: () => {
+              el1.textContent = Math.round(c1.val).toString();
+            },
+          },
+          0.2
+        );
+        tl.to(
+          c2,
+          {
+            val: 1311,
+            duration: 1.25,
+            ease: "power3.out",
+            onUpdate: () => {
+              el2.textContent = Math.round(c2.val).toLocaleString("en-US");
+            },
+          },
+          0.32
+        );
+        tl.to(
+          c3,
+          {
+            val: 5,
+            duration: 0.85,
+            ease: "power3.out",
+            onUpdate: () => {
+              el3.textContent = Math.round(c3.val).toString();
+            },
+          },
+          0.46
+        );
+
+        // Crisp exit into performed end card
+        tl.to(
+          "#s6-wrap",
+          { scale: 1.06, opacity: 0, duration: 0.34, ease: "power2.in" },
+          3.16
+        );
+
+        window.__timelines["s6-proof"] = tl;
+      </script>
+    </template>
+  </body>
+</html>

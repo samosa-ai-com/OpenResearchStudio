@@ -1,0 +1,511 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+  </head>
+  <body>
+    <template>
+      <style>
+        #root {
+          position: absolute;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          overflow: hidden;
+          font-family: "Schibsted Grotesk", sans-serif;
+          color: #f8fafc;
+        }
+
+        .s3-stage {
+          position: absolute;
+          inset: 0;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: flex-start;
+          padding: 46px 76px 0;
+        }
+
+        .s3-header {
+          width: 100%;
+          max-width: 1700px;
+          display: flex;
+          align-items: flex-end;
+          justify-content: space-between;
+          margin-bottom: 24px;
+          z-index: 8;
+        }
+
+        .s3-title-col {
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+        }
+
+        .s3-eyebrow {
+          display: inline-flex;
+          align-items: center;
+          gap: 10px;
+          width: fit-content;
+          padding: 7px 18px;
+          border-radius: 999px;
+          background: rgba(52, 211, 153, 0.14);
+          border: 1px solid rgba(52, 211, 153, 0.42);
+          color: #6ee7b7;
+          font-family: "JetBrains Mono", monospace;
+          font-size: 20px;
+          font-weight: 500;
+          letter-spacing: 0.05em;
+          text-transform: uppercase;
+        }
+
+        .s3-headline {
+          margin: 0;
+          font-size: 62px;
+          font-weight: 800;
+          line-height: 1.02;
+          letter-spacing: -0.036em;
+          color: #f8fafc;
+        }
+
+        .s3-headline span {
+          color: #34d399;
+        }
+
+        .s3-metrics-strip {
+          display: flex;
+          align-items: center;
+          gap: 14px;
+          margin-bottom: 8px;
+        }
+
+        .s3-mini-stat {
+          padding: 11px 20px;
+          border-radius: 12px;
+          background: rgba(15, 23, 42, 0.82);
+          border: 1px solid rgba(52, 211, 153, 0.28);
+          color: #e2e8f0;
+          font-family: "JetBrains Mono", monospace;
+          font-size: 20px;
+          font-weight: 500;
+        }
+
+        .s3-mini-stat strong {
+          color: #34d399;
+          font-weight: 700;
+        }
+
+        /* Beat A: Dark pipeline overview window */
+        .s3-window-wrap {
+          position: relative;
+          width: 1700px;
+          height: 820px;
+        }
+
+        .s3-win-dark {
+          position: absolute;
+          inset: 0;
+          border-radius: 22px;
+          background: #0b101d;
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          box-shadow: 0 48px 120px -24px rgba(0, 0, 0, 0.88);
+          overflow: hidden;
+          opacity: 0;
+        }
+
+        .s3-win-light {
+          position: absolute;
+          left: 110px;
+          top: 0;
+          width: 1480px;
+          height: 820px;
+          border-radius: 22px;
+          background: #ffffff;
+          border: 1px solid rgba(255, 255, 255, 0.25);
+          box-shadow:
+            0 52px 130px -20px rgba(0, 0, 0, 0.9),
+            0 0 0 1px rgba(52, 211, 153, 0.24);
+          overflow: hidden;
+          z-index: 4;
+          opacity: 0;
+        }
+
+        .s3-winbar-dark {
+          height: 44px;
+          background: linear-gradient(180deg, rgba(22, 30, 48, 0.98), rgba(14, 20, 34, 0.98));
+          border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+          display: flex;
+          align-items: center;
+          padding: 0 20px;
+          gap: 10px;
+        }
+
+        .s3-winbar-light {
+          height: 44px;
+          background: #f1f5f9;
+          border-bottom: 1px solid #e2e8f0;
+          display: flex;
+          align-items: center;
+          padding: 0 20px;
+          gap: 10px;
+        }
+
+        .s3-dot {
+          width: 13px;
+          height: 13px;
+          border-radius: 50%;
+        }
+
+        .s3-dot-r { background: #fb7185; }
+        .s3-dot-y { background: #fbbf24; }
+        .s3-dot-g { background: #34d399; }
+
+        .s3-bar-label {
+          margin-left: 16px;
+          font-family: "JetBrains Mono", monospace;
+          font-size: 16px;
+          color: #94a3b8;
+        }
+
+        .s3-bar-label-light {
+          margin-left: 16px;
+          font-family: "JetBrains Mono", monospace;
+          font-size: 16px;
+          color: #475569;
+        }
+
+        .s3-viewport-dark {
+          position: relative;
+          width: 100%;
+          height: 776px;
+          overflow: hidden;
+          background: #0d1016;
+        }
+
+        .s3-cam-dark {
+          position: absolute;
+          left: 0;
+          top: 0;
+          width: 1700px;
+          height: 956px;
+          transform-origin: 48% 36%;
+        }
+
+        .s3-cam-dark img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          display: block;
+        }
+
+        /* 16:10 viewport matching 02-pipeline-gates.png (1440x900) EXACTLY */
+        .s3-viewport-light {
+          position: relative;
+          width: 1480px;
+          height: 776px;
+          overflow: hidden;
+          background: #ffffff;
+        }
+
+        /* Inner exact 16:10 stage: 1480x925px => exact pixel ratio to 1440x900! */
+        .s3-cam-light {
+          position: absolute;
+          left: 0;
+          top: 0;
+          width: 1480px;
+          height: 925px;
+          transform-origin: 41.25% 45.72%;
+        }
+
+        .s3-cam-light img {
+          width: 1480px;
+          height: 925px;
+          display: block;
+        }
+
+        /* Tactile click ripple positioned at EXACT Approve button center (41.25%, 45.72%) */
+        .s3-ripple {
+          position: absolute;
+          left: 550.5px; /* 41.25% of 1480 = 610.5; minus 60 radius */
+          top: 362.9px;  /* 45.72% of 925 = 422.9; minus 60 radius */
+          width: 120px;
+          height: 120px;
+          border-radius: 50%;
+          border: 4px solid #10b981;
+          background: rgba(16, 185, 129, 0.22);
+          box-shadow: 0 0 36px rgba(16, 185, 129, 0.65);
+          pointer-events: none;
+          opacity: 0;
+          z-index: 6;
+        }
+
+        /* Big crisp SVG pointer cursor inside viewport coords */
+        .s3-cursor {
+          position: absolute;
+          left: 0;
+          top: 0;
+          width: 54px;
+          height: 54px;
+          z-index: 20;
+          pointer-events: none;
+          filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.45));
+          transform-origin: 6px 4px;
+        }
+
+        /* Emerald HMAC proof seal banner */
+        .s3-proof-pill {
+          position: absolute;
+          right: 60px;
+          bottom: 54px;
+          z-index: 24;
+          display: flex;
+          align-items: center;
+          gap: 18px;
+          padding: 20px 30px;
+          border-radius: 18px;
+          background: rgba(6, 19, 17, 0.96);
+          border: 1.5px solid rgba(52, 211, 153, 0.72);
+          box-shadow:
+            0 32px 72px rgba(0, 0, 0, 0.78),
+            0 0 42px rgba(16, 185, 129, 0.26);
+        }
+
+        .s3-seal-icon {
+          width: 52px;
+          height: 52px;
+          border-radius: 14px;
+          background: linear-gradient(135deg, #34d399, #059669);
+          display: grid;
+          place-items: center;
+          color: #022c22;
+          flex-shrink: 0;
+        }
+
+        .s3-seal-title {
+          font-size: 28px;
+          font-weight: 800;
+          letter-spacing: -0.02em;
+          color: #ecfdf5;
+          line-height: 1.1;
+        }
+
+        .s3-seal-sub {
+          margin-top: 4px;
+          font-family: "JetBrains Mono", monospace;
+          font-size: 20px;
+          font-weight: 500;
+          color: #6ee7b7;
+        }
+
+        /* Subtle Gate 5 badge chip */
+        .s3-g5-tag {
+          position: absolute;
+          left: 110px;
+          bottom: 54px;
+          z-index: 24;
+          display: inline-flex;
+          align-items: center;
+          gap: 12px;
+          padding: 16px 26px;
+          border-radius: 16px;
+          background: rgba(15, 23, 42, 0.94);
+          border: 1px solid rgba(56, 189, 248, 0.52);
+          box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72);
+          color: #e0f2fe;
+          font-family: "JetBrains Mono", monospace;
+          font-size: 20px;
+          font-weight: 500;
+        }
+      </style>
+
+      <div id="root" data-composition-id="s3-gates" data-width="1920" data-height="1080">
+        <div class="s3-stage" id="s3-stage">
+          <div class="s3-header" id="s3-header">
+            <div class="s3-title-col">
+              <div class="s3-eyebrow">Hard HMAC Approval Gates</div>
+              <h2 class="s3-headline">
+                6 Non-LLM Auditors. <span>Human-Signed Claims.</span>
+              </h2>
+            </div>
+            <div class="s3-metrics-strip">
+              <div class="s3-mini-stat">ECE <strong>−74.5%</strong></div>
+              <div class="s3-mini-stat">AUROC <strong>0.934</strong></div>
+            </div>
+          </div>
+
+          <div class="s3-window-wrap">
+            <!-- Beat A: Dark mode 9-phase pipeline + G1-G5 -->
+            <div class="s3-win-dark" id="s3-win-dark">
+              <div class="s3-winbar-dark">
+                <span class="s3-dot s3-dot-r"></span>
+                <span class="s3-dot s3-dot-y"></span>
+                <span class="s3-dot s3-dot-g"></span>
+                <span class="s3-bar-label" data-layout-ignore>Pipeline &amp; Gates · Phases 1–9 · HMAC Attestations</span>
+              </div>
+              <div class="s3-viewport-dark">
+                <div class="s3-cam-dark" id="s3-cam-dark">
+                  <img
+                    src="assets/screens/03_pipeline_gates_dark.png"
+                    alt="Pipeline and HMAC Approval Gates Dark View"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <!-- Beat B: Light crisp Gate 3 expanded with Approve click -->
+            <div class="s3-win-light" id="s3-win-light">
+              <div class="s3-winbar-light">
+                <span class="s3-dot s3-dot-r"></span>
+                <span class="s3-dot s3-dot-y"></span>
+                <span class="s3-dot s3-dot-g"></span>
+                <span class="s3-bar-label-light" data-layout-ignore>Gate 3 · Analysis &amp; Claims Lock · Review Packet</span>
+              </div>
+              <div class="s3-viewport-light">
+                <div class="s3-cam-light" id="s3-cam-light">
+                  <img
+                    src="assets/screens/02-pipeline-gates.png"
+                    alt="Gate 3 Analysis Lock with Approve Button"
+                  />
+                  <div class="s3-ripple" id="s3-ripple"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Big SVG pointer cursor (scene coordinates) -->
+        <svg class="s3-cursor" id="s3-cursor" viewBox="0 0 48 48" fill="none">
+          <path
+            d="M8 5L40 22L24.5 26.5L19 42L8 5Z"
+            fill="#FFFFFF"
+            stroke="#0F172A"
+            stroke-width="3"
+            stroke-linejoin="round"
+          />
+        </svg>
+
+        <!-- Post-click HMAC Seal & Gate 5 Non-Delegable badges -->
+        <div class="s3-proof-pill" id="s3-proof-pill">
+          <div class="s3-seal-icon">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+          </div>
+          <div>
+            <div class="s3-seal-title">HMAC-Signed · Gate 3 Approved</div>
+            <div class="s3-seal-sub">6 Non-LLM Auditors Passed · Zero Leakage Flags</div>
+          </div>
+        </div>
+
+        <div class="s3-g5-tag" id="s3-g5-tag">
+          <span>🔒 Gate 5 Presubmission: Non-Delegable</span>
+        </div>
+      </div>
+
+      <script>
+        const tl = gsap.timeline({ paused: true });
+
+        // Header & Beat A dark window arrive
+        tl.fromTo(
+          "#s3-header",
+          { y: -22, opacity: 0 },
+          { y: 0, opacity: 1, duration: 0.48, ease: "power3.out" },
+          0.08
+        );
+        tl.fromTo(
+          "#s3-win-dark",
+          { y: 42, scale: 0.95, opacity: 0 },
+          { y: 0, scale: 1, opacity: 1, duration: 0.56, ease: "power4.out" },
+          0.02
+        );
+        tl.fromTo(
+          "#s3-cam-dark",
+          { scale: 1.0, y: 0 },
+          { scale: 1.24, y: -46, duration: 2.1, ease: "power2.inOut" },
+          0.35
+        );
+
+        // Beat B horizontal slide-wipe over Beat A (2.2s local = 15.2s global)
+        tl.fromTo(
+          "#s3-win-light",
+          { x: 1850, opacity: 1 },
+          { x: 0, opacity: 1, duration: 0.65, ease: "expo.inOut" },
+          2.25
+        );
+        tl.to(
+          "#s3-win-dark",
+          { x: -160, opacity: 0, scale: 0.96, duration: 0.56, ease: "power3.inOut" },
+          2.25
+        );
+
+        // Camera smoothly zooms onto Gate 3 Approve button (origin 41.25%, 45.72%)
+        // Viewport top starts at: stage padding-top 46 + header ~128 + winbar 44 = 218px
+        // Wait: at scale 1, approve center in scene coords:
+        // win-light left = 110, viewport width = 1480 => center X = 110 + 610.5 = 720.5
+        // viewport top = ~220 => center Y = 220 + 422.9 = 642.9
+        // Because transform-origin is EXACTLY (41.25%, 45.72%), scaling around origin keeps Approve at (720.5, 642.9)!
+        tl.fromTo(
+          "#s3-cam-light",
+          { scale: 1.0, x: 0, y: 0 },
+          { scale: 1.54, x: 0, y: 0, duration: 1.15, ease: "power3.inOut" },
+          3.15
+        );
+
+        // Big SVG pointer cursor glides from lower-right into exact Approve button center (720.5, 642.9)
+        // Arrow tip in viewBox 48x48 is at (8, 5) => offset (~8px, ~5px) inside 54px SVG (~9, 6)
+        tl.fromTo(
+          "#s3-cursor",
+          { x: 1520, y: 860, opacity: 0, scale: 1 },
+          { x: 1180, y: 740, opacity: 1, scale: 1, duration: 0.28, ease: "power2.out" },
+          3.72
+        ).to(
+          "#s3-cursor",
+          { x: 756, y: 646, duration: 0.58, ease: "power3.inOut" },
+          4.03
+        );
+
+        // Click squash at 4.65s local (= 17.65s global — 1 frame BEFORE sfx_click_a at 17.68s!)
+        tl.to(
+          "#s3-cursor",
+          { scale: 0.8, duration: 0.08, ease: "power2.in" },
+          4.65
+        ).to(
+          "#s3-cursor",
+          { scale: 1.0, duration: 0.14, ease: "back.out(2)" },
+          4.74
+        );
+
+        // Emerald click ripple expands from exact Approve center
+        tl.fromTo(
+          "#s3-ripple",
+          { scale: 0.2, opacity: 1 },
+          { scale: 1.9, opacity: 0, duration: 0.72, ease: "power2.out" },
+          4.66
+        );
+
+        // Confirmation proof pill & Gate 5 non-delegable pill pop cleanly
+        tl.fromTo(
+          "#s3-proof-pill",
+          { y: 36, opacity: 0, scale: 0.92 },
+          { y: 0, opacity: 1, scale: 1, duration: 0.48, ease: "back.out(1.5)" },
+          4.78
+        );
+        tl.fromTo(
+          "#s3-g5-tag",
+          { y: 28, opacity: 0 },
+          { y: 0, opacity: 1, duration: 0.42, ease: "power3.out" },
+          5.05
+        );
+
+        // Hold cleanly, then smooth pull-out exit to Scene 4
+        tl.to(
+          ["#s3-stage", "#s3-proof-pill", "#s3-g5-tag", "#s3-cursor"],
+          { y: -30, opacity: 0, duration: 0.36, ease: "power2.in" },
+          7.62
+        );
+
+        window.__timelines["s3-gates"] = tl;
+      </script>
+    </template>
+  </body>
+</html>

@@ -1,0 +1,448 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+  </head>
+  <body>
+    <template>
+      <style>
+        #root {
+          position: absolute;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          overflow: hidden;
+          font-family: "Schibsted Grotesk", sans-serif;
+          color: #f8fafc;
+        }
+
+        .s4-shot-panel {
+          position: absolute;
+          inset: 0;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: flex-start;
+          padding: 46px 76px 0;
+        }
+
+        .s4-header {
+          width: 100%;
+          max-width: 1700px;
+          display: flex;
+          align-items: flex-end;
+          justify-content: space-between;
+          margin-bottom: 24px;
+        }
+
+        .s4-step-pill {
+          display: inline-flex;
+          align-items: center;
+          gap: 10px;
+          width: fit-content;
+          padding: 7px 18px;
+          border-radius: 999px;
+          font-family: "JetBrains Mono", monospace;
+          font-size: 20px;
+          font-weight: 600;
+          letter-spacing: 0.05em;
+          text-transform: uppercase;
+          margin-bottom: 10px;
+        }
+
+        .s4-pill-cyan {
+          background: rgba(56, 189, 248, 0.14);
+          border: 1px solid rgba(56, 189, 248, 0.42);
+          color: #7dd3fc;
+        }
+
+        .s4-pill-indigo {
+          background: rgba(99, 102, 241, 0.16);
+          border: 1px solid rgba(129, 140, 248, 0.44);
+          color: #c7d2fe;
+        }
+
+        .s4-pill-rose {
+          background: rgba(244, 63, 94, 0.14);
+          border: 1px solid rgba(251, 113, 133, 0.42);
+          color: #fda4af;
+        }
+
+        .s4-title {
+          margin: 0;
+          font-size: 58px;
+          font-weight: 800;
+          line-height: 1.02;
+          letter-spacing: -0.036em;
+          color: #f8fafc;
+        }
+
+        .s4-sub-chip {
+          padding: 12px 22px;
+          border-radius: 12px;
+          background: rgba(15, 23, 42, 0.84);
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          color: #cbd5e1;
+          font-family: "JetBrains Mono", monospace;
+          font-size: 20px;
+          font-weight: 500;
+          margin-bottom: 6px;
+        }
+
+        .s4-win {
+          position: relative;
+          width: 1700px;
+          height: 820px;
+          border-radius: 22px;
+          background: #0b101d;
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          box-shadow: 0 48px 120px -24px rgba(0, 0, 0, 0.88);
+          overflow: hidden;
+        }
+
+        .s4-win-light {
+          position: relative;
+          width: 1480px;
+          height: 820px;
+          border-radius: 22px;
+          background: #ffffff;
+          border: 1px solid rgba(255, 255, 255, 0.24);
+          box-shadow: 0 48px 120px -24px rgba(0, 0, 0, 0.9);
+          overflow: hidden;
+        }
+
+        .s4-winbar {
+          height: 44px;
+          background: linear-gradient(180deg, rgba(22, 30, 48, 0.98), rgba(14, 20, 34, 0.98));
+          border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+          display: flex;
+          align-items: center;
+          padding: 0 20px;
+          gap: 10px;
+        }
+
+        .s4-winbar-light {
+          height: 44px;
+          background: #f1f5f9;
+          border-bottom: 1px solid #e2e8f0;
+          display: flex;
+          align-items: center;
+          padding: 0 20px;
+          gap: 10px;
+        }
+
+        .s4-dot { width: 13px; height: 13px; border-radius: 50%; }
+        .s4-r { background: #fb7185; }
+        .s4-y { background: #fbbf24; }
+        .s4-g { background: #34d399; }
+
+        .s4-url {
+          margin-left: 16px;
+          font-family: "JetBrains Mono", monospace;
+          font-size: 16px;
+          color: #94a3b8;
+        }
+
+        .s4-url-light {
+          margin-left: 16px;
+          font-family: "JetBrains Mono", monospace;
+          font-size: 16px;
+          color: #475569;
+        }
+
+        .s4-vp-dark {
+          position: relative;
+          width: 1700px;
+          height: 776px;
+          overflow: hidden;
+          background: #0a0e18;
+        }
+
+        .s4-cam-graph {
+          position: absolute;
+          left: 0;
+          top: 0;
+          width: 1700px;
+          height: 956px;
+          transform-origin: 55% 58%;
+        }
+
+        .s4-cam-lit {
+          position: absolute;
+          left: 0;
+          top: 0;
+          width: 1700px;
+          height: 956px;
+          transform-origin: 72% 90%;
+        }
+
+        .s4-cam-graph img,
+        .s4-cam-lit img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          display: block;
+        }
+
+        /* 16:10 exact viewport for 03-files-anchored-comments.png (1440x900) */
+        .s4-vp-light {
+          position: relative;
+          width: 1480px;
+          height: 776px;
+          overflow: hidden;
+          background: #ffffff;
+        }
+
+        .s4-cam-pin {
+          position: absolute;
+          left: 0;
+          top: 0;
+          width: 1480px;
+          height: 925px;
+          transform-origin: 66.35% 57.29%;
+        }
+
+        .s4-cam-pin img {
+          width: 1480px;
+          height: 925px;
+          display: block;
+        }
+
+        /* Rose ping ring at exact Red Pin 1 (66.35%, 57.29% of 1480x925 = 982.0, 529.9) */
+        .s4-pin-ripple {
+          position: absolute;
+          left: 932px; /* 982 - 50 */
+          top: 479.9px; /* 529.9 - 50 */
+          width: 100px;
+          height: 100px;
+          border-radius: 50%;
+          border: 4px solid #f43f5e;
+          background: rgba(244, 63, 94, 0.24);
+          box-shadow: 0 0 32px rgba(244, 63, 94, 0.65);
+          pointer-events: none;
+          opacity: 0;
+          z-index: 6;
+        }
+
+        .s4-cursor {
+          position: absolute;
+          left: 0;
+          top: 0;
+          width: 52px;
+          height: 52px;
+          z-index: 20;
+          pointer-events: none;
+          filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.45));
+          transform-origin: 6px 4px;
+        }
+
+        .s4-coord-tag {
+          position: absolute;
+          right: 110px;
+          bottom: 52px;
+          z-index: 22;
+          display: inline-flex;
+          align-items: center;
+          gap: 12px;
+          padding: 15px 24px;
+          border-radius: 14px;
+          background: rgba(15, 23, 42, 0.94);
+          border: 1.5px solid rgba(251, 113, 133, 0.65);
+          box-shadow: 0 24px 56px rgba(0, 0, 0, 0.76);
+          color: #ffe4e6;
+          font-family: "JetBrains Mono", monospace;
+          font-size: 21px;
+          font-weight: 600;
+        }
+      </style>
+
+      <div id="root" data-composition-id="s4-visuals" data-width="1920" data-height="1080">
+        <!-- Beat A: Project Knowledge Graph -->
+        <div class="s4-shot-panel" id="s4-beat-a" style="z-index: 2">
+          <div class="s4-header">
+            <div>
+              <div class="s4-step-pill s4-pill-cyan">01 / Project Knowledge Graph</div>
+              <h2 class="s4-title">Every gate, paper, and figure linked.</h2>
+            </div>
+            <div class="s4-sub-chip">Gates 5 · Files 18 · Papers 10</div>
+          </div>
+          <div class="s4-win">
+            <div class="s4-winbar">
+              <span class="s4-dot s4-r"></span><span class="s4-dot s4-y"></span><span class="s4-dot s4-g"></span>
+              <span class="s4-url" data-layout-ignore>Files &amp; Comments → Graph View · 1-hop Cluster</span>
+            </div>
+            <div class="s4-vp-dark">
+              <div class="s4-cam-graph" id="s4-cam-graph">
+                <img src="assets/screens/05_knowledge_graph_dark.png" alt="Project Knowledge Graph" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Beat B: Literature Constellation -->
+        <div class="s4-shot-panel" id="s4-beat-b" style="z-index: 4">
+          <div class="s4-header">
+            <div>
+              <div class="s4-step-pill s4-pill-indigo">02 / Literature Constellation</div>
+              <h2 class="s4-title">Multi-source search. Zero phantom DOIs.</h2>
+            </div>
+            <div class="s4-sub-chip">OpenAlex · Europe PMC · PubMed · arXiv</div>
+          </div>
+          <div class="s4-win">
+            <div class="s4-winbar">
+              <span class="s4-dot s4-r"></span><span class="s4-dot s4-y"></span><span class="s4-dot s4-g"></span>
+              <span class="s4-url" data-layout-ignore>Literature &amp; Shared PDF Library · SHA-256 Deduplicated</span>
+            </div>
+            <div class="s4-vp-dark">
+              <div class="s4-cam-lit" id="s4-cam-lit">
+                <img src="assets/screens/06_literature_map_dark.png" alt="Literature Constellation Map" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Beat C: Universal (x%, y%) Anchored Comments -->
+        <div class="s4-shot-panel" id="s4-beat-c" style="z-index: 6">
+          <div class="s4-header">
+            <div>
+              <div class="s4-step-pill s4-pill-rose">03 / Anchored Comments</div>
+              <h2 class="s4-title">Pin exact figure coordinates for review.</h2>
+            </div>
+            <div class="s4-sub-chip">Universal (x%, y%) · Threaded Replies</div>
+          </div>
+          <div class="s4-win-light">
+            <div class="s4-winbar-light">
+              <span class="s4-dot s4-r"></span><span class="s4-dot s4-y"></span><span class="s4-dot s4-g"></span>
+              <span class="s4-url-light" data-layout-ignore>figures/fig1_calibration_reliability.png · 2 Pins Active</span>
+            </div>
+            <div class="s4-vp-light">
+              <div class="s4-cam-pin" id="s4-cam-pin">
+                <img src="assets/screens/03-files-anchored-comments.png" alt="Anchored Comments on Figure 1" />
+                <div class="s4-pin-ripple" id="s4-pin-ripple"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <svg class="s4-cursor" id="s4-cursor" viewBox="0 0 48 48" fill="none">
+          <path
+            d="M8 5L40 22L24.5 26.5L19 42L8 5Z"
+            fill="#FFFFFF"
+            stroke="#0F172A"
+            stroke-width="3"
+            stroke-linejoin="round"
+          />
+        </svg>
+
+        <div class="s4-coord-tag" id="s4-coord-tag">
+          <span>Pin 1 · (74%, 31%) → Reply Thread Updated</span>
+        </div>
+      </div>
+
+      <script>
+        const tl = gsap.timeline({ paused: true });
+
+        // Beat A: Knowledge Graph (0–2.6s)
+        tl.fromTo(
+          "#s4-beat-a",
+          { scale: 0.94, opacity: 0 },
+          { scale: 1, opacity: 1, duration: 0.45, ease: "power3.out" },
+          0.0
+        );
+        tl.fromTo(
+          "#s4-cam-graph",
+          { scale: 1.0, x: 0, y: 0 },
+          { scale: 1.56, x: 0, y: -40, duration: 2.35, ease: "power2.inOut" },
+          0.15
+        );
+
+        // Beat B: Horizontal whip-slide in at 2.5s (23.5s global)
+        tl.fromTo(
+          "#s4-beat-b",
+          { x: 1960, opacity: 1 },
+          { x: 0, opacity: 1, duration: 0.52, ease: "expo.inOut" },
+          2.45
+        );
+        tl.to(
+          "#s4-beat-a",
+          { x: -320, opacity: 0, duration: 0.45, ease: "power3.in" },
+          2.45
+        );
+        tl.fromTo(
+          "#s4-cam-lit",
+          { scale: 1.0, x: 0, y: 0 },
+          { scale: 1.24, x: -24, y: 0, duration: 2.25, ease: "power2.inOut" },
+          2.75
+        );
+
+        // Beat C: Crisp scale-in Anchored Comments at 5.1s (26.1s global)
+        tl.fromTo(
+          "#s4-beat-c",
+          { scale: 1.08, opacity: 0 },
+          { scale: 1, opacity: 1, duration: 0.48, ease: "power4.out" },
+          5.05
+        );
+        tl.to(
+          "#s4-beat-b",
+          { scale: 0.92, opacity: 0, duration: 0.38, ease: "power2.in" },
+          5.05
+        );
+
+        // Zoom softly toward Figure 1 Red Pin 1 (transform-origin 66.35%, 57.29%)
+        // win-light is centered horizontally: (1920 - 1480) / 2 = 220px left
+        // Viewport top ≈ 46 + ~122 + 44 = 212px
+        // Exact Pin 1 in scene coords: X = 220 + 982 = 1202, Y = 212 + 529.9 = 741.9
+        tl.fromTo(
+          "#s4-cam-pin",
+          { scale: 1.0, x: 0, y: 0 },
+          { scale: 1.38, x: 0, y: -40, duration: 1.25, ease: "power3.inOut" },
+          5.35
+        );
+
+        // Cursor glides right onto Red Pin 1 (1202, 701.9 after -40 shift!)
+        tl.fromTo(
+          "#s4-cursor",
+          { x: 1680, y: 920, opacity: 0, scale: 1 },
+          { x: 1460, y: 810, opacity: 1, scale: 1, duration: 0.26, ease: "power2.out" },
+          5.82
+        ).to(
+          "#s4-cursor",
+          { x: 1196, y: 696, duration: 0.56, ease: "power3.inOut" },
+          6.11
+        );
+
+        // Click at 6.72s local (= 27.72s global, 1 frame before sfx_click_b at 27.76s!)
+        tl.to(
+          "#s4-cursor",
+          { scale: 0.8, duration: 0.08, ease: "power2.in" },
+          6.72
+        ).to(
+          "#s4-cursor",
+          { scale: 1.0, duration: 0.14, ease: "back.out(2)" },
+          6.81
+        );
+        tl.fromTo(
+          "#s4-pin-ripple",
+          { scale: 0.2, opacity: 1 },
+          { scale: 2.1, opacity: 0, duration: 0.68, ease: "power2.out" },
+          6.73
+        );
+        tl.fromTo(
+          "#s4-coord-tag",
+          { y: 26, opacity: 0, scale: 0.94 },
+          { y: 0, opacity: 1, scale: 1, duration: 0.4, ease: "back.out(1.4)" },
+          6.82
+        );
+
+        // Crisp exit to Scene 5
+        tl.to(
+          ["#s4-beat-c", "#s4-cursor", "#s4-coord-tag"],
+          { opacity: 0, scale: 0.96, duration: 0.34, ease: "power2.in" },
+          7.66
+        );
+
+        window.__timelines["s4-visuals"] = tl;
+      </script>
+    </template>
+  </body>
+</html>
