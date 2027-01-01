@@ -457,8 +457,10 @@ export default function FilesCommentsPage() {
         content: draftBuffers[selectedPath] ?? "",
       }),
     onSuccess: () => {
-      setSavedBuffers((prev) => ({ ...prev, [selectedPath]: draftBuffers[selectedPath] ?? "" }));
+      const savedContent = draftBuffers[selectedPath] ?? "";
+      setSavedBuffers((prev) => ({ ...prev, [selectedPath]: savedContent }));
       pushToast(`Saved ${selectedPath}`);
+      void qc.invalidateQueries({ queryKey: ["studio", "file", slug, selectedPath] });
       void qc.invalidateQueries({ queryKey: ["studio", "comments", slug] });
       void qc.invalidateQueries({ queryKey: ["studio", "files", slug] });
     },
@@ -466,10 +468,7 @@ export default function FilesCommentsPage() {
   });
 
   const handleCopyText = useCallback((text: string, label: string) => {
-    void navigator.clipboard.writeText(text).then(
-      () => pushToast(`${label} copied`),
-      () => pushToast(`Copy failed`, "destructive")
-    );
+    void copyToClipboard(text, { label });
   }, []);
 
   const copyPrompt = useCallback(async (prompt: string) => {
@@ -516,6 +515,17 @@ export default function FilesCommentsPage() {
         to_path: toPath,
       });
       pushToast(`Moved ${fromPath} → ${toPath}`);
+      const rekeyBuffers = (prev: Record<string, string>) => {
+        const next: Record<string, string> = {};
+        for (const [k, v] of Object.entries(prev)) {
+          if (k === fromPath) next[toPath] = v;
+          else if (k.startsWith(`${fromPath}/`)) next[`${toPath}${k.slice(fromPath.length)}`] = v;
+          else if (k !== toPath && !k.startsWith(`${toPath}/`)) next[k] = v;
+        }
+        return next;
+      };
+      setSavedBuffers(rekeyBuffers);
+      setDraftBuffers(rekeyBuffers);
       setOpenTabs((tabs) =>
         tabs.map((t) =>
           t === fromPath ? toPath : t.startsWith(`${fromPath}/`) ? `${toPath}${t.slice(fromPath.length)}` : t
@@ -527,6 +537,7 @@ export default function FilesCommentsPage() {
         setSelectedPath(`${toPath}${selectedPath.slice(fromPath.length)}`);
       }
       await qc.invalidateQueries({ queryKey: ["studio", "files", slug] });
+      await qc.invalidateQueries({ queryKey: ["studio", "file", slug] });
       await qc.invalidateQueries({ queryKey: ["studio", "comments", slug] });
     } catch (e) {
       pushToast((e as Error).message, "destructive");
@@ -539,6 +550,15 @@ export default function FilesCommentsPage() {
         `/projects/${slug}/file?path=${encodeURIComponent(relPath)}${isFolder ? "&recursive=true" : ""}`
       );
       pushToast(`Deleted ${relPath}`);
+      const dropBuffers = (prev: Record<string, string>) => {
+        const next: Record<string, string> = {};
+        for (const [k, v] of Object.entries(prev)) {
+          if (k !== relPath && !k.startsWith(`${relPath}/`)) next[k] = v;
+        }
+        return next;
+      };
+      setSavedBuffers(dropBuffers);
+      setDraftBuffers(dropBuffers);
       setOpenTabs((tabs) =>
         tabs.filter((t) => t !== relPath && !t.startsWith(`${relPath}/`))
       );
@@ -546,6 +566,7 @@ export default function FilesCommentsPage() {
         setSelectedPath("");
       }
       await qc.invalidateQueries({ queryKey: ["studio", "files", slug] });
+      await qc.invalidateQueries({ queryKey: ["studio", "file", slug] });
       await qc.invalidateQueries({ queryKey: ["studio", "comments", slug] });
     } catch (e) {
       pushToast((e as Error).message, "destructive");
@@ -555,6 +576,7 @@ export default function FilesCommentsPage() {
   const handleUploadFiles = async (fileList: FileList, dirPath: string) => {
     let lastUploaded = "";
     let uploadedCount = 0;
+    const uploadedPaths: string[] = [];
     const total = fileList.length;
     for (const file of Array.from(fileList)) {
       const fd = new FormData();
@@ -563,12 +585,23 @@ export default function FilesCommentsPage() {
       try {
         const res = await studioApi.post<{ rel_path: string }>(`/projects/${slug}/file-upload`, fd);
         lastUploaded = res.rel_path;
+        uploadedPaths.push(res.rel_path);
         uploadedCount += 1;
       } catch (e) {
         pushToast(`Upload failed (${file.name}): ${(e as Error).message}`, "destructive");
       }
     }
     if (uploadedCount > 0) {
+      const uploadedSet = new Set(uploadedPaths);
+      const dropUploaded = (prev: Record<string, string>) => {
+        const next: Record<string, string> = {};
+        for (const [k, v] of Object.entries(prev)) {
+          if (!uploadedSet.has(k)) next[k] = v;
+        }
+        return next;
+      };
+      setSavedBuffers(dropUploaded);
+      setDraftBuffers(dropUploaded);
       const where = dirPath ? ` to ${dirPath}/` : "";
       pushToast(
         uploadedCount === total
@@ -576,6 +609,7 @@ export default function FilesCommentsPage() {
           : `Added ${uploadedCount} of ${plural(total, "file")}${where}`
       );
       await qc.invalidateQueries({ queryKey: ["studio", "files", slug] });
+      await qc.invalidateQueries({ queryKey: ["studio", "file", slug] });
       if (lastUploaded) selectFile(lastUploaded);
     }
   };
@@ -819,6 +853,8 @@ export default function FilesCommentsPage() {
               nodes={filteredTree.nodes}
               allFolderPaths={treeBuilt.folderPaths}
               isLoading={filesQ.isPending}
+              filesError={filesQ.isError ? filesQ.error : null}
+              onRetryFiles={() => void filesQ.refetch()}
               selectedPath={selectedPath}
               activeFolder={activeFolder}
               showHidden={showHidden}
@@ -883,6 +919,8 @@ export default function FilesCommentsPage() {
             isSymlink={Boolean(selectedEntry?.is_symlink)}
             fileData={fileQ.data?.path === selectedPath ? fileQ.data : undefined}
             isLoadingFile={!skipTextFetch && fileQ.isPending && Boolean(selectedPath)}
+            fileError={!skipTextFetch && fileQ.isError ? fileQ.error : null}
+            onRetryFile={() => void fileQ.refetch()}
             editorText={draftBuffers[selectedPath] ?? ""}
             dirtyPaths={dirtyPaths}
             saving={saveM.isPending}

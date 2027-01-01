@@ -18,7 +18,7 @@ import { pushToast } from "@/components/ui/toast";
 import { studioApi, type ProjectSummary } from "@/features/studio/studioApi";
 import { ApiClientError, api, type ApiSchemas } from "@/lib/api";
 import { humanizeStage } from "@/lib/labels";
-import { useDialog } from "@/lib/useDialog";
+import { hasOpenModal, useDialog } from "@/lib/useDialog";
 import { formatShortcut, isPrimaryModEvent } from "@/lib/shortcuts";
 import { PROJECT_TABS, SECTIONS } from "./pages";
 
@@ -59,7 +59,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       if (isPrimaryModEvent(event) && event.key.toLowerCase() === "k") {
-        if (enabled) {
+        if (enabled && (open || !hasOpenModal())) {
           event.preventDefault();
           onOpenChange(!open);
         }

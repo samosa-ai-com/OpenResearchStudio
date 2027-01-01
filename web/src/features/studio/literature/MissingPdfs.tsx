@@ -8,6 +8,7 @@ import { Fold } from "@/components/ui/Fold";
 import { LoadError } from "@/components/ui/listParts";
 import { factLinkClass, Tag } from "@/components/ui/status";
 import { pushToast } from "@/components/ui/toast";
+import { safeExternalHref } from "@/lib/urls";
 import { plural } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 import { focusPage } from "../pipeline/focusPage";
@@ -78,7 +79,9 @@ function MissingRow({
     },
   ];
 
-  const href = item.publisher_url || (item.doi ? `https://doi.org/${item.doi}` : "");
+  const href = safeExternalHref(
+    item.publisher_url || (item.doi ? `https://doi.org/${item.doi}` : "")
+  );
 
   return (
     <li className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-3" ref={rowRef}>
@@ -186,7 +189,9 @@ export function MissingPdfs({ slug }: { slug: string }) {
       let attempted = 0;
       let opened = 0;
       for (const entry of batch) {
-        const href = entry.publisher_url || (entry.doi ? `https://doi.org/${entry.doi}` : "");
+        const href = safeExternalHref(
+          entry.publisher_url || (entry.doi ? `https://doi.org/${entry.doi}` : "")
+        );
         if (!href) continue;
         attempted += 1;
         const win = window.open(href, "_blank");

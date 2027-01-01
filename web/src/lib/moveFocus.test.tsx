@@ -3,10 +3,16 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { moveAndSelect } from "./moveFocus";
 
-function Tabs({ role = "tablist" }: { role?: "tablist" | "radiogroup" }) {
+function Tabs({
+  role = "tablist",
+  orientation,
+}: {
+  role?: "tablist" | "radiogroup";
+  orientation?: "horizontal" | "vertical";
+}) {
   const [active, setActive] = useState("One");
   return (
-    <div role={role} onKeyDown={moveAndSelect}>
+    <div role={role} aria-orientation={orientation} onKeyDown={moveAndSelect}>
       {["One", "Two", "Three"].map((name) => (
         <button
           key={name}
@@ -51,6 +57,17 @@ describe("moveAndSelect", () => {
     screen.getByText("One").focus();
     press("ArrowDown");
     expect(selected()).toBe("Two");
+  });
+
+  it("moves vertically for vertical tablists", () => {
+    render(<Tabs orientation="vertical" />);
+    screen.getByText("One").focus();
+    press("ArrowDown");
+    expect(selected()).toBe("Two");
+    press("ArrowUp");
+    expect(selected()).toBe("One");
+    press("ArrowRight");
+    expect(selected()).toBe("One");
   });
 
   it("ignores keys pressed on other controls in the row", () => {

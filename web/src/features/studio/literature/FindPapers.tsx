@@ -7,6 +7,7 @@ import { factLinkClass, Status, Tag } from "@/components/ui/status";
 import { pushToast } from "@/components/ui/toast";
 import { joinWords, plural } from "@/lib/labels";
 import { cn } from "@/lib/utils";
+import { safeExternalHref } from "@/lib/urls";
 import { studioApi } from "../studioApi";
 import {
   buildQueuedSet,
@@ -85,9 +86,9 @@ function FoundRow({
   return (
     <li className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-3">
       <div className="min-w-0 flex-1 basis-60 space-y-1.5">
-        {url ? (
+        {safeExternalHref(url) ? (
           <a
-            href={url}
+            href={safeExternalHref(url)}
             target="_blank"
             rel="noopener noreferrer"
             className={cn(factLinkClass, "break-words text-sm font-medium text-foreground")}

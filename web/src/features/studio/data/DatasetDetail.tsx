@@ -92,7 +92,7 @@ export function DatasetDetail({
     mutationFn: () => studioApi.post(`/datasets/${ds.id}/rescan`, {}),
     onSuccess: () => {
       pushToast("Checked again");
-      void qc.invalidateQueries({ queryKey: ["studio", "datasets"] });
+      refreshDatasets(qc);
     },
     onError: (e: Error) => pushToast(e.message, "destructive"),
   });

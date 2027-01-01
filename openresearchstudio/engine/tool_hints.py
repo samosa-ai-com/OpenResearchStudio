@@ -25,7 +25,7 @@ def load_hints(raw: str | None) -> dict[str, Any] | None:
     """The saved hints, spelled as in the protocol whatever version saved them."""
     try:
         parsed = json.loads(raw) if raw else None
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, TypeError):
         return None
     if not isinstance(parsed, dict):
         return None

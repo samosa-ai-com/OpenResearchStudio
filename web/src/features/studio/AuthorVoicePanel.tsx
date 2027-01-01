@@ -170,6 +170,8 @@ export function AuthorVoicePanel() {
   const invalidateAll = () => {
     void qc.invalidateQueries({ queryKey: ["studio", "voice-profile"] });
     void qc.invalidateQueries({ queryKey: ["studio", "skills"] });
+    void qc.invalidateQueries({ queryKey: ["studio", "custom-skills"] });
+    void qc.invalidateQueries({ queryKey: ["studio", "skill-detail", "lab:my-author-voice"] });
   };
 
   const addPasteM = useMutation({

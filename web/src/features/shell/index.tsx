@@ -265,7 +265,14 @@ export function AppShell() {
       return;
     }
     sseStore.connect({
-      topics: ["server.health", "audit.entry", "client.connected", "policy.changed", "studio.changed"],
+      topics: [
+        "server.health",
+        "server.stderr",
+        "audit.entry",
+        "client.connected",
+        "policy.changed",
+        "studio.changed",
+      ],
     });
     return () => {
       sseStore.disconnect();

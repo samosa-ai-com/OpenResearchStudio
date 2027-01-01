@@ -85,6 +85,7 @@ export default function SetupPage() {
       await api.patch<SettingsResponseDTO>("/api/v1/settings", {
         setup_completed: true,
       });
+      reportSetupStep("network", "completed");
       reportSetupStep("complete", "completed");
       // The other pages may still hold what was true before.
       void queryClient.invalidateQueries();
@@ -236,7 +237,6 @@ export default function SetupPage() {
                 }
                 onBack={() => setStep(3)}
                 onComplete={async () => {
-                  reportSetupStep("network", "completed");
                   await completeAndExit();
                 }}
               />

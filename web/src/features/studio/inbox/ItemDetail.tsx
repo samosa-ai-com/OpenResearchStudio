@@ -8,6 +8,7 @@ import { Fold } from "@/components/ui/Fold";
 import { factLinkClass } from "@/components/ui/status";
 import { pushToast } from "@/components/ui/toast";
 import { describePhaseDrift, humanizeStage, plural, TASK_STATUS_LABELS } from "@/lib/labels";
+import { safeExternalHref } from "@/lib/urls";
 import { cn } from "@/lib/utils";
 import { studioApi } from "../studioApi";
 import { selectClass } from "../pipeline/Field";
@@ -142,9 +143,9 @@ function PaperRow({ paper }: { paper: Paper }) {
   return (
     <li className="flex items-start justify-between gap-4 py-2.5">
       <span className="min-w-0 break-words">{paper.title}</span>
-      {paper.publisher_url && (
+      {safeExternalHref(paper.publisher_url) && (
         <a
-          href={paper.publisher_url}
+          href={safeExternalHref(paper.publisher_url)}
           target="_blank"
           rel="noopener noreferrer"
           aria-label={`Publisher page for ${paper.title}`}
@@ -230,9 +231,9 @@ export function ItemDetail({ source, onDone, onChanged }: { source: InboxSource 
             <Link to={projectPath(template.project_slug, "submission")} className={primaryLink}>
               Add the template
             </Link>
-            {template.official_url && (
+            {safeExternalHref(template.official_url) && (
               <a
-                href={template.official_url}
+                href={safeExternalHref(template.official_url)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className={buttonVariants({ variant: "outline", size: "sm" })}

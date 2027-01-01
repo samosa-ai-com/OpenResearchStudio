@@ -8,6 +8,9 @@ export function useProjectRefresh(slug: string) {
     const keys = [
       ["project", slug],
       ["projects"],
+      ["gate-packet", slug],
+      ["files", slug],
+      ["file", slug],
       ["tasks", slug],
       ["provenance", slug],
       ["checklists", slug],

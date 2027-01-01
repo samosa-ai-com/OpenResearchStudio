@@ -8,6 +8,7 @@ import { Fold } from "@/components/ui/Fold";
 import { Input } from "@/components/ui/input";
 import { factLinkClass } from "@/components/ui/status";
 import { pushToast } from "@/components/ui/toast";
+import { safeExternalHref } from "@/lib/urls";
 import { cn } from "@/lib/utils";
 import { studioApi } from "../studioApi";
 import { Field } from "../pipeline/Field";
@@ -83,9 +84,9 @@ export function RequestDetail({ req, onDone }: { req: HumanRequestDTO; onDone: (
           {req.instructions && (
             <p className="whitespace-pre-line text-foreground">{req.instructions}</p>
           )}
-          {req.target_url && (
+          {safeExternalHref(req.target_url) && (
             <a
-              href={req.target_url}
+              href={safeExternalHref(req.target_url)}
               target="_blank"
               rel="noopener noreferrer"
               className={cn(buttonVariants({ variant: "outline", size: "sm" }), "mt-2")}

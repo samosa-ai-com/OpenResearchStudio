@@ -38,7 +38,7 @@ export function SavedPapers({ slug }: { slug: string }) {
   const allQ = useAllPapers(slug);
   const searchQ = useSearchPapers(slug, search);
   const projectQ = useProjectRoot(slug);
-  const { addFiles } = useAddPdfs(slug);
+  const { addFiles, isUploading } = useAddPdfs(slug);
 
   const allPapers = allQ.data?.papers;
   const total = allPapers?.length ?? 0;
@@ -127,7 +127,7 @@ export function SavedPapers({ slug }: { slug: string }) {
     {
       label: "Open the papers folder",
       Icon: FolderOpen,
-      onSelect: () => navigate(`/projects/${slug}/files?dir=literature`),
+      onSelect: () => navigate(`/projects/${slug}/files?dir=literature/pdfs`),
     },
     ...(pdfsPath
       ? [
@@ -165,20 +165,22 @@ export function SavedPapers({ slug }: { slug: string }) {
           <label
             className={cn(
               buttonVariants({ variant: "outline", size: "sm" }),
-              "cursor-pointer focus-within:ring-2 focus-within:ring-ring"
+              isUploading ? "pointer-events-none opacity-60" : "cursor-pointer",
+              "focus-within:ring-2 focus-within:ring-ring"
             )}
           >
-            Add PDFs
+            {isUploading ? "Adding..." : "Add PDFs"}
             <input
               type="file"
               accept=".pdf"
               multiple
+              disabled={isUploading}
               className="sr-only"
               aria-label="Add PDFs"
               onChange={(e) => {
                 const files = Array.from(e.target.files ?? []);
                 e.target.value = "";
-                if (files.length > 0) void addFiles(files);
+                if (files.length > 0 && !isUploading) void addFiles(files);
               }}
             />
           </label>

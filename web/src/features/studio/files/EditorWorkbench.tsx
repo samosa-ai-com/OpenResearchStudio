@@ -20,7 +20,7 @@ import { ActionsMenu } from "@/components/ui/ActionsMenu";
 import { askToConfirm } from "@/components/ui/ask";
 import { Button } from "@/components/ui/button";
 import { FullscreenModal } from "@/components/ui/FullscreenModal";
-import { TextButton } from "@/components/ui/listParts";
+import { LoadError, TextButton } from "@/components/ui/listParts";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Status, Tag } from "@/components/ui/status";
 import { plural } from "@/lib/labels";
@@ -66,6 +66,8 @@ interface EditorWorkbenchProps {
   isSymlink: boolean;
   fileData?: FileDetailResponse;
   isLoadingFile: boolean;
+  fileError?: unknown;
+  onRetryFile?: () => void;
   editorText: string;
   dirtyPaths: Set<string>;
   saving: boolean;
@@ -126,6 +128,8 @@ export function EditorWorkbench({
   isSymlink,
   fileData,
   isLoadingFile,
+  fileError,
+  onRetryFile,
   editorText,
   dirtyPaths,
   saving,
@@ -169,7 +173,9 @@ export function EditorWorkbench({
   const isZip = kind === "zip";
   const isBinary = Boolean(fileData?.is_binary) || kind === "binary";
   const isDirty = dirtyPaths.has(selectedPath);
-  const isTextEditable = !isImage && !isPdf && !isZip && !isBinary && Boolean(selectedPath);
+  const hasFileError = Boolean(fileError) && !isImage && !isPdf && !isLoadingFile;
+  const isTextEditable =
+    !isImage && !isPdf && !isZip && !isBinary && !hasFileError && Boolean(selectedPath);
 
   useEffect(() => {
     setTableFilter("");
@@ -538,6 +544,18 @@ export function EditorWorkbench({
               style={{ width: `${40 + ((idx * 17) % 55)}%` }}
             />
           ))}
+        </div>
+      );
+    }
+
+    if (fileError) {
+      return (
+        <div className="p-6">
+          <LoadError
+            what={selectedPath || "this file"}
+            error={fileError}
+            onRetry={onRetryFile ?? (() => {})}
+          />
         </div>
       );
     }

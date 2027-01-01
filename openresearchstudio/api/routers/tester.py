@@ -191,7 +191,7 @@ def _model_to_dict(obj: Any) -> dict[str, Any] | None:
     if isinstance(obj, dict):
         return obj
     if hasattr(obj, "model_dump"):
-        dumped = obj.model_dump(mode="json", exclude_none=True)
+        dumped = obj.model_dump(mode="json", by_alias=True, exclude_none=True)
         return dumped if isinstance(dumped, dict) else None
     return None
 

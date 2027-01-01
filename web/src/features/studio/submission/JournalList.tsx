@@ -3,6 +3,7 @@ import { ActionsMenu } from "@/components/ui/ActionsMenu";
 import { Button } from "@/components/ui/button";
 import { factLinkClass, Tag } from "@/components/ui/status";
 import { cn } from "@/lib/utils";
+import { safeExternalHref } from "@/lib/urls";
 import { formatsWords } from "./labels";
 import type { JournalSpec } from "./types";
 
@@ -40,16 +41,21 @@ export function JournalList({
                     {journal.publisher && <Tag>{journal.publisher}</Tag>}
                     {journal.formats.length > 0 && <Tag>{formatsWords(journal.formats)}</Tag>}
                     <Tag>Abstract up to {journal.abstract_max_words} words</Tag>
-                    {journal.official_url && (
-                      <a
-                        href={journal.official_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={cn(factLinkClass, "text-sm text-foreground")}
-                      >
-                        Author guidelines
-                      </a>
-                    )}
+                    {(() => {
+                      const guidelinesHref = safeExternalHref(
+                        journal.official_url || journal.author_guidelines_url
+                      );
+                      return guidelinesHref ? (
+                        <a
+                          href={guidelinesHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={cn(factLinkClass, "text-sm text-foreground")}
+                        >
+                          Author guidelines
+                        </a>
+                      ) : null;
+                    })()}
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">

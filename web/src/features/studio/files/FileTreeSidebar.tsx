@@ -29,6 +29,7 @@ import {
   X,
 } from "lucide-react";
 import { ActionsMenu } from "@/components/ui/ActionsMenu";
+import { LoadError } from "@/components/ui/listParts";
 import { Status, Tag } from "@/components/ui/status";
 import { plural } from "@/lib/labels";
 import { moveFocus } from "@/lib/moveFocus";
@@ -64,6 +65,8 @@ interface FileTreeSidebarProps {
   nodes: TreeNode[];
   allFolderPaths: string[];
   isLoading: boolean;
+  filesError?: unknown;
+  onRetryFiles?: () => void;
   selectedPath: string;
   activeFolder: string;
   showHidden: boolean;
@@ -98,6 +101,8 @@ export function FileTreeSidebar({
   nodes,
   allFolderPaths,
   isLoading,
+  filesError,
+  onRetryFiles,
   selectedPath,
   activeFolder,
   showHidden,
@@ -727,6 +732,10 @@ export function FileTreeSidebar({
                 style={{ width: `${55 + ((idx * 13) % 40)}%` }}
               />
             ))}
+          </div>
+        ) : filesError ? (
+          <div className="p-3">
+            <LoadError what="project files" error={filesError} onRetry={onRetryFiles ?? (() => {})} />
           </div>
         ) : nodes.length === 0 ? (
           <div className="px-4 py-8 text-center text-xs text-muted-foreground">

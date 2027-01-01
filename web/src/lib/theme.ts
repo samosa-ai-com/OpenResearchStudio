@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 
 export type ThemeMode = "light" | "dark";
 export type DarkPalette = "graphite" | "slate";
@@ -46,15 +46,23 @@ function store(key: string, value: string): void {
   }
 }
 
-export function applyTheme(theme: ThemeMode): void {
+function setThemeDom(theme: ThemeMode): void {
   if (typeof document === "undefined") return;
   document.documentElement.classList.toggle("dark", theme === "dark");
+}
+
+function setDarkPaletteDom(palette: DarkPalette): void {
+  if (typeof document === "undefined") return;
+  document.documentElement.dataset.darkPalette = palette;
+}
+
+export function applyTheme(theme: ThemeMode): void {
+  setThemeDom(theme);
   store(THEME_STORAGE_KEY, theme);
 }
 
 export function applyDarkPalette(palette: DarkPalette): void {
-  if (typeof document === "undefined") return;
-  document.documentElement.dataset.darkPalette = palette;
+  setDarkPaletteDom(palette);
   store(DARK_PALETTE_STORAGE_KEY, palette);
 }
 
@@ -65,8 +73,6 @@ const listeners = new Set<() => void>();
 function getSnapshot() {
   if (!current) {
     current = { theme: getStoredTheme(), darkPalette: getStoredDarkPalette() };
-    applyTheme(current.theme);
-    applyDarkPalette(current.darkPalette);
   }
   return current;
 }
@@ -93,6 +99,11 @@ export function useTheme(): {
   setDarkPalette: (next: DarkPalette) => void;
 } {
   const { theme, darkPalette } = useSyncExternalStore(subscribe, getSnapshot);
+
+  useEffect(() => {
+    setThemeDom(theme);
+    setDarkPaletteDom(darkPalette);
+  }, [theme, darkPalette]);
 
   const setTheme = useCallback((next: ThemeMode) => update({ theme: next }), []);
   const toggleTheme = useCallback(

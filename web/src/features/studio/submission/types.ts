@@ -1,13 +1,14 @@
 export interface JournalSpec {
   id: string;
   name: string;
-  short_name: string;
+  short_name?: string;
   publisher: string;
   domain_pack?: string;
   formats: string[];
   abstract_max_words: number;
-  checklists: string[];
-  official_url: string;
+  checklists?: string[];
+  official_url?: string;
+  author_guidelines_url?: string;
   is_custom?: boolean;
 }
 

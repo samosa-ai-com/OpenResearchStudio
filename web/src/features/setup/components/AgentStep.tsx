@@ -41,6 +41,9 @@ export function AgentStep({
 
   useEffect(() => {
     sseStore.connect({ topics: ["client.connected", "server.health"] });
+    return () => {
+      sseStore.disconnect();
+    };
   }, []);
 
   useSseEvent(

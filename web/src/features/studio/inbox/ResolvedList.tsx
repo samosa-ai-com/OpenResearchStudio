@@ -81,10 +81,17 @@ function ResolvedRequest({ req, highlighted }: { req: HumanRequestDTO; highlight
   useEffect(() => {
     if (highlighted) ref.current?.scrollIntoView?.({ block: "center" });
   }, [highlighted]);
+  const artifact = req.response_artifact ?? "";
+  const datasetMatch = /^dataset:([^\s,]+)$/.exec(artifact);
   const artifactInProject =
-    req.project_slug &&
-    !req.response_artifact.startsWith("/") &&
-    !req.response_artifact.includes("://");
+    Boolean(req.project_slug) &&
+    Boolean(artifact) &&
+    !artifact.startsWith("/") &&
+    !artifact.includes("://") &&
+    !artifact.startsWith("dataset:") &&
+    !artifact.startsWith("paper:") &&
+    !artifact.startsWith("${secret:") &&
+    !artifact.includes(", ");
   const statusLabel =
     req.status === "fulfilled" ? "Answered" : req.status === "dismissed" ? "Skipped" : req.status;
   return (
@@ -107,17 +114,24 @@ function ResolvedRequest({ req, highlighted }: { req: HumanRequestDTO; highlight
         {req.response_text && req.response_text !== "Dismissed by human" && (
           <ShortText>{req.response_text}</ShortText>
         )}
-        {req.response_artifact && (
+        {artifact && (
           <p className="break-all font-mono text-xs text-foreground">
-            {artifactInProject && req.project_slug ? (
+            {datasetMatch && req.project_slug ? (
               <Link
-                to={`${projectPath(req.project_slug, "files")}?path=${encodeURIComponent(req.response_artifact)}`}
+                to={`${projectPath(req.project_slug, "data")}?dataset=${encodeURIComponent(datasetMatch[1])}`}
                 className={factLinkClass}
               >
-                {req.response_artifact}
+                {artifact}
+              </Link>
+            ) : artifactInProject && req.project_slug ? (
+              <Link
+                to={`${projectPath(req.project_slug, "files")}?path=${encodeURIComponent(artifact)}`}
+                className={factLinkClass}
+              >
+                {artifact}
               </Link>
             ) : (
-              req.response_artifact
+              artifact
             )}
           </p>
         )}

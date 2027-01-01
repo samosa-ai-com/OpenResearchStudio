@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { factLinkClass, Tag } from "@/components/ui/status";
 import { pushToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
+import { safeExternalHref } from "@/lib/urls";
 import { selectClass } from "@/features/studio/pipeline/Field";
 import { agentPrompts } from "../agentPrompts";
 import { studioApi, type ProjectSummary } from "../studioApi";
@@ -96,7 +97,7 @@ export function Journal({ slug }: { slug: string }) {
     mutationFn: (journal: JournalSpec) =>
       studioApi.post(`/projects/${slug}/journal`, {
         journal_id: journal.id,
-        reporting_standard: journal.checklists[0] ?? null,
+        reporting_standard: journal.checklists?.[0] ?? null,
       }),
     onSuccess: async (_, journal) => {
       pushToast(`${journal.name} chosen`);
@@ -142,7 +143,7 @@ export function Journal({ slug }: { slug: string }) {
   const query = search.trim().toLowerCase();
   const filtered = query
     ? journals.filter((journal) =>
-        `${journal.name}\n${journal.short_name}\n${journal.publisher}`.toLowerCase().includes(query)
+        `${journal.name}\n${journal.short_name ?? ""}\n${journal.publisher}`.toLowerCase().includes(query)
       )
     : journals;
   const shown = showAll ? filtered : filtered.slice(0, 6);
@@ -194,16 +195,21 @@ export function Journal({ slug }: { slug: string }) {
                   <Tag>{formatsWords(chosenJournal.formats)}</Tag>
                 )}
                 <Tag>Abstract up to {chosenJournal.abstract_max_words} words</Tag>
-                {chosenJournal.official_url && (
-                  <a
-                    href={chosenJournal.official_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={cn(factLinkClass, "text-sm text-foreground")}
-                  >
-                    Author guidelines
-                  </a>
-                )}
+                {(() => {
+                  const guidelinesHref = safeExternalHref(
+                    chosenJournal.official_url || chosenJournal.author_guidelines_url
+                  );
+                  return guidelinesHref ? (
+                    <a
+                      href={guidelinesHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={cn(factLinkClass, "text-sm text-foreground")}
+                    >
+                      Author guidelines
+                    </a>
+                  ) : null;
+                })()}
               </div>
             )}
           </div>

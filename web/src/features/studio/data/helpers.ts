@@ -5,6 +5,8 @@ import type { DiscoveredDataset, MinedDatasetCandidate } from "./types";
 export function refreshDatasets(qc: QueryClient) {
   void qc.invalidateQueries({ queryKey: ["studio", "datasets"] });
   void qc.invalidateQueries({ queryKey: ["studio", "projects"] });
+  void qc.invalidateQueries({ queryKey: ["studio", "live-status"] });
+  void qc.invalidateQueries({ queryKey: ["studio", "human-requests"] });
 }
 
 export function humanizeKind(kind: string): string {

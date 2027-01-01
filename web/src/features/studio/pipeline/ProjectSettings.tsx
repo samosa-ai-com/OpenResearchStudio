@@ -41,15 +41,21 @@ function WhoSigns({ project, onChanged }: { project: ProjectSummary; onChanged: 
         actor: "human",
       }),
     onSuccess: () => {
+      if (mode === "delegated_gates" && gates.length === 0) {
+        setMode("supervised");
+      }
       pushToast("Saved who signs the gates");
       onChanged();
     },
     onError: (e: Error) => pushToast(e.message, "destructive"),
   });
 
+  const effectiveMode =
+    mode === "delegated_gates" && gates.length === 0 ? "supervised" : mode;
   const changed =
-    mode !== savedMode ||
-    (mode === "delegated_gates" && [...gates].sort().join() !== [...savedGates].sort().join());
+    effectiveMode !== savedMode ||
+    (effectiveMode === "delegated_gates" &&
+      [...gates].sort().join() !== [...savedGates].sort().join());
 
   return (
     <fieldset data-testid="autonomy-policy-card" className="space-y-2">

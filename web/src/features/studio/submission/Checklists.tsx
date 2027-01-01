@@ -86,6 +86,9 @@ function ChecklistRow({
       if (prev) qc.setQueryData(queryKey, updateItem(prev, checklistId, item.id, { note }));
       return { prev };
     },
+    onSuccess: () => {
+      closeEditor(awaitedNote.current ?? draft);
+    },
     onError: (e: Error, _note, ctx) => {
       awaitedNote.current = null;
       if (ctx?.prev) qc.setQueryData(queryKey, ctx.prev);
@@ -139,8 +142,7 @@ function ChecklistRow({
           className="flex flex-wrap items-center gap-2 pl-6"
           onSubmit={(e) => {
             e.preventDefault();
-            saveNoteM.mutate(draft);
-            closeEditor(draft);
+            if (!saveNoteM.isPending) saveNoteM.mutate(draft);
           }}
         >
           <Input
@@ -153,8 +155,8 @@ function ChecklistRow({
             }}
             className="h-8 max-w-sm"
           />
-          <Button type="submit" size="sm">
-            Save
+          <Button type="submit" size="sm" disabled={saveNoteM.isPending}>
+            {saveNoteM.isPending ? "Saving..." : "Save"}
           </Button>
           <Button type="button" size="sm" variant="outline" onClick={() => closeEditor(note)}>
             Cancel

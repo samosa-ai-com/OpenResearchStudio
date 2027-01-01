@@ -114,9 +114,14 @@ export default function ActionInboxPage() {
       "projects",
       "project",
       "comments",
+      "papers",
+      "paywall",
+      "templates",
+      "files",
     ]) {
       void qc.invalidateQueries({ queryKey: ["studio", key] });
     }
+    void qc.invalidateQueries({ queryKey: ["secrets"] });
   };
 
   const data = inboxQ.data;

@@ -85,13 +85,15 @@ export function ActionsMenu({
             text ? "left-0 w-64 md:left-auto md:right-0" : "right-0 w-max min-w-44 max-w-64"
           )}
         >
-          {actions.map(({ label: name, Icon, onSelect, danger, disabled, testId }, idx) => (
+          {(() => {
+            const firstEnabled = actions.findIndex((a) => !a.disabled);
+            return actions.map(({ label: name, Icon, onSelect, danger, disabled, testId }, idx) => (
             <button
               key={name}
               type="button"
               role="menuitem"
               tabIndex={-1}
-              data-autofocus={idx === 0 || undefined}
+              data-autofocus={idx === firstEnabled || undefined}
               data-testid={testId}
               disabled={disabled}
               onClick={() => {
@@ -108,7 +110,8 @@ export function ActionsMenu({
               <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
               {name}
             </button>
-          ))}
+          ));
+          })()}
         </div>
       )}
     </div>

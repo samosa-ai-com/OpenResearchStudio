@@ -26,6 +26,11 @@ interface Layer {
 const layers: Layer[] = [];
 let unlockScroll: (() => void) | null = null;
 
+/** True when any modal dialog layer is currently open. */
+export function hasOpenModal(): boolean {
+  return layers.some((layer) => layer.modal);
+}
+
 function focusables(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
     (el) => el.tabIndex >= 0 && (el.checkVisibility?.() ?? true) && !isPassedByTab(el, root)
@@ -49,18 +54,19 @@ function handleKeyDown(event: KeyboardEvent) {
     return;
   }
   if (event.key !== "Tab") return;
-  const items = focusables(top.element);
+  const trap = [...layers].reverse().find((layer) => layer.modal);
+  if (!trap) return;
+  const items = focusables(trap.element);
   const first = items[0];
   const last = items[items.length - 1];
   const active = document.activeElement;
   if (!first || !last) {
     event.preventDefault();
-    top.element.focus();
-  } else if (!top.element.contains(active)) {
-    if (!top.modal) return;
+    trap.element.focus();
+  } else if (!trap.element.contains(active)) {
     event.preventDefault();
     (event.shiftKey ? last : first).focus();
-  } else if (event.shiftKey && (active === first || active === top.element)) {
+  } else if (event.shiftKey && (active === first || active === trap.element)) {
     event.preventDefault();
     last.focus();
   } else if (!event.shiftKey && active === last) {
@@ -142,6 +148,7 @@ export function useDialog<T extends HTMLElement = HTMLDivElement>({
     if (!open || !element) return;
 
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    let mounted = true;
     let edited = false;
     let asking = false;
     const markEdited = (event: Event) => {
@@ -165,21 +172,26 @@ export function useDialog<T extends HTMLElement = HTMLDivElement>({
           return;
         }
         asking = true;
-        void confirm().then((discard) => {
-          asking = false;
-          if (discard) latest.current.onClose();
-        });
+        void confirm()
+          .then((discard) => {
+            if (mounted && discard) latest.current.onClose();
+          })
+          .catch(() => {})
+          .finally(() => {
+            asking = false;
+          });
       },
     };
     layers.push(layer);
     syncListeners();
     if (!element.contains(document.activeElement)) {
-      (element.querySelector<HTMLElement>("[data-autofocus]") ?? element).focus({
+      (element.querySelector<HTMLElement>("[data-autofocus]:not([disabled])") ?? element).focus({
         preventScroll: true,
       });
     }
 
     return () => {
+      mounted = false;
       element.removeEventListener("input", markEdited);
       const wasTop = layers[layers.length - 1] === layer;
       layers.splice(layers.indexOf(layer), 1);

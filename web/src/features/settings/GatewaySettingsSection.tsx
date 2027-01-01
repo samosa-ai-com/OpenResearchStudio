@@ -130,6 +130,8 @@ export function GatewaySettingsSection() {
     onSuccess: (updated) => {
       setSaveError(null);
       queryClient.setQueryData(["settings"], updated);
+      void queryClient.invalidateQueries({ queryKey: ["auth"] });
+      void queryClient.invalidateQueries({ queryKey: ["auth-status"] });
       pushToast("Saved");
     },
     onError: (err) => {

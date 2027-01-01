@@ -90,7 +90,13 @@ export function MoveConnections() {
     const format: ImportFormat = file.name.toLowerCase().endsWith(".json")
       ? "json"
       : "yaml";
-    const content = await readFileText(file);
+    let content: string;
+    try {
+      content = await readFileText(file);
+    } catch (err) {
+      setError(formatErrorMessage(err, "Could not read that file."));
+      return;
+    }
     const src: ImportSource = { content, format, name: file.name };
     setSource(src);
     void runCheck(src, format, mode, collisionPolicy);

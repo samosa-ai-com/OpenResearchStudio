@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useRef, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { pushToast } from "@/components/ui/toast";
 import { studioApi } from "../studioApi";
@@ -126,35 +126,56 @@ export function useLiteratureRefresh(slug: string) {
 
 export function useAddPdfs(slug: string) {
   const refresh = useLiteratureRefresh(slug);
+  const uploadingRef = useRef(false);
+  const [isUploading, setIsUploading] = useState(false);
+
   const addFiles = useCallback(
     async (
       files: File[],
       queueId?: string
     ): Promise<{ matched: number; changed: boolean }> => {
-      let matched = 0;
-      let changed = false;
-      for (const file of files) {
-        const fd = new FormData();
-        fd.append("file", file);
-        if (queueId) fd.append("queue_id", queueId);
-        try {
-          const res = await studioApi.post<UploadResult>(
-            `/projects/${slug}/paywall-queue/upload`,
-            fd
-          );
-          changed = true;
-          if (res.resolved_queue_id) matched += 1;
-          else pushToast(`${file.name} was saved as a new paper. It matched no missing one.`);
-        } catch (e) {
-          const message = e instanceof Error ? e.message : String(e);
-          pushToast(`Could not add ${file.name}: ${message}`, "destructive");
-        }
+      if (uploadingRef.current || files.length === 0) {
+        return { matched: 0, changed: false };
       }
-      if (matched > 0) pushToast(matched === 1 ? "PDF added" : `${matched} PDFs added`);
-      if (changed) await refresh();
-      return { matched, changed };
+      uploadingRef.current = true;
+      setIsUploading(true);
+      let matched = 0;
+      const unmatchedNames: string[] = [];
+      let changed = false;
+      try {
+        for (const file of files) {
+          const fd = new FormData();
+          fd.append("file", file);
+          if (queueId) fd.append("queue_id", queueId);
+          try {
+            const res = await studioApi.post<UploadResult>(
+              `/projects/${slug}/paywall-queue/upload`,
+              fd
+            );
+            changed = true;
+            if (res.resolved_queue_id) matched += 1;
+            else unmatchedNames.push(file.name);
+          } catch (e) {
+            const message = e instanceof Error ? e.message : String(e);
+            pushToast(`Could not add ${file.name}: ${message}`, "destructive");
+          }
+        }
+        if (matched > 0) pushToast(matched === 1 ? "PDF added" : `${matched} PDFs added`);
+        if (unmatchedNames.length === 1) {
+          pushToast(`${unmatchedNames[0]} was saved as a new paper. It matched no missing one.`);
+        } else if (unmatchedNames.length > 1) {
+          pushToast(
+            `${unmatchedNames.length} PDFs were saved as new papers. They matched no missing ones.`
+          );
+        }
+        if (changed) await refresh();
+        return { matched, changed };
+      } finally {
+        uploadingRef.current = false;
+        setIsUploading(false);
+      }
     },
     [slug, refresh]
   );
-  return { addFiles };
+  return { addFiles, isUploading };
 }

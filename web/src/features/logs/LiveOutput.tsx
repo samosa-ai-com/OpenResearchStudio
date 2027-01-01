@@ -79,6 +79,7 @@ export function LiveOutput() {
 
   const nextIdRef = useRef(1);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const fullscreenScrollRef = useRef<HTMLDivElement | null>(null);
 
   useSseEvent("server.stderr", (event, eventId) => {
     if (paused) return;
@@ -132,9 +133,14 @@ export function LiveOutput() {
   }, [entries, searchText, serverFilter]);
 
   useEffect(() => {
-    if (!autoScroll || !scrollRef.current) return;
-    scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-  }, [filteredEntries.length, autoScroll]);
+    if (!autoScroll) return;
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+    if (fullscreen && fullscreenScrollRef.current) {
+      fullscreenScrollRef.current.scrollTop = fullscreenScrollRef.current.scrollHeight;
+    }
+  }, [filteredEntries.length, autoScroll, fullscreen]);
 
   const notConnected =
     sseState === "reconnecting" || sseState === "closed";
@@ -269,6 +275,7 @@ export function LiveOutput() {
           entries={filteredEntries}
           emptyText={emptyText}
           testId="live-sse-terminal-fullscreen"
+          scrollRef={fullscreenScrollRef}
           className="dark h-full flex-1 overflow-y-auto font-mono text-xs leading-relaxed text-terminal-foreground"
         />
       </FullscreenModal>

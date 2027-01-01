@@ -8,6 +8,7 @@ import { Fold } from "@/components/ui/Fold";
 import { Input } from "@/components/ui/input";
 import { factLinkClass, Tag } from "@/components/ui/status";
 import { pushToast } from "@/components/ui/toast";
+import { safeExternalHref } from "@/lib/urls";
 import { joinWords, plural } from "@/lib/labels";
 import { moveAndSelect } from "@/lib/moveFocus";
 import { cn } from "@/lib/utils";
@@ -184,9 +185,9 @@ export function FindOpenData({ slug }: { slug?: string }) {
                     >
                       <div className="min-w-0 flex-1 space-y-1.5">
                         <div className="text-sm">
-                          {ds.url ? (
+                          {safeExternalHref(ds.url) ? (
                             <a
-                              href={ds.url}
+                              href={safeExternalHref(ds.url)}
                               target="_blank"
                               rel="noopener noreferrer"
                               className={cn(factLinkClass, "gap-1")}
@@ -216,9 +217,9 @@ export function FindOpenData({ slug }: { slug?: string }) {
                                 className="space-y-1 py-2 text-sm"
                               >
                                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                                  {paper.publisher_url ? (
+                                  {safeExternalHref(paper.publisher_url) ? (
                                     <a
-                                      href={paper.publisher_url}
+                                      href={safeExternalHref(paper.publisher_url)}
                                       target="_blank"
                                       rel="noopener noreferrer"
                                       className={factLinkClass}
@@ -241,17 +242,20 @@ export function FindOpenData({ slug }: { slug?: string }) {
                                 )}
                                 {paper.code_urls.length > 0 && (
                                   <div className="flex flex-wrap gap-2">
-                                    {paper.code_urls.map((codeUrl) => (
-                                      <a
-                                        key={codeUrl}
-                                        href={codeUrl}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className={cn(factLinkClass, "break-all")}
-                                      >
-                                        {codeUrl}
-                                      </a>
-                                    ))}
+                                    {paper.code_urls.map((codeUrl) => {
+                                      const safeCode = safeExternalHref(codeUrl);
+                                      return safeCode ? (
+                                        <a
+                                          key={codeUrl}
+                                          href={safeCode}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className={cn(factLinkClass, "break-all")}
+                                        >
+                                          {codeUrl}
+                                        </a>
+                                      ) : null;
+                                    })}
                                   </div>
                                 )}
                               </li>
@@ -282,15 +286,19 @@ export function FindOpenData({ slug }: { slug?: string }) {
                 >
                   <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="text-sm">
-                      <a
-                        href={cand.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={cn(factLinkClass, "gap-1")}
-                      >
-                        <span className="break-words">{cand.title}</span>
-                        <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
-                      </a>
+                      {safeExternalHref(cand.url) ? (
+                        <a
+                          href={safeExternalHref(cand.url)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={cn(factLinkClass, "gap-1")}
+                        >
+                          <span className="break-words">{cand.title}</span>
+                          <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        </a>
+                      ) : (
+                        <span className="font-medium text-foreground">{cand.title}</span>
+                      )}
                     </div>
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <Tag>{sourceLabel(cand.source)}</Tag>

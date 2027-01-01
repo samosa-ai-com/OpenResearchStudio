@@ -110,7 +110,7 @@ export default function ClientsPage() {
           onRetryRoles={() => void rolesQ.refetch()}
           roleId={roleId}
           onRole={setRoleId}
-          startTab={link.role ? "tokens" : "tools"}
+          startTab={link.role && device.id === link.device ? "tokens" : "tools"}
         />
       )}
     </div>

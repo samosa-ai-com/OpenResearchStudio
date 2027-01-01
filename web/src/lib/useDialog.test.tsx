@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { useDialog, type UseDialogOptions } from "./useDialog";
+import { hasOpenModal, useDialog, type UseDialogOptions } from "./useDialog";
 import { AskViewport, askForText, askToConfirm } from "@/components/ui/ask";
 
 function Dialog({
@@ -139,6 +139,29 @@ describe("useDialog", () => {
     press("Escape");
     expect(confirmDiscard).not.toHaveBeenCalled();
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("reports modal state via hasOpenModal and does not trap Tab for non-modal layers", () => {
+    expect(hasOpenModal()).toBe(false);
+    const { unmount } = render(
+      <>
+        <button>Outside</button>
+        <Dialog name="Menu" open modal={false} onClose={() => {}}>
+          <button tabIndex={-1}>Item</button>
+        </Dialog>
+      </>
+    );
+    expect(hasOpenModal()).toBe(false);
+    const outside = screen.getByText("Outside");
+    outside.focus();
+    const tabEvent = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    window.dispatchEvent(tabEvent);
+    expect(tabEvent.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(outside);
+    unmount();
+
+    openPage({});
+    expect(hasOpenModal()).toBe(true);
   });
 });
 

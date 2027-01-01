@@ -101,6 +101,7 @@ function Entry({ entry: m }: { entry: MemoryRow }) {
     mutationFn: () => studioApi.del(`/memory/${encodeURIComponent(m.id)}`),
     onSuccess: () => {
       reload();
+      void qc.invalidateQueries({ queryKey: ["studio", "live-status"] });
       pushToast("Deleted from memory");
     },
     onError,

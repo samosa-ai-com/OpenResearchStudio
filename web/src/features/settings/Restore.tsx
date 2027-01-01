@@ -32,6 +32,7 @@ export function Restore() {
     if (!yes) return;
     setRestoring(true);
     setError(null);
+    setResult(null);
     try {
       const fd = new FormData();
       fd.append("file", file);

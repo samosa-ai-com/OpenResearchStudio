@@ -8,6 +8,7 @@ import { Fold } from "@/components/ui/Fold";
 import { LoadError } from "@/components/ui/listParts";
 import { Skeleton } from "@/components/ui/skeleton";
 import { factLinkClass, Status, Tag } from "@/components/ui/status";
+import { safeExternalHref } from "@/lib/urls";
 import { pushToast } from "@/components/ui/toast";
 import { plural } from "@/lib/labels";
 import { cn } from "@/lib/utils";
@@ -133,9 +134,9 @@ export function Templates({
                 <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
                   <div className="min-w-0 flex-1 basis-60 space-y-1">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      {template.official_url ? (
+                      {safeExternalHref(template.official_url) ? (
                         <a
-                          href={template.official_url}
+                          href={safeExternalHref(template.official_url)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className={cn(

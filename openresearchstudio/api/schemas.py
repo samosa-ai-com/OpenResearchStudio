@@ -416,13 +416,16 @@ class AgentDeleteResponse(ApiModel):
     deleted: bool = True
 
 
+ClearanceTier = Literal["cloud", "zdr", "local-only", "hipaa-baa-verified"]
+
+
 class MachineDTO(ApiModel):
     id: str
     slug: str
     display_name: str
     os_hint: OsHint | None
     allowed_cidrs: list[str] | None
-    clearance_tier: Literal["cloud", "zdr", "local-only", "hipaa-baa-verified"] = "cloud"
+    clearance_tier: ClearanceTier = "cloud"
     enabled: bool
     last_seen_at: str | None
     created_at: str

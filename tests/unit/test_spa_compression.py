@@ -27,13 +27,14 @@ def test_script_is_compressed_and_unchanged(client: TestClient) -> None:
     response = client.get("/assets/app.js", headers={"Accept-Encoding": "gzip, br"})
     assert response.headers["content-encoding"] == "gzip"
     assert int(response.headers["content-length"]) < len(SCRIPT) / 5
-    assert "javascript" in response.headers["content-type"]
+    assert response.headers["content-type"].startswith("text/javascript")
+    assert response.headers["etag"].endswith('-gzip"')
     assert response.headers["vary"] == "Accept-Encoding"
     assert "immutable" in response.headers["cache-control"]
     assert response.text == SCRIPT
 
 
-@pytest.mark.parametrize("accept", ["identity", "gzip;q=0", "br"])
+@pytest.mark.parametrize("accept", ["identity", "gzip;q=0", "gzip;q=0.0000", "gzip;\tq=0", "gzip;level=1;q=0", "br"])
 def test_plain_for_clients_that_do_not_accept_gzip(client: TestClient, accept: str) -> None:
     response = client.get("/assets/app.js", headers={"Accept-Encoding": accept})
     assert "content-encoding" not in response.headers
