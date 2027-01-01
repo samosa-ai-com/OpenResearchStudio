@@ -90,6 +90,7 @@ from openresearchstudio.studio.journals import (
     update_project_checklist_items,
     upload_journal_template,
 )
+from openresearchstudio.studio.knowledge_graph import build_project_knowledge_graph
 from openresearchstudio.studio.literature import search_multi_source
 from openresearchstudio.studio.manuscript_build import (
     compile_latex_to_pdf,
@@ -1862,6 +1863,19 @@ async def api_global_studio_search(
         active_project_slug=project_slug,
         limit_per_group=limit,
     )
+
+
+@router.get("/projects/{project_ref}/graph")
+async def api_get_project_knowledge_graph(
+    project_ref: str,
+    request: Request,
+) -> dict[str, Any]:
+    conn = request.app.state.db_conn
+    try:
+        proj = await get_project(conn, project_ref)
+    except KeyError as exc:
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
+    return await build_project_knowledge_graph(conn, proj)
 
 
 @router.get("/preferences")

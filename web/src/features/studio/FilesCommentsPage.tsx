@@ -17,6 +17,7 @@ import { serializePendingAnchor, type PendingAnchor } from "./files/commentAncho
 import { CommentsInspector } from "./files/CommentsInspector";
 import { EditorWorkbench, type FileDetailResponse } from "./files/EditorWorkbench";
 import { FileTreeSidebar } from "./files/FileTreeSidebar";
+import { ProjectKnowledgeGraph } from "./files/ProjectKnowledgeGraph";
 import {
   buildFileTree,
   classifyFile,
@@ -133,6 +134,9 @@ export default function FilesCommentsPage() {
   );
   const [activeFolder, setActiveFolder] = useState<string>(
     () => normalizeRelDir(searchParams.get("dir") ?? "") || initialSaved?.activeFolder || ""
+  );
+  const [graphMode, setGraphMode] = useState<boolean>(
+    () => searchParams.get("view") === "graph"
   );
 
   const pageRef = useRef<HTMLDivElement>(null);
@@ -267,6 +271,8 @@ export default function FilesCommentsPage() {
     const saved = slug ? loadFilesWorkspace(slug) : null;
     const urlPath = searchParams.get("path") ?? "";
     const urlDir = normalizeRelDir(searchParams.get("dir") ?? "");
+    const urlGraph = searchParams.get("view") === "graph";
+    setGraphMode(urlGraph);
     const dirOnly = Boolean(urlDir && !urlPath);
     const nextTabs = saved?.openTabs ?? [];
     const nextSelected = dirOnly ? "" : urlPath || saved?.selectedPath || "";
@@ -1303,7 +1309,47 @@ export default function FilesCommentsPage() {
               narrow={narrow}
               rawUrl={rawUrl}
               downloadUrl={selectedPath ? downloadUrlFor(selectedPath) : "#"}
-              onSelectTab={selectFile}
+              onSelectTab={(p) => {
+                setGraphMode(false);
+                selectFile(p);
+              }}
+              graphMode={graphMode}
+              onToggleGraphMode={() => {
+                setGraphMode((prev) => {
+                  const next = !prev;
+                  setSearchParams(
+                    (sp) => {
+                      const out = new URLSearchParams(sp);
+                      if (next) out.set("view", "graph");
+                      else out.delete("view");
+                      return out;
+                    },
+                    { replace: true }
+                  );
+                  return next;
+                });
+              }}
+              graphContent={
+                slug ? (
+                  <ProjectKnowledgeGraph
+                    slug={slug}
+                    selectedPath={selectedPath}
+                    onOpenFile={(relPath) => {
+                      setGraphMode(false);
+                      setSearchParams(
+                        (sp) => {
+                          const out = new URLSearchParams(sp);
+                          out.delete("view");
+                          out.set("path", relPath);
+                          return out;
+                        },
+                        { replace: true }
+                      );
+                      selectFile(relPath);
+                    }}
+                  />
+                ) : null
+              }
               onCloseTab={closeTab}
               onCloseOtherTabs={closeOtherTabs}
               onCloseTabsToRight={closeTabsToRight}

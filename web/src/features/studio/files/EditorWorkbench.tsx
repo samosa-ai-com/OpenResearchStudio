@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
   type MouseEvent,
+  type ReactNode,
 } from "react";
 import {
   Check,
@@ -24,6 +25,7 @@ import {
   MessageSquare,
   MessageSquarePlus,
   MoreHorizontal,
+  Network,
   PanelLeft,
   Pin,
   RotateCcw,
@@ -130,6 +132,9 @@ interface EditorWorkbenchProps {
   onCopyText: (text: string, label: string) => void;
   onToggleComments: () => void;
   onUploadFiles?: (files: FileList, dirPath: string) => Promise<void>;
+  graphMode?: boolean;
+  onToggleGraphMode?: () => void;
+  graphContent?: ReactNode;
 }
 
 type MdViewMode = "preview" | "split" | "edit";
@@ -178,6 +183,9 @@ export function EditorWorkbench({
   onCopyText,
   onToggleComments,
   onUploadFiles,
+  graphMode = false,
+  onToggleGraphMode,
+  graphContent,
 }: EditorWorkbenchProps) {
   const [emptyDragOver, setEmptyDragOver] = useState(false);
   const emptyUploadRef = useRef<HTMLInputElement | null>(null);
@@ -1537,6 +1545,25 @@ export function EditorWorkbench({
             </button>
           )}
 
+          {onToggleGraphMode && (
+            <button
+              type="button"
+              data-testid="files-graph-toggle"
+              aria-pressed={graphMode}
+              title={graphMode ? "Back to file editor" : "Open project knowledge graph"}
+              onClick={onToggleGraphMode}
+              className={cn(
+                "flex h-full shrink-0 items-center gap-1 border-r border-border px-2.5 text-xs font-medium transition-colors",
+                graphMode
+                  ? "bg-primary/15 text-primary"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
+              )}
+            >
+              <Network className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Graph</span>
+            </button>
+          )}
+
           <div
             className={cn(
               "ors-scroll flex h-full min-w-0 flex-1 items-center overflow-x-auto",
@@ -1549,7 +1576,7 @@ export function EditorWorkbench({
               </div>
             ) : (
               openTabs.map((tabPath) => {
-                const active = tabPath === selectedPath;
+                const active = !graphMode && tabPath === selectedPath;
                 const tabDirty = dirtyPaths.has(tabPath);
                 return (
                   <div
@@ -1721,7 +1748,9 @@ export function EditorWorkbench({
 
       {/* Main Viewer / Editor Canvas */}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        {!selectedPath ? (
+        {graphMode && graphContent ? (
+          graphContent
+        ) : !selectedPath ? (
           <div
             onDragOver={(e) => {
               if (!onUploadFiles) return;
