@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="web/public/favicon.svg" width="84" height="84" alt="OpenResearchStudio logo" />
+<img src="docs/images/openresearchstudio-logo.svg" width="84" height="84" alt="OpenResearchStudio logo" />
 
 # OpenResearchStudio
 

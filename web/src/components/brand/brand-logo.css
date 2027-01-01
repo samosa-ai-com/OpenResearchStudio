@@ -1,192 +1,48 @@
-/* Modular Hex Gate & Constellation (Tetrahedral Hub Core) animations */
+/* Proof Mark logo. One ors-anim-* class per state, on the svg element. */
+.ors-brand-logo{--ors-ring:#1d4ed8;--ors-square:#12996a;--ors-tick:#fff;display:inline-block;flex-shrink:0;overflow:visible}
+.dark .ors-brand-logo,
+.ors-brand-logo.ors-surface-dark{--ors-ring:#a9c4ff;--ors-square:#4fd1a0;--ors-tick:#17181a}
+.ors-brand-logo [data-layer="ring"]{fill:var(--ors-ring)}.ors-brand-logo [data-layer="square"] rect{fill:var(--ors-square)}
+.ors-brand-logo [data-layer="ghost"]{fill:var(--ors-ring);opacity:0}
+.ors-brand-logo [data-layer="ring"],.ors-brand-logo [data-layer="orbit"],.ors-brand-logo [data-layer="sweep"]{transform-origin:62px 62px}
+.ors-brand-logo [data-layer="square"]{transform-origin:98px 98px}
+.ors-brand-logo [data-layer="pen"]{fill:none;stroke:#fff;stroke-width:26;stroke-dasharray:100 100}
+.ors-brand-logo [data-layer="sweep"]{transform:rotate(45deg)}
+.ors-brand-logo [data-layer="echo"]{fill:none;stroke:var(--ors-square);stroke-width:3;opacity:0;transform-origin:98px 98px}
+.ors-brand-logo [data-layer="tick"]{fill:none;stroke:var(--ors-tick);stroke-width:5;stroke-dasharray:30;stroke-dashoffset:30}
 
-.ors-brand-logo {
-  display: inline-block;
-  flex-shrink: 0;
-  overflow: visible;
-}
+/* launch: the square draws the O, then settles as the full stop */
+.ors-brand-logo.ors-anim-launch [data-layer="pen"]{animation:ors-pm-draw .95s cubic-bezier(.6,0,.25,1) both}
+.ors-brand-logo.ors-anim-launch [data-layer="orbit"]{animation:ors-pm-turn .95s cubic-bezier(.6,0,.25,1) both}
+.ors-brand-logo.ors-anim-launch [data-layer="square"]{animation:ors-pm-nib 1.3s linear both}
+@keyframes ors-pm-draw{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}
+@keyframes ors-pm-turn{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+@keyframes ors-pm-nib{0%{transform:translate(-8.6px,-8.6px) scale(0)}9%,60%{transform:translate(-8.6px,-8.6px) scale(.72)}80%{transform:translate(2px,2px) scale(1.1)}100%{transform:none}}
 
-.ors-brand-logo g,
-.ors-brand-logo path,
-.ors-brand-logo line,
-.ors-brand-logo circle {
-  transform-box: fill-box;
-  transform-origin: center;
-}
+/* thinking: the square keeps circling while the agent works */
+.ors-brand-logo.ors-anim-thinking [data-layer="ghost"]{opacity:.26}
+.ors-brand-logo.ors-anim-thinking [data-layer="pen"]{stroke-dasharray:34 66;stroke-dashoffset:34}
+.ors-brand-logo.ors-anim-thinking [data-layer="sweep"]{animation:ors-pm-sweep 1.5s linear infinite}
+.ors-brand-logo.ors-anim-thinking [data-layer="orbit"]{animation:ors-pm-turn 1.5s linear infinite}
+.ors-brand-logo.ors-anim-thinking [data-layer="square"]{transform:translate(-8.6px,-8.6px) scale(.72)}
+@keyframes ors-pm-sweep{from{transform:rotate(45deg)}to{transform:rotate(405deg)}}
 
-/* Light/dark adaptive node & edge tokens */
-.ors-brand-logo .ors-edge-stroke {
-  stroke: #1e293b;
-}
-.ors-brand-logo .ors-node-fill {
-  fill: #0f172a;
-}
-.ors-brand-logo .ors-hub-bg {
-  fill: #f8fafc;
-}
-.dark .ors-brand-logo .ors-edge-stroke {
-  stroke: #e2e8f0;
-}
-.dark .ors-brand-logo .ors-node-fill {
-  fill: #f8fafc;
-}
-.dark .ors-brand-logo .ors-hub-bg {
-  fill: #0b1020;
-}
+/* verified: the square lifts, lands and signs off with a tick */
+.ors-brand-logo.ors-anim-verified [data-layer="square"]{animation:ors-pm-sign 2.4s linear both}
+.ors-brand-logo.ors-anim-verified [data-layer="ring"]{animation:ors-pm-jolt .35s ease-out .46s both}
+.ors-brand-logo.ors-anim-verified [data-layer="echo"]{animation:ors-pm-echo .7s ease-out .46s forwards}
+.ors-brand-logo.ors-anim-verified [data-layer="tick"]{animation:ors-pm-tick 2.4s linear both}
+@keyframes ors-pm-sign{0%{transform:none;animation-timing-function:ease-out}11%{transform:translate(8px,8px) scale(1.3);animation-timing-function:ease-in}19%{transform:scale(.94)}25%,100%{transform:none}}
+@keyframes ors-pm-tick{0%,24%{stroke-dashoffset:30;opacity:1;animation-timing-function:ease-out}38%,82%{stroke-dashoffset:0;opacity:1}94%{stroke-dashoffset:0;opacity:0}100%{stroke-dashoffset:30;opacity:0}}
 
-/* Force dark-surface palette when placed inside an explicitly dark container */
-.ors-brand-logo.ors-surface-dark .ors-edge-stroke {
-  stroke: #e2e8f0;
-}
-.ors-brand-logo.ors-surface-dark .ors-node-fill {
-  fill: #f8fafc;
-}
-.ors-brand-logo.ors-surface-dark .ors-hub-bg {
-  fill: #0b1020;
-}
+@keyframes ors-pm-jolt{0%,100%{transform:none}30%{transform:translate(-3px,-3px)}}
+@keyframes ors-pm-echo{0%{transform:none;opacity:.8}100%{transform:scale(1.9);opacity:0}}
 
-@keyframes ors-draw {
-  0% { stroke-dasharray: 100; stroke-dashoffset: 100; opacity: 0.25; }
-  100% { stroke-dasharray: 100; stroke-dashoffset: 0; opacity: 1; }
-}
+/* idle: a small, slow nudge every few seconds */
+.ors-brand-logo.ors-anim-idle [data-layer="square"]{animation:ors-pm-nudge 5.5s ease-in-out infinite}
+@keyframes ors-pm-nudge{0%,62%,100%{transform:none}76%{transform:translate(5px,5px)}}
 
-@keyframes ors-pop {
-  0% { transform: scale(0.2); opacity: 0; }
-  65% { transform: scale(1.16); opacity: 1; }
-  100% { transform: scale(1); opacity: 1; }
-}
-
-@keyframes ors-glow-breathe {
-  0%, 100% { transform: scale(0.95); opacity: 0.72; }
-  50% { transform: scale(1.06); opacity: 1; }
-}
-
-@keyframes ors-edge-pulse {
-  0% { stroke-dasharray: 22 78; stroke-dashoffset: 100; opacity: 0.48; }
-  50% { opacity: 1; }
-  100% { stroke-dasharray: 22 78; stroke-dashoffset: 0; opacity: 0.48; }
-}
-
-@keyframes ors-node-active {
-  0%, 100% { transform: scale(1); opacity: 0.86; }
-  50% { transform: scale(1.2); opacity: 1; }
-}
-
-@keyframes ors-ripple {
-  0% { transform: scale(0.9); opacity: 0.95; stroke-width: 3; }
-  100% { transform: scale(2.8); opacity: 0; stroke-width: 0.8; }
-}
-
-@keyframes ors-latch-lock {
-  0% { stroke-dasharray: 100; stroke-dashoffset: 100; opacity: 0.25; }
-  45% { stroke-dasharray: 100; stroke-dashoffset: 0; opacity: 1; filter: drop-shadow(0 0 8px #34d399); }
-  80% { stroke-dasharray: 100; stroke-dashoffset: 0; opacity: 1; }
-  100% { stroke-dasharray: 100; stroke-dashoffset: 0; opacity: 0.7; }
-}
-
-@keyframes ors-spark-flash {
-  0%, 100% { transform: scale(1); }
-  40% { transform: scale(1.24); filter: drop-shadow(0 0 10px #34d399); }
-}
-
-@keyframes ors-spoke-verify {
-  0%, 100% { stroke: #38bdf8; opacity: 0.8; }
-  45% { stroke: #34d399; opacity: 1; filter: drop-shadow(0 0 5px #34d399); }
-}
-
-/* Preset: verified (favorite Gate Verified animation) */
-.ors-brand-logo.ors-anim-verified [data-layer="gate-latch"] line {
-  animation: ors-latch-lock 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-.ors-brand-logo.ors-anim-verified [data-layer="verify-ripple"] {
-  animation: ors-ripple 1.3s ease-out infinite;
-}
-.ors-brand-logo.ors-anim-verified [data-layer="node-verified"] {
-  animation: ors-spark-flash 1.3s ease-in-out infinite;
-}
-.ors-brand-logo.ors-anim-verified [data-layer="spoke-top"] {
-  animation: ors-spoke-verify 1.3s ease-in-out infinite;
-}
-.ors-brand-logo.ors-anim-verified [data-layer="spoke-left"] {
-  animation: ors-spoke-verify 1.3s ease-in-out 0.16s infinite;
-}
-.ors-brand-logo.ors-anim-verified [data-layer="spoke-right"] {
-  animation: ors-spoke-verify 1.3s ease-in-out 0.32s infinite;
-}
-.ors-brand-logo.ors-anim-verified [data-layer="hub-dot"] {
-  animation: ors-node-active 1.3s ease-in-out infinite;
-}
-
-/* Preset: launch */
-.ors-brand-logo.ors-anim-launch [data-layer="outer-gate"] path {
-  animation: ors-draw 0.85s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-.ors-brand-logo.ors-anim-launch [data-layer="node-literature"] {
-  animation: ors-pop 0.45s ease 0.4s both;
-}
-.ors-brand-logo.ors-anim-launch [data-layer="node-analysis"] {
-  animation: ors-pop 0.45s ease 0.55s both;
-}
-.ors-brand-logo.ors-anim-launch [data-layer="node-verified"] {
-  animation: ors-pop 0.45s ease 0.7s both;
-}
-.ors-brand-logo.ors-anim-launch [data-layer="edge-lit-analysis"] {
-  animation: ors-draw 0.45s ease 0.65s both;
-}
-.ors-brand-logo.ors-anim-launch [data-layer="edge-analysis-verify"] {
-  animation: ors-draw 0.45s ease 0.8s both;
-}
-.ors-brand-logo.ors-anim-launch [data-layer="edge-verify-lit"] {
-  animation: ors-draw 0.45s ease 0.95s both;
-}
-.ors-brand-logo.ors-anim-launch [data-layer="core-motif"] {
-  animation: ors-pop 0.55s cubic-bezier(0.16, 1, 0.3, 1) 1.05s both;
-}
-.ors-brand-logo.ors-anim-launch [data-layer="verify-ripple"] {
-  animation: ors-ripple 0.95s ease-out 1.25s both;
-}
-.ors-brand-logo.ors-anim-launch [data-layer="ambient-glow"] {
-  animation: ors-glow-breathe 2.4s ease-in-out 0.9s infinite;
-}
-
-/* Preset: thinking */
-.ors-brand-logo.ors-anim-thinking [data-layer="edge-lit-analysis"] {
-  animation: ors-edge-pulse 1.6s linear infinite;
-}
-.ors-brand-logo.ors-anim-thinking [data-layer="edge-analysis-verify"] {
-  animation: ors-edge-pulse 1.6s linear 0.53s infinite;
-}
-.ors-brand-logo.ors-anim-thinking [data-layer="edge-verify-lit"] {
-  animation: ors-edge-pulse 1.6s linear 1.06s infinite;
-}
-.ors-brand-logo.ors-anim-thinking [data-layer="node-literature"] {
-  animation: ors-node-active 1.6s ease-in-out infinite;
-}
-.ors-brand-logo.ors-anim-thinking [data-layer="node-analysis"] {
-  animation: ors-node-active 1.6s ease-in-out 0.53s infinite;
-}
-.ors-brand-logo.ors-anim-thinking [data-layer="node-verified"] {
-  animation: ors-node-active 1.6s ease-in-out 1.06s infinite;
-}
-.ors-brand-logo.ors-anim-thinking [data-layer="hub-ring"] {
-  animation: ors-node-active 1.6s ease-in-out infinite;
-}
-.ors-brand-logo.ors-anim-thinking [data-layer="ambient-glow"] {
-  animation: ors-glow-breathe 2.2s ease-in-out infinite;
-}
-
-/* Preset: idle */
-.ors-brand-logo.ors-anim-idle [data-layer="ambient-glow"] {
-  animation: ors-glow-breathe 5.5s ease-in-out infinite;
-}
-.ors-brand-logo.ors-anim-idle [data-layer="core-motif"] {
-  animation: ors-node-active 5.5s ease-in-out infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ors-brand-logo *,
-  .ors-brand-logo [data-layer] {
-    animation: none !important;
-    transition: none !important;
-  }
+@media (prefers-reduced-motion:reduce){
+ .ors-brand-logo *{animation:none!important}
+ .ors-brand-logo.ors-anim-thinking [data-layer="square"]{transform:none}.ors-brand-logo.ors-anim-thinking [data-layer="ghost"]{opacity:1}
 }
