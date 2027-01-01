@@ -46,6 +46,7 @@ import { sseStore, useSseConnectionState, useSseEvent } from "@/lib/sse";
 import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { useDialog } from "@/lib/useDialog";
+import { maybeNotifyStudioEvent } from "@/lib/browserNotifications";
 import { studioApi, type ProjectSummary } from "@/features/studio/studioApi";
 import {
   activeProjectState,
@@ -58,6 +59,7 @@ import { FeedbackDialog, surfaceFromPathname } from "@/features/feedback";
 import { FirstRunPrivacyDialog } from "./FirstRunPrivacyDialog";
 import { LiveStatusWidget } from "./LiveStatusWidget";
 import { LoginGate } from "./LoginGate";
+import { MobileBottomNav } from "./MobileBottomNav";
 import { ProjectTabBar } from "./ProjectTabBar";
 import { resolveProjectRoute, saveProjectLastRoute } from "./projectRouteMemory";
 
@@ -191,6 +193,11 @@ export function AppShell() {
       return false;
     }
   });
+  const [tabletNavExpanded, setTabletNavExpanded] = useState(false);
+  const [isLgDesktop, setIsLgDesktop] = useState<boolean>(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return true;
+    return window.matchMedia("(min-width: 1024px)").matches;
+  });
   const [focusChrome, setFocusChrome] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem(FOCUS_CHROME_KEY) === "true";
@@ -200,6 +207,17 @@ export function AppShell() {
   });
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const onChange = () => setIsLgDesktop(mq.matches);
+    onChange();
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  const effectiveSidebarCollapsed = isLgDesktop ? desktopNavCollapsed : !tabletNavExpanded;
 
   const toggleFocusChrome = useCallback(() => {
     setFocusChrome((prev) => {
@@ -214,6 +232,10 @@ export function AppShell() {
   }, []);
 
   const toggleDesktopNav = useCallback(() => {
+    if (!isLgDesktop) {
+      setTabletNavExpanded((prev) => !prev);
+      return;
+    }
     setDesktopNavCollapsed((prev) => {
       const next = !prev;
       try {
@@ -223,7 +245,7 @@ export function AppShell() {
       }
       return next;
     });
-  }, []);
+  }, [isLgDesktop]);
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -428,8 +450,11 @@ export function AppShell() {
           verifiedPulseTimerRef.current = null;
         }, 3200);
       }
+      if (payload) {
+        maybeNotifyStudioEvent(payload, (path) => navigate(path));
+      }
     },
-    [queryClient],
+    [queryClient, navigate],
   );
   useSseEvent("studio.changed", handleStudioChangedShell);
 
@@ -793,15 +818,15 @@ export function AppShell() {
       >
         Skip to content
       </a>
-      {/* Desktop persistent sidebar */}
+      {/* Desktop persistent sidebar (auto-collapses to icon rail on tablets 768–1023px) */}
       <aside
         className={cn(
-          "hidden shrink-0 border-r border-border bg-sidebar transition-[width] duration-150 md:sticky md:top-0 md:flex md:h-screen md:flex-col",
+          "hidden shrink-0 border-r border-border bg-sidebar transition-[width] duration-150 md:sticky md:top-0 md:flex md:h-[100dvh] md:flex-col",
           inFocusMode && "md:hidden",
-          desktopNavCollapsed ? "w-14" : "w-60"
+          effectiveSidebarCollapsed ? "w-14" : "w-60"
         )}
       >
-        {renderNavContent(desktopNavCollapsed)}
+        {renderNavContent(effectiveSidebarCollapsed)}
       </aside>
 
       {/* Mobile collapsible drawer */}
@@ -827,15 +852,15 @@ export function AppShell() {
       <div
         className={cn(
           "flex min-w-0 flex-1 flex-col",
-          isWorkbenchRoute && "h-screen overflow-hidden",
-          isCockpitRoute && "lg:h-screen lg:overflow-hidden"
+          isWorkbenchRoute && "h-[100dvh] overflow-hidden",
+          isCockpitRoute && "lg:h-[100dvh] lg:overflow-hidden"
         )}
       >
         {/* Top status bar */}
         <header
           className={cn(
             "sticky top-0 z-20 flex h-12 items-center justify-between gap-2 border-b border-border bg-sidebar px-3 md:px-5",
-            inFocusMode && "md:hidden"
+            inFocusMode && "hidden"
           )}
         >
           <div className="flex min-w-0 shrink-0 items-center gap-2">
@@ -854,14 +879,14 @@ export function AppShell() {
               size="icon"
               className="hidden h-8 w-8 text-muted-foreground hover:text-foreground md:inline-flex"
               onClick={toggleDesktopNav}
-              aria-label={desktopNavCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              aria-label={effectiveSidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
               title={
-                desktopNavCollapsed
+                effectiveSidebarCollapsed
                   ? `Expand sidebar (${modBLabel})`
                   : `Collapse sidebar (${modBLabel})`
               }
             >
-              {desktopNavCollapsed ? (
+              {effectiveSidebarCollapsed ? (
                 <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
               ) : (
                 <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
@@ -949,22 +974,22 @@ export function AppShell() {
           <div className="shrink-0 border-b border-border bg-muted/25">
             <div
               className={cn(
-                "flex w-full flex-wrap items-center justify-between gap-3 px-4 md:px-6",
+                "flex w-full flex-wrap items-center justify-between gap-1.5 px-3 py-1 md:gap-3 md:px-6 md:py-1.5",
                 isWorkbenchRoute || inFocusMode
-                  ? "py-1.5"
+                  ? ""
                   : cn(
-                      "mx-auto py-1.5",
-                      desktopNavCollapsed ? "max-w-[1680px]" : "max-w-[1440px]"
+                      "mx-auto",
+                      effectiveSidebarCollapsed ? "max-w-[1680px]" : "max-w-[1440px]"
                     )
               )}
             >
               <nav
                 aria-label="Project breadcrumb"
-                className="flex min-w-0 items-center gap-1.5 text-xs lg:hidden"
+                className="flex w-full min-w-0 items-center gap-1.5 text-xs lg:w-auto lg:hidden"
               >
                 <Link
                   to="/"
-                  className="font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+                  className="shrink-0 font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
                 >
                   Projects
                 </Link>
@@ -981,7 +1006,7 @@ export function AppShell() {
                       if (!nextSlug || nextSlug === activeProjectSlug) return;
                       navigate(resolveProjectRoute(nextSlug, "pipeline"));
                     }}
-                    className="h-7 max-w-[240px] truncate rounded-md border border-border bg-card px-2 text-xs font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="h-7 min-w-0 flex-1 max-w-full truncate rounded-md border border-border bg-card px-2 text-xs font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:max-w-[300px]"
                   >
                     {!(projectsListQ.data?.projects ?? []).some((p) => p.slug === activeProjectSlug) && (
                       <option value={activeProjectSlug} disabled>
@@ -999,11 +1024,29 @@ export function AppShell() {
                     {activeProjectSlug}
                   </span>
                 )}
+                <button
+                  type="button"
+                  onClick={toggleFocusChrome}
+                  aria-label={inFocusMode ? "Exit focus mode" : "Enter focus mode"}
+                  aria-pressed={inFocusMode}
+                  className={cn(
+                    "ml-auto inline-flex h-7 shrink-0 items-center justify-center rounded-full border px-2 text-xs font-medium transition-colors md:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    inFocusMode
+                      ? "border-primary/45 bg-primary/10 text-primary"
+                      : "border-border bg-background/70 text-muted-foreground"
+                  )}
+                >
+                  {inFocusMode ? (
+                    <Minimize2 className="h-3 w-3" aria-hidden="true" />
+                  ) : (
+                    <Maximize2 className="h-3 w-3" aria-hidden="true" />
+                  )}
+                </button>
               </nav>
 
               <nav
                 aria-label="Project workspace tabs"
-                className="flex items-center gap-1 overflow-x-auto"
+                className="flex w-full items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:w-auto"
               >
                 {PROJECT_TABS.map(({ segment, label, icon: Icon }) => (
                   <NavLink
@@ -1068,7 +1111,7 @@ export function AppShell() {
           <main
             id="main"
             tabIndex={-1}
-            className="focus:outline-none flex min-h-0 flex-1 flex-col px-4 py-3 md:px-5 lg:overflow-y-auto"
+            className="focus:outline-none flex min-h-0 flex-1 flex-col px-3 py-3 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:px-5 md:pb-3 lg:overflow-y-auto"
           >
             <div className="mx-auto flex min-h-0 w-full max-w-[1800px] flex-1 flex-col">
               <Outlet />
@@ -1078,11 +1121,11 @@ export function AppShell() {
           <main
             id="main"
             tabIndex={-1}
-            className="focus:outline-none flex-1 px-4 py-4 md:px-6 md:py-6">
+            className="focus:outline-none flex-1 px-3 py-3.5 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:px-6 md:py-6 md:pb-6">
             <div
               className={cn(
                 "mx-auto w-full",
-                desktopNavCollapsed ? "max-w-[1680px]" : "max-w-[1440px]"
+                effectiveSidebarCollapsed ? "max-w-[1680px]" : "max-w-[1440px]"
               )}
             >
               <Outlet />
@@ -1090,6 +1133,13 @@ export function AppShell() {
           </main>
         )}
       </div>
+
+      {!isWorkbenchRoute && !inFocusMode && (
+        <MobileBottomNav
+          inboxCount={inboxCount}
+          onOpenMore={() => setMobileNavOpen(true)}
+        />
+      )}
 
       <CommandPalette
         open={paletteOpen}
