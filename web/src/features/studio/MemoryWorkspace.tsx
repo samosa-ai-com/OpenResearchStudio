@@ -13,6 +13,7 @@ import {
   Globe,
   LayoutGrid,
   List,
+  Network,
   Plus,
   RotateCcw,
   Search,
@@ -32,9 +33,10 @@ import { pushToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { agentPrompts } from "./agentPrompts";
 import { MemoryDetailDrawer, type MemoryDrawerEntry } from "./MemoryDetailDrawer";
+import { SecondBrainGraph } from "./SecondBrainGraph";
 import { studioApi } from "./studioApi";
 
-export type MemoryViewMode = "cards" | "table";
+export type MemoryViewMode = "cards" | "table" | "graph";
 export type MemoryScope = "all" | "lab" | "project";
 export type MemoryStatusFilter = "all" | "active" | "proposed" | "archived";
 export type MemoryAuthorFilter = "all" | "agent" | "human";
@@ -107,7 +109,8 @@ const MEMORY_CATEGORIES = [
 function readStoredMemoryView(): MemoryViewMode {
   try {
     const val = window.localStorage.getItem(MEMORY_VIEW_STORAGE_KEY);
-    return val === "table" ? "table" : "cards";
+    if (val === "table" || val === "graph") return val;
+    return "cards";
   } catch {
     return "cards";
   }
@@ -341,6 +344,19 @@ export function MemoryWorkspace({ project, onCountsChange }: MemoryWorkspaceProp
       const prevSize = prevQuery?.queryKey?.[3];
       return prevScope === (project?.id ?? "global") && prevSize === memPageSize ? prev : undefined;
     },
+  });
+
+  const graphSearchParams = useMemo(() => {
+    const params = new URLSearchParams(memorySearchParams);
+    params.set("limit", "150");
+    params.set("offset", "0");
+    return params.toString();
+  }, [memorySearchParams]);
+
+  const graphMemQ = useQuery({
+    queryKey: ["studio", "memory", project?.id ?? "global", "graph", graphSearchParams],
+    enabled: memoryView === "graph",
+    queryFn: () => studioApi.get<MemoryResponse>(`/memory?${graphSearchParams}`),
   });
 
   const memEntries = memQ.data?.entries ?? [];
@@ -1091,6 +1107,23 @@ export function MemoryWorkspace({ project, onCountsChange }: MemoryWorkspaceProp
             <List className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Table</span>
           </button>
+          <button
+            type="button"
+            data-testid="memory-view-graph"
+            aria-pressed={memoryView === "graph"}
+            aria-label="Second-brain knowledge graph view"
+            title="Interactive knowledge graph view"
+            onClick={() => handleMemoryViewChange("graph")}
+            className={cn(
+              "inline-flex h-full items-center gap-1 rounded px-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              memoryView === "graph"
+                ? "bg-primary/15 text-primary"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <Network className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Graph</span>
+          </button>
         </div>
 
         {hasMemoryFilters && (
@@ -1107,8 +1140,8 @@ export function MemoryWorkspace({ project, onCountsChange }: MemoryWorkspaceProp
         )}
       </div>
 
-      {/* Top Pagination Row (hidden when all results fit on one page) */}
-      {!memQ.isPending && !memQ.isError && totalMemories > 0 && memTotalPages > 1 && (
+      {/* Top Pagination Row (hidden when all results fit on one page or in Graph view) */}
+      {memoryView !== "graph" && !memQ.isPending && !memQ.isError && totalMemories > 0 && memTotalPages > 1 && (
         <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-muted-foreground">
           <span>
             {memQ.isFetching ? "Refreshing…" : "Click any memory to read full lesson or change project/scope"}
@@ -1196,6 +1229,15 @@ export function MemoryWorkspace({ project, onCountsChange }: MemoryWorkspaceProp
             )}
           </div>
         </div>
+      ) : memoryView === "graph" ? (
+        <SecondBrainGraph
+          entries={graphMemQ.data?.entries ?? memEntries}
+          isProjectMode={isProjectMode}
+          onSelectMemory={(entry) => {
+            setMoveError(null);
+            setDrawerMemory(entry);
+          }}
+        />
       ) : memoryView === "table" ? (
         <div className="overflow-x-auto rounded-lg border border-border bg-card">
           <table className="w-full min-w-[760px] text-left text-xs">
@@ -1516,7 +1558,7 @@ export function MemoryWorkspace({ project, onCountsChange }: MemoryWorkspaceProp
       )}
 
       {/* Bottom Pagination Footer */}
-      {!memQ.isPending && !memQ.isError && totalMemories > 0 && (
+      {memoryView !== "graph" && !memQ.isPending && !memQ.isError && totalMemories > 0 && (
         <MemoryPaginationBar
           ariaLabel="Memory pagination"
           rangeStart={memRangeStart}
