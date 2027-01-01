@@ -465,6 +465,7 @@ export default function ServersPage() {
               size="sm"
               onClick={() => syncAllMutation.mutate()}
               disabled={syncAllMutation.isPending || allServers.every((s) => !s.enabled)}
+              title="Rediscover tools, resources, and prompts on all enabled servers"
               className="gap-1.5"
               data-testid="sync-all-tools-btn"
             >
@@ -477,18 +478,19 @@ export default function ServersPage() {
             </Button>
             <Button
               type="button"
-              variant="outline"
-              size="sm"
+              variant="ghost"
+              size="icon"
+              aria-label="Refresh server status"
+              title="Refresh server status"
               onClick={() => void serversQuery.refetch()}
               disabled={serversQuery.isFetching}
-              className="gap-1.5"
+              className="h-8 w-8"
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${
                   serversQuery.isFetching ? "animate-spin" : ""
                 }`}
               />
-              Refresh
             </Button>
             <AgentPromptButton
               prompt={agentPrompts.addUpstreamServer()}

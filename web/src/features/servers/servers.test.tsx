@@ -138,14 +138,14 @@ describe("ServersPage (Screen 3)", () => {
 
     expect(await screen.findByText("GitHub MCP")).toBeInTheDocument();
     expect(screen.getByText("github__")).toBeInTheDocument();
-    expect(screen.getByText("42 ms")).toBeInTheDocument();
-    expect(screen.getByText("14")).toBeInTheDocument();
+    expect(screen.getByText(/42 ms/)).toBeInTheDocument();
+    expect(screen.getByText(/14 tools/i)).toBeInTheDocument();
 
     expect(screen.getByText("Legacy Docs")).toBeInTheDocument();
     expect(screen.getByText("remote_sse__")).toBeInTheDocument();
     expect(screen.getByText("Legacy SSE")).toBeInTheDocument();
     expect(screen.getByText("Per-session")).toBeInTheDocument();
-    expect(screen.getByText("—")).toBeInTheDocument();
+    expect(screen.getByText("Idle")).toBeInTheDocument();
   });
 
   it("sends PATCH /api/v1/servers/{id} when toggling server enabled switch", async () => {

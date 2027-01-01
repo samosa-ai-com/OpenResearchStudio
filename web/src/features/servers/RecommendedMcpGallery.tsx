@@ -374,10 +374,10 @@ export function RecommendedMcpGallery({
                               </a>
                             )}
                           </div>
+                          <span className="block text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                            {preset.category.replace("_", " ")}
+                          </span>
                           <div className="mt-1 flex flex-wrap items-center gap-1">
-                            <Tag className="capitalize">
-                              {preset.category.replace("_", " ")}
-                            </Tag>
                             {preset.essential && (
                               <Tag>
                                 Essential
@@ -410,10 +410,22 @@ export function RecommendedMcpGallery({
                         {preset.description}
                       </p>
 
-                      <div className="text-xs text-muted-foreground">
-                        Roles:{" "}
-                        <span className="font-mono text-foreground">
-                          {preset.recommended_roles.join(", ")}
+                      <div className="text-[11px] text-muted-foreground">
+                        Granted to:{" "}
+                        <span className="text-foreground">
+                          {preset.recommended_roles
+                            .map((r) =>
+                              r === "lead-researcher"
+                                ? "Lead Researcher"
+                                : r === "data-curator"
+                                  ? "Data Curator"
+                                  : r === "reviewer"
+                                    ? "Independent Reviewer"
+                                    : r === "advisory-qa"
+                                      ? "Advisory Q&A"
+                                      : r
+                            )
+                            .join(", ")}
                         </span>
                       </div>
                     </div>

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { AlertTriangle, Lock } from "lucide-react";
 import { Status, Tag } from "@/components/ui/status";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -19,6 +20,8 @@ export function ToolDetailPanel({
   selected,
   previewAgentId,
 }: ToolDetailPanelProps) {
+  const [rawSchemaOpen, setRawSchemaOpen] = useState(false);
+
   if (!selected) {
     return (
       <Card className="h-fit">
@@ -112,24 +115,27 @@ export function ToolDetailPanel({
           )}
         </CardHeader>
 
-        <CardContent className="space-y-5 pt-4">
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-foreground">
-                inputSchema Summary
-              </h3>
-              <span className="text-xs text-muted-foreground">
-                {schemaFields.length}{" "}
-                {schemaFields.length === 1 ? "property" : "properties"}
-              </span>
-            </div>
-            <pre className="max-h-52 overflow-auto rounded-md border border-border bg-muted/40 p-3 font-mono text-xs text-foreground">
-              {JSON.stringify(tool.input_schema ?? {}, null, 2)}
-            </pre>
-          </div>
+        <CardContent className="space-y-4 pt-4">
+          <ToolRunner tool={tool} previewAgentId={previewAgentId} />
 
-          <div className="border-t border-border pt-4">
-            <ToolRunner tool={tool} previewAgentId={previewAgentId} />
+          <div className="rounded-lg border border-border bg-muted/15">
+            <button
+              type="button"
+              data-testid="toggle-raw-schema-btn"
+              aria-expanded={rawSchemaOpen}
+              onClick={() => setRawSchemaOpen((v) => !v)}
+              className="flex w-full items-center justify-between px-3 py-2 text-left text-xs font-medium text-muted-foreground hover:text-foreground"
+            >
+              <span>
+                {rawSchemaOpen ? "▾" : "▸"} View raw JSON schema ({schemaFields.length}{" "}
+                {schemaFields.length === 1 ? "property" : "properties"})
+              </span>
+            </button>
+            {rawSchemaOpen && (
+              <pre className="max-h-56 overflow-auto border-t border-border bg-muted/40 p-3 font-mono text-xs text-foreground">
+                {JSON.stringify(tool.input_schema ?? {}, null, 2)}
+              </pre>
+            )}
           </div>
         </CardContent>
       </Card>

@@ -16,6 +16,7 @@ import {
   ArrowUpDown,
   ChevronLeft,
   ChevronRight,
+  MoreHorizontal,
   Pencil,
   RefreshCw,
   RotateCw,
@@ -78,6 +79,7 @@ export function ServersTable({
 }: ServersTableProps) {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 10 });
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
 
   const columns = useMemo(
     () => [
@@ -171,7 +173,7 @@ export function ServersTable({
                 title={`Inspect ${count} tool(s) for ${srv.display_name}`}
                 className="rounded px-1.5 py-0.5 font-mono text-xs text-primary underline-offset-2 hover:bg-primary/10 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                {count}
+                {count} {count === 1 ? "tool" : "tools"} ↗
               </button>
             );
           }
@@ -183,25 +185,24 @@ export function ServersTable({
         },
       }),
       columnHelper.accessor((row) => row.runtime?.active_sessions ?? -1, {
-        id: "sessions",
-        header: "Sessions",
+        id: "runtime",
+        header: "Runtime",
         cell: (info) => {
-          const count = info.row.original.runtime?.active_sessions;
+          const rt = info.row.original.runtime;
+          const sessions = rt?.active_sessions;
+          const latency = rt?.p95_latency_ms;
+          const hasSessions = typeof sessions === "number" && sessions > 0;
+          const hasLatency = typeof latency === "number" && latency >= 0;
+          if (!hasSessions && !hasLatency) {
+            return <span className="text-xs text-muted-foreground">Idle</span>;
+          }
           return (
-            <span className="font-mono text-xs text-muted-foreground">
-              {typeof count === "number" ? count : "—"}
+            <span className="whitespace-nowrap font-mono text-xs text-muted-foreground">
+              {hasSessions ? `${sessions} sess` : "0 sess"}
+              {hasLatency ? ` · ${formatLatencyMs(latency)}` : ""}
             </span>
           );
         },
-      }),
-      columnHelper.accessor((row) => row.runtime?.p95_latency_ms ?? -1, {
-        id: "latency",
-        header: "p95 Latency",
-        cell: (info) => (
-          <span className="font-mono text-xs text-muted-foreground">
-            {formatLatencyMs(info.row.original.runtime?.p95_latency_ms)}
-          </span>
-        ),
       }),
       columnHelper.accessor("enabled", {
         header: "Enabled",
@@ -242,26 +243,10 @@ export function ServersTable({
           const syncing = Boolean(syncingIds[srv.id]);
           const deleting = Boolean(deletingIds[srv.id]);
 
-          return (
-            <div className="flex items-center justify-end gap-1">
-              {onSync && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={syncing || !srv.enabled}
-                  onClick={() => onSync(srv)}
-                  aria-label={`Sync ${srv.display_name}`}
-                  title="Discover & Sync Tool Catalog"
-                  className="h-7 gap-1 px-2 text-xs"
-                >
-                  <RefreshCw
-                    className={cn("h-3.5 w-3.5", syncing && "animate-spin")}
-                  />
-                  <span className="hidden xl:inline">Sync</span>
-                </Button>
-              )}
+          const menuOpen = openMenuId === srv.id;
 
+          return (
+            <div className="relative flex items-center justify-end gap-1">
               <Button
                 type="button"
                 variant="ghost"
@@ -272,36 +257,7 @@ export function ServersTable({
                 className="h-7 gap-1 px-2 text-xs"
               >
                 <Activity className="h-3.5 w-3.5" />
-                <span className="hidden xl:inline">Test</span>
-              </Button>
-
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => onOpenStderr(srv)}
-                aria-label={`Stderr ${srv.display_name}`}
-                title="View Stderr Tail"
-                className="h-7 gap-1 px-2 text-xs"
-              >
-                <Terminal className="h-3.5 w-3.5" />
-                <span className="hidden xl:inline">Stderr</span>
-              </Button>
-
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={restarting || !srv.enabled}
-                onClick={() => onRestart(srv)}
-                aria-label={`Restart ${srv.display_name}`}
-                title="Restart Server"
-                className="h-7 gap-1 px-2 text-xs"
-              >
-                <RotateCw
-                  className={cn("h-3.5 w-3.5", restarting && "animate-spin")}
-                />
-                <span className="hidden xl:inline">Restart</span>
+                <span className="hidden lg:inline">Test</span>
               </Button>
 
               <Button
@@ -320,23 +276,83 @@ export function ServersTable({
                 type="button"
                 variant="ghost"
                 size="icon"
-                disabled={deleting}
-                onClick={() => {
-                  void askToConfirm({
-                    title: `Delete server "${srv.display_name}"?`,
-                    body: "Its tools are no longer available to your agents.",
-                    confirmLabel: "Delete",
-                    danger: true,
-                  }).then((confirmed) => {
-                    if (confirmed) onDelete(srv);
-                  });
-                }}
-                aria-label={`Delete ${srv.display_name}`}
-                title="Delete Server"
-                className="h-7 w-7 text-muted-foreground hover:text-status-failed"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                aria-label={`More actions for ${srv.display_name}`}
+                onClick={() => setOpenMenuId(menuOpen ? null : srv.id)}
+                className="h-7 w-7"
               >
-                <Trash2 className="h-3.5 w-3.5" />
+                <MoreHorizontal className="h-4 w-4" />
               </Button>
+
+              {menuOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 top-8 z-30 w-44 rounded-lg border border-border bg-popover p-1 shadow-lg"
+                >
+                  {onSync && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={syncing || !srv.enabled}
+                      onClick={() => {
+                        setOpenMenuId(null);
+                        onSync(srv);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-popover-foreground hover:bg-accent disabled:opacity-50"
+                    >
+                      <RefreshCw className={cn("h-3.5 w-3.5", syncing && "animate-spin")} />
+                      <span>Sync Tools</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpenMenuId(null);
+                      onOpenStderr(srv);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-popover-foreground hover:bg-accent"
+                  >
+                    <Terminal className="h-3.5 w-3.5" />
+                    <span>View Logs (Stderr)</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={restarting || !srv.enabled}
+                    onClick={() => {
+                      setOpenMenuId(null);
+                      onRestart(srv);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-popover-foreground hover:bg-accent disabled:opacity-50"
+                  >
+                    <RotateCw className={cn("h-3.5 w-3.5", restarting && "animate-spin")} />
+                    <span>Restart Server</span>
+                  </button>
+                  <div className="my-1 border-t border-border" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={deleting}
+                    onClick={() => {
+                      setOpenMenuId(null);
+                      void askToConfirm({
+                        title: `Delete server "${srv.display_name}"?`,
+                        body: "Its tools are no longer available to your agents.",
+                        confirmLabel: "Delete",
+                        danger: true,
+                      }).then((confirmed) => {
+                        if (confirmed) onDelete(srv);
+                      });
+                    }}
+                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-destructive hover:bg-destructive/10 disabled:opacity-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Delete Server</span>
+                  </button>
+                </div>
+              )}
             </div>
           );
         },
@@ -348,6 +364,7 @@ export function ServersTable({
       onEdit,
       onInspectTools,
       onOpenStderr,
+      openMenuId,
       onOpenTest,
       onRestart,
       onSync,

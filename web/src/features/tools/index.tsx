@@ -649,6 +649,10 @@ export default function ToolsPage({
                 : "— schema tokens"}
             </span>
           </div>
+          <p className="w-full text-xs text-muted-foreground">
+            Live access controls active — toggling <strong>Allow</strong> /{" "}
+            <strong>Deny</strong> on upstream tools updates this role&apos;s permissions immediately.
+          </p>
         </div>
       )}
 

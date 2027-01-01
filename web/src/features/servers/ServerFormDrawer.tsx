@@ -107,6 +107,7 @@ export function ServerFormDrawer({
   const [pingIntervalS, setPingIntervalS] = useState(30);
   const [requestTimeoutS, setRequestTimeoutS] = useState(60);
   const [autoGrantResearchRoles, setAutoGrantResearchRoles] = useState(true);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
 
   // Errors & Tester state
   const [generalError, setGeneralError] = useState<string | null>(null);
@@ -885,167 +886,188 @@ export function ServerFormDrawer({
               )}
             </div>
 
-            {/* Session, Startup, Restart & Timeout Controls */}
-            <div className="grid grid-cols-1 gap-3 rounded-lg border border-border p-4 sm:grid-cols-3">
-              <div>
-                <label
-                  htmlFor="server-session-mode"
-                  className="mb-1 block text-xs font-medium"
-                >
-                  Session Mode
-                </label>
-                <select
-                  id="server-session-mode"
-                  value={sessionMode}
-                  onChange={(e) => setSessionMode(e.target.value as SessionMode)}
-                  className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs outline-none focus:ring-2 focus:ring-ring"
-                >
-                  <option value="shared_pool">Shared pool</option>
-                  <option value="per_session">Per-session</option>
-                </select>
-              </div>
+            {/* Advanced Lifecycle, Session, Tags & Role Grants (collapsed by default) */}
+            <div className="overflow-hidden rounded-lg border border-border bg-muted/10">
+              <button
+                type="button"
+                data-testid="server-form-advanced-toggle"
+                aria-expanded={advancedOpen}
+                onClick={() => setAdvancedOpen((v) => !v)}
+                className="flex w-full flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-left text-xs font-medium text-foreground hover:bg-muted/30"
+              >
+                <span>{advancedOpen ? "▾" : "▸"} Advanced Settings</span>
+                <span className="font-normal text-muted-foreground">
+                  {sessionMode === "shared_pool" ? "Shared pool" : "Per-session"} ·{" "}
+                  {startupMode === "eager" ? "Eager" : "On-demand"} · {requestTimeoutS}s timeout
+                </span>
+              </button>
 
-              <div>
-                <label
-                  htmlFor="server-startup-mode"
-                  className="mb-1 block text-xs font-medium"
-                >
-                  Startup Mode
-                </label>
-                <select
-                  id="server-startup-mode"
-                  value={startupMode}
-                  onChange={(e) => setStartupMode(e.target.value as StartupMode)}
-                  className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs outline-none focus:ring-2 focus:ring-ring"
-                >
-                  <option value="eager">Eager (on boot)</option>
-                  <option value="on_demand">On-demand</option>
-                </select>
-              </div>
+              {advancedOpen && (
+                <div className="space-y-4 border-t border-border p-4">
+                  {/* Session, Startup, Restart & Timeout Controls */}
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <div>
+                      <label
+                        htmlFor="server-session-mode"
+                        className="mb-1 block text-xs font-medium"
+                      >
+                        Session Mode
+                      </label>
+                      <select
+                        id="server-session-mode"
+                        value={sessionMode}
+                        onChange={(e) => setSessionMode(e.target.value as SessionMode)}
+                        className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+                      >
+                        <option value="shared_pool">Shared pool</option>
+                        <option value="per_session">Per-session</option>
+                      </select>
+                    </div>
 
-              <div>
-                <label
-                  htmlFor="server-restart-policy"
-                  className="mb-1 block text-xs font-medium"
-                >
-                  Restart Policy
-                </label>
-                <select
-                  id="server-restart-policy"
-                  value={restartPolicy}
-                  onChange={(e) =>
-                    setRestartPolicy(e.target.value as RestartPolicy)
-                  }
-                  className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs outline-none focus:ring-2 focus:ring-ring"
-                >
-                  <option value="on_failure">On failure</option>
-                  <option value="always">Always</option>
-                  <option value="never">Never</option>
-                </select>
-              </div>
+                    <div>
+                      <label
+                        htmlFor="server-startup-mode"
+                        className="mb-1 block text-xs font-medium"
+                      >
+                        Startup Mode
+                      </label>
+                      <select
+                        id="server-startup-mode"
+                        value={startupMode}
+                        onChange={(e) => setStartupMode(e.target.value as StartupMode)}
+                        className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+                      >
+                        <option value="eager">Eager (on boot)</option>
+                        <option value="on_demand">On-demand</option>
+                      </select>
+                    </div>
 
-              <div>
-                <label
-                  htmlFor="server-max-sessions"
-                  className="mb-1 block text-xs font-medium"
-                >
-                  Max Sessions
-                </label>
-                <input
-                  id="server-max-sessions"
-                  type="number"
-                  min={1}
-                  max={128}
-                  value={maxSessions}
-                  onChange={(e) => setMaxSessions(Number(e.target.value) || 1)}
-                  className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 font-mono text-xs outline-none focus:ring-2 focus:ring-ring"
-                />
-              </div>
+                    <div>
+                      <label
+                        htmlFor="server-restart-policy"
+                        className="mb-1 block text-xs font-medium"
+                      >
+                        Restart Policy
+                      </label>
+                      <select
+                        id="server-restart-policy"
+                        value={restartPolicy}
+                        onChange={(e) =>
+                          setRestartPolicy(e.target.value as RestartPolicy)
+                        }
+                        className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+                      >
+                        <option value="on_failure">On failure</option>
+                        <option value="always">Always</option>
+                        <option value="never">Never</option>
+                      </select>
+                    </div>
 
-              <div>
-                <label
-                  htmlFor="server-ping-interval"
-                  className="mb-1 block text-xs font-medium"
-                >
-                  Ping Interval (s)
-                </label>
-                <input
-                  id="server-ping-interval"
-                  type="number"
-                  min={5}
-                  max={300}
-                  value={pingIntervalS}
-                  onChange={(e) =>
-                    setPingIntervalS(Number(e.target.value) || 30)
-                  }
-                  className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 font-mono text-xs outline-none focus:ring-2 focus:ring-ring"
-                />
-              </div>
+                    <div>
+                      <label
+                        htmlFor="server-max-sessions"
+                        className="mb-1 block text-xs font-medium"
+                      >
+                        Max Sessions
+                      </label>
+                      <input
+                        id="server-max-sessions"
+                        type="number"
+                        min={1}
+                        max={128}
+                        value={maxSessions}
+                        onChange={(e) => setMaxSessions(Number(e.target.value) || 1)}
+                        className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 font-mono text-xs outline-none focus:ring-2 focus:ring-ring"
+                      />
+                    </div>
 
-              <div>
-                <label
-                  htmlFor="server-request-timeout"
-                  className="mb-1 block text-xs font-medium"
-                >
-                  Request Timeout (s)
-                </label>
-                <input
-                  id="server-request-timeout"
-                  type="number"
-                  min={5}
-                  max={600}
-                  value={requestTimeoutS}
-                  onChange={(e) =>
-                    setRequestTimeoutS(Number(e.target.value) || 60)
-                  }
-                  className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 font-mono text-xs outline-none focus:ring-2 focus:ring-ring"
-                />
-              </div>
-            </div>
+                    <div>
+                      <label
+                        htmlFor="server-ping-interval"
+                        className="mb-1 block text-xs font-medium"
+                      >
+                        Ping Interval (s)
+                      </label>
+                      <input
+                        id="server-ping-interval"
+                        type="number"
+                        min={5}
+                        max={300}
+                        value={pingIntervalS}
+                        onChange={(e) =>
+                          setPingIntervalS(Number(e.target.value) || 30)
+                        }
+                        className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 font-mono text-xs outline-none focus:ring-2 focus:ring-ring"
+                      />
+                    </div>
 
-            {/* Tags & Enabled */}
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label
-                  htmlFor="server-tags"
-                  className="mb-1 block text-xs font-medium"
-                >
-                  Tags <span className="text-muted-foreground">(comma-separated)</span>
-                </label>
-                <input
-                  id="server-tags"
-                  type="text"
-                  value={tagsText}
-                  onChange={(e) => setTagsText(e.target.value)}
-                  placeholder="git, dev, local"
-                  className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-ring"
-                />
-              </div>
+                    <div>
+                      <label
+                        htmlFor="server-request-timeout"
+                        className="mb-1 block text-xs font-medium"
+                      >
+                        Request Timeout (s)
+                      </label>
+                      <input
+                        id="server-request-timeout"
+                        type="number"
+                        min={5}
+                        max={600}
+                        value={requestTimeoutS}
+                        onChange={(e) =>
+                          setRequestTimeoutS(Number(e.target.value) || 60)
+                        }
+                        className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 font-mono text-xs outline-none focus:ring-2 focus:ring-ring"
+                      />
+                    </div>
+                  </div>
 
-              <div className="flex flex-col justify-end gap-2 pb-1.5">
-                <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium">
-                  <input
-                    type="checkbox"
-                    checked={enabled}
-                    onChange={(e) => setEnabled(e.target.checked)}
-                    className="rounded border-input"
-                  />
-                  <span>Enabled (hot-reload immediately)</span>
-                </label>
-                {!isEdit && (
-                  <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-                    <input
-                      type="checkbox"
-                      checked={autoGrantResearchRoles}
-                      onChange={(e) => setAutoGrantResearchRoles(e.target.checked)}
-                      className="rounded border-input"
-                    />
-                    <span>
-                      Auto-grant access to Lead Researcher &amp; Data Curator (Local Workstation)
-                    </span>
-                  </label>
-                )}
-              </div>
+                  {/* Tags & Enabled */}
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor="server-tags"
+                        className="mb-1 block text-xs font-medium"
+                      >
+                        Tags <span className="text-muted-foreground">(comma-separated)</span>
+                      </label>
+                      <input
+                        id="server-tags"
+                        type="text"
+                        value={tagsText}
+                        onChange={(e) => setTagsText(e.target.value)}
+                        placeholder="git, dev, local"
+                        className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+                      />
+                    </div>
+
+                    <div className="flex flex-col justify-end gap-2 pb-1.5">
+                      <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium">
+                        <input
+                          type="checkbox"
+                          checked={enabled}
+                          onChange={(e) => setEnabled(e.target.checked)}
+                          className="rounded border-input"
+                        />
+                        <span>Enabled (hot-reload immediately)</span>
+                      </label>
+                      {!isEdit && (
+                        <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+                          <input
+                            type="checkbox"
+                            checked={autoGrantResearchRoles}
+                            onChange={(e) => setAutoGrantResearchRoles(e.target.checked)}
+                            className="rounded border-input"
+                          />
+                          <span>
+                            Auto-grant access to Lead Researcher &amp; Data Curator (Local Workstation)
+                          </span>
+                        </label>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Embedded 4-Stage Live Tester */}

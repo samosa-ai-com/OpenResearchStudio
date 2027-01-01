@@ -162,8 +162,8 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
           <h3 className="text-sm font-semibold text-foreground">
             Try It Runner
           </h3>
-          <Tag className="font-mono">
-            admin-playground
+          <Tag title="Runs as Admin unless 'Simulate policy check' is enabled">
+            Admin mode
           </Tag>
         </div>
 

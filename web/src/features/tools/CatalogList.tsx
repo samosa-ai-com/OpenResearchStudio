@@ -217,7 +217,10 @@ export function CatalogList({
                     </div>
 
                     <div className="flex shrink-0 items-center gap-2">
-                      <span className="font-mono text-xs text-muted-foreground">
+                      <span
+                        title="Estimated context-window token cost of this tool's schema"
+                        className="font-mono text-xs text-muted-foreground"
+                      >
                         {formatTokens(tool.estimated_tokens)} tok
                       </span>
                       {previewAgentId &&

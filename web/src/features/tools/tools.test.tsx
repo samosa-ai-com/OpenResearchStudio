@@ -501,8 +501,11 @@ describe("ToolsPage (Screen 5)", () => {
     const row = await screen.findByText("github__create_issue");
     fireEvent.click(row);
 
-    // Detail panel shows readOnlyHint badge and inputSchema summary
-    expect(screen.getByText("inputSchema Summary")).toBeInTheDocument();
+    // Detail panel shows readOnlyHint badge and collapsed raw JSON schema toggle
+    const rawSchemaToggle = screen.getByTestId("toggle-raw-schema-btn");
+    expect(rawSchemaToggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(rawSchemaToggle);
+    expect(rawSchemaToggle).toHaveAttribute("aria-expanded", "true");
     expect(screen.getAllByText("readOnlyHint").length).toBeGreaterThanOrEqual(1);
 
     // Fill typed schema form fields
@@ -539,7 +542,7 @@ describe("ToolsPage (Screen 5)", () => {
     });
 
     // Switch to Raw JSON mode and trigger an error envelope
-    fireEvent.click(screen.getByRole("button", { name: /Raw JSON/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Raw JSON$/i }));
     const rawTextarea = screen.getByLabelText("Arguments (JSON)");
     fireEvent.change(rawTextarea, {
       target: { value: '{"repo":"acme/raw","count":1}' },
