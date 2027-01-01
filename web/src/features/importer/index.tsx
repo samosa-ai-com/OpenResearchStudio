@@ -1,5 +1,7 @@
 import { useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { ApiClientError, api } from "@/lib/api";
+import { plural } from "@/lib/labels";
 import { pushToast } from "@/components/ui/toast";
 import { CommitSummary } from "./CommitSummary";
 import { ConfigInputZone } from "./ConfigInputZone";
@@ -51,8 +53,16 @@ function toErrorPair(err: unknown, fallback: string): { code: string; message: s
   return { code: "ERROR", message: fallback };
 }
 
-export default function ImporterPage() {
+export interface ImporterPageProps {
+  embedded?: boolean;
+}
+
+export default function ImporterPage({ embedded = false }: ImporterPageProps = {}) {
+  const queryClient = useQueryClient();
   // Local scan state
+  const [sourceTab, setSourceTab] = useState<"scan" | "paste">("scan");
+  const [sourceCollapsed, setSourceCollapsed] = useState(false);
+
   const [scanSources, setScanSources] = useState<LocalScanSource[] | null>(null);
   const [isScanning, setIsScanning] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
@@ -120,6 +130,7 @@ export default function ImporterPage() {
       });
       setParseResult(res);
       setRows(buildRowStates(res.candidates ?? []));
+      setSourceCollapsed(true);
     } catch (err) {
       setParseError(toErrorPair(err, "Failed to parse local config."));
     } finally {
@@ -145,6 +156,7 @@ export default function ImporterPage() {
       setParseOrigin({ kind: "inline", content: rawContent });
       setParseResult(res);
       setRows(buildRowStates(res.candidates ?? []));
+      setSourceCollapsed(true);
       setRawContent("");
       setDroppedFileName(null);
     } catch (err) {
@@ -269,10 +281,14 @@ export default function ImporterPage() {
                   sec.key
                 );
                 if (rawSecretVal !== null) {
+                  const cleanedVal =
+                    sec.field === "headers_refs"
+                      ? rawSecretVal.replace(/^Bearer\s+/i, "")
+                      : rawSecretVal;
                   seenSecretNames.add(trimmedName);
                   createSecrets.push({
                     name: trimmedName,
-                    value: rawSecretVal,
+                    value: cleanedVal,
                   });
                 }
               }
@@ -315,14 +331,22 @@ export default function ImporterPage() {
         payload
       );
       setCommitResponse(res);
+      if (res.imported_count > 0 || (res.secrets_created?.length ?? 0) > 0) {
+        void queryClient.invalidateQueries({ queryKey: ["servers"] });
+        void queryClient.invalidateQueries({ queryKey: ["mcp-presets"] });
+        void queryClient.invalidateQueries({ queryKey: ["tools"] });
+        void queryClient.invalidateQueries({ queryKey: ["resources"] });
+        void queryClient.invalidateQueries({ queryKey: ["prompts"] });
+        void queryClient.invalidateQueries({ queryKey: ["secrets"] });
+      }
 
       if (res.failed_count > 0) {
         pushToast(
-          `Imported ${res.imported_count} server(s), ${res.failed_count} failed`,
+          `Imported ${plural(res.imported_count, "server")}, ${res.failed_count} failed`,
           "destructive"
         );
       } else {
-        pushToast(`Imported ${res.imported_count} server(s)`);
+        pushToast(`Imported ${plural(res.imported_count, "server")}`);
       }
     } catch (err) {
       setCommitError(toErrorPair(err, "Failed to commit imported servers."));
@@ -332,45 +356,104 @@ export default function ImporterPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-          Config Importer
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Discover local MCP client configurations or paste/drop a config file
-          to extract secrets into the Vault, resolve slug collisions, and
-          hot-reload servers into the gateway.
+    <div className="space-y-5">
+      {!embedded ? (
+        <div className="space-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+            Config Importer
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Discover local MCP client configurations or paste/drop a config file
+            to extract secrets into the Vault, resolve slug collisions, and
+            hot-reload servers into the gateway.
+          </p>
+        </div>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          Discover local MCP client configurations or paste/drop a config file to extract secrets into the Vault, resolve slug collisions, and hot-reload servers into the gateway.
         </p>
-      </div>
+      )}
 
-      <LocalScanPanel
-        sources={scanSources}
-        isScanning={isScanning}
-        scanError={scanError}
-        parsingSourceId={parsingSourceId}
-        activeSourceId={
-          parseOrigin?.kind === "local_scan" ? parseOrigin.sourceId : null
-        }
-        onScan={handleLocalScan}
-        onParseSource={handleParseSource}
-      />
+      {parseResult && sourceCollapsed ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/20 px-4 py-2.5 text-xs">
+          <span className="text-foreground">
+            Loaded <strong>{rows.length}</strong>{" "}
+            {rows.length === 1 ? "server" : "servers"} ({parseResult.detected_format}) — review and import below.
+          </span>
+          <button
+            type="button"
+            onClick={() => setSourceCollapsed(false)}
+            className="font-medium text-primary hover:underline"
+          >
+            Change source
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <div
+            role="tablist"
+            aria-label="Import source"
+            className="inline-flex rounded-md border border-border bg-muted/40 p-0.5 text-xs"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={sourceTab === "scan"}
+              onClick={() => setSourceTab("scan")}
+              className={`rounded px-3 py-1.5 font-medium transition-colors ${
+                sourceTab === "scan"
+                  ? "bg-background text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Scan This Computer
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={sourceTab === "paste"}
+              onClick={() => setSourceTab("paste")}
+              className={`rounded px-3 py-1.5 font-medium transition-colors ${
+                sourceTab === "paste"
+                  ? "bg-background text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Paste or Upload Config
+            </button>
+          </div>
 
-      <ConfigInputZone
-        content={rawContent}
-        format={format}
-        droppedFileName={droppedFileName}
-        isParsing={isParsingInline}
-        parseError={parseError}
-        onContentChange={(next, fileName) => {
-          setRawContent(next);
-          if (fileName !== undefined) setDroppedFileName(fileName);
-          if (parseError) setParseError(null);
-        }}
-        onFormatChange={setFormat}
-        onParse={handleParseInline}
-        onClear={handleClearInline}
-      />
+          {sourceTab === "scan" ? (
+            <LocalScanPanel
+              sources={scanSources}
+              isScanning={isScanning}
+              scanError={scanError}
+              parsingSourceId={parsingSourceId}
+              activeSourceId={
+                parseOrigin?.kind === "local_scan" ? parseOrigin.sourceId : null
+              }
+              onScan={handleLocalScan}
+              onParseSource={handleParseSource}
+            />
+          ) : (
+            <ConfigInputZone
+              content={rawContent}
+              format={format}
+              droppedFileName={droppedFileName}
+              isParsing={isParsingInline}
+              parseError={parseError}
+              onContentChange={(next, fileName) => {
+                setRawContent(next);
+                if (fileName !== undefined) setDroppedFileName(fileName);
+                if (parseError) setParseError(null);
+              }}
+              onFormatChange={setFormat}
+              onParse={handleParseInline}
+              onClear={handleClearInline}
+            />
+          )}
+        </div>
+      )}
 
       {parseResult && (
         <ReviewTable

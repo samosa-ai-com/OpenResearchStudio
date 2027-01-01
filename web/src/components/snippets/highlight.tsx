@@ -27,7 +27,7 @@ function highlightJsonLine(line: string, lineIdx: number): ReactNode {
         parts.push(
           <span
             key={`${lineIdx}-${keyIdx++}`}
-            className="text-sky-600 dark:text-sky-400"
+            className="text-info"
           >
             {strLit}
           </span>
@@ -40,8 +40,8 @@ function highlightJsonLine(line: string, lineIdx: number): ReactNode {
             key={`${lineIdx}-${keyIdx++}`}
             className={
               isPlaceholder
-                ? "text-amber-600 dark:text-amber-300"
-                : "text-emerald-600 dark:text-emerald-400"
+                ? "text-warning"
+                : "text-success"
             }
           >
             {strLit}
@@ -52,7 +52,7 @@ function highlightJsonLine(line: string, lineIdx: number): ReactNode {
       parts.push(
         <span
           key={`${lineIdx}-${keyIdx++}`}
-          className="text-violet-600 dark:text-violet-400"
+          className="text-hue-violet"
         >
           {boolLit}
         </span>
@@ -61,7 +61,7 @@ function highlightJsonLine(line: string, lineIdx: number): ReactNode {
       parts.push(
         <span
           key={`${lineIdx}-${keyIdx++}`}
-          className="text-amber-600 dark:text-amber-400"
+          className="text-warning"
         >
           {numLit}
         </span>
@@ -93,7 +93,7 @@ function highlightTomlLine(line: string, lineIdx: number): ReactNode {
     return (
       <span
         key={`${lineIdx}-h`}
-        className="font-semibold text-violet-600 dark:text-violet-400"
+        className="font-semibold text-hue-violet"
       >
         {line}
       </span>
@@ -106,9 +106,9 @@ function highlightTomlLine(line: string, lineIdx: number): ReactNode {
     const rhs = line.slice(eqIdx + 1);
     return (
       <>
-        <span className="text-sky-600 dark:text-sky-400">{lhs}</span>
+        <span className="text-info">{lhs}</span>
         <span>=</span>
-        <span className="text-emerald-600 dark:text-emerald-400">{rhs}</span>
+        <span className="text-success">{rhs}</span>
       </>
     );
   }
@@ -146,8 +146,8 @@ function highlightBashLine(line: string, lineIdx: number): ReactNode {
           key={`${lineIdx}-${keyIdx++}`}
           className={
             isPlaceholder
-              ? "text-amber-600 dark:text-amber-300"
-              : "text-emerald-600 dark:text-emerald-400"
+              ? "text-warning"
+              : "text-success"
           }
         >
           {quoted}
@@ -157,7 +157,7 @@ function highlightBashLine(line: string, lineIdx: number): ReactNode {
       parts.push(
         <span
           key={`${lineIdx}-${keyIdx++}`}
-          className="text-sky-600 dark:text-sky-400"
+          className="text-info"
         >
           {flag}
         </span>
@@ -166,7 +166,7 @@ function highlightBashLine(line: string, lineIdx: number): ReactNode {
       parts.push(
         <span
           key={`${lineIdx}-${keyIdx++}`}
-          className="font-semibold text-violet-600 dark:text-violet-400"
+          className="font-semibold text-hue-violet"
         >
           {cmd}
         </span>

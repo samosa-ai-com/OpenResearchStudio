@@ -83,35 +83,97 @@ def _load_verified_records(
     return verified_keys, verified_dois, retracted_keys_or_dois
 
 
+def _is_safe_regular_file(path: Path, base_dir: Path) -> bool:
+    if path.is_symlink() or not path.is_file():
+        return False
+    try:
+        base_res = base_dir.resolve()
+        rel = path.relative_to(base_dir)
+        cur = base_dir
+        for part in rel.parts:
+            cur = cur / part
+            if cur.is_symlink():
+                return False
+        return path.resolve().is_relative_to(base_res)
+    except (OSError, ValueError):
+        return False
+
+
+def _discover_results_reports(project_root: Path) -> list[Path]:
+    res_dir = project_root / "results"
+    if not res_dir.exists():
+        return []
+    return sorted(
+        p
+        for p in res_dir.rglob("*")
+        if _is_safe_regular_file(p, res_dir) and p.suffix.lower() in {".md", ".tex"}
+    )
+
+
 def audit_citations(
     project_root: Path,
     *,
     db_papers: list[dict[str, Any]] | None = None,
+    include_results: bool = False,
+    target_paths: list[Path] | None = None,
 ) -> dict[str, Any]:
-    r"""Verify every `\cite{}` and `[@key]` in `manuscript/**/*.{tex,md}` against `.bib`, SQLite papers & `verified_*.json`."""
+    r"""Verify every `\cite{}` and `[@key]` in `manuscript/**/*.{tex,md}` (and optionally `results/` reports) against `.bib`, SQLite papers & `verified_*.json`."""
     ms_dir = project_root / "manuscript"
     lit_dir = project_root / "literature"
     findings: list[dict[str, Any]] = []
 
-    if not ms_dir.exists():
+    bib_files = (
+        sorted(p for p in ms_dir.rglob("*.bib") if _is_safe_regular_file(p, ms_dir) and "template" not in p.relative_to(ms_dir).parts)
+        if ms_dir.exists()
+        else []
+    )
+    if target_paths is not None:
+        tex_files = sorted(p for p in target_paths if p.is_file() and p.suffix.lower() == ".tex")
+        md_files = sorted(p for p in target_paths if p.is_file() and p.suffix.lower() == ".md")
+    else:
+        tex_files = (
+            sorted(p for p in ms_dir.rglob("*.tex") if _is_safe_regular_file(p, ms_dir) and "template" not in p.relative_to(ms_dir).parts)
+            if ms_dir.exists()
+            else []
+        )
+        md_files = (
+            sorted(p for p in ms_dir.rglob("*.md") if _is_safe_regular_file(p, ms_dir) and "template" not in p.relative_to(ms_dir).parts)
+            if ms_dir.exists()
+            else []
+        )
+        if include_results:
+            for rp in _discover_results_reports(project_root):
+                if rp.suffix.lower() == ".tex" and rp not in tex_files:
+                    tex_files.append(rp)
+                elif rp.suffix.lower() == ".md" and rp not in md_files:
+                    md_files.append(rp)
+
+    if not ms_dir.exists() and not tex_files and not md_files:
+        res_reports = _discover_results_reports(project_root)
+        note = "No manuscript directory present."
+        if res_reports:
+            sample = [p.relative_to(project_root).as_posix() for p in res_reports[:5]]
+            note += f" Found {len(res_reports)} report(s) in results/: {sample}; pass include_results=True or target_paths=[...] to audit them."
         return {
             "auditor": "citation_verifier",
             "passed": True,
             "cited_count": 0,
             "findings": [],
-            "note": "No manuscript directory present.",
+            "note": note,
         }
 
-    tex_files = sorted(p for p in ms_dir.rglob("*.tex") if p.is_file() and "template" not in p.relative_to(ms_dir).parts)
-    md_files = sorted(p for p in ms_dir.rglob("*.md") if p.is_file() and "template" not in p.relative_to(ms_dir).parts)
-    bib_files = sorted(p for p in ms_dir.rglob("*.bib") if p.is_file() and "template" not in p.relative_to(ms_dir).parts)
     if not tex_files and not md_files and not bib_files:
+        res_reports = _discover_results_reports(project_root)
+        note = "No LaTeX, Markdown, or BibTeX files to audit yet."
+        if res_reports:
+            sample = [p.relative_to(project_root).as_posix() for p in res_reports[:5]]
+            note += f" Found {len(res_reports)} report(s) in results/: {sample}; pass include_results=True or target_paths=[...] to audit them."
         return {
             "auditor": "citation_verifier",
             "passed": True,
             "cited_count": 0,
             "findings": [],
-            "note": "No LaTeX, Markdown, or BibTeX files to audit yet.",
+            "note": note,
         }
 
     cited_keys: set[str] = set()
@@ -145,7 +207,7 @@ def audit_citations(
                     "kind": "missing_bib_entry",
                     "severity": "high",
                     "citation_key": key,
-                    "detail": f"Citation key {key!r} is used in manuscript but missing from .bib and project paper library.",
+                    "detail": f"Citation key {key!r} is used in manuscript/report but missing from .bib and project paper library.",
                     "finding_hash": compute_finding_hash("missing_bib_entry", key),
                 }
             )

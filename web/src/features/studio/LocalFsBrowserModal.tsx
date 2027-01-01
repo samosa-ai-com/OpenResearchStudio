@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -17,6 +17,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { moveFocus } from "@/lib/moveFocus";
+import { useDialog } from "@/lib/useDialog";
 import { cn } from "@/lib/utils";
 import { formatBytes, studioApi } from "./studioApi";
 
@@ -171,17 +173,10 @@ export function LocalFsBrowserModal({
     }
   }, [open, initialPath]);
 
-  useEffect(() => {
-    if (!open) return;
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        event.stopPropagation();
-        onClose();
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [open, onClose]);
+  const dialogRef = useDialog({ open, onClose });
+  const listRef = useRef<HTMLTableSectionElement | null>(null);
+  const refocusRef = useRef(false);
+  const [rowStop, setRowStop] = useState<string | null>(null);
 
   const browseQuery = useQuery({
     queryKey: ["studio", "fs-browse", currentPath, showHidden],
@@ -199,6 +194,15 @@ export function LocalFsBrowserModal({
 
   const data = browseQuery.data;
 
+  // Opening a folder removes the row that had the focus, so carry on from the first row of the new one.
+  useEffect(() => {
+    if (browseQuery.isPending || !refocusRef.current) return;
+    refocusRef.current = false;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const firstRow = listRef.current?.querySelector<HTMLElement>("tr");
+    (firstRow ?? dialogRef.current)?.focus();
+  }, [currentPath, browseQuery.isPending, dialogRef]);
+
   const filteredEntries = useMemo(() => {
     const entries = data?.entries ?? [];
     const q = filterText.trim().toLowerCase();
@@ -207,6 +211,7 @@ export function LocalFsBrowserModal({
   }, [data?.entries, filterText]);
 
   const navigateTo = useCallback((nextPath: string) => {
+    refocusRef.current = true;
     setSelectedEntry(null);
     setFilterText("");
     setCurrentPath(nextPath);
@@ -234,13 +239,19 @@ export function LocalFsBrowserModal({
 
   const breadcrumbs = splitBreadcrumbs(data?.currentPath ?? (currentPath || "/"));
   const roots = data?.roots ?? [];
+  // One Tab stop for the whole list; the arrow keys move between rows.
+  const tabStop = filteredEntries.some((entry) => entry.path === rowStop)
+    ? rowStop
+    : filteredEntries[0]?.path;
 
   return createPortal(
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
+      className="focus:outline-none fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -274,7 +285,7 @@ export function LocalFsBrowserModal({
         <div className="flex min-h-0 flex-1">
           {/* Quick-access sidebar */}
           <aside className="hidden w-48 shrink-0 flex-col border-r border-border bg-muted/20 p-3 sm:flex">
-            <div className="mb-2 px-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <div className="mb-2 px-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Quick Access
             </div>
             <div className="space-y-1">
@@ -349,7 +360,7 @@ export function LocalFsBrowserModal({
                         disabled={isLast}
                         onClick={() => navigateTo(crumb.path)}
                         className={cn(
-                          "rounded px-1 py-0.5 font-mono text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          "rounded px-1 py-0.5 font-mono text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                           isLast
                             ? "font-medium text-foreground"
                             : "text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -415,7 +426,7 @@ export function LocalFsBrowserModal({
                     type="button"
                     onClick={() => navigateTo(root.path)}
                     className={cn(
-                      "shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors",
+                      "shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors",
                       data?.currentPath === root.path
                         ? "border-primary/40 bg-accent text-accent-foreground"
                         : "border-border bg-background text-muted-foreground"
@@ -469,7 +480,7 @@ export function LocalFsBrowserModal({
                 </div>
               ) : filteredEntries.length === 0 ? (
                 <div className="flex h-full flex-col items-center justify-center gap-1.5 p-6 text-center">
-                  <Folder className="h-7 w-7 text-muted-foreground/70" aria-hidden="true" />
+                  <Folder className="h-7 w-7 text-muted-foreground" aria-hidden="true" />
                   <p className="text-sm font-medium">
                     {filterText.trim()
                       ? "No items match your filter"
@@ -482,23 +493,28 @@ export function LocalFsBrowserModal({
                   </p>
                 </div>
               ) : (
-                <table className="w-full table-fixed border-collapse text-left text-xs">
+                <table
+                  role="grid"
+                  aria-label="Files and folders"
+                  className="w-full table-fixed border-collapse text-left text-xs"
+                >
                   <thead className="sticky top-0 z-10 border-b border-border bg-card/95 backdrop-blur-xs">
-                    <tr className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                    <tr className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                       <th className="py-2 pl-4 pr-2">Name</th>
                       <th className="w-24 px-2 py-2 text-right">Size</th>
-                      <th className="hidden w-36 py-2 pl-2 pr-4 text-right md:table-cell">
+                      <th className="hidden w-40 py-2 pl-2 pr-4 text-right md:table-cell">
                         Modified
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-border/60">
+                  <tbody ref={listRef} className="divide-y divide-border/60">
                     {filteredEntries.map((entry) => {
                       const isSelected = selectedEntry?.path === entry.path;
                       return (
                         <tr
                           key={entry.path}
-                          tabIndex={0}
+                          tabIndex={entry.path === tabStop ? 0 : -1}
+                          onFocus={() => setRowStop(entry.path)}
                           aria-selected={isSelected}
                           onClick={() => setSelectedEntry(entry)}
                           onDoubleClick={() => {
@@ -514,6 +530,7 @@ export function LocalFsBrowserModal({
                             }
                           }}
                           onKeyDown={(e) => {
+                            if (moveFocus(e, e.currentTarget.parentElement, "tr")) return;
                             if (e.key === "Enter") {
                               e.preventDefault();
                               if (entry.is_dir) {
@@ -544,7 +561,7 @@ export function LocalFsBrowserModal({
                                 <Folder
                                   className={cn(
                                     "h-4 w-4 shrink-0",
-                                    isSelected ? "text-primary" : "text-sky-600 dark:text-sky-400"
+                                    isSelected ? "text-primary" : "text-info"
                                   )}
                                   aria-hidden="true"
                                 />
@@ -559,14 +576,14 @@ export function LocalFsBrowserModal({
                               </span>
                             </div>
                           </td>
-                          <td className="px-2 py-2 text-right font-mono text-[11px] text-muted-foreground tabular-nums">
+                          <td className="px-2 py-2 text-right font-mono text-xs text-muted-foreground tabular-nums">
                             {entry.is_dir
                               ? "—"
                               : typeof entry.size_bytes === "number"
                                 ? formatBytes(entry.size_bytes)
                                 : "—"}
                           </td>
-                          <td className="hidden py-2 pl-2 pr-4 text-right font-mono text-[11px] text-muted-foreground tabular-nums md:table-cell">
+                          <td className="hidden py-2 pl-2 pr-4 text-right font-mono text-xs text-muted-foreground tabular-nums md:table-cell">
                             {entry.modified_at
                               ? entry.modified_at.slice(0, 16).replace("T", " ")
                               : "—"}
@@ -579,7 +596,7 @@ export function LocalFsBrowserModal({
               )}
 
               {data?.truncated && (
-                <div className="border-t border-border bg-muted/30 px-4 py-2 text-[11px] text-muted-foreground">
+                <div className="border-t border-border bg-muted/30 px-4 py-2 text-xs text-muted-foreground">
                   Showing first entries only — use the filter box or enter a subdirectory to narrow results.
                 </div>
               )}
@@ -593,7 +610,7 @@ export function LocalFsBrowserModal({
             <span className="text-muted-foreground">
               {selectedEntry ? "Selected: " : "Current folder: "}
             </span>
-            <code className="truncate rounded bg-background px-1.5 py-0.5 font-mono text-[11px] text-foreground border border-border">
+            <code className="block truncate rounded bg-background px-1.5 py-0.5 font-mono text-xs text-foreground border border-border">
               {selectedEntry?.path ?? data?.currentPath ?? (currentPath || "—")}
             </code>
           </div>

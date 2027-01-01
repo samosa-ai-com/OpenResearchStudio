@@ -51,6 +51,7 @@ from openresearchstudio.db.connection import open_connection
 from openresearchstudio.db.migrator import run_migrations
 from openresearchstudio.db.repositories import (
     AdminAuthRepository,
+    AppSettingsRepository,
     CatalogRepository,
     StartupMode,
     ToolNameAliasRepository,
@@ -548,6 +549,91 @@ def _redirect_output(log_file: Path) -> None:
     sys.stdout = sys.stderr = stream
 
 
+def _resolve_serve_bind_config(
+    args: argparse.Namespace,
+    env_cfg: EnvConfig,
+    db_settings: Any | None,
+) -> dict[str, Any]:
+    """Resolve bind host, port, TLS, and config sources (`CLI -> env -> DB -> default`)."""
+    if args.host is not None:
+        stripped_host = str(args.host).strip()
+        if not stripped_host:
+            raise ValueError("--host must not be empty or whitespace")
+        bind_host = stripped_host
+        bind_host_source = "cli"
+    elif args.lan:
+        bind_host = "0.0.0.0"
+        bind_host_source = "cli"
+    elif env_cfg.host:
+        bind_host = env_cfg.host
+        bind_host_source = "env"
+    elif db_settings is not None:
+        db_host = str(db_settings.bind_host or "").strip() or DEFAULT_BIND_HOST
+        db_lan = bool(db_settings.lan_mode_enabled)
+        if db_lan and is_loopback_host(db_host):
+            bind_host = "0.0.0.0"
+        else:
+            bind_host = db_host
+        bind_host_source = (
+            "saved_db"
+            if (db_host != DEFAULT_BIND_HOST or db_lan)
+            else "default"
+        )
+    else:
+        bind_host = DEFAULT_BIND_HOST
+        bind_host_source = "default"
+
+    if args.port is not None:
+        bind_port = int(args.port)
+        bind_port_source = "cli"
+    elif env_cfg.port is not None:
+        bind_port = int(env_cfg.port)
+        bind_port_source = "env"
+    elif db_settings is not None and db_settings.bind_port:
+        bind_port = int(db_settings.bind_port)
+        bind_port_source = "saved_db" if bind_port != DEFAULT_BIND_PORT else "default"
+    else:
+        bind_port = DEFAULT_BIND_PORT
+        bind_port_source = "default"
+
+    effective_scheme = "http"
+    ssl_certfile: str | None = None
+    ssl_keyfile: str | None = None
+    tls_warning: str | None = None
+    if db_settings is not None and bool(getattr(db_settings, "tls_enabled", False)):
+        cert_raw = getattr(db_settings, "tls_cert_path", None)
+        key_raw = getattr(db_settings, "tls_key_path", None)
+        cert_p = Path(str(cert_raw)) if cert_raw else None
+        key_p = Path(str(key_raw)) if key_raw else None
+        if (
+            cert_p is not None
+            and key_p is not None
+            and cert_p.is_file()
+            and os.access(cert_p, os.R_OK)
+            and key_p.is_file()
+            and os.access(key_p, os.R_OK)
+        ):
+            effective_scheme = "https"
+            ssl_certfile = str(cert_p)
+            ssl_keyfile = str(key_p)
+        else:
+            tls_warning = (
+                "Saved TLS is enabled in settings, but certificate/key file is missing or unreadable; "
+                "falling back to HTTP."
+            )
+
+    return {
+        "bind_host": bind_host,
+        "bind_host_source": bind_host_source,
+        "bind_port": bind_port,
+        "bind_port_source": bind_port_source,
+        "effective_scheme": effective_scheme,
+        "ssl_certfile": ssl_certfile,
+        "ssl_keyfile": ssl_keyfile,
+        "tls_warning": tls_warning,
+    }
+
+
 def _run_serve(args: argparse.Namespace) -> int:
     if getattr(args, "data_dir", None):
         os.environ["ORS_DATA_DIR"] = args.data_dir
@@ -562,14 +648,20 @@ def _run_serve(args: argparse.Namespace) -> int:
     log_level = args.log_level or env_cfg.log_level
     logger = _configure_logging(log_level)
 
-    if args.host is not None:
-        bind_host = args.host
-    elif args.lan:
-        bind_host = "0.0.0.0"
-    else:
-        bind_host = env_cfg.host or DEFAULT_BIND_HOST
+    if args.lan and args.host is not None and is_loopback_host(args.host):
+        print(
+            "openresearchstudio serve: --lan cannot be combined with a loopback --host",
+            file=sys.stderr,
+        )
+        return EXIT_CONFIG_ERROR
 
-    bind_port = args.port if args.port is not None else (env_cfg.port or DEFAULT_BIND_PORT)
+    try:
+        pre_resolved = _resolve_serve_bind_config(args, env_cfg, None)
+    except ValueError as exc:
+        print(f"openresearchstudio serve: configuration error: {exc}", file=sys.stderr)
+        return EXIT_CONFIG_ERROR
+    bind_host = pre_resolved["bind_host"]
+    bind_port = pre_resolved["bind_port"]
 
     if args.lan and is_loopback_host(bind_host):
         print(
@@ -583,15 +675,6 @@ def _run_serve(args: argparse.Namespace) -> int:
         update={"host": bind_host, "port": bind_port, "no_auth": no_auth}
     )
 
-    logger.info(
-        "gateway.starting",
-        version=__version__,
-        host=bind_host,
-        port=bind_port,
-        lan_mode=not is_loopback_host(bind_host),
-        data_dir=str(effective_cfg.data_dir),
-        log_level=log_level,
-    )
     update_notice = check_for_update(config=effective_cfg)
     if update_notice is not None:
         logger.info(
@@ -608,6 +691,7 @@ def _run_serve(args: argparse.Namespace) -> int:
     policy_engine = PolicyEngine()
     supervisor = UpstreamSupervisor()
     ping_task: asyncio.Task[None] | None = None
+    initial_sync_task: asyncio.Task[None] | None = None
 
     def _make_stdio_ping_fn(slug: str) -> Any:
         async def _ping() -> bool:
@@ -617,7 +701,7 @@ def _run_serve(args: argparse.Namespace) -> int:
         return _ping
 
     async def _on_startup(fastapi_app: Any) -> None:
-        nonlocal ping_task
+        nonlocal ping_task, initial_sync_task
         assert registry is not None
         db_conn = fastapi_app.state.db_conn
         vault_resolver = getattr(fastapi_app.state, "vault_resolver", None)
@@ -666,6 +750,58 @@ def _run_serve(args: argparse.Namespace) -> int:
             supervisor.run_ping_loop(),
             name="ors-supervisor-ping",
         )
+        unsynced_slugs: list[str] = []
+        for srv in servers:
+            with suppress(Exception):
+                t_row = await (
+                    await db_conn.execute(
+                        "SELECT COUNT(*) AS cnt FROM discovered_tools WHERE server_id = ?",
+                        (srv.id,),
+                    )
+                ).fetchone()
+                r_row = await (
+                    await db_conn.execute(
+                        "SELECT COUNT(*) AS cnt FROM discovered_resources WHERE server_id = ?",
+                        (srv.id,),
+                    )
+                ).fetchone()
+                p_row = await (
+                    await db_conn.execute(
+                        "SELECT COUNT(*) AS cnt FROM discovered_prompts WHERE server_id = ?",
+                        (srv.id,),
+                    )
+                ).fetchone()
+                total_cat = (
+                    (int(t_row["cnt"]) if t_row else 0)
+                    + (int(r_row["cnt"]) if r_row else 0)
+                    + (int(p_row["cnt"]) if p_row else 0)
+                )
+                if total_cat == 0 and registry.get_spec(srv.slug) is not None:
+                    unsynced_slugs.append(srv.slug)
+
+        if unsynced_slugs:
+            async def _sync_unsynced() -> None:
+                async def _sync_one(slug: str) -> None:
+                    with suppress(Exception):
+                        res = await asyncio.wait_for(
+                            registry.sync_server_catalog(slug),
+                            timeout=25.0,
+                        )
+                        if res.ok:
+                            logger.info(
+                                "gateway.initial_catalog_sync_ok",
+                                slug=slug,
+                                tools_count=res.tools_count,
+                                resources_count=res.resources_count,
+                                prompts_count=res.prompts_count,
+                            )
+
+                await asyncio.gather(*(_sync_one(slug) for slug in unsynced_slugs), return_exceptions=True)
+
+            initial_sync_task = asyncio.create_task(
+                _sync_unsynced(),
+                name="ors-initial-catalog-sync",
+            )
         logger.info(
             "gateway.started",
             host=bind_host,
@@ -675,6 +811,10 @@ def _run_serve(args: argparse.Namespace) -> int:
 
     async def _on_shutdown(_fastapi_app: Any) -> None:
         logger.info("gateway.stopping", host=bind_host, port=bind_port)
+        if initial_sync_task is not None and not initial_sync_task.done():
+            initial_sync_task.cancel()
+            with suppress(asyncio.CancelledError, Exception):
+                await initial_sync_task
         if ping_task is not None:
             ping_task.cancel()
             with suppress(asyncio.CancelledError, Exception):
@@ -682,11 +822,38 @@ def _run_serve(args: argparse.Namespace) -> int:
         await health_adapter.close_all()
 
     async def _serve_async() -> int:
-        nonlocal registry
+        nonlocal registry, bind_host, bind_port, effective_cfg
         ensure_data_dir(effective_cfg.data_dir)
         await run_migrations(effective_cfg.db_path)
         db_conn = await open_connection(effective_cfg.db_path)
         try:
+            db_settings = await AppSettingsRepository(db_conn).get()
+            resolved = _resolve_serve_bind_config(args, env_cfg, db_settings)
+            bind_host = resolved["bind_host"]
+            bind_port = resolved["bind_port"]
+            if args.lan and is_loopback_host(bind_host):
+                print(
+                    "openresearchstudio serve: --lan cannot be combined with a loopback --host",
+                    file=sys.stderr,
+                )
+                return EXIT_CONFIG_ERROR
+            if resolved["tls_warning"]:
+                logger.warning("gateway.tls_fallback", warning=resolved["tls_warning"])
+            effective_cfg = env_cfg.model_copy(
+                update={"host": bind_host, "port": bind_port, "no_auth": no_auth}
+            )
+            logger.info(
+                "gateway.starting",
+                version=__version__,
+                host=bind_host,
+                port=bind_port,
+                bind_host_source=resolved["bind_host_source"],
+                bind_port_source=resolved["bind_port_source"],
+                scheme=resolved["effective_scheme"],
+                lan_mode=not is_loopback_host(bind_host),
+                data_dir=str(effective_cfg.data_dir),
+                log_level=log_level,
+            )
             if not is_loopback_host(bind_host) and not no_auth:
                 admin_auth = await AdminAuthRepository(db_conn).get()
                 if admin_auth.password_hash is None:
@@ -709,16 +876,40 @@ def _run_serve(args: argparse.Namespace) -> int:
                 supervisor=supervisor,
                 on_startup=_on_startup,
                 on_shutdown=_on_shutdown,
+                bind_host_source=resolved["bind_host_source"],
+                bind_port_source=resolved["bind_port_source"],
+                effective_scheme=resolved["effective_scheme"],
+                effective_tls_cert_path=resolved["ssl_certfile"],
+                effective_tls_key_path=resolved["ssl_keyfile"],
             )
 
-            uvicorn_config = uvicorn.Config(
-                gateway_app,
-                host=bind_host,
-                port=bind_port,
-                log_level=log_level.lower(),
-                access_log=False,
-            )
-            server = uvicorn.Server(uvicorn_config)
+            uvicorn_kwargs: dict[str, Any] = {
+                "host": bind_host,
+                "port": bind_port,
+                "log_level": log_level.lower(),
+                "access_log": False,
+                "timeout_graceful_shutdown": 3,
+            }
+            if resolved["effective_scheme"] == "https":
+                uvicorn_kwargs["ssl_certfile"] = resolved["ssl_certfile"]
+                uvicorn_kwargs["ssl_keyfile"] = resolved["ssl_keyfile"]
+
+            class _GracefulServer(uvicorn.Server):
+                def handle_exit(self, sig: int, frame: Any) -> None:
+                    hs = getattr(gateway_app.state, "health_state", None)
+                    if hs is not None:
+                        hs.shutting_down = True
+                    eb = getattr(gateway_app.state, "event_bus", None)
+                    if eb is not None and hasattr(eb, "close"):
+                        try:
+                            loop = asyncio.get_running_loop()
+                            loop.call_soon_threadsafe(eb.close)
+                        except RuntimeError:
+                            pass
+                    super().handle_exit(sig, frame)
+
+            uvicorn_config = uvicorn.Config(gateway_app, **uvicorn_kwargs)
+            server = _GracefulServer(uvicorn_config)
             await server.serve()
 
             if not server.started:
@@ -751,6 +942,37 @@ def _open_browser_when_ready(url: str, health_url: str, *, timeout_s: float = 15
             time.sleep(0.25)
 
 
+def _read_saved_bind_settings(db_path: Path) -> Any | None:
+    """Best-effort synchronous read of `app_settings` for `ors start` URL probing."""
+    if not db_path.is_file():
+        return None
+    import sqlite3
+    from types import SimpleNamespace
+
+    try:
+        conn = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True, timeout=2.0)
+        try:
+            conn.row_factory = sqlite3.Row
+            row = conn.execute(
+                "SELECT bind_host, bind_port, lan_mode_enabled, tls_enabled, tls_cert_path, tls_key_path "
+                "FROM app_settings LIMIT 1"
+            ).fetchone()
+            if row is None:
+                return None
+            return SimpleNamespace(
+                bind_host=row["bind_host"],
+                bind_port=row["bind_port"],
+                lan_mode_enabled=bool(row["lan_mode_enabled"]),
+                tls_enabled=bool(row["tls_enabled"]),
+                tls_cert_path=row["tls_cert_path"],
+                tls_key_path=row["tls_key_path"],
+            )
+        finally:
+            conn.close()
+    except Exception:
+        return None
+
+
 def _run_start(args: argparse.Namespace) -> int:
     try:
         env_cfg = EnvConfig.from_env()
@@ -758,15 +980,17 @@ def _run_start(args: argparse.Namespace) -> int:
         print(f"openresearchstudio start: configuration error: {exc}", file=sys.stderr)
         return EXIT_CONFIG_ERROR
 
-    if args.host is not None:
-        bind_host = args.host
-    elif args.lan:
-        bind_host = "0.0.0.0"
-    else:
-        bind_host = env_cfg.host or DEFAULT_BIND_HOST
-    bind_port = args.port if args.port is not None else (env_cfg.port or DEFAULT_BIND_PORT)
+    saved_db = _read_saved_bind_settings(env_cfg.db_path)
+    try:
+        resolved = _resolve_serve_bind_config(args, env_cfg, saved_db)
+    except ValueError as exc:
+        print(f"openresearchstudio start: configuration error: {exc}", file=sys.stderr)
+        return EXIT_CONFIG_ERROR
+    bind_host = resolved["bind_host"]
+    bind_port = resolved["bind_port"]
+    scheme = resolved["effective_scheme"]
     open_host = "127.0.0.1" if bind_host in {"0.0.0.0", "::"} else bind_host
-    url = f"http://{open_host}:{bind_port}"
+    url = f"{scheme}://{open_host}:{bind_port}"
     if is_ors_running(url):
         print(f"OpenResearchStudio is already running at {url}")
         if not getattr(args, "no_browser", False):

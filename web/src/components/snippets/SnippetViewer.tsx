@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useInRouterContext } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
@@ -24,9 +25,10 @@ import {
 import { api, ApiClientError, type ApiSchemas } from "@/lib/api";
 import { copyToClipboard } from "@/lib/clipboard";
 import { useSseEvent, type ClientConnectedEvent } from "@/lib/sse";
+import { moveAndSelect } from "@/lib/moveFocus";
 import { cn } from "@/lib/utils";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
@@ -151,13 +153,16 @@ export interface SnippetViewerProps {
   agentId: string;
   initialToken?: string;
   compact?: boolean;
+  hideContextBar?: boolean;
 }
 
 export function SnippetViewer({
   agentId,
   initialToken = "",
   compact = false,
+  hideContextBar = false,
 }: SnippetViewerProps) {
+  const inRouter = useInRouterContext();
   const queryClient = useQueryClient();
 
   const [selectedBaseUrl, setSelectedBaseUrl] = useState<string | null>(null);
@@ -170,9 +175,10 @@ export function SnippetViewer({
   const [desktopVariant, setDesktopVariant] =
     useState<ClaudeDesktopVariant>("remote_http");
   const [copiedSnippetId, setCopiedSnippetId] = useState<string | null>(null);
-  const [copiedEndpoint, setCopiedEndpoint] = useState(false);
   const [copiedMintedToken, setCopiedMintedToken] = useState(false);
   const [showPromptPreview, setShowPromptPreview] = useState(false);
+  const [manualOpen, setManualOpen] = useState(false);
+  const [advancedSnippetOpen, setAdvancedSnippetOpen] = useState(false);
   const [pulseEvent, setPulseEvent] = useState<ClientConnectedEvent | null>(
     null
   );
@@ -224,6 +230,13 @@ export function SnippetViewer({
   });
 
   const data = snippetsQuery.data;
+
+  const authStatusQ = useQuery({
+    queryKey: ["auth", "status"],
+    queryFn: () => api.get<{ lan_mode_enabled?: boolean }>("/api/v1/auth/status"),
+    staleTime: 15_000,
+    retry: 1,
+  });
 
   useEffect(() => {
     if (data?.base_url && !selectedBaseUrl) {
@@ -326,17 +339,6 @@ export function SnippetViewer({
     }
   }
 
-  async function handleCopyEndpoint() {
-    if (!data?.endpoint_url) return;
-    const res = await copyToClipboard(data.endpoint_url, {
-      label: "MCP Endpoint URL",
-    });
-    if (res.ok) {
-      setCopiedEndpoint(true);
-      setTimeout(() => setCopiedEndpoint(false), 2000);
-    }
-  }
-
   function handleSelectPresetUrl(url: string) {
     setCustomUrlError(null);
     setSelectedBaseUrl(url);
@@ -427,6 +429,10 @@ export function SnippetViewer({
   const isLoopbackActive = /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/i.test(
     activeBaseUrl
   );
+  const isPlainHttpRemote =
+    /^http:\/\//i.test(activeBaseUrl) &&
+    !isLoopbackActive &&
+    authStatusQ.data?.lan_mode_enabled === false;
   const hasRemoteCandidate = data.candidate_base_urls.some(
     (c) => (c.kind as string) === "tailscale" || c.kind === "lan_ip"
   );
@@ -448,42 +454,43 @@ export function SnippetViewer({
 
   return (
     <div className={cn("space-y-5", compact && "space-y-4")}>
-      {/* Agent & Endpoint Summary + Live Pulse */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3">
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <Laptop className="h-4 w-4 text-muted-foreground" />
-          <span className="font-medium">{data.machine_display_name}</span>
-          <span className="text-muted-foreground">/</span>
-          <span className="font-semibold">{data.agent_display_name}</span>
-          {data.agent_slug === "lead-researcher" && (
-            <Badge variant="healthy" className="text-[11px]">
-              Primary (All-in-One)
-            </Badge>
-          )}
-          <Badge variant="secondary" className="font-mono text-[11px]">
-            {data.client_type}
-          </Badge>
-          {data.active_token_prefix && (
-            <Badge variant="outline" className="font-mono text-[11px]">
-              prefix: {data.active_token_prefix}…
-            </Badge>
-          )}
-        </div>
+      {/* Agent & Endpoint Summary + Live Pulse (hidden on SnippetsPage where top bar already shows device/role) */}
+      {!hideContextBar && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3">
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <Laptop className="h-4 w-4 text-muted-foreground" />
+            <span className="font-medium">{data.machine_display_name}</span>
+            <span className="text-muted-foreground">/</span>
+            <span className="font-semibold">{data.agent_display_name}</span>
+            {data.agent_slug === "lead-researcher" && (
+              <Tag>
+                Primary (All-in-One)
+              </Tag>
+            )}
+            <Tag className="font-mono">
+              {data.client_type}
+            </Tag>
+            {data.active_token_prefix && (
+              <Tag className="font-mono">
+                prefix: {data.active_token_prefix}…
+              </Tag>
+            )}
+          </div>
 
-        <div className="flex items-center gap-2">
-          {pulseEvent ? (
-            <Badge variant="healthy" className="gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-status-healthy" />
-              Connected ({pulseEvent.client_name || pulseEvent.transport})
-            </Badge>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Activity className="h-3.5 w-3.5" />
-              Waiting for client handshake…
-            </span>
-          )}
+          <div className="flex items-center gap-2">
+            {pulseEvent ? (
+              <Status tone="success">
+                Connected ({pulseEvent.client_name || pulseEvent.transport})
+              </Status>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Activity className="h-3.5 w-3.5" />
+                Waiting for client handshake…
+              </span>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Step 1 — One-Click Token Minting */}
       <Card>
@@ -502,7 +509,7 @@ export function SnippetViewer({
                 side="top"
               />
             </div>
-            <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
               <ShieldCheck className="h-3.5 w-3.5 text-status-healthy" />
               Hashed server-side
             </span>
@@ -510,7 +517,7 @@ export function SnippetViewer({
         </CardHeader>
         <CardContent className={cn("space-y-4", compact && "p-4 pt-0")}>
           <form onSubmit={handleMintToken} className="space-y-3">
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(180px,240px)_1fr_auto] md:items-end">
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(180px,240px)_1fr_auto] lg:items-end">
               <div className="space-y-1.5">
                 <label
                   htmlFor={`mint-token-label-${agentId}`}
@@ -592,16 +599,16 @@ export function SnippetViewer({
           {mintedToken && (
             <div
               data-testid="minted-token-panel"
-              className="space-y-2.5 rounded-lg border border-status-healthy/40 bg-status-healthy/5 p-3.5"
+              className="space-y-2.5 rounded-lg border border-success-fill/40 bg-success-fill/5 p-3.5"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
                   <CheckCircle2 className="h-4 w-4 text-status-healthy" />
                   <span>Token created — shown once, copy it now</span>
                 </div>
-                <Badge variant="outline" className="font-mono text-[10px]">
+                <Tag className="font-mono">
                   {mintedToken.token_record.label}
-                </Badge>
+                </Tag>
               </div>
 
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -653,9 +660,9 @@ export function SnippetViewer({
               <CardTitle className="text-base font-semibold">
                 Step 2 — Let Your Agent Configure Itself
               </CardTitle>
-              <Badge variant="healthy" className="text-[11px]">
+              <Tag className="text-primary">
                 Recommended
-              </Badge>
+              </Tag>
             </div>
           </div>
         </CardHeader>
@@ -666,6 +673,36 @@ export function SnippetViewer({
             configure the MCP server automatically, verify connectivity, and
             follow remote-agent tool rules.
           </p>
+
+          {data.machine_slug === "local" && !isLoopbackActive && (
+            <div
+              role="status"
+              data-testid="remote-on-local-callout"
+              className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-warning-fill/40 bg-warning-fill/10 px-3 py-2 text-xs"
+            >
+              <div className="flex min-w-0 items-center gap-2 text-foreground">
+                <Info className="h-3.5 w-3.5 shrink-0 text-warning" aria-hidden="true" />
+                <span>
+                  You&apos;re using a remote address on the <strong>Local Workstation</strong> profile. For an independent Kill Switch, CIDR allowlist, and PHI clearance, register a dedicated Remote Device.
+                </span>
+              </div>
+              {inRouter ? (
+                <Link
+                  to="/clients?newDevice=1"
+                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+                >
+                  Register Remote Device
+                </Link>
+              ) : (
+                <a
+                  href="/clients?newDevice=1"
+                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+                >
+                  Register Remote Device
+                </a>
+              )}
+            </div>
+          )}
 
           {data.candidate_base_urls.length > 0 && (
             <div className="space-y-1.5">
@@ -695,10 +732,8 @@ export function SnippetViewer({
                     >
                       <span
                         className={cn(
-                          "rounded px-1.5 py-0.5 text-[10px] font-medium",
-                          (candidate.kind as string) === "tailscale"
-                            ? "bg-primary/15 text-primary"
-                            : "bg-muted text-muted-foreground"
+                          "font-medium",
+                          isSelected ? "text-primary" : "text-muted-foreground"
                         )}
                       >
                         {candidateKindBadge(candidate.kind)}
@@ -709,29 +744,76 @@ export function SnippetViewer({
                 })}
               </div>
               {isLoopbackActive && hasRemoteCandidate && (
-                <p className="text-xs text-amber-700 dark:text-amber-300">
+                <p className="text-xs text-warning">
                   Currently using Localhost — click your Tailscale IP chip above
                   if pasting into an agent on another computer.
                 </p>
+              )}
+              {isPlainHttpRemote && (
+                <div
+                  role="alert"
+                  className="flex flex-wrap items-center gap-2 rounded-md border border-warning/40 bg-warning-fill/10 px-3 py-2 text-xs text-foreground"
+                >
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0 text-warning" aria-hidden="true" />
+                  <span>
+                    Other computers cannot reach the studio yet. Enable LAN Mode in{" "}
+                    <Link
+                      to="/settings?tab=network"
+                      className="font-medium text-primary underline hover:no-underline"
+                    >
+                      Settings → Network &amp; Access
+                    </Link>
+                    .
+                  </span>
+                </div>
               )}
             </div>
           )}
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <AgentPromptButton
-              prompt={selfSetupPrompt}
-              label="Copy Agent Self-Setup Prompt"
-              testId="copy-self-setup-prompt"
-              variant="secondary"
-            />
-            {trimmedToken && (
+            {trimmedToken ? (
+              <>
+                <AgentPromptButton
+                  prompt={selfSetupPromptWithToken}
+                  label="Copy Prompt + Token (1-Paste)"
+                  testId="copy-self-setup-prompt-with-token"
+                  variant="secondary"
+                />
+                <AgentPromptButton
+                  prompt={selfSetupPrompt}
+                  label="Copy Agent Self-Setup Prompt"
+                  testId="copy-self-setup-prompt"
+                  variant="outline"
+                />
+              </>
+            ) : (
               <AgentPromptButton
-                prompt={selfSetupPromptWithToken}
-                label="Copy Prompt + Token (1-Paste)"
-                testId="copy-self-setup-prompt-with-token"
-                variant="outline"
+                prompt={selfSetupPrompt}
+                label="Copy Agent Self-Setup Prompt"
+                testId="copy-self-setup-prompt"
+                variant="secondary"
               />
             )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={verifyMutation.isPending}
+              onClick={handleRunVerify}
+              data-testid="step2-verify-handshake-btn"
+            >
+              {verifyMutation.isPending ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Verifying…
+                </>
+              ) : (
+                <>
+                  <Play className="h-3.5 w-3.5" />
+                  Verify Handshake
+                </>
+              )}
+            </Button>
             <Button
               type="button"
               variant="ghost"
@@ -741,30 +823,46 @@ export function SnippetViewer({
             >
               {showPromptPreview ? "Hide preview" : "Preview instructions"}
             </Button>
-            <div className="flex min-w-0 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs">
-              <span className="text-muted-foreground">URL:</span>
-              <code className="truncate font-mono text-foreground">
-                {data.endpoint_url}
-              </code>
+            {pulseEvent && (
+              <Status tone="success">
+                Connected ({pulseEvent.client_name || pulseEvent.transport})
+              </Status>
+            )}
+          </div>
+
+          {verifyMutation.data && !manualOpen && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/20 px-3 py-2 text-xs">
+              <div className="flex items-center gap-2">
+                {verifyMutation.data.ok ? (
+                  <Status tone="success">Handshake Passed</Status>
+                ) : (
+                  <Status tone="danger">Handshake Failed</Status>
+                )}
+                <span className="text-muted-foreground">
+                  {verifyMutation.data.stages
+                    .filter((s) => s.status === "passed")
+                    .length}
+                  /{verifyMutation.data.stages.length} stages passed ·{" "}
+                  {Math.round(verifyMutation.data.total_duration_ms)} ms
+                </span>
+              </div>
               <button
                 type="button"
-                aria-label="Copy endpoint URL"
-                onClick={() => void handleCopyEndpoint()}
-                className="ml-1 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+                onClick={() => {
+                  setManualOpen(true);
+                  setActiveTab("curl");
+                }}
+                className="font-medium text-primary hover:underline"
               >
-                {copiedEndpoint ? (
-                  <Check className="h-3 w-3 text-status-healthy" />
-                ) : (
-                  <Copy className="h-3 w-3" />
-                )}
+                View details
               </button>
             </div>
-          </div>
+          )}
 
           {showPromptPreview && (
             <pre
               data-testid="self-setup-prompt-preview"
-              className="max-h-72 overflow-auto rounded-lg border border-border bg-background p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-foreground"
+              className="max-h-72 overflow-auto rounded-lg border border-border bg-background p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap text-foreground"
             >
               {selfSetupPrompt}
             </pre>
@@ -772,207 +870,183 @@ export function SnippetViewer({
         </CardContent>
       </Card>
 
-      {/* Step 3 — Manual Config Snippets (Fallback) */}
+      {/* Step 3 — Manual Config Snippets (Fallback, collapsed by default) */}
       <Card>
         <CardHeader className={cn("pb-3", compact && "p-4 pb-2")}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+            <button
+              type="button"
+              data-testid="toggle-manual-snippets-btn"
+              aria-expanded={manualOpen}
+              onClick={() => setManualOpen((v) => !v)}
+              className="flex flex-wrap items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+            >
               <CardTitle className="text-base font-semibold">
                 Step 3 — Manual Config Snippets (Fallback)
               </CardTitle>
-              <InfoTooltip
-                title="Manual Configuration"
-                content="Use these ready-to-paste config files if you prefer setting up your harness manually instead of using the Step 2 prompt. Select Tailscale, LAN, or Loopback depending on where your agent runs."
-                side="top"
-              />
-            </div>
+              <span className="text-xs font-medium text-muted-foreground">
+                {manualOpen ? "▾ Hide" : "▸ Show Cursor, Claude Code, Codex, OpenCode & curl"}
+              </span>
+            </button>
             <span className="font-mono text-xs text-muted-foreground">
               Endpoint:{" "}
               <strong className="text-foreground">{data.endpoint_url}</strong>
             </span>
           </div>
         </CardHeader>
-        <CardContent className={cn("space-y-4", compact && "p-4 pt-0")}>
-          {/* Gateway Address Presets + Custom Input */}
-          <div className="space-y-2">
-            <label className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-              <Globe className="h-3.5 w-3.5" />
-              Gateway Address
-            </label>
+        {manualOpen && (
+        <CardContent className={cn("space-y-4 border-t border-border pt-4", compact && "p-4 pt-3")}>
+          {/* Advanced endpoint & token override (collapsed by default — Step 2 controls address & minted token) */}
+          <div className="rounded-lg border border-border bg-muted/15">
+            <button
+              type="button"
+              data-testid="toggle-advanced-snippet-options"
+              aria-expanded={advancedSnippetOpen}
+              onClick={() => setAdvancedSnippetOpen((v) => !v)}
+              className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs font-medium text-muted-foreground hover:text-foreground"
+            >
+              <span>
+                Advanced endpoint &amp; token options (Custom URL, Unified vs Explicit route, manual token)
+              </span>
+              <span>{advancedSnippetOpen ? "▾" : "▸"}</span>
+            </button>
+            {advancedSnippetOpen && (
+              <div className="space-y-4 border-t border-border px-3 py-3">
+                <form
+                  onSubmit={handleApplyCustomUrl}
+                  className="flex flex-col gap-2 sm:flex-row sm:items-center"
+                >
+                  <input
+                    type="url"
+                    aria-label="Custom gateway base URL"
+                    value={customUrlInput}
+                    onChange={(e) => {
+                      setCustomUrlInput(e.target.value);
+                      if (customUrlError) setCustomUrlError(null);
+                    }}
+                    placeholder="http://127.0.0.1:8790"
+                    className="h-8 flex-1 rounded-md border border-input bg-background px-2.5 font-mono text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  />
+                  <Button type="submit" variant="outline" size="sm">
+                    Apply URL
+                  </Button>
+                </form>
+                {customUrlError && (
+                  <p className="text-xs text-destructive" role="alert">
+                    {customUrlError}
+                  </p>
+                )}
 
-            {data.candidate_base_urls.length > 0 && (
-              <div
-                className="flex flex-wrap gap-2"
-                role="group"
-                aria-label="Gateway address presets"
-              >
-                {data.candidate_base_urls.map((candidate) => {
-                  const isSelected = activeBaseUrl === candidate.url;
-                  return (
-                    <button
-                      key={`${candidate.kind}-${candidate.url}`}
-                      type="button"
-                      onClick={() => handleSelectPresetUrl(candidate.url)}
-                      aria-pressed={isSelected}
-                      className={cn(
-                        "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                        isSelected
-                          ? "border-primary bg-primary/10 font-medium text-primary"
-                          : "border-border bg-background text-foreground hover:bg-accent"
-                      )}
+                {hasExplicitVariant && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-medium text-muted-foreground">
+                        Endpoint Route Style
+                      </span>
+                      <InfoTooltip
+                        title="Endpoint Route Styles"
+                        content="Unified (/mcp) identifies the device and role automatically from the bearer token. Explicit (/p/device/role/mcp) encodes the route directly in the URL for easier debugging."
+                        side="top"
+                      />
+                    </div>
+                    <div
+                      className="inline-flex rounded-md border border-border bg-muted/40 p-0.5"
+                      role="group"
+                      aria-label="Endpoint route style"
                     >
-                      <span
+                      <button
+                        type="button"
+                        onClick={() => setRouteStyle("unified")}
+                        aria-pressed={routeStyle === "unified"}
                         className={cn(
-                          "rounded px-1.5 py-0.5 text-[10px] font-medium",
-                          (candidate.kind as string) === "tailscale"
-                            ? "bg-primary/15 text-primary"
-                            : "bg-muted text-muted-foreground"
+                          "rounded px-2.5 py-1 text-xs font-medium transition-colors",
+                          routeStyle === "unified"
+                            ? "bg-background text-foreground shadow-xs"
+                            : "text-muted-foreground hover:text-foreground"
                         )}
                       >
-                        {candidateKindBadge(candidate.kind)}
-                      </span>
-                      <span className="font-mono">{candidate.url}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            <form
-              onSubmit={handleApplyCustomUrl}
-              className="flex flex-col gap-2 sm:flex-row sm:items-center"
-            >
-              <input
-                type="url"
-                aria-label="Custom gateway base URL"
-                value={customUrlInput}
-                onChange={(e) => {
-                  setCustomUrlInput(e.target.value);
-                  if (customUrlError) setCustomUrlError(null);
-                }}
-                placeholder="http://127.0.0.1:8790"
-                className="h-8 flex-1 rounded-md border border-input bg-background px-2.5 font-mono text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              />
-              <Button type="submit" variant="outline" size="sm">
-                Apply URL
-              </Button>
-            </form>
-            {customUrlError && (
-              <p className="text-xs text-destructive" role="alert">
-                {customUrlError}
-              </p>
-            )}
-          </div>
-
-          {/* Endpoint Variant Toggle (Unified vs Explicit) */}
-          {hasExplicitVariant && (
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-medium text-muted-foreground">
-                  Endpoint Route Style
-                </span>
-                <InfoTooltip
-                  title="Endpoint Route Styles"
-                  content="Unified (/mcp) identifies the device and role automatically from the bearer token. Explicit (/p/device/role/mcp) encodes the route directly in the URL for easier debugging."
-                  side="top"
-                />
-              </div>
-              <div
-                className="inline-flex rounded-md border border-border bg-muted/40 p-0.5"
-                role="group"
-                aria-label="Endpoint route style"
-              >
-                <button
-                  type="button"
-                  onClick={() => setRouteStyle("unified")}
-                  aria-pressed={routeStyle === "unified"}
-                  className={cn(
-                    "rounded px-2.5 py-1 text-xs font-medium transition-colors",
-                    routeStyle === "unified"
-                      ? "bg-background text-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  Unified (<span className="font-mono">/mcp</span>)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRouteStyle("explicit")}
-                  aria-pressed={routeStyle === "explicit"}
-                  className={cn(
-                    "rounded px-2.5 py-1 text-xs font-medium transition-colors",
-                    routeStyle === "explicit"
-                      ? "bg-background text-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  Explicit (
-                  <span className="font-mono">
-                    /p/{data.machine_slug}/{data.agent_slug}/mcp
-                  </span>
-                  )
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Local-only Token Input */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <label
-                htmlFor={`snippet-token-${agentId}`}
-                className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
-              >
-                <KeyRound className="h-3.5 w-3.5" />
-                Client Bearer Token (local browser memory only)
-              </label>
-              <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-                <ShieldCheck className="h-3 w-3 text-status-healthy" />
-                Never sent to /snippets
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              <input
-                id={`snippet-token-${agentId}`}
-                type={showToken ? "text" : "password"}
-                aria-label="Client bearer token"
-                value={localToken}
-                onChange={(e) => setLocalToken(e.target.value)}
-                placeholder="YOUR_ORS_TOKEN"
-                autoComplete="off"
-                spellCheck={false}
-                className="h-8 flex-1 rounded-md border border-input bg-background px-2.5 font-mono text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              />
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                aria-label={showToken ? "Hide token" : "Show token"}
-                onClick={() => setShowToken((v) => !v)}
-              >
-                {showToken ? (
-                  <EyeOff className="h-3.5 w-3.5" />
-                ) : (
-                  <Eye className="h-3.5 w-3.5" />
+                        Unified (<span className="font-mono">/mcp</span>)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRouteStyle("explicit")}
+                        aria-pressed={routeStyle === "explicit"}
+                        className={cn(
+                          "rounded px-2.5 py-1 text-xs font-medium transition-colors",
+                          routeStyle === "explicit"
+                            ? "bg-background text-foreground shadow-xs"
+                            : "text-muted-foreground hover:text-foreground"
+                        )}
+                      >
+                        Explicit (
+                        <span className="font-mono">
+                          /p/{data.machine_slug}/{data.agent_slug}/mcp
+                        </span>
+                        )
+                      </button>
+                    </div>
+                  </div>
                 )}
-              </Button>
-              {localToken.length > 0 && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setLocalToken("")}
-                >
-                  Clear
-                </Button>
-              )}
-            </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor={`snippet-token-${agentId}`}
+                      className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
+                    >
+                      <KeyRound className="h-3.5 w-3.5" />
+                      Client Bearer Token (local browser memory only)
+                    </label>
+                    <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                      <ShieldCheck className="h-3 w-3 text-status-healthy" />
+                      Never sent to /snippets
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      id={`snippet-token-${agentId}`}
+                      type={showToken ? "text" : "password"}
+                      aria-label="Client bearer token"
+                      value={localToken}
+                      onChange={(e) => setLocalToken(e.target.value)}
+                      placeholder="YOUR_ORS_TOKEN"
+                      autoComplete="off"
+                      spellCheck={false}
+                      className="h-8 flex-1 rounded-md border border-input bg-background px-2.5 font-mono text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      aria-label={showToken ? "Hide token" : "Show token"}
+                      onClick={() => setShowToken((v) => !v)}
+                    >
+                      {showToken ? (
+                        <EyeOff className="h-3.5 w-3.5" />
+                      ) : (
+                        <Eye className="h-3.5 w-3.5" />
+                      )}
+                    </Button>
+                    {localToken.length > 0 && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setLocalToken("")}
+                      >
+                        Clear
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Client Tabs */}
           <div className="space-y-3 pt-1">
             <div
-              role="tablist"
+              role="tablist" onKeyDown={moveAndSelect}
               aria-label="Client config formats"
               className="flex flex-wrap gap-1.5 border-b border-border pb-2"
             >
@@ -984,6 +1058,7 @@ export function SnippetViewer({
                     role="tab"
                     type="button"
                     aria-selected={selected}
+                    tabIndex={selected ? 0 : -1}
                     onClick={() => setActiveTab(tab.id)}
                     className={cn(
                       "rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -1044,12 +1119,9 @@ export function SnippetViewer({
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Badge
-                      variant="outline"
-                      className="font-mono text-[10px] uppercase"
-                    >
+                    <Tag className="font-mono uppercase">
                       {activeSnippet.language}
-                    </Badge>
+                    </Tag>
                     <Button
                       type="button"
                       size="sm"
@@ -1144,9 +1216,9 @@ export function SnippetViewer({
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
                             {verifyMutation.data.ok ? (
-                              <Badge variant="healthy">Handshake Passed</Badge>
+                              <Status tone="success">Handshake Passed</Status>
                             ) : (
-                              <Badge variant="failed">Handshake Failed</Badge>
+                              <Status tone="danger">Handshake Failed</Status>
                             )}
                             <span className="font-mono text-xs text-muted-foreground">
                               {verifyMutation.data.transport_tested} ·{" "}
@@ -1156,7 +1228,7 @@ export function SnippetViewer({
                           </div>
                         </div>
 
-                        <div className="grid gap-1.5 sm:grid-cols-2">
+                        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                           {verifyMutation.data.stages.map((stage) => (
                             <div
                               key={stage.stage}
@@ -1179,7 +1251,7 @@ export function SnippetViewer({
                                   </div>
                                 </div>
                               </div>
-                              <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
+                              <span className="shrink-0 font-mono text-xs text-muted-foreground">
                                 {Math.round(stage.duration_ms)}ms
                               </span>
                             </div>
@@ -1193,6 +1265,7 @@ export function SnippetViewer({
             )}
           </div>
         </CardContent>
+        )}
       </Card>
     </div>
   );

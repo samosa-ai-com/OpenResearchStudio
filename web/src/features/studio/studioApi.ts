@@ -1,4 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { ApiClientError, parseApiErrorResponse } from "@/lib/api";
+import { friendlyHttpMessage, isAbortError, looksLikeHtml } from "@/lib/errorFormatting";
 
 export interface DomainPackInfo {
   id: string;
@@ -53,8 +55,11 @@ export interface ProjectSummary {
   pending_ai_tasks: number;
   blocked_tasks_count?: number;
   papers_count?: number;
-  phase_drift?: PhaseDriftSummary;
+  phase_drift?: PhaseDriftSummary | null;
+  created_at?: string;
   updated_at: string;
+  pinned?: boolean;
+  pinned_at?: string | null;
 }
 
 export interface PhiFindingItem {
@@ -85,6 +90,8 @@ export interface DatasetItem {
   column_tags?: Record<string, "safe" | "quasi-id" | "phi">;
   unreviewed_high_phi_count?: number;
   projects: Array<{ project_id: string; role: string }>;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface CommentItem {
@@ -96,37 +103,60 @@ export interface CommentItem {
   artifact_sha256: string;
   live_sha256: string;
   stale_anchor: boolean;
+  file_missing?: boolean;
   author_role: string;
   body: string;
   severity: string;
   status: string;
   created_at: string;
+  updated_at?: string;
   replies: Array<{ id: string; author_role: string; body: string; created_at: string }>;
 }
 
 async function req<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
-    credentials: "include",
-    ...init,
-    headers: {
-      ...(init?.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
-      ...(init?.headers ?? {}),
-    },
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      credentials: "include",
+      ...init,
+      headers: {
+        ...(init?.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
+        ...(init?.headers ?? {}),
+      },
+    });
+  } catch (err) {
+    if (isAbortError(err)) throw err;
+    throw new ApiClientError(0, "NETWORK_ERROR", friendlyHttpMessage(0));
+  }
+
+  if (res.status === 204) {
+    return undefined as T;
+  }
+
   const text = await res.text();
-  let data: any = {};
+  let data: unknown = {};
+  let parsedOk = true;
   if (text) {
     try {
       data = JSON.parse(text);
     } catch {
-      data = { detail: res.ok ? "Invalid JSON response from server" : text.slice(0, 240) };
+      parsedOk = false;
+      data = null;
     }
   }
   if (!res.ok) {
     if (res.status === 401 && typeof window !== "undefined") {
       window.dispatchEvent(new Event("ors:unauthenticated"));
     }
-    throw new Error(data?.error?.message || data?.detail || `HTTP ${res.status}`);
+    const fallback = !parsedOk && text && !looksLikeHtml(text) ? text : res.statusText;
+    throw parseApiErrorResponse(res.status, parsedOk ? data : null, fallback);
+  }
+  if (text && !parsedOk) {
+    throw new ApiClientError(
+      res.status,
+      "INVALID_RESPONSE",
+      "Received an unexpected response from the server."
+    );
   }
   return data as T;
 }
@@ -159,7 +189,7 @@ export function formatBytes(bytes: number): string {
 }
 
 export const TIER_STYLES: Record<string, string> = {
-  public: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30",
-  deidentified: "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30",
-  "restricted-phi": "bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30",
+  public: "bg-success-fill/15 text-success border-success-fill/30",
+  deidentified: "bg-warning-fill/15 text-warning border-warning-fill/30",
+  "restricted-phi": "bg-danger-fill/15 text-danger border-danger-fill/30",
 };

@@ -77,6 +77,18 @@ describe("v0.9 Visual Research Briefs & Scientific Renderers", () => {
     expect(html).not.toContain("secret.png\"");
   });
 
+  it("falls back to project-root image path when sibling path does not exist in fileIndex", () => {
+    const html = renderMarkdownHtml("![Fig 0](figures/fig0.png)", {
+      projectSlug: "demo-study",
+      filePath: "results/TECHNICAL_REPORT.md",
+      existingFiles: new Set(["results/TECHNICAL_REPORT.md", "figures/fig0.png"]),
+    });
+    expect(html).toContain(
+      "/api/v1/studio/projects/demo-study/file-raw?path=figures%2Ffig0.png"
+    );
+    expect(html).not.toContain("results%2Ffigures%2Ffig0.png");
+  });
+
   it("injects strict CSP and uses sandbox='allow-scripts' without allow-same-origin", () => {
     const wrapped = buildSandboxedBriefHtml("<h1>Interactive Brief</h1>");
     expect(wrapped).toContain("default-src 'none'");
@@ -206,5 +218,73 @@ describe("v0.9 Visual Research Briefs & Scientific Renderers", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /gap_map\.md/i }));
     expect(await screen.findByText("Gap Summary")).toBeInTheDocument();
+  });
+
+  it("links journal_selection.yaml in GateReviewPacket for Gate 4", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/gate-packet/gate_4_journal")) {
+          return Promise.resolve(
+            jsonResponse({
+              gate: {
+                gate_key: "gate_4_journal",
+                title: "Gate 4 — Target Journal",
+                status: "pending",
+                summary: "Review protocol/journal_selection.yaml",
+              },
+              brief_candidates: [],
+              artifacts: [
+                {
+                  path: "protocol/journal_selection.yaml",
+                  name: "journal_selection.yaml",
+                  exists: true,
+                  size: 120,
+                  kind: "text",
+                },
+              ],
+              figures: [],
+              snapshot: {
+                target_journal: "Nature",
+                reporting_standard: "TRIPOD",
+                open_templates_count: 0,
+                journal_selection_exists: true,
+              },
+            })
+          );
+        }
+        if (url.includes("/files")) {
+          return Promise.resolve(
+            jsonResponse({ files: [{ path: "protocol/journal_selection.yaml" }], directories: [] })
+          );
+        }
+        if (url.includes("journal_selection.yaml")) {
+          return Promise.resolve(
+            jsonResponse({ path: "protocol/journal_selection.yaml", content: "journal: Nature" })
+          );
+        }
+        return Promise.resolve(jsonResponse({}, 404));
+      })
+    );
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <MemoryRouter>
+        <QueryClientProvider client={qc}>
+          <GateReviewPacket
+            slug="demo"
+            gateKey="gate_4_journal"
+            gateTitle="Gate 4 — Target Journal"
+          />
+        </QueryClientProvider>
+      </MemoryRouter>
+    );
+
+    const link = await screen.findByRole("link", { name: "journal_selection.yaml" });
+    expect(link).toHaveAttribute(
+      "href",
+      "/projects/demo/files?path=protocol%2Fjournal_selection.yaml"
+    );
   });
 });

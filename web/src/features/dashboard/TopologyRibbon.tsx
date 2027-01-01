@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Bot, Laptop, Server } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Tag } from "@/components/ui/status";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { ApiSchemas } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -16,14 +16,14 @@ function healthDotClass(state: string, enabled: boolean): string {
   if (!enabled) return "bg-status-disabled";
   switch (state) {
     case "healthy":
-      return "bg-status-healthy";
+      return "bg-success-fill";
     case "degraded":
     case "restarting":
-      return "bg-status-degraded";
+      return "bg-warning-fill";
     case "starting":
       return "bg-status-starting";
     case "failed":
-      return "bg-status-failed";
+      return "bg-danger-fill";
     default:
       return "bg-status-unknown";
   }
@@ -66,14 +66,14 @@ export function TopologyRibbon({ topology }: TopologyRibbonProps) {
       <CardHeader className="pb-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <CardTitle>Topology Ribbon</CardTitle>
+            <CardTitle>Agent → Server Access Map</CardTitle>
             <CardDescription>
-              Hover an agent or server to inspect allowed upstream routes
+              Hover or focus a role or MCP server to highlight allowed connections
             </CardDescription>
           </div>
-          <Badge variant="outline" className="font-mono text-xs">
+          <Tag className="font-mono">
             {edges.length} active {edges.length === 1 ? "route" : "routes"}
-          </Badge>
+          </Tag>
         </div>
       </CardHeader>
       <CardContent>
@@ -82,7 +82,7 @@ export function TopologyRibbon({ topology }: TopologyRibbonProps) {
             No machines or upstream servers configured yet.
           </div>
         ) : (
-          <div className="grid gap-4 lg:grid-cols-[1fr_auto_1fr] lg:items-start">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_auto_1fr] lg:items-start">
             {/* Left: Machines & Agents */}
             <div className="space-y-2.5">
               <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
@@ -98,7 +98,7 @@ export function TopologyRibbon({ topology }: TopologyRibbonProps) {
                     key={machine.id}
                     className={cn(
                       "rounded-lg border border-border bg-background/60 p-3",
-                      !machine.enabled && "opacity-60"
+                      !machine.enabled && "bg-muted/30"
                     )}
                   >
                     <div className="mb-2 flex items-center justify-between gap-2">
@@ -109,7 +109,7 @@ export function TopologyRibbon({ topology }: TopologyRibbonProps) {
                         <Laptop className="h-3.5 w-3.5 text-muted-foreground" />
                         <span>{machine.display_name}</span>
                       </Link>
-                      <code className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                      <code className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
                         {machine.slug}
                       </code>
                     </div>
@@ -143,13 +143,13 @@ export function TopologyRibbon({ topology }: TopologyRibbonProps) {
                             >
                               <Bot className="h-3 w-3 shrink-0 text-primary" />
                               <span className="font-medium">{agent.display_name}</span>
-                              <code className="text-[10px] text-muted-foreground">
+                              <code className="text-xs text-muted-foreground">
                                 {agent.client_type}
                               </code>
                               {serverMatchCount !== undefined && (
-                                <Badge variant="secondary" className="ml-0.5 px-1.5 py-0 text-[10px]">
+                                <Tag className="ml-0.5">
                                   {serverMatchCount} tools
-                                </Badge>
+                                </Tag>
                               )}
                             </Link>
                           );
@@ -167,11 +167,11 @@ export function TopologyRibbon({ topology }: TopologyRibbonProps) {
                 <ArrowRight
                   className={cn(
                     "h-5 w-5 transition-colors",
-                    hasHover ? "text-primary" : "text-muted-foreground/50"
+                    hasHover ? "text-primary" : "text-muted-foreground"
                   )}
                 />
-                <span className="font-mono text-[10px] uppercase tracking-wider">
-                  ACL
+                <span className="font-mono text-[11px] uppercase tracking-wider">
+                  Allowed
                 </span>
               </div>
             </div>
@@ -186,7 +186,7 @@ export function TopologyRibbon({ topology }: TopologyRibbonProps) {
                   No upstream servers configured
                 </div>
               ) : (
-                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-1">
                   {servers.map((server) => {
                     const isDirectlyHovered = hoveredServerId === server.id;
                     const agentMatchCount = highlightedServersByAgent.get(server.id);
@@ -219,11 +219,11 @@ export function TopologyRibbon({ topology }: TopologyRibbonProps) {
                           />
                           <Server className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                           <div className="min-w-0">
-                            <div className="truncate text-sm font-medium">
+                            <div className="break-words text-sm font-medium">
                               {server.display_name}
                             </div>
-                            <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                              <code className="truncate">{server.slug}</code>
+                            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                              <code className="break-all">{server.slug}</code>
                               <span>·</span>
                               <span>{server.transport}</span>
                             </div>
@@ -232,13 +232,13 @@ export function TopologyRibbon({ topology }: TopologyRibbonProps) {
 
                         <div className="flex shrink-0 items-center gap-1.5">
                           {agentMatchCount !== undefined ? (
-                            <Badge variant="default" className="font-mono text-[10px]">
+                            <Tag className="font-mono">
                               {agentMatchCount} allowed
-                            </Badge>
+                            </Tag>
                           ) : (
-                            <Badge variant="outline" className="font-mono text-[10px]">
+                            <Tag className="font-mono">
                               {server.tool_count} tools
-                            </Badge>
+                            </Tag>
                           )}
                         </div>
                       </Link>

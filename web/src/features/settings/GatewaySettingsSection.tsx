@@ -1,8 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, RotateCw, Server, ShieldAlert, X } from "lucide-react";
+import { AlertTriangle, Check, Copy, Plus, RotateCw, Server, ShieldAlert } from "lucide-react";
 import { api } from "@/lib/api";
-import { Badge } from "@/components/ui/badge";
+import { copyToClipboard } from "@/lib/clipboard";
+import { RemovableChip, Status, Tag } from "@/components/ui/status";
+import { askToConfirm } from "@/components/ui/ask";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
@@ -69,30 +72,36 @@ function StringListEditor({
         </Button>
       </div>
       {items.length === 0 ? (
-        <p className="text-[11px] text-muted-foreground">None configured.</p>
+        <p className="text-xs text-muted-foreground">None configured.</p>
       ) : (
         <div className="flex flex-wrap gap-1.5">
           {items.map((item) => (
-            <Badge
+            <RemovableChip
               key={item}
-              variant="secondary"
-              className="gap-1 font-mono text-[11px]"
+              className="font-mono"
+              removeLabel={`Remove ${item}`}
+              onRemove={() => onChange(items.filter((x) => x !== item))}
             >
-              <span>{item}</span>
-              <button
-                type="button"
-                aria-label={`Remove ${item}`}
-                onClick={() => onChange(items.filter((x) => x !== item))}
-                className="rounded-full p-0.5 hover:bg-background/60"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </Badge>
+              {item}
+            </RemovableChip>
           ))}
         </div>
       )}
     </div>
   );
+}
+
+function formatConfigSource(source?: "cli" | "env" | "saved_db" | "default"): string {
+  switch (source) {
+    case "cli":
+      return "CLI / Service flag";
+    case "env":
+      return "Environment";
+    case "saved_db":
+      return "Saved Settings";
+    default:
+      return "Default";
+  }
 }
 
 export function GatewaySettingsSection() {
@@ -108,6 +117,17 @@ export function GatewaySettingsSection() {
   const [tlsKeyPath, setTlsKeyPath] = useState("");
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
+  const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
+  const [allowlistsOpen, setAllowlistsOpen] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   const settingsQuery = useQuery({
     queryKey: ["settings"],
@@ -145,12 +165,24 @@ export function GatewaySettingsSection() {
     },
   });
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const parsedPort = Number.parseInt(bindPort, 10);
     if (!Number.isFinite(parsedPort) || parsedPort < 1 || parsedPort > 65535) {
       setSaveError("Bind port must be an integer between 1 and 65535.");
       return;
+    }
+    const isRemoteBrowser = !/^(127\.0\.0\.1|localhost|\[::1\])$/i.test(
+      window.location.hostname
+    );
+    if (settingsQuery.data?.lan_mode_enabled && !lanMode && isRemoteBrowser) {
+      const ok = await askToConfirm({
+        title: "Close the studio for other devices?",
+        body: "You are connected from another device right now. Turning off LAN mode will cut off this page after restart.",
+        confirmLabel: "Turn off LAN mode",
+        danger: true,
+      });
+      if (!ok) return;
     }
     setSaveError(null);
     patchMutation.mutate({
@@ -167,6 +199,44 @@ export function GatewaySettingsSection() {
 
   const restartRequired =
     settingsQuery.data?.network_info.restart_required ?? false;
+  const netInfo = settingsQuery.data?.network_info;
+  const effectiveLanMode =
+    netInfo?.effective_lan_mode ??
+    (netInfo
+      ? !/^(127\.0\.0\.1|localhost|::1|\[::1\])$/i.test(netInfo.effective_bind_host)
+      : false);
+  const hasSavedLiveMismatch = Boolean(
+    settingsQuery.data &&
+      netInfo &&
+      (settingsQuery.data.bind_host !== netInfo.effective_bind_host ||
+        settingsQuery.data.bind_port !== netInfo.effective_bind_port ||
+        settingsQuery.data.lan_mode_enabled !== effectiveLanMode)
+  );
+  const handleCopyUrl = (url: string) => {
+    void copyToClipboard(url, { silent: true }).then((res) => {
+      if (res.ok) {
+        setCopiedUrl(url);
+        pushToast(`Copied ${url}`);
+        if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = window.setTimeout(() => setCopiedUrl((prev) => (prev === url ? null : prev)), 1500);
+      } else {
+        pushToast("Failed to copy URL", "destructive");
+      }
+    });
+  };
+  const handleMatchSavedToLive = () => {
+    if (!netInfo) return;
+    if (effectiveLanMode && !netInfo.password_set) {
+      setSaveError("Set an Admin Password in Security before saving LAN Mode.");
+      return;
+    }
+    setSaveError(null);
+    patchMutation.mutate({
+      bind_host: netInfo.effective_bind_host,
+      bind_port: netInfo.effective_bind_port,
+      lan_mode_enabled: effectiveLanMode,
+    });
+  };
 
   return (
     <Card>
@@ -187,10 +257,10 @@ export function GatewaySettingsSection() {
                   side="top"
                 />
                 {restartRequired && (
-                  <Badge variant="degraded" className="gap-1">
+                  <Status tone="warning">
                     <RotateCw className="h-3 w-3" />
                     Restart required
-                  </Badge>
+                  </Status>
                 )}
               </div>
               <p className="text-xs text-muted-foreground">
@@ -201,7 +271,7 @@ export function GatewaySettingsSection() {
           </div>
 
           {settingsQuery.data && (
-            <span className="font-mono text-[11px] text-muted-foreground">
+            <span className="font-mono text-xs text-muted-foreground">
               Active:{" "}
               {settingsQuery.data.network_info.effective_scheme}://
               {settingsQuery.data.network_info.effective_bind_host}:
@@ -239,6 +309,127 @@ export function GatewaySettingsSection() {
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-5">
+            {netInfo && (
+              <div
+                data-testid="live-gateway-state-panel"
+                className="space-y-3 rounded-lg border border-border bg-muted/25 p-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Live Running Gateway State
+                    </span>
+                    <Status tone={effectiveLanMode ? "success" : "neutral"}>
+                      {effectiveLanMode ? "LAN / Tailscale reachable" : "This computer only"}
+                    </Status>
+                    <Tag>Source: {formatConfigSource(netInfo.bind_host_source)}</Tag>
+                    {netInfo.bind_port_source &&
+                      netInfo.bind_port_source !== netInfo.bind_host_source && (
+                        <Tag>Port: {formatConfigSource(netInfo.bind_port_source)}</Tag>
+                      )}
+                  </div>
+                  <code className="rounded border border-border bg-background px-2 py-0.5 font-mono text-xs text-foreground">
+                    {netInfo.effective_scheme}://{netInfo.effective_bind_host}:{netInfo.effective_bind_port}
+                  </code>
+                </div>
+
+                {netInfo.candidate_urls.length > 0 && (() => {
+                  const displayedCandidates = effectiveLanMode
+                    ? netInfo.candidate_urls
+                    : netInfo.candidate_urls.filter((c) => c.kind === "loopback");
+                  if (displayedCandidates.length === 0) return null;
+                  return (
+                  <div className="space-y-1.5">
+                    <span className="text-xs font-medium text-muted-foreground">
+                      Reachable URLs (click to copy)
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {displayedCandidates.map((cand) => {
+                        const isCopied = copiedUrl === cand.url;
+                        return (
+                          <button
+                            key={cand.url}
+                            type="button"
+                            onClick={() => handleCopyUrl(cand.url)}
+                            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs transition-colors hover:border-primary/50 hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            title={`Copy ${cand.url}`}
+                          >
+                            <span className="font-medium text-muted-foreground">
+                              {cand.kind === "tailscale"
+                                ? "Tailscale"
+                                : cand.kind === "lan_ip"
+                                  ? "LAN"
+                                  : cand.kind === "mdns"
+                                    ? "mDNS"
+                                    : cand.kind === "https"
+                                      ? "HTTPS"
+                                      : "Local"}
+                            </span>
+                            <code className="font-mono text-foreground">{cand.url}</code>
+                            {isCopied ? (
+                              <Check className="h-3 w-3 text-success" aria-hidden="true" />
+                            ) : (
+                              <Copy className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  );
+                })()}
+
+                {hasSavedLiveMismatch && settingsQuery.data && (
+                  <div
+                    role="status"
+                    data-testid="gateway-mismatch-banner"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-warning-fill/40 bg-warning-fill/10 px-3 py-2.5 text-xs"
+                  >
+                    <div className="flex min-w-0 items-start gap-2">
+                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" aria-hidden="true" />
+                      <div className="space-y-0.5">
+                        <p className="font-semibold text-foreground">
+                          Saved settings differ from the live running gateway
+                        </p>
+                        <p className="text-muted-foreground">
+                          Saved DB: <code className="font-mono">{settingsQuery.data.bind_host}:{settingsQuery.data.bind_port}</code>{" "}
+                          ({settingsQuery.data.lan_mode_enabled ? "LAN on" : "LAN off"}) · Live:{" "}
+                          <code className="font-mono">{netInfo.effective_bind_host}:{netInfo.effective_bind_port}</code>{" "}
+                          ({effectiveLanMode ? "LAN on" : "LAN off"}). Startup flags/environment override saved defaults until matched or restarted.
+                        </p>
+                        {effectiveLanMode && !netInfo.password_set && (
+                          <p className="text-warning">
+                            Set an Admin Password in{" "}
+                            <Link
+                              to="/settings?tab=security"
+                              className="font-semibold underline underline-offset-2 hover:text-foreground"
+                            >
+                              Security
+                            </Link>{" "}
+                            first to save LAN Mode.
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 shrink-0 text-xs"
+                      disabled={
+                        patchMutation.isPending ||
+                        (effectiveLanMode && !netInfo.password_set)
+                      }
+                      onClick={handleMatchSavedToLive}
+                      data-testid="match-saved-to-live-btn"
+                    >
+                      Match Saved Settings to Live State
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div className="space-y-1">
                 <label
@@ -293,25 +484,42 @@ export function GatewaySettingsSection() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              <StringListEditor
-                id="allowed-hosts-input"
-                label="Allowed Hosts"
-                placeholder="gateway.local or 192.168.1.10"
-                items={allowedHosts}
-                onChange={setAllowedHosts}
-              />
-              <StringListEditor
-                id="allowed-origins-input"
-                label="Allowed Origins"
-                placeholder="http://192.168.1.10:8790"
-                items={allowedOrigins}
-                onChange={setAllowedOrigins}
-              />
+            <div className="overflow-hidden rounded-lg border border-border bg-muted/15">
+              <button
+                type="button"
+                aria-expanded={allowlistsOpen}
+                onClick={() => setAllowlistsOpen((v) => !v)}
+                className="flex w-full items-center justify-between px-4 py-2.5 text-left text-xs font-medium text-foreground hover:bg-muted/30"
+              >
+                <span>
+                  {allowlistsOpen ? "▾" : "▸"} Advanced Host &amp; Origin Allowlists
+                </span>
+                <span className="font-mono text-muted-foreground">
+                  {allowedHosts.length} hosts · {allowedOrigins.length} origins
+                </span>
+              </button>
+              {allowlistsOpen && (
+                <div className="grid grid-cols-1 gap-4 border-t border-border p-4 lg:grid-cols-2">
+                  <StringListEditor
+                    id="allowed-hosts-input"
+                    label="Allowed Hosts"
+                    placeholder="gateway.local or 192.168.1.10"
+                    items={allowedHosts}
+                    onChange={setAllowedHosts}
+                  />
+                  <StringListEditor
+                    id="allowed-origins-input"
+                    label="Allowed Origins"
+                    placeholder="http://192.168.1.10:8790"
+                    items={allowedOrigins}
+                    onChange={setAllowedOrigins}
+                  />
+                </div>
+              )}
             </div>
 
             <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-4">
-              <label className="flex items-center gap-2 text-xs font-medium text-foreground">
+              <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-foreground">
                 <input
                   type="checkbox"
                   checked={tlsEnabled}
@@ -321,40 +529,42 @@ export function GatewaySettingsSection() {
                 Enable TLS (HTTPS)
               </label>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <label
-                    htmlFor="settings-tls-cert"
-                    className="text-xs font-medium text-muted-foreground"
-                  >
-                    TLS Certificate Path
-                  </label>
-                  <input
-                    id="settings-tls-cert"
-                    type="text"
-                    value={tlsCertPath}
-                    onChange={(e) => setTlsCertPath(e.target.value)}
-                    placeholder="/etc/ssl/certs/ors.pem"
-                    className="h-9 w-full rounded-md border border-border bg-background px-3 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                  />
+              {tlsEnabled && (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="settings-tls-cert"
+                      className="text-xs font-medium text-muted-foreground"
+                    >
+                      TLS Certificate Path
+                    </label>
+                    <input
+                      id="settings-tls-cert"
+                      type="text"
+                      value={tlsCertPath}
+                      onChange={(e) => setTlsCertPath(e.target.value)}
+                      placeholder="/etc/ssl/certs/ors.pem"
+                      className="h-9 w-full rounded-md border border-border bg-background px-3 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="settings-tls-key"
+                      className="text-xs font-medium text-muted-foreground"
+                    >
+                      TLS Private Key Path
+                    </label>
+                    <input
+                      id="settings-tls-key"
+                      type="text"
+                      value={tlsKeyPath}
+                      onChange={(e) => setTlsKeyPath(e.target.value)}
+                      placeholder="/etc/ssl/private/ors.key"
+                      className="h-9 w-full rounded-md border border-border bg-background px-3 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                    />
+                  </div>
                 </div>
-                <div className="space-y-1">
-                  <label
-                    htmlFor="settings-tls-key"
-                    className="text-xs font-medium text-muted-foreground"
-                  >
-                    TLS Private Key Path
-                  </label>
-                  <input
-                    id="settings-tls-key"
-                    type="text"
-                    value={tlsKeyPath}
-                    onChange={(e) => setTlsKeyPath(e.target.value)}
-                    placeholder="/etc/ssl/private/ors.key"
-                    className="h-9 w-full rounded-md border border-border bg-background px-3 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                  />
-                </div>
-              </div>
+              )}
             </div>
 
             {saveError && (

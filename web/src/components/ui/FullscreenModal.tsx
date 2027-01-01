@@ -1,6 +1,7 @@
-import { useEffect, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Minimize2, X } from "lucide-react";
+import { useDialog } from "@/lib/useDialog";
 import { cn } from "@/lib/utils";
 
 export interface FullscreenModalProps {
@@ -24,28 +25,20 @@ export function FullscreenModal({
   bodyClassName,
   closeLabel = "Close fullscreen preview",
 }: FullscreenModalProps) {
-  useEffect(() => {
-    if (!open) return;
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        onClose();
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [open, onClose]);
+  const dialogRef = useDialog({ open, onClose });
 
   if (!open || typeof document === "undefined") return null;
 
   return createPortal(
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={title}
       data-testid="fullscreen-modal"
       className={cn(
-        "fixed inset-0 z-50 flex flex-col bg-background/98 backdrop-blur-xs",
+        "focus:outline-none fixed inset-0 z-50 flex flex-col bg-background/98 backdrop-blur-xs",
         className
       )}
     >

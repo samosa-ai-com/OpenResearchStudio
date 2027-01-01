@@ -407,7 +407,14 @@ def test_build_release_wheel_injects_and_restores_blank_config(tmp_path: Path) -
             for i in range(12):
                 zf.writestr(f"openresearchstudio/_data/domain_packs/p{i}/pack.yaml", "id: p")
             zf.writestr("openresearchstudio/_data/skill_index/catalog.json", "{}")
-            zf.writestr("openresearchstudio/telemetry/schema-1/vocab.v1.json", "{}")
+            zf.writestr("openresearchstudio/telemetry/schema-1/vocab.v2.json", "{}")
+            for legal_name in (
+                "terms.md",
+                "disclaimer.md",
+                "privacy-data-retention.md",
+                "notices.md",
+            ):
+                zf.writestr(f"openresearchstudio/legal/{legal_name}", "# legal")
             for i in range(1250):
                 zf.writestr(f"openresearchstudio/_data/bundled_skills/s{i}/SKILL.md", "# s")
 
@@ -677,3 +684,143 @@ async def test_setup_step_app_error_and_feature_events_instrumentation(
             assert any(n == "setup_step" and p.get("step") == "connect_agent" for n, p in names_props)
             assert any(n == "app_error" and p.get("component") == "studio" for n, p in names_props)
             assert any(n == "feature_used" and p.get("feature") == "upstream_mcp_add" for n, p in names_props)
+
+
+async def test_ui_feedback_closed_vocab_and_explicit_feedback_endpoint(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify ui_feedback v2 event, unconfigured dev build, install-token submit, and opt-out fallback."""
+    ok, err = validate_event(
+        "ui_feedback",
+        {"platform": "linux", "surface": "setup_wizard", "sentiment": "down", "reason": "confusing"},
+    )
+    assert ok and err is None
+
+    ok, err = validate_event(
+        "ui_feedback",
+        {"platform": "linux", "surface": "setup_wizard", "sentiment": "down", "message": "nope"},
+    )
+    assert not ok and err == "prop_unknown:message"
+
+    # Unconfigured source build returns reason=unconfigured without outbound requests.
+    monkeypatch.setenv("ORS_DATA_DIR", str(tmp_path / "fb_unconf"))
+    monkeypatch.setenv("ORS_VAULT_BACKEND", "encrypted_file")
+    monkeypatch.delenv("ORS_TELEMETRY_URL", raising=False)
+    monkeypatch.delenv("ORS_TELEMETRY_KEY", raising=False)
+    app_u = create_gateway_app(config=EnvConfig.from_env())
+    async with app_u.router.lifespan_context(app_u):
+        async with AsyncClient(transport=ASGITransport(app=app_u), base_url="http://127.0.0.1:8790") as ac:
+            r = await ac.post(
+                "/api/v1/studio/telemetry/feedback",
+                json={"category": "bug", "message": "Local dev test feedback", "surface": "setup_wizard"},
+            )
+            assert r.status_code == 200
+            assert r.json()["sent"] is False
+            assert r.json()["reason"] == "unconfigured"
+
+            r_bad = await ac.post(
+                "/api/v1/studio/telemetry/feedback",
+                json={"category": "bug", "message": "hi", "surface": "setup_wizard"},
+            )
+            assert r_bad.status_code == 400
+
+    # Configured build: enrollment key path when opted out, install token path when registered, 429 handling.
+    monkeypatch.setenv("ORS_DATA_DIR", str(tmp_path / "fb_conf"))
+    monkeypatch.setenv("ORS_VAULT_BACKEND", "encrypted_file")
+    monkeypatch.setenv("ORS_TELEMETRY_URL", "https://tel.test")
+    monkeypatch.setenv("ORS_TELEMETRY_KEY", "openresearchstudio_01_testkey")
+    app = create_gateway_app(config=EnvConfig.from_env())
+    captured: list[tuple[str, dict[str, object]]] = []
+    mode = {"status": 200}
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/feedback":
+            body = json.loads(request.content.decode("utf-8"))
+            captured.append((request.headers.get("authorization", ""), body))
+            if mode["status"] == 429:
+                return httpx.Response(429, json={"error": "rate_limited", "reason": "rate_feedback_install"})
+            return httpx.Response(200, json={"ok": True, "id": 42})
+        return httpx.Response(404)
+
+    async with app.router.lifespan_context(app):
+        tel = app.state.telemetry
+        tel._transport = httpx.MockTransport(handler)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1:8790") as ac:
+            # 1) Opted-out / unregistered install: submits with enrollment key and NO install_id.
+            r1 = await ac.post(
+                "/api/v1/studio/telemetry/feedback",
+                json={
+                    "category": "feature_request",
+                    "message": "Please add dark PDF invert toggle.",
+                    "surface": "files_viewer",
+                    "sentiment": "neutral",
+                },
+            )
+            assert r1.status_code == 200 and r1.json() == {"sent": True, "feedback_id": 42}
+            assert captured[0][0] == "Bearer openresearchstudio_01_testkey"
+            assert "install_id" not in captured[0][1]
+
+            # 2) Registered install with telemetry enabled: ui_feedback queues & feedback uses install token.
+            await ac.post(
+                "/api/v1/studio/telemetry/consent",
+                json={"terms_accepted": True, "telemetry_enabled": True, "surface": "first_run"},
+            )
+            r_ui = await ac.post(
+                "/api/v1/studio/telemetry/ui-feedback",
+                json={"surface": "knowledge_graph", "sentiment": "up", "reason": "helpful"},
+            )
+            assert r_ui.status_code == 200 and r_ui.json()["recorded"] is True
+            st = (await ac.get("/api/v1/studio/telemetry/status")).json()
+            assert any(
+                p["name"] == "ui_feedback"
+                and p["props"]["surface"] == "knowledge_graph"
+                and p["props"]["sentiment"] == "up"
+                and p["props"]["reason"] == "helpful"
+                for p in st["recent_payloads"]
+            )
+
+            # Seed an active install token directly to test install_token path.
+            conn = app.state.db_conn
+            await conn.execute(
+                "UPDATE telemetry_state SET install_id = ?, install_token = ?, token_dead_version = NULL WHERE id = 1",
+                ("a" * 32, "inst_tok_123"),
+            )
+            await conn.commit()
+
+            r2 = await ac.post(
+                "/api/v1/studio/telemetry/feedback",
+                json={
+                    "category": "ux",
+                    "message": "Love the new knowledge graph physics.",
+                    "surface": "knowledge_graph",
+                    "sentiment": "up",
+                },
+            )
+            assert r2.status_code == 200 and r2.json()["sent"] is True
+            assert captured[1][0] == "Bearer inst_tok_123"
+            assert captured[1][1]["install_id"] == "a" * 32
+
+            # 3) Rate limited response surfaces cleanly.
+            mode["status"] = 429
+            r3 = await ac.post(
+                "/api/v1/studio/telemetry/feedback",
+                json={"category": "other", "message": "Testing rate limit handling."},
+            )
+            assert r3.status_code == 200
+            assert r3.json()["sent"] is False
+            assert r3.json()["reason"] == "rate_limited"
+
+            # 4) After opting out, explicit feedback omits install_id even if one remains stored.
+            mode["status"] = 200
+            r_opt_out = await ac.post(
+                "/api/v1/studio/telemetry/consent",
+                json={"terms_accepted": True, "telemetry_enabled": False, "surface": "settings"},
+            )
+            assert r_opt_out.status_code == 200
+            r4 = await ac.post(
+                "/api/v1/studio/telemetry/feedback",
+                json={"category": "ux", "message": "Feedback sent while opted out."},
+            )
+            assert r4.status_code == 200 and r4.json()["sent"] is True
+            assert captured[-1][0] == "Bearer openresearchstudio_01_testkey"
+            assert "install_id" not in captured[-1][1]

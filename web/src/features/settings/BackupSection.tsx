@@ -2,7 +2,8 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Database, Download, Upload } from "lucide-react";
 import { api } from "@/lib/api";
-import { Badge } from "@/components/ui/badge";
+import { askToConfirm } from "@/components/ui/ask";
+import { Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
@@ -71,28 +72,32 @@ export function BackupSection() {
   };
 
   const [restoring, setRestoring] = useState(false);
+  const [restoreOpen, setRestoreOpen] = useState(false);
 
   const handleRestoreSqlite = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
-    if (!window.confirm(`Restore SQLite database from "${file.name}"? A timestamped .bak rollback copy will be saved first.`)) {
-      return;
-    }
+    const confirmed = await askToConfirm({
+      title: `Restore the database from "${file.name}"?`,
+      body: "This replaces the current database. A timestamped .bak rollback copy is saved first.",
+      confirmLabel: "Restore",
+      danger: true,
+    });
+    if (!confirmed) return;
     setRestoring(true);
     try {
       const fd = new FormData();
       fd.append("file", file);
-      const res = await fetch("/api/v1/backup/restore-sqlite", {
-        method: "POST",
-        body: fd,
-        credentials: "include",
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data?.error?.message || data?.detail || `HTTP ${res.status}`);
-      }
-      pushToast("SQLite backup restored! Restart server to reload connections.");
+      const data = await api.post<{ rollback_backup?: string }>(
+        "/api/v1/backup/restore-sqlite",
+        fd
+      );
+      pushToast(
+        data?.rollback_backup
+          ? `SQLite backup restored (rollback saved to ${data.rollback_backup}). Restart server to reload connections.`
+          : "SQLite backup restored! Restart server to reload connections."
+      );
       void queryClient.invalidateQueries();
     } catch (err) {
       pushToast(formatErrorMessage(err, "Failed to restore SQLite backup"), "destructive");
@@ -106,16 +111,30 @@ export function BackupSection() {
     if (!file) return;
     setImportFilename(file.name);
     setImportFormat(file.name.toLowerCase().endsWith(".json") ? "json" : "yaml");
-    const text = await file.text();
-    setImportContent(text);
-    setImportError(null);
+    try {
+      const text = await file.text();
+      setImportContent(text);
+      setImportError(null);
+    } catch {
+      setImportContent("");
+      setImportError("Could not read the selected file. Please check file permissions and try again.");
+    }
   };
 
-  const handleImportSubmit = (e: React.FormEvent) => {
+  const handleImportSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!importContent.trim()) {
       setImportError("Select a YAML or JSON configuration file first.");
       return;
+    }
+    if (!dryRun && importMode === "replace") {
+      const ok = await askToConfirm({
+        title: "Replace all connections?",
+        body: "This replaces all existing servers, devices, roles, and access tokens with the contents of the uploaded file.",
+        confirmLabel: "Replace all",
+        danger: true,
+      });
+      if (!ok) return;
     }
     setImportError(null);
     importMutation.mutate({
@@ -153,98 +172,127 @@ export function BackupSection() {
         </div>
       </CardHeader>
 
-      <CardContent className="space-y-6">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={downloading !== null}
-            onClick={() =>
-              void handleDownload(
-                "yaml",
-                "/api/v1/backup/export?format=yaml",
-                "openresearchstudio-config.yaml",
-                "YAML config"
-              )
-            }
-          >
-            <Download className="h-3.5 w-3.5" />
-            {downloading === "yaml" ? "Exporting…" : "Export YAML"}
-          </Button>
+      <CardContent className="space-y-5">
+        <div className="space-y-2.5">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Create Backup
+          </p>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Button
+              type="button"
+              size="sm"
+              disabled={downloading !== null}
+              onClick={() =>
+                void handleDownload(
+                  "full" as typeof downloading & string,
+                  "/api/v1/backup/full-archive",
+                  "openresearchstudio-full-backup.zip",
+                  "Full archive"
+                )
+              }
+            >
+              <Download className="h-3.5 w-3.5" />
+              {downloading === ("full" as string) ? "Archiving…" : "Download Full Backup (.zip)"}
+            </Button>
 
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={downloading !== null}
-            onClick={() =>
-              void handleDownload(
-                "json",
-                "/api/v1/backup/export?format=json",
-                "openresearchstudio-config.json",
-                "JSON config"
-              )
-            }
-          >
-            <Download className="h-3.5 w-3.5" />
-            {downloading === "json" ? "Exporting…" : "Export JSON"}
-          </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={downloading !== null}
+              onClick={() =>
+                void handleDownload(
+                  "sqlite",
+                  "/api/v1/backup/sqlite",
+                  "openresearchstudio-backup.sqlite",
+                  "SQLite backup"
+                )
+              }
+            >
+              <Database className="h-3.5 w-3.5" />
+              {downloading === "sqlite" ? "Downloading…" : "SQLite Database"}
+            </Button>
 
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            disabled={downloading !== null}
-            onClick={() =>
-              void handleDownload(
-                "sqlite",
-                "/api/v1/backup/sqlite",
-                "openresearchstudio-backup.sqlite",
-                "SQLite backup"
-              )
-            }
-          >
-            <Database className="h-3.5 w-3.5" />
-            {downloading === "sqlite" ? "Downloading…" : "Download SQLite Backup"}
-          </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={downloading !== null}
+              onClick={() =>
+                void handleDownload(
+                  "yaml",
+                  "/api/v1/backup/export?format=yaml",
+                  "openresearchstudio-config.yaml",
+                  "YAML config"
+                )
+              }
+            >
+              <Download className="h-3.5 w-3.5" />
+              {downloading === "yaml" ? "Exporting…" : "Export YAML"}
+            </Button>
 
-          <Button
-            type="button"
-            size="sm"
-            disabled={downloading !== null}
-            onClick={() =>
-              void handleDownload(
-                "full" as typeof downloading & string,
-                "/api/v1/backup/full-archive",
-                "openresearchstudio-full-backup.zip",
-                "Full archive"
-              )
-            }
-          >
-            <Download className="h-3.5 w-3.5" />
-            {downloading === ("full" as string) ? "Archiving…" : "Download Full Backup (.zip)"}
-          </Button>
-
-          <label className="cursor-pointer">
-            <input
-              type="file"
-              accept=".db,.sqlite,.sqlite3,.bak"
-              className="hidden"
-              disabled={restoring}
-              onChange={(e) => void handleRestoreSqlite(e)}
-            />
-            <span className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-medium hover:bg-accent">
-              <Upload className="h-3.5 w-3.5" />
-              {restoring ? "Restoring…" : "Restore SQLite Backup"}
-            </span>
-          </label>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={downloading !== null}
+              onClick={() =>
+                void handleDownload(
+                  "json",
+                  "/api/v1/backup/export?format=json",
+                  "openresearchstudio-config.json",
+                  "JSON config"
+                )
+              }
+            >
+              <Download className="h-3.5 w-3.5" />
+              {downloading === "json" ? "Exporting…" : "Export JSON"}
+            </Button>
+          </div>
         </div>
 
-        <form
-          onSubmit={handleImportSubmit}
-          className="space-y-4 rounded-lg border border-border bg-muted/20 p-4"
-        >
+        <div className="overflow-hidden rounded-lg border border-border bg-muted/15">
+          <button
+            type="button"
+            aria-expanded={restoreOpen}
+            onClick={() => setRestoreOpen((v) => !v)}
+            className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-xs font-medium text-foreground hover:bg-muted/30"
+          >
+            <span>
+              {restoreOpen ? "▾" : "▸"} Restore or Import ORS Backup
+            </span>
+            <span className="text-muted-foreground">SQLite / YAML / JSON</span>
+          </button>
+
+          {restoreOpen && (
+            <div className="space-y-4 border-t border-border p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-muted-foreground">
+                  Restore an OpenResearchStudio backup file. To import external Claude/Cursor/VS Code MCP configs, use{" "}
+                  <a href="/servers?tab=import" className="font-medium text-primary hover:underline">
+                    MCP Servers → Import
+                  </a>
+                  .
+                </p>
+                <label className="cursor-pointer">
+                  <input
+                    type="file"
+                    accept=".db,.sqlite,.sqlite3,.bak"
+                    className="hidden"
+                    disabled={restoring}
+                    onChange={(e) => void handleRestoreSqlite(e)}
+                  />
+                  <span className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-medium hover:bg-accent">
+                    <Upload className="h-3.5 w-3.5" />
+                    {restoring ? "Restoring…" : "Restore SQLite Backup"}
+                  </span>
+                </label>
+              </div>
+
+              <form
+                onSubmit={handleImportSubmit}
+                className="space-y-4 rounded-lg border border-border bg-background p-4"
+              >
           <div className="flex items-center gap-2 text-sm font-medium">
             <Upload className="h-4 w-4" />
             Import Declarative Config
@@ -266,7 +314,7 @@ export function BackupSection() {
                 className="block w-full text-xs text-muted-foreground file:mr-3 file:rounded-md file:border file:border-border file:bg-background file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-foreground hover:file:bg-accent"
               />
               {importFilename && (
-                <p className="font-mono text-[11px] text-muted-foreground">
+                <p className="font-mono text-xs text-muted-foreground">
                   Loaded: {importFilename}
                 </p>
               )}
@@ -363,9 +411,9 @@ export function BackupSection() {
                 <span>
                   {importResult.dry_run ? "Dry-Run Summary" : "Import Applied"}
                 </span>
-                <Badge variant="outline" className="font-mono text-[11px]">
+                <Tag className="font-mono">
                   mode: {importResult.mode}
-                </Badge>
+                </Tag>
               </div>
               <p className="font-mono text-muted-foreground">
                 Servers: +{importResult.servers_added} / ~
@@ -398,6 +446,9 @@ export function BackupSection() {
                 : "Apply Import"}
           </Button>
         </form>
+            </div>
+          )}
+        </div>
       </CardContent>
     </Card>
   );

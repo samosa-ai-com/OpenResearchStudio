@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -6,6 +6,7 @@ import {
   Eye,
   EyeOff,
   Languages,
+  Lock,
   Maximize2,
   Minimize2,
   ShieldCheck,
@@ -13,10 +14,12 @@ import {
   X,
 } from "lucide-react";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
-import { Badge } from "@/components/ui/badge";
+import { InfoTooltip } from "@/components/ui/InfoTooltip";
+import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { agentPrompts } from "./agentPrompts";
+import { useDialog } from "@/lib/useDialog";
 import { studioApi } from "./studioApi";
 
 export interface SkillDetailMeta {
@@ -30,6 +33,7 @@ export interface SkillDetailMeta {
   audit_status?: string;
   precedence?: number;
   enabled?: boolean;
+  is_core?: boolean;
   rigidity?: string;
   origin?: string;
 }
@@ -88,7 +92,7 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
       nodes.push(
         <code
           key={key}
-          className="rounded border border-border/70 bg-muted px-1 py-0.5 font-mono text-[11px] text-foreground"
+          className="rounded border border-border/70 bg-muted px-1 py-0.5 font-mono text-xs text-foreground"
         >
           {token.slice(1, -1)}
         </code>
@@ -168,7 +172,7 @@ function SafeMarkdown({ content, fullWidth = false }: { content: string; fullWid
         elements.push(
           <div key={`code-${i}`} className="my-3 overflow-hidden rounded-lg border border-border bg-muted/60">
             {lang && (
-              <div className="border-b border-border bg-muted/80 px-3 py-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+              <div className="border-b border-border bg-muted/80 px-3 py-1 font-mono text-xs uppercase tracking-wider text-muted-foreground">
                 {lang}
               </div>
             )}
@@ -259,7 +263,7 @@ function SafeMarkdown({ content, fullWidth = false }: { content: string; fullWid
         elements.push(
           <ul
             key={`ul-${i}`}
-            className="my-2 list-disc space-y-1 pl-5 text-[13px] leading-relaxed text-foreground/90"
+            className="my-2 list-disc space-y-1 pl-5 text-xs leading-relaxed text-foreground/90"
           >
             {items.map((item, itemIdx) => (
               <li key={itemIdx}>{renderInline(item, `ul-${i}-${itemIdx}`)}</li>
@@ -279,7 +283,7 @@ function SafeMarkdown({ content, fullWidth = false }: { content: string; fullWid
         elements.push(
           <ol
             key={`ol-${i}`}
-            className="my-2 list-decimal space-y-1 pl-5 text-[13px] leading-relaxed text-foreground/90"
+            className="my-2 list-decimal space-y-1 pl-5 text-xs leading-relaxed text-foreground/90"
           >
             {items.map((item, itemIdx) => (
               <li key={itemIdx}>{renderInline(item, `ol-${i}-${itemIdx}`)}</li>
@@ -306,8 +310,8 @@ function SafeMarkdown({ content, fullWidth = false }: { content: string; fullWid
           key={`p-${i}`}
           className={
             fullWidth
-              ? "my-2 text-[13px] leading-relaxed text-foreground/90"
-              : "my-2 max-w-[70ch] text-[13px] leading-relaxed text-foreground/90"
+              ? "my-2 text-xs leading-relaxed text-foreground/90"
+              : "my-2 max-w-[70ch] text-xs leading-relaxed text-foreground/90"
           }
         >
           {renderInline(paraLines.join(" "), `p-${i}`)}
@@ -331,17 +335,7 @@ export function SkillDetailDrawer({
 }: SkillDetailDrawerProps) {
   const [expanded, setExpanded] = useState(false);
 
-  useEffect(() => {
-    if (!open) return;
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        event.stopPropagation();
-        onClose();
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [open, onClose]);
+  const dialogRef = useDialog({ open: open && Boolean(skillId), onClose });
 
   const detailQuery = useQuery({
     queryKey: ["studio", "skill-detail", skillId],
@@ -373,6 +367,10 @@ export function SkillDetailDrawer({
         : typeof initialMeta?.enabled === "boolean"
           ? initialMeta.enabled
           : true,
+    is_core:
+      typeof data?.is_core === "boolean"
+        ? data.is_core
+        : Boolean(initialMeta?.is_core),
     rigidity: data?.rigidity ?? initialMeta?.rigidity,
     origin: data?.origin ?? initialMeta?.origin,
   };
@@ -380,17 +378,19 @@ export function SkillDetailDrawer({
   const isNonEnglish = meta.language.trim().toLowerCase() !== "en";
   const auditVariant =
     meta.audit_status === "verified"
-      ? "healthy"
+      ? "success"
       : meta.audit_status === "quarantined"
-        ? "failed"
-        : "degraded";
+        ? "danger"
+        : "warning";
 
   return createPortal(
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={`Skill details: ${meta.name}`}
-      className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-[1px]"
+      className="focus:outline-none fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-[1px]"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -411,10 +411,19 @@ export function SkillDetailDrawer({
                 <h2 className="truncate text-base font-semibold tracking-tight">
                   {meta.name}
                 </h2>
-                {!meta.enabled && (
-                  <Badge variant="outline" className="text-[11px] text-muted-foreground">
+                {meta.is_core && (
+                  <Status
+                    tone="info"
+                    title="Built-in OpenResearchStudio methodology skill — always stays active across all projects."
+                  >
+                    <Lock className="h-3 w-3" aria-hidden="true" />
+                    Core · Always On
+                  </Status>
+                )}
+                {!meta.enabled && !meta.is_core && (
+                  <Tag>
                     Ignored
-                  </Badge>
+                  </Tag>
                 )}
               </div>
               {meta.description && (
@@ -422,7 +431,7 @@ export function SkillDetailDrawer({
                   {meta.description}
                 </p>
               )}
-              <code className="block truncate font-mono text-[11px] text-muted-foreground">
+              <code className="block truncate font-mono text-xs text-muted-foreground">
                 {skillId}
               </code>
             </div>
@@ -456,60 +465,76 @@ export function SkillDetailDrawer({
 
           {/* Metadata badges */}
           <div className="mt-3 flex flex-wrap items-center gap-1.5">
-            {meta.domain && <Badge variant="secondary">{meta.domain}</Badge>}
-            {meta.category && <Badge variant="outline">{meta.category}</Badge>}
-            <Badge
-              variant={isNonEnglish ? "degraded" : "outline"}
-              className="gap-1"
-            >
+            {meta.domain && <Tag>{meta.domain}</Tag>}
+            {meta.category && <Tag>{meta.category}</Tag>}
+            <Tag>
               <Languages className="h-3 w-3" aria-hidden="true" />
               {formatLanguageLabel(meta.language)}
-            </Badge>
+            </Tag>
             {meta.audit_status && (
-              <Badge variant={auditVariant} className="gap-1">
+              <Status tone={auditVariant}>
                 {meta.audit_status === "verified" ? (
                   <ShieldCheck className="h-3 w-3" aria-hidden="true" />
                 ) : (
                   <AlertTriangle className="h-3 w-3" aria-hidden="true" />
                 )}
                 {meta.audit_status}
-              </Badge>
+              </Status>
             )}
-            {meta.license && <Badge variant="outline">{meta.license}</Badge>}
+            {meta.license && <Tag>{meta.license}</Tag>}
             {meta.source_repo && (
-              <Badge variant="outline" className="font-mono text-[11px]">
+              <Tag className="font-mono">
                 {meta.source_repo}
-              </Badge>
+              </Tag>
             )}
             {typeof meta.precedence === "number" && (
-              <Badge variant="outline" className="font-mono text-[11px] tabular-nums">
+              <Tag className="font-mono tabular-nums">
                 precedence {meta.precedence}
-              </Badge>
+              </Tag>
             )}
-            {meta.rigidity && <Badge variant="outline">{meta.rigidity}</Badge>}
+            {meta.rigidity && <Tag>{meta.rigidity}</Tag>}
           </div>
 
           {onToggleEnabled && (
             <div className="mt-3 flex items-center gap-2">
-              <Button
-                type="button"
-                variant={meta.enabled ? "outline" : "secondary"}
-                size="sm"
-                disabled={togglingEnabled}
-                onClick={() => onToggleEnabled(skillId, !meta.enabled)}
-              >
-                {meta.enabled ? (
-                  <>
-                    <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{togglingEnabled ? "Updating..." : "Ignore in Catalog"}</span>
-                  </>
-                ) : (
-                  <>
-                    <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{togglingEnabled ? "Updating..." : "Enable in Catalog"}</span>
-                  </>
-                )}
-              </Button>
+              {meta.is_core ? (
+                <div className="inline-flex items-center gap-1.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled
+                    className="cursor-not-allowed opacity-80"
+                  >
+                    <Lock className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                    <span>Core Skill · Always Active</span>
+                  </Button>
+                  <InfoTooltip
+                    title="Core Studio Methodology Skill"
+                    content="This built-in OpenResearchStudio methodology skill always stays active across all projects and cannot be disabled."
+                  />
+                </div>
+              ) : (
+                <Button
+                  type="button"
+                  variant={meta.enabled ? "outline" : "secondary"}
+                  size="sm"
+                  disabled={togglingEnabled}
+                  onClick={() => onToggleEnabled(skillId, !meta.enabled)}
+                >
+                  {meta.enabled ? (
+                    <>
+                      <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{togglingEnabled ? "Updating..." : "Ignore in Catalog"}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{togglingEnabled ? "Updating..." : "Enable in Catalog"}</span>
+                    </>
+                  )}
+                </Button>
+              )}
             </div>
           )}
         </div>
@@ -550,7 +575,7 @@ export function SkillDetailDrawer({
           ) : (
             <>
               {data?.truncated && (
-                <div className="mb-4 flex items-start gap-2 rounded-lg border border-status-degraded/40 bg-status-degraded/10 px-3 py-2 text-xs text-status-degraded">
+                <div className="mb-4 flex items-start gap-2 rounded-lg border border-warning-fill/40 bg-warning-fill/10 px-3 py-2 text-xs text-status-degraded">
                   <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>
                     This preview was truncated at 24,000 characters. Ask your agent to load specific sections with <code className="font-mono">studio__skills_load</code>.

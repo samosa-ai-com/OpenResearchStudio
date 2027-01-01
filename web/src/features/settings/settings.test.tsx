@@ -161,6 +161,7 @@ describe("SettingsPage (Screen 9)", () => {
     expect(screen.getByText("••••••••")).toBeInTheDocument();
     expect(screen.getByText("github")).toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole("button", { name: /Add Secret/i }));
     const nameInput = screen.getByLabelText("Secret Name") as HTMLInputElement;
     const valueInput = screen.getByLabelText("Secret Value") as HTMLInputElement;
     expect(valueInput.type).toBe("password");
@@ -214,6 +215,7 @@ describe("SettingsPage (Screen 9)", () => {
     renderWithQuery(<SettingsPage />);
     fireEvent.click(screen.getByRole("tab", { name: /secrets vault/i }));
 
+    fireEvent.click(await screen.findByRole("button", { name: /Bulk \.env Paste/i }));
     const textarea = await screen.findByLabelText("Paste .env lines");
     fireEvent.change(textarea, {
       target: {
@@ -295,10 +297,13 @@ describe("SettingsPage (Screen 9)", () => {
       screen.getByRole("button", { name: /export json/i })
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /download sqlite backup/i })
+      screen.getByRole("button", { name: /sqlite database/i })
     ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: /restore or import ors backup/i })
+    );
     expect(
-      screen.getByRole("button", { name: /validate import \(dry run\)/i })
+      await screen.findByRole("button", { name: /validate import \(dry run\)/i })
     ).toBeInTheDocument();
   });
 
@@ -359,7 +364,7 @@ describe("SettingsPage (Screen 9)", () => {
       screen.getByRole("button", { name: /force delete/i })
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("tab", { name: /admin security/i }));
+    fireEvent.click(screen.getByRole("tab", { name: /admin password/i }));
     fireEvent.change(await screen.findByLabelText(/new password \(min 8/i), {
       target: { value: "correct-horse-battery" },
     });
@@ -371,5 +376,273 @@ describe("SettingsPage (Screen 9)", () => {
     expect(
       await screen.findByText(/rate limited: too many attempts \(retry in 30s\)/i)
     ).toBeInTheDocument();
+  });
+
+  it("renders compact Studio Defaults with hidden descriptions toggle, inline default field, and compact language switcher", async () => {
+    let savedPayload: Record<string, unknown> | null = null;
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      const method = init?.method ?? "GET";
+      if (url === "/api/v1/studio/preferences" && method === "GET") {
+        return jsonResponse({
+          preferences: {
+            active_model_preset: "byok",
+            preset_base_urls: {},
+            include_non_english_skills: false,
+            default_domain_pack: "biomedical-engineering",
+            enabled_domain_packs: ["biomedical-engineering"],
+            allow_remote_job_exec: false,
+            allowed_data_roots: [],
+          },
+        });
+      }
+      if (url === "/api/v1/studio/preferences" && method === "PUT") {
+        savedPayload = JSON.parse(String(init?.body ?? "{}"));
+        return jsonResponse({ preferences: savedPayload });
+      }
+      if (url === "/api/v1/studio/domain-packs") {
+        return jsonResponse({
+          domain_packs: [
+            {
+              id: "biomedical-engineering",
+              label: "Biomedical Engineering & Clinical AI",
+              short_label: "Biomedical",
+              description: "Clinical studies and biosignals.",
+              group: "health_life",
+              skills_count: 563,
+              journals_count: 10,
+              checklists_count: 4,
+              enabled: true,
+            },
+            {
+              id: "mathematics",
+              label: "Mathematics & Computational Theory",
+              short_label: "Mathematics",
+              description: "Proofs and combinatorics.",
+              group: "math_computing",
+              skills_count: 8,
+              journals_count: 7,
+              checklists_count: 3,
+              enabled: false,
+            },
+          ],
+        });
+      }
+      if (url === "/api/v1/secrets") return jsonResponse(makeSecretsResponse());
+      if (url === "/api/v1/settings") return jsonResponse(makeSettingsResponse());
+      if (url === "/api/v1/auth/status") return jsonResponse(makeAuthStatus());
+      if (url === "/api/v1/studio/hub/air-presets") {
+        return jsonResponse({ active_preset_id: "byok", presets: [], snippets: {}, preferences: {} });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    renderWithQuery(<SettingsPage />);
+    fireEvent.click(screen.getByRole("tab", { name: /studio defaults/i }));
+
+    const biomedCard = await screen.findByTestId("toggle-field-pack-biomedical-engineering");
+    expect(biomedCard).toHaveTextContent("Biomedical Engineering & Clinical AI");
+    expect(biomedCard).toHaveTextContent("563 skills · 10 venues · 4 checklists");
+    // Descriptions hidden by default
+    expect(screen.queryByText("Clinical studies and biosignals.")).not.toBeInTheDocument();
+
+    // Toggling Show descriptions reveals them
+    fireEvent.click(screen.getByRole("button", { name: /show descriptions/i }));
+    expect(screen.getByText("Clinical studies and biosignals.")).toBeInTheDocument();
+
+    // Enable Mathematics, flip Skill Language to Include Non-English, and save
+    fireEvent.click(screen.getByTestId("toggle-field-pack-mathematics"));
+    fireEvent.click(screen.getByRole("radio", { name: "Include Non-English" }));
+    fireEvent.click(screen.getByRole("button", { name: /save defaults/i }));
+
+    await waitFor(() => {
+      expect(savedPayload).toMatchObject({
+        include_non_english_skills: true,
+        enabled_domain_packs: ["biomedical-engineering", "mathematics"],
+        default_domain_pack: "biomedical-engineering",
+      });
+    });
+  });
+
+  it("shows Live Running Gateway State and matches saved settings to live state on mismatch", async () => {
+    let patchedBody: Record<string, unknown> | null = null;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      const method = init?.method ?? "GET";
+      if (url === "/api/v1/settings" && method === "GET") {
+        return jsonResponse(
+          makeSettingsResponse({
+            bind_host: "127.0.0.1",
+            bind_port: 8790,
+            lan_mode_enabled: false,
+            network_info: {
+              effective_bind_host: "0.0.0.0",
+              effective_bind_port: 8790,
+              effective_scheme: "http",
+              bind_host_source: "cli",
+              bind_port_source: "default",
+              detected_lan_ips: ["100.64.0.12"],
+              detected_hostname: "studio-host",
+              detected_mdns_host: "studio-host.local",
+              candidate_urls: [
+                { label: "Localhost (127.0.0.1)", url: "http://127.0.0.1:8790", kind: "loopback" },
+                { label: "Tailscale IP (100.64.0.12)", url: "http://100.64.0.12:8790", kind: "lan_ip" },
+              ],
+              restart_required: true,
+              password_set: true,
+              version: "0.23.0",
+              data_dir: "/tmp/ors",
+              in_container: false,
+            } as unknown as SettingsResponseDTO["network_info"],
+          })
+        );
+      }
+      if (url === "/api/v1/settings" && method === "PATCH") {
+        patchedBody = JSON.parse(String(init?.body ?? "{}"));
+        return jsonResponse(
+          makeSettingsResponse({
+            bind_host: "0.0.0.0",
+            bind_port: 8790,
+            lan_mode_enabled: true,
+            network_info: {
+              effective_bind_host: "0.0.0.0",
+              effective_bind_port: 8790,
+              effective_scheme: "http",
+              bind_host_source: "cli",
+              bind_port_source: "default",
+              detected_lan_ips: ["100.64.0.12"],
+              detected_hostname: "studio-host",
+              detected_mdns_host: "studio-host.local",
+              candidate_urls: [],
+              restart_required: false,
+              password_set: true,
+              version: "0.23.0",
+              data_dir: "/tmp/ors",
+              in_container: false,
+            } as unknown as SettingsResponseDTO["network_info"],
+          })
+        );
+      }
+      if (url === "/api/v1/secrets") return jsonResponse(makeSecretsResponse());
+      if (url === "/api/v1/auth/status") return jsonResponse(makeAuthStatus());
+      if (url === "/api/v1/studio/preferences") return jsonResponse({ preferences: {} });
+      if (url === "/api/v1/studio/domain-packs") return jsonResponse({ domain_packs: [] });
+      if (url === "/api/v1/studio/hub/air-presets") {
+        return jsonResponse({ active_preset_id: "byok", presets: [], snippets: {}, preferences: {} });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    renderWithQuery(<SettingsPage />);
+    fireEvent.click(screen.getByRole("tab", { name: /network/i }));
+
+    expect(await screen.findByTestId("live-gateway-state-panel")).toBeInTheDocument();
+    expect(screen.getByText(/LAN \/ Tailscale reachable/i)).toBeInTheDocument();
+    expect(screen.getByText(/Source: CLI \/ Service flag/i)).toBeInTheDocument();
+    expect(screen.getByTestId("gateway-mismatch-banner")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("match-saved-to-live-btn"));
+    await waitFor(() => {
+      expect(patchedBody).toEqual({
+        bind_host: "0.0.0.0",
+        bind_port: 8790,
+        lan_mode_enabled: true,
+      });
+    });
+  });
+
+  it("disables Match Saved Settings button when LAN is active without an admin password", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url === "/api/v1/settings") {
+        return jsonResponse(
+          makeSettingsResponse({
+            bind_host: "127.0.0.1",
+            bind_port: 8790,
+            lan_mode_enabled: false,
+            network_info: {
+              effective_bind_host: "0.0.0.0",
+              effective_bind_port: 8790,
+              effective_scheme: "http",
+              bind_host_source: "cli",
+              bind_port_source: "cli",
+              detected_lan_ips: ["100.64.0.12"],
+              detected_hostname: "studio-host",
+              detected_mdns_host: "studio-host.local",
+              candidate_urls: [
+                { label: "Localhost", url: "http://127.0.0.1:8790", kind: "loopback" },
+                { label: "Tailscale", url: "http://100.64.0.12:8790", kind: "lan_ip" },
+              ],
+              restart_required: true,
+              password_set: false,
+              version: "0.23.0",
+              data_dir: "/tmp/ors",
+              in_container: false,
+            } as unknown as SettingsResponseDTO["network_info"],
+          })
+        );
+      }
+      if (url === "/api/v1/secrets") return jsonResponse(makeSecretsResponse());
+      if (url === "/api/v1/auth/status") return jsonResponse(makeAuthStatus());
+      if (url === "/api/v1/studio/preferences") return jsonResponse({ preferences: {} });
+      if (url === "/api/v1/studio/domain-packs") return jsonResponse({ domain_packs: [] });
+      if (url === "/api/v1/studio/hub/air-presets") {
+        return jsonResponse({ active_preset_id: "byok", presets: [], snippets: {}, preferences: {} });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    renderWithQuery(<SettingsPage />);
+    fireEvent.click(screen.getByRole("tab", { name: /network/i }));
+
+    const matchBtn = await screen.findByTestId("match-saved-to-live-btn");
+    expect(matchBtn).toBeDisabled();
+    expect(screen.getByRole("link", { name: "Security" })).toHaveAttribute(
+      "href",
+      "/settings?tab=security"
+    );
+  });
+
+  it("renders dedicated Send Feedback sub-setting tab and submits feedback inline", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      const method = init?.method ?? "GET";
+      if (url === "/api/v1/studio/telemetry/feedback" && method === "POST") {
+        return jsonResponse({ sent: true, feedback_id: 42 });
+      }
+      if (url === "/api/v1/settings") return jsonResponse(makeSettingsResponse());
+      if (url === "/api/v1/secrets") return jsonResponse(makeSecretsResponse());
+      if (url === "/api/v1/auth/status") return jsonResponse(makeAuthStatus());
+      if (url === "/api/v1/studio/hub/air-presets") {
+        return jsonResponse({ active_preset_id: "byok", presets: [], snippets: {}, preferences: {} });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    renderWithQuery(<SettingsPage />);
+    fireEvent.click(screen.getByRole("tab", { name: /send feedback/i }));
+
+    expect(await screen.findByTestId("feedback-settings-section")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("feedback-category-feature_request"));
+    fireEvent.change(screen.getByTestId("feedback-message-input"), {
+      target: { value: "Loving the new dedicated feedback tab!" },
+    });
+    fireEvent.click(screen.getByTestId("feedback-submit-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("feedback-success")).toBeInTheDocument();
+    });
+
+    const feedbackCall = fetchMock.mock.calls.find(
+      ([u, i]) => u === "/api/v1/studio/telemetry/feedback" && i?.method === "POST"
+    );
+    expect(feedbackCall).toBeDefined();
+    expect(JSON.parse(String(feedbackCall?.[1]?.body))).toEqual({
+      category: "feature_request",
+      sentiment: "neutral",
+      surface: "settings",
+      message: "Loving the new dedicated feedback tab!",
+    });
   });
 });

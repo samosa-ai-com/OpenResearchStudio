@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { AlertCircle, Clock, Code2, Play } from "lucide-react";
 import { api, ApiClientError } from "@/lib/api";
-import { Badge } from "@/components/ui/badge";
+import { askToConfirm } from "@/components/ui/ask";
+import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type {
@@ -108,7 +109,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
     }
   }
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setValidationError(null);
 
@@ -134,6 +135,18 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
       }
     }
 
+    const ann = (tool.annotations ?? {}) as Record<string, unknown>;
+    const isDestructive = Boolean(ann.destructiveHint || ann.destructive_hint);
+    if (isDestructive) {
+      const ok = await askToConfirm({
+        title: `Run ${tool.original_name}?`,
+        body: "This tool is marked destructive — it runs for real and may delete or overwrite data.",
+        confirmLabel: "Run tool",
+        danger: true,
+      });
+      if (!ok) return;
+    }
+
     invokeMutation.mutate({
       exposed_name: tool.exposed_name,
       arguments: args,
@@ -149,9 +162,9 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
           <h3 className="text-sm font-semibold text-foreground">
             Try It Runner
           </h3>
-          <Badge variant="outline" className="font-mono text-[11px]">
-            admin-playground
-          </Badge>
+          <Tag title="Runs as Admin unless 'Simulate policy check' is enabled">
+            Admin mode
+          </Tag>
         </div>
 
         <div
@@ -211,7 +224,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
                           <span className="ml-0.5 text-status-failed">*</span>
                         )}
                       </label>
-                      <span className="font-mono text-[11px] text-muted-foreground">
+                      <span className="font-mono text-xs text-muted-foreground">
                         {field.kind}
                       </span>
                     </div>
@@ -340,7 +353,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
         {validationError && (
           <div
             role="alert"
-            className="flex items-center gap-2 rounded-md border border-status-failed/40 bg-status-failed/10 px-3 py-2 text-xs text-status-failed"
+            className="flex items-center gap-2 rounded-md border border-danger-fill/40 bg-danger-fill/10 px-3 py-2 text-xs text-status-failed"
           >
             <AlertCircle className="h-4 w-4 shrink-0" />
             <span>{validationError}</span>
@@ -361,17 +374,17 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
       {invokeError && (
         <div
           role="alert"
-          className="space-y-1.5 rounded-md border border-status-failed/40 bg-status-failed/10 p-3 text-xs"
+          className="space-y-1.5 rounded-md border border-danger-fill/40 bg-danger-fill/10 p-3 text-xs"
         >
           <div className="flex items-center justify-between gap-2">
             <span className="font-mono font-semibold text-status-failed">
               {invokeError.code}
             </span>
-            <Badge variant="failed">HTTP {invokeError.status}</Badge>
+            <Status tone="danger">HTTP {invokeError.status}</Status>
           </div>
           <p className="text-foreground">{invokeError.message}</p>
           {Object.keys(invokeError.details).length > 0 && (
-            <pre className="overflow-x-auto rounded bg-background/80 p-2 font-mono text-[11px] text-muted-foreground">
+            <pre className="overflow-x-auto rounded bg-background/80 p-2 font-mono text-xs text-muted-foreground">
               {JSON.stringify(invokeError.details, null, 2)}
             </pre>
           )}
@@ -382,19 +395,19 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
         <div className="space-y-2.5 rounded-md border border-border bg-muted/30 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Badge
-                variant={
+              <Status
+                tone={
                   invokeResult.status === "ok" && !invokeResult.is_error
-                    ? "healthy"
+                    ? "success"
                     : invokeResult.status === "timeout"
-                      ? "degraded"
-                      : "failed"
+                      ? "warning"
+                      : "danger"
                 }
               >
                 {invokeResult.is_error && invokeResult.status === "ok"
                   ? "tool error"
                   : invokeResult.status}
-              </Badge>
+              </Status>
               <span className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground">
                 <Clock className="h-3 w-3" />
                 {invokeResult.duration_ms} ms
@@ -406,7 +419,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
           </div>
 
           {invokeResult.error_message && (
-            <div className="rounded border border-status-failed/30 bg-status-failed/10 px-2.5 py-2 font-mono text-xs text-status-failed">
+            <div className="rounded border border-danger-fill/30 bg-danger-fill/10 px-2.5 py-2 font-mono text-xs text-status-failed">
               {invokeResult.error_code ? `[${invokeResult.error_code}] ` : ""}
               {invokeResult.error_message}
             </div>
@@ -414,7 +427,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
 
           {invokeResult.structured_content && (
             <div className="space-y-1">
-              <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+              <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                 Structured Content
               </span>
               <pre className="max-h-60 overflow-auto rounded border border-border bg-background p-2.5 font-mono text-xs text-foreground">
@@ -425,7 +438,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
 
           {invokeResult.content && invokeResult.content.length > 0 && (
             <div className="space-y-1">
-              <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+              <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                 Output Content
               </span>
               <div className="space-y-1.5">

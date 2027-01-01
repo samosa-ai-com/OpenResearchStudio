@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -12,11 +12,15 @@ import {
   Sparkles,
 } from "lucide-react";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
 import { FullscreenModal } from "@/components/ui/FullscreenModal";
+import { QueryErrorState } from "@/components/ui/QueryErrorState";
+import { SectionErrorBoundary } from "@/components/ui/RouteErrorBoundary";
 import { Skeleton } from "@/components/ui/skeleton";
+import { plural } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 import { agentPrompts } from "./agentPrompts";
+import { ProjectFileLink } from "./AutoLinkProjectFiles";
 import { CsvQuickChart, JsonQuickVisualizer } from "./files/DataQuickVisualizer";
 import { parseCsv } from "./files/fileTreeUtils";
 import { HtmlBriefViewer } from "./files/HtmlBriefViewer";
@@ -161,9 +165,13 @@ export function GateReviewPacket({
 
   if (packetQ.isError || !data) {
     return (
-      <div className="mt-3 flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">
-        <AlertCircle className="h-4 w-4 shrink-0" />
-        <span>Failed to load review evidence packet.</span>
+      <div className="mt-3">
+        <QueryErrorState
+          compact
+          title="Failed to load review evidence packet"
+          error={packetQ.error}
+          onRetry={() => void packetQ.refetch()}
+        />
       </div>
     );
   }
@@ -209,7 +217,18 @@ export function GateReviewPacket({
           <KpiTile label="Git Commits" value={String(Number(snap.commits_count ?? 0))} />
           <KpiTile label="QC Batches" value={String(Number(snap.batches_count ?? 0))} />
           <KpiTile
-            label={metricEntries[0]?.[0] ?? "metrics.json"}
+            label={
+              metricEntries[0]?.[0] ?? (
+                <ProjectFileLink
+                  slug={slug}
+                  path="results/metrics.json"
+                  label="metrics.json"
+                  forceExists={Boolean(metrics)}
+                  showMissingState
+                  className="normal-case"
+                />
+              )
+            }
             value={metricEntries[0] ? String(Number(metricEntries[0][1]).toFixed(3)) : metrics ? "Present" : "Missing"}
           />
         </div>
@@ -222,7 +241,16 @@ export function GateReviewPacket({
           <KpiTile label="Standard" value={String(snap.reporting_standard || "Not set")} />
           <KpiTile label="Templates Queued" value={String(Number(snap.open_templates_count ?? 0))} />
           <KpiTile
-            label="journal_selection.yaml"
+            label={
+              <ProjectFileLink
+                slug={slug}
+                path="protocol/journal_selection.yaml"
+                label="journal_selection.yaml"
+                forceExists={Boolean(snap.journal_selection_exists)}
+                showMissingState
+                className="normal-case"
+              />
+            }
             value={snap.journal_selection_exists ? "Ready" : "Missing"}
             tone={snap.journal_selection_exists ? "emerald" : "amber"}
           />
@@ -262,7 +290,7 @@ export function GateReviewPacket({
       return (
         <div
           className={cn(
-            "ors-scroll grid gap-3 overflow-auto p-4 sm:grid-cols-2 lg:grid-cols-3",
+            "ors-scroll grid grid-cols-1 gap-3 overflow-auto p-4 sm:grid-cols-2 lg:grid-cols-3",
             isFullscreen ? "h-full flex-1 content-start" : "max-h-[70vh]"
           )}
         >
@@ -279,7 +307,7 @@ export function GateReviewPacket({
                   className="max-h-full max-w-full object-contain"
                 />
               </div>
-              <div className="flex items-center justify-between border-t border-border px-2.5 py-1.5 text-[11px]">
+              <div className="flex items-center justify-between border-t border-border px-2.5 py-1.5 text-xs">
                 <span className="truncate font-mono text-foreground group-hover:text-primary">
                   {fig.name}
                 </span>
@@ -294,7 +322,7 @@ export function GateReviewPacket({
     if (!activeTab.exists) {
       return (
         <div className="flex flex-col items-center justify-center gap-2 px-6 py-8 text-center text-xs text-muted-foreground">
-          <AlertCircle className="h-5 w-5 text-amber-500" />
+          <AlertCircle className="h-5 w-5 text-warning" />
           <p>
             Required artifact <code className="rounded bg-muted px-1 py-0.5 font-mono">{activeTab.id}</code> has not been created yet.
           </p>
@@ -374,8 +402,13 @@ export function GateReviewPacket({
 
     if (fileQ.isError || !fileQ.data) {
       return (
-        <div className="p-4 text-xs text-destructive">
-          Unable to load preview for {activeTab.id}.
+        <div className="p-4">
+          <QueryErrorState
+            compact
+            title={`Unable to load preview for ${activeTab.id}`}
+            error={fileQ.error}
+            onRetry={() => void fileQ.refetch()}
+          />
         </div>
       );
     }
@@ -383,12 +416,14 @@ export function GateReviewPacket({
     const content = fileQ.data.content ?? "";
     if (activeTab.kind === "html") {
       return (
-        <HtmlBriefViewer
-          html={content}
-          title={activeTab.label}
-          minHeightClass={isFullscreen ? "h-full" : "h-[70vh]"}
-          showExpandButton={!isFullscreen}
-        />
+        <SectionErrorBoundary title="Could not render HTML brief" resetKeys={[activeTab.id]}>
+          <HtmlBriefViewer
+            html={content}
+            title={activeTab.label}
+            minHeightClass={isFullscreen ? "h-full" : "h-[70vh]"}
+            showExpandButton={!isFullscreen}
+          />
+        </SectionErrorBoundary>
       );
     }
     if (activeTab.kind === "markdown") {
@@ -399,7 +434,9 @@ export function GateReviewPacket({
             isFullscreen ? "h-full min-h-0 flex-1" : "max-h-[70vh]"
           )}
         >
-          <RichMarkdownViewer content={content} projectSlug={slug} filePath={activeTab.id} />
+          <SectionErrorBoundary title="Could not render Markdown brief" resetKeys={[activeTab.id]}>
+            <RichMarkdownViewer content={content} projectSlug={slug} filePath={activeTab.id} />
+          </SectionErrorBoundary>
         </div>
       );
     }
@@ -411,7 +448,9 @@ export function GateReviewPacket({
             isFullscreen ? "h-full min-h-0 flex-1" : "max-h-[70vh]"
           )}
         >
-          <JsonQuickVisualizer rawText={content} filePath={activeTab.id} />
+          <SectionErrorBoundary title="Could not render JSON summary" resetKeys={[activeTab.id]}>
+            <JsonQuickVisualizer rawText={content} filePath={activeTab.id} />
+          </SectionErrorBoundary>
         </div>
       );
     }
@@ -432,7 +471,7 @@ export function GateReviewPacket({
                   type="button"
                   onClick={() => setCsvViewMode(m)}
                   className={cn(
-                    "rounded px-2 py-0.5 text-[11px] font-medium capitalize transition-colors",
+                    "rounded px-2 py-0.5 text-xs font-medium capitalize transition-colors",
                     csvViewMode === m
                       ? "bg-background text-foreground shadow-2xs"
                       : "text-muted-foreground hover:text-foreground"
@@ -442,20 +481,22 @@ export function GateReviewPacket({
                 </button>
               ))}
             </div>
-            <span className="tabular-nums text-[11px] text-muted-foreground">
-              {parsed.totalRows} row(s) × {parsed.headers.length} col(s)
+            <span className="tabular-nums text-xs text-muted-foreground">
+              {plural(parsed.totalRows, "row")} × {plural(parsed.headers.length, "col")}
             </span>
           </div>
           {csvViewMode === "chart" ? (
             <div className="ors-scroll min-h-0 flex-1 overflow-auto">
-              <CsvQuickChart headers={parsed.headers} rows={parsed.rows} />
+              <SectionErrorBoundary title="Could not render CSV chart" resetKeys={[activeTab.id, csvViewMode]}>
+                <CsvQuickChart headers={parsed.headers} rows={parsed.rows} />
+              </SectionErrorBoundary>
             </div>
           ) : (
             <div className="ors-scroll min-h-0 flex-1 overflow-auto">
-              <table className="w-full border-collapse text-left font-mono text-[11.5px]">
+              <table className="w-full border-collapse text-left font-mono text-xs">
                 <thead className="sticky top-0 z-10 bg-muted">
                   <tr>
-                    <th className="border-b border-r border-border px-2 py-1.5 text-right text-[10px] font-medium text-muted-foreground">
+                    <th className="border-b border-r border-border px-2 py-1.5 text-right text-xs font-medium text-muted-foreground">
                       #
                     </th>
                     {parsed.headers.map((h, i) => (
@@ -471,7 +512,7 @@ export function GateReviewPacket({
                 <tbody>
                   {parsed.rows.map((row, ri) => (
                     <tr key={ri} className="hover:bg-muted/40">
-                      <td className="border-b border-r border-border bg-muted/20 px-2 py-1 text-right text-[10px] tabular-nums text-muted-foreground">
+                      <td className="border-b border-r border-border bg-muted/20 px-2 py-1 text-right text-xs tabular-nums text-muted-foreground">
                         {ri + 1}
                       </td>
                       {parsed.headers.map((_, ci) => (
@@ -495,7 +536,7 @@ export function GateReviewPacket({
     return (
       <pre
         className={cn(
-          "ors-scroll overflow-auto bg-background p-4 font-mono text-[11.5px] leading-relaxed text-foreground",
+          "ors-scroll overflow-auto bg-background p-4 font-mono text-xs leading-relaxed text-foreground",
           isFullscreen ? "h-full min-h-0 flex-1" : "max-h-[70vh]"
         )}
       >
@@ -523,11 +564,11 @@ export function GateReviewPacket({
                 type="button"
                 onClick={() => setSelectedTab(tab.id)}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                  "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
                   active
                     ? "border-primary bg-primary text-primary-foreground"
                     : tab.isBrief
-                      ? "border-fuchsia-500/40 bg-fuchsia-500/10 text-fuchsia-700 hover:bg-fuchsia-500/20 dark:text-fuchsia-300"
+                      ? "border-hue-pink/40 bg-hue-pink/10 text-hue-pink hover:bg-hue-pink/20"
                       : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
                 )}
               >
@@ -544,17 +585,15 @@ export function GateReviewPacket({
                 )}
                 <span className="max-w-[180px] truncate">{tab.label}</span>
                 {tab.isBrief && !active && (
-                  <span className="rounded bg-fuchsia-500/20 px-1 text-[9px] font-semibold uppercase">
-                    Brief
-                  </span>
+                  <Tag>Brief</Tag>
                 )}
                 {!tab.isBrief && !tab.isFigures && (
                   tab.exists ? (
-                    <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-500" />
+                    <CheckCircle2 className="h-3 w-3 shrink-0 text-success" />
                   ) : (
-                    <Badge variant="degraded" className="px-1 py-0 text-[9px]">
+                    <Status tone="warning">
                       missing
-                    </Badge>
+                    </Status>
                   )
                 )}
               </button>
@@ -569,7 +608,7 @@ export function GateReviewPacket({
               onClick={() => setFullscreenOpen(true)}
               aria-label="Expand preview fullscreen"
               title="Expand preview fullscreen"
-              className="inline-flex h-6 items-center gap-1 rounded border border-border bg-background px-2 text-[11px] font-medium text-foreground hover:bg-muted"
+              className="inline-flex h-6 items-center gap-1 rounded border border-border bg-background px-2 text-xs font-medium text-foreground hover:bg-muted"
             >
               <Maximize2 className="h-3 w-3" aria-hidden="true" />
               <span className="hidden sm:inline">Fullscreen</span>
@@ -578,7 +617,7 @@ export function GateReviewPacket({
           {activeTab && !activeTab.isFigures && activeTab.exists && (
             <Link
               to={`/projects/${slug}/files?path=${encodeURIComponent(activeTab.id)}`}
-              className="inline-flex h-6 items-center gap-1 rounded border border-border bg-background px-2 text-[11px] font-medium text-foreground hover:bg-muted"
+              className="inline-flex h-6 items-center gap-1 rounded border border-border bg-background px-2 text-xs font-medium text-foreground hover:bg-muted"
             >
               Open in Files
               <ExternalLink className="h-3 w-3" />
@@ -620,7 +659,12 @@ export function GateReviewPacket({
           ) : undefined
         }
       >
-        {renderPreview(true)}
+        <SectionErrorBoundary
+          title="Could not render fullscreen brief"
+          resetKeys={[activeTab?.id, fullscreenOpen]}
+        >
+          {renderPreview(true)}
+        </SectionErrorBoundary>
       </FullscreenModal>
     </div>
   );
@@ -631,22 +675,22 @@ function KpiTile({
   value,
   tone = "default",
 }: {
-  label: string;
+  label: ReactNode;
   value: string;
   tone?: "default" | "emerald" | "amber";
 }) {
   return (
     <div className="rounded-md border border-border bg-card px-3 py-2">
-      <div className="truncate text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+      <div className="truncate text-xs font-medium uppercase tracking-wider text-muted-foreground">
         {label}
       </div>
       <div
         className={cn(
           "mt-0.5 truncate text-sm font-semibold tabular-nums",
           tone === "emerald"
-            ? "text-emerald-700 dark:text-emerald-400"
+            ? "text-success"
             : tone === "amber"
-              ? "text-amber-700 dark:text-amber-400"
+              ? "text-warning"
               : "text-foreground"
         )}
         title={value}

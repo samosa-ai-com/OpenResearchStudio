@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  activeProjectState,
   formatElapsedMs,
   formatRelativeTime,
   targetHrefForActivity,
+  waitingForYou,
+  type LiveStudioStatusResponse,
 } from "./useLiveStudioStatus";
 
 describe("useLiveStudioStatus helpers", () => {
@@ -30,5 +33,79 @@ describe("useLiveStudioStatus helpers", () => {
     );
     expect(targetHrefForActivity({ project_slug: null, target_tab: "hub" })).toBe("/hub");
     expect(targetHrefForActivity({ project_slug: null, target_tab: "logs" })).toBe("/logs");
+  });
+});
+
+function liveStatus(overrides: Partial<LiveStudioStatusResponse> = {}): LiveStudioStatusResponse {
+  return {
+    state: "attention",
+    updated_at: "2026-12-27T12:00:00Z",
+    in_flight: [],
+    active_agents: [],
+    active_project: {
+      id: "p1",
+      slug: "sepsis",
+      name: "Sepsis",
+      current_phase: "lit_review",
+      workflow_status: "active",
+      suggested_tab: "files",
+      pending_gates_count: 0,
+    },
+    ongoing_tasks: [],
+    attention: {
+      pending_gates: [],
+      pending_gates_count: 1,
+      pending_pivots_count: 1,
+      pending_human_tasks_count: 1,
+      open_human_requests_count: 3,
+      open_paywall_count: 2,
+      open_templates_count: 0,
+      phase_drift_projects_count: 1,
+      open_comments: 4,
+      proposed_memories: 2,
+      total_actionable_count: 9,
+    },
+    recent_activity: [],
+    ...overrides,
+  };
+}
+
+describe("waitingForYou", () => {
+  it("splits the total the way the inbox tabs do", () => {
+    const { total, items } = waitingForYou(liveStatus());
+    expect(total).toBe(9);
+    expect(items.reduce((n, item) => n + item.count, 0)).toBe(total);
+    expect(items.map((item) => item.label)).toEqual([
+      "3 requests",
+      "1 gate",
+      "1 study pivot",
+      "1 task",
+      "2 PDFs or templates",
+      "1 alert",
+    ]);
+    expect(items[0].href).toBe("/inbox?tab=requests");
+  });
+
+  it("adds the parts up itself when the server sends no total, and is empty before loading", () => {
+    const status = liveStatus();
+    delete status.attention.total_actionable_count;
+    expect(waitingForYou(status).total).toBe(9);
+    expect(waitingForYou(undefined)).toEqual({ total: 0, items: [] });
+  });
+});
+
+describe("activeProjectState", () => {
+  it("does not blame the project for work waiting in another one", () => {
+    expect(activeProjectState(liveStatus())?.heading).toBe("Recent project");
+  });
+
+  it("asks for a review only when the project has a gate of its own", () => {
+    const status = liveStatus();
+    status.active_project!.pending_gates_count = 2;
+    expect(activeProjectState(status)).toEqual({
+      tone: "warning",
+      heading: "Needs your review",
+      detail: "2 gates awaiting approval",
+    });
   });
 });

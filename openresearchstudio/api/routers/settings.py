@@ -31,11 +31,16 @@ from openresearchstudio.db.repositories import AppSettings, AppSettingsRepositor
 from openresearchstudio.http.security import (
     SecurityPolicy,
     _normalize_origin,
+    detect_interface_ips,
     detect_lan_hosts,
     extract_host_parts,
+    is_loopback_host,
+    is_tailscale_ip,
     parse_json_string_list,
     validate_bind_config,
 )
+
+_is_tailscale_ip = is_tailscale_ip
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
@@ -97,6 +102,15 @@ def _build_network_info(
     effective_scheme: Literal["http", "https"] = "https" if raw_scheme == "https" else "http"
     effective_cert = getattr(request.app.state, "effective_tls_cert_path", None)
     effective_key = getattr(request.app.state, "effective_tls_key_path", None)
+    raw_host_src = str(getattr(request.app.state, "bind_host_source", "default"))
+    bind_host_source: Literal["cli", "env", "saved_db", "default"] = (
+        raw_host_src if raw_host_src in ("cli", "env", "saved_db", "default") else "default"  # type: ignore[assignment]
+    )
+    raw_port_src = str(getattr(request.app.state, "bind_port_source", "default"))
+    bind_port_source: Literal["cli", "env", "saved_db", "default"] = (
+        raw_port_src if raw_port_src in ("cli", "env", "saved_db", "default") else "default"  # type: ignore[assignment]
+    )
+    effective_lan_mode = not is_loopback_host(effective_bind_host)
 
     try:
         raw_hostname = socket.gethostname().strip()
@@ -104,20 +118,14 @@ def _build_network_info(
         raw_hostname = ""
     detected_hostname = raw_hostname or None
 
-    detected_hosts = detect_lan_hosts()
-    detected_lan_ips: list[str] = []
+    tailscale_ips, plain_lan_ips = detect_interface_ips()
+    detected_lan_ips: list[str] = [*tailscale_ips, *plain_lan_ips]
     detected_mdns_host: str | None = None
 
-    for h in detected_hosts:
-        if h.endswith(".local") and detected_mdns_host is None:
+    for h in detect_lan_hosts():
+        if h.endswith(".local"):
             detected_mdns_host = h
-            continue
-        try:
-            addr = ipaddress.ip_address(h)
-            if not addr.is_loopback:
-                detected_lan_ips.append(str(addr))
-        except ValueError:
-            continue
+            break
 
     if detected_mdns_host is None and detected_hostname and "." not in detected_hostname:
         detected_mdns_host = f"{detected_hostname.lower()}.local"
@@ -126,16 +134,25 @@ def _build_network_info(
         GatewayUrlCandidateDTO(
             label="Localhost (127.0.0.1)",
             url=f"{effective_scheme}://127.0.0.1:{effective_bind_port}",
-            kind="https" if effective_scheme == "https" else "loopback",
+            kind="loopback",
         )
     ]
-    for ip_str in detected_lan_ips:
+    for ip_str in tailscale_ips:
+        host_fmt = f"[{ip_str}]" if ":" in ip_str else ip_str
+        candidate_urls.append(
+            GatewayUrlCandidateDTO(
+                label=f"Tailscale IP ({ip_str})",
+                url=f"{effective_scheme}://{host_fmt}:{effective_bind_port}",
+                kind="tailscale",
+            )
+        )
+    for ip_str in plain_lan_ips:
         host_fmt = f"[{ip_str}]" if ":" in ip_str else ip_str
         candidate_urls.append(
             GatewayUrlCandidateDTO(
                 label=f"LAN IP ({ip_str})",
                 url=f"{effective_scheme}://{host_fmt}:{effective_bind_port}",
-                kind="https" if effective_scheme == "https" else "lan_ip",
+                kind="lan_ip",
             )
         )
     if detected_mdns_host is not None:
@@ -143,22 +160,30 @@ def _build_network_info(
             GatewayUrlCandidateDTO(
                 label=f"mDNS ({detected_mdns_host})",
                 url=f"{effective_scheme}://{detected_mdns_host}:{effective_bind_port}",
-                kind="https" if effective_scheme == "https" else "mdns",
+                kind="mdns",
             )
         )
 
+    tls_mismatch = settings.tls_enabled != (effective_scheme == "https") or (
+        (settings.tls_enabled or effective_scheme == "https")
+        and (
+            settings.tls_cert_path != effective_cert
+            or settings.tls_key_path != effective_key
+        )
+    )
     restart_required = (
         settings.bind_host != effective_bind_host
         or settings.bind_port != effective_bind_port
-        or settings.tls_enabled != (effective_scheme == "https")
-        or settings.tls_cert_path != effective_cert
-        or settings.tls_key_path != effective_key
+        or tls_mismatch
     )
 
     return NetworkInfoDTO(
         effective_bind_host=effective_bind_host,
         effective_bind_port=effective_bind_port,
         effective_scheme=effective_scheme,
+        effective_lan_mode=effective_lan_mode,
+        bind_host_source=bind_host_source,
+        bind_port_source=bind_port_source,
         detected_lan_ips=detected_lan_ips,
         detected_hostname=detected_hostname,
         detected_mdns_host=detected_mdns_host,
@@ -284,7 +309,11 @@ async def patch_settings(
     # Immediate live updates (zero restart).
     sec_ref = get_security_policy_ref(request)
     if sec_ref is not None:
-        sec_ref.policy = SecurityPolicy.from_settings(updated)
+        live_bind_host = str(getattr(request.app.state, "bind_host", "127.0.0.1"))
+        live_lan_override = not is_loopback_host(live_bind_host)
+        sec_ref.policy = SecurityPolicy.from_settings(
+            updated, lan_mode_override=live_lan_override
+        )
 
     pool = get_pool(request)
     if pool is not None:

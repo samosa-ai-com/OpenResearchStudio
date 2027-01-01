@@ -1,20 +1,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileText, PanelLeft, PanelRight, Search } from "lucide-react";
+import { FileText, Search } from "lucide-react";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
-import { InfoTooltip } from "@/components/ui/InfoTooltip";
+import { QueryErrorState } from "@/components/ui/QueryErrorState";
+import { askToConfirm } from "@/components/ui/ask";
 import { pushToast } from "@/components/ui/toast";
-import { formatShortcut, isPrimaryModEvent } from "@/lib/shortcuts";
+import { copyToClipboard } from "@/lib/clipboard";
+import { isPrimaryModEvent } from "@/lib/shortcuts";
+import { plural } from "@/lib/labels";
+import { useDialog } from "@/lib/useDialog";
+import { useNarrow } from "@/lib/useNarrow";
 import { cn } from "@/lib/utils";
 import { agentPrompts } from "./agentPrompts";
+import { serializePendingAnchor, type PendingAnchor } from "./files/commentAnchors";
 import { CommentsInspector } from "./files/CommentsInspector";
 import { EditorWorkbench, type FileDetailResponse } from "./files/EditorWorkbench";
 import { FileTreeSidebar } from "./files/FileTreeSidebar";
+import { ProjectKnowledgeGraph } from "./files/ProjectKnowledgeGraph";
 import {
   buildFileTree,
   classifyFile,
   filterFileTree,
+  getBaseName,
   getParentDir,
   pickInitialFile,
   type CommentStats,
@@ -22,12 +30,24 @@ import {
   type FileEntry,
   type SortMode,
 } from "./files/fileTreeUtils";
+import {
+  loadFilesWorkspace,
+  saveFilesWorkspace,
+  type SavedFilesWorkspace,
+} from "./files/fileWorkspaceMemory";
+import { PaneSwitch, type Pane } from "./files/PaneSwitch";
 import { studioApi, type CommentItem } from "./studioApi";
 
 const SIDEBAR_WIDTH_KEY = "ors.explorer.width";
 const SIDEBAR_OPEN_KEY = "ors.explorer.open";
 const COMMENTS_OPEN_KEY = "ors.comments.open";
-const DEFAULT_SIDEBAR_WIDTH = 292;
+const DEFAULT_SIDEBAR_WIDTH = 280;
+const MIN_SIDEBAR_WIDTH = 236;
+const MAX_SIDEBAR_WIDTH = 460;
+/** Room for the tree, a readable file and the comments next to each other. */
+const THREE_PANES_WIDTH = 960;
+const clampSidebarWidth = (width: number) =>
+  Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, width));
 
 function normalizeRelDir(raw: string): string {
   return raw.trim().replace(/^\/+|\/+$/g, "");
@@ -53,11 +73,30 @@ export default function FilesCommentsPage() {
   const autoExpandedSlugRef = useRef<string>("");
   const appliedQueryPathRef = useRef<string>("");
   const appliedQueryDirRef = useRef<string>("");
+  const appliedQueryCommentRef = useRef<string>("");
+  const appliedQueryPageRef = useRef<string>("");
+  const pendingSyncedPathRef = useRef<string | null>(null);
+  const pendingSyncedFromRef = useRef<string | null>(null);
+  const jumpSeqRef = useRef<number>(0);
+  const workspaceOwnerSlugRef = useRef<string | undefined>(slug);
+  const hydratedSlugRef = useRef<string>("");
+  const latestWorkspaceRef = useRef<{ ownerSlug: string | undefined } & SavedFilesWorkspace>({
+    ownerSlug: slug,
+    openTabs: [],
+    selectedPath: "",
+    activeFolder: "",
+    expanded: [],
+  });
+  const initialSavedRef = useRef<SavedFilesWorkspace | null | undefined>(undefined);
+  if (initialSavedRef.current === undefined) {
+    initialSavedRef.current = slug ? loadFilesWorkspace(slug) : null;
+  }
+  const initialSaved = initialSavedRef.current;
 
   const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
     try {
       const saved = Number(window.localStorage.getItem(SIDEBAR_WIDTH_KEY));
-      if (saved >= 250 && saved <= 460) return saved;
+      if (saved >= MIN_SIDEBAR_WIDTH && saved <= MAX_SIDEBAR_WIDTH) return saved;
     } catch {
       /* ignore */
     }
@@ -72,16 +111,53 @@ export default function FilesCommentsPage() {
     }
     return true;
   });
-  const [commentsOpen, setCommentsOpen] = useState<boolean>(() => {
+  const [commentsPref, setCommentsPref] = useState<"auto" | "open" | "closed">(() => {
     try {
       const saved = window.localStorage.getItem(COMMENTS_OPEN_KEY);
-      if (saved === "false") return false;
+      if (saved === "true") return "open";
+      if (saved === "false") return "closed";
     } catch {
       /* ignore */
     }
-    return true;
+    return "auto";
   });
-  const [activeFolder, setActiveFolder] = useState<string>("");
+  const setCommentsOpen = useCallback((next: boolean) => {
+    setCommentsPref(next ? "open" : "closed");
+    try {
+      window.localStorage.setItem(COMMENTS_OPEN_KEY, String(next));
+    } catch {
+      /* ignore */
+    }
+  }, []);
+  const initialHasDirOnly = Boolean(
+    searchParams.get("dir") && !searchParams.get("path")
+  );
+  const [activeFolder, setActiveFolder] = useState<string>(
+    () => normalizeRelDir(searchParams.get("dir") ?? "") || initialSaved?.activeFolder || ""
+  );
+  const [graphMode, setGraphMode] = useState<boolean>(
+    () => searchParams.get("view") === "graph"
+  );
+
+  const pageRef = useRef<HTMLDivElement>(null);
+  const narrow = useNarrow(pageRef, THREE_PANES_WIDTH);
+  const [pane, setPane] = useState<Pane>(() =>
+    !initialHasDirOnly && (searchParams.get("path") || initialSaved?.selectedPath) ? "file" : "files"
+  );
+  const lastPane = useRef(pane);
+  useEffect(() => {
+    if (lastPane.current === pane) return;
+    lastPane.current = pane;
+    const active = document.activeElement;
+    if (!narrow || (active && active !== document.body && active.checkVisibility?.())) return;
+    pageRef.current
+      ?.querySelector<HTMLElement>("[data-pane-switch] [aria-selected=true]")
+      ?.focus({ preventScroll: true });
+  }, [pane, narrow]);
+  const showComments = () => {
+    setCommentsOpen(true);
+    setPane("comments");
+  };
 
   useEffect(() => {
     try {
@@ -91,26 +167,24 @@ export default function FilesCommentsPage() {
     }
   }, [sidebarOpen]);
 
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(COMMENTS_OPEN_KEY, String(commentsOpen));
-    } catch {
-      /* ignore */
-    }
-  }, [commentsOpen]);
   const [showHidden, setShowHidden] = useState(false);
   const [sortMode, setSortMode] = useState<SortMode>("name");
   const [searchQuery, setSearchQuery] = useState("");
   const [artifactFilter, setArtifactFilter] = useState<"all" | "briefs" | "figures">("all");
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [expanded, setExpanded] = useState<Set<string>>(
+    () => new Set(initialSaved?.expanded ?? [])
+  );
 
-  const [openTabs, setOpenTabs] = useState<string[]>([]);
-  const [selectedPath, setSelectedPath] = useState<string>("");
+  const [openTabs, setOpenTabs] = useState<string[]>(() => initialSaved?.openTabs ?? []);
+  const [selectedPath, setSelectedPath] = useState<string>(() =>
+    initialHasDirOnly ? "" : searchParams.get("path") || initialSaved?.selectedPath || ""
+  );
   const [draftBuffers, setDraftBuffers] = useState<Record<string, string>>({});
   const [savedBuffers, setSavedBuffers] = useState<Record<string, string>>({});
 
-  const [pendingPin, setPendingPin] = useState<{ x_pct: number; y_pct: number } | null>(null);
-  const [pendingLineAnchor, setPendingLineAnchor] = useState<number | null>(null);
+  const [pendingAnchor, setPendingAnchor] = useState<PendingAnchor | null>(null);
+  const [highlightedLine, setHighlightedLine] = useState<number | null>(null);
+  const [jumpToPage, setJumpToPage] = useState<{ page: number; seq: number } | null>(null);
   const [activeCommentId, setActiveCommentId] = useState<string | null>(null);
   const [typingLockActive, setTypingLockActive] = useState(false);
 
@@ -118,7 +192,6 @@ export default function FilesCommentsPage() {
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [switcherQuery, setSwitcherQuery] = useState("");
   const [switcherIdx, setSwitcherIdx] = useState(0);
-  const switcherInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     return () => {
@@ -126,33 +199,110 @@ export default function FilesCommentsPage() {
     };
   }, []);
 
+  useEffect(() => {
+    latestWorkspaceRef.current = {
+      ownerSlug: workspaceOwnerSlugRef.current,
+      openTabs,
+      selectedPath,
+      activeFolder,
+      expanded: Array.from(expanded),
+    };
+  }, [openTabs, selectedPath, activeFolder, expanded]);
+
+  // Flush the active project's workspace state on unmount
+  useEffect(() => {
+    return () => {
+      const latest = latestWorkspaceRef.current;
+      if (latest.ownerSlug && hydratedSlugRef.current === latest.ownerSlug) {
+        saveFilesWorkspace(latest.ownerSlug, {
+          openTabs: latest.openTabs,
+          selectedPath: latest.selectedPath,
+          activeFolder: latest.activeFolder,
+          expanded: latest.expanded,
+        });
+      }
+    };
+  }, []);
+
+  // Persist per-project workspace state once hydrated for the current slug
+  useEffect(() => {
+    if (!slug) return;
+    if (workspaceOwnerSlugRef.current !== slug || hydratedSlugRef.current !== slug) return;
+    saveFilesWorkspace(slug, {
+      openTabs,
+      selectedPath,
+      activeFolder,
+      expanded: Array.from(expanded),
+    });
+  }, [slug, openTabs, selectedPath, activeFolder, expanded]);
+
   const prevSlugRef = useRef<string | undefined>(slug);
   useEffect(() => {
     if (prevSlugRef.current === slug) return;
+    const prevSlug = prevSlugRef.current;
+    // Flush previous project state ONLY if it belongs to prevSlug and was hydrated
+    if (
+      prevSlug &&
+      workspaceOwnerSlugRef.current === prevSlug &&
+      hydratedSlugRef.current === prevSlug
+    ) {
+      const latest = latestWorkspaceRef.current;
+      saveFilesWorkspace(prevSlug, {
+        openTabs: latest.openTabs,
+        selectedPath: latest.selectedPath,
+        activeFolder: latest.activeFolder,
+        expanded: latest.expanded,
+      });
+    }
     prevSlugRef.current = slug;
+    workspaceOwnerSlugRef.current = slug;
+    hydratedSlugRef.current = "";
     if (lockTimerRef.current !== null) {
       window.clearTimeout(lockTimerRef.current);
       lockTimerRef.current = null;
     }
     appliedQueryDirRef.current = "";
     appliedQueryPathRef.current = "";
+    appliedQueryCommentRef.current = "";
+    appliedQueryPageRef.current = "";
+    pendingSyncedPathRef.current = null;
+    pendingSyncedFromRef.current = null;
     autoExpandedSlugRef.current = "";
-    setOpenTabs([]);
-    setSelectedPath("");
+    const saved = slug ? loadFilesWorkspace(slug) : null;
+    const urlPath = searchParams.get("path") ?? "";
+    const urlDir = normalizeRelDir(searchParams.get("dir") ?? "");
+    const urlGraph = searchParams.get("view") === "graph";
+    setGraphMode(urlGraph);
+    const dirOnly = Boolean(urlDir && !urlPath);
+    const nextTabs = saved?.openTabs ?? [];
+    const nextSelected = dirOnly ? "" : urlPath || saved?.selectedPath || "";
+    const nextFolder = urlDir || saved?.activeFolder || "";
+    const nextExpanded = new Set(saved?.expanded ?? []);
+    latestWorkspaceRef.current = {
+      ownerSlug: slug,
+      openTabs: nextTabs,
+      selectedPath: nextSelected,
+      activeFolder: nextFolder,
+      expanded: Array.from(nextExpanded),
+    };
+    setOpenTabs(nextTabs);
+    setSelectedPath(nextSelected);
     setDraftBuffers({});
     setSavedBuffers({});
-    setPendingPin(null);
-    setPendingLineAnchor(null);
+    setPendingAnchor(null);
+    setHighlightedLine(null);
+    setJumpToPage(null);
     setActiveCommentId(null);
     setTypingLockActive(false);
     setSearchQuery("");
     setArtifactFilter("all");
-    setExpanded(new Set());
+    setExpanded(nextExpanded);
     setSwitcherOpen(false);
     setSwitcherQuery("");
     setSwitcherIdx(0);
-    setActiveFolder("");
-  }, [slug]);
+    setActiveFolder(nextFolder);
+    setPane(nextSelected ? "file" : "files");
+  }, [slug, searchParams]);
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -162,21 +312,13 @@ export default function FilesCommentsPage() {
         setSwitcherOpen((open) => !open);
         setSwitcherQuery("");
         setSwitcherIdx(0);
-      } else if (e.key === "Escape" && switcherOpen) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        setSwitcherOpen(false);
       }
     }
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [switcherOpen]);
+  }, []);
 
-  useEffect(() => {
-    if (switcherOpen) {
-      window.setTimeout(() => switcherInputRef.current?.focus(), 0);
-    }
-  }, [switcherOpen]);
+  const switcherRef = useDialog({ open: switcherOpen, onClose: () => setSwitcherOpen(false) });
 
   const filesQ = useQuery({
     queryKey: ["studio", "files", slug],
@@ -246,7 +388,13 @@ export default function FilesCommentsPage() {
 
   const fileQ = useQuery({
     queryKey: ["studio", "file", slug, selectedPath],
-    enabled: Boolean(slug && selectedPath && !skipTextFetch && !filesQ.isPending),
+    enabled: Boolean(
+      slug &&
+        workspaceOwnerSlugRef.current === slug &&
+        selectedPath &&
+        !skipTextFetch &&
+        !filesQ.isPending
+    ),
     queryFn: () =>
       studioApi.get<FileDetailResponse>(
         `/projects/${slug}/file?path=${encodeURIComponent(selectedPath)}`
@@ -266,11 +414,235 @@ export default function FilesCommentsPage() {
     });
   }, [fileQ.data, selectedPath]);
 
-  // Deep-link ?dir=... and ?path=... sync and smart initial file selection
+  // Deep-link ?dir=..., ?path=..., ?line=N, ?page=N, ?comment=ID sync
   const queryDir = normalizeRelDir(searchParams.get("dir") ?? "");
   const queryPath = searchParams.get("path") ?? "";
+  const queryLineRaw = searchParams.get("line") ?? "";
+  const queryLine =
+    /^\d+$/.test(queryLineRaw) && Number(queryLineRaw) > 0 ? Number(queryLineRaw) : null;
+  const queryPageRaw = searchParams.get("page") ?? "";
+  const queryPage =
+    /^\d+$/.test(queryPageRaw) && Number(queryPageRaw) > 0 ? Number(queryPageRaw) : null;
+  const queryCommentId = searchParams.get("comment") ?? "";
+
+  const syncPathParam = useCallback(
+    (nextPath: string) => {
+      if (slug) {
+        if (nextPath !== queryPath) {
+          pendingSyncedPathRef.current = nextPath;
+          pendingSyncedFromRef.current = queryPath;
+        } else {
+          pendingSyncedPathRef.current = null;
+          pendingSyncedFromRef.current = null;
+          appliedQueryPathRef.current = nextPath ? `${slug}:${nextPath}` : "";
+        }
+      }
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete("dir");
+          next.delete("line");
+          next.delete("page");
+          next.delete("comment");
+          if (nextPath) next.set("path", nextPath);
+          else next.delete("path");
+          return next;
+        },
+        { replace: true }
+      );
+    },
+    [slug, queryPath, setSearchParams]
+  );
+
   useEffect(() => {
     if (!slug) return;
+
+    if (pendingSyncedPathRef.current !== null) {
+      if (queryPath === pendingSyncedPathRef.current) {
+        appliedQueryPathRef.current = queryPath ? `${slug}:${queryPath}` : "";
+        pendingSyncedPathRef.current = null;
+        pendingSyncedFromRef.current = null;
+      } else if (queryPath !== pendingSyncedFromRef.current) {
+        // An external navigation changed ?path= while our sync was in flight; let it win
+        pendingSyncedPathRef.current = null;
+        pendingSyncedFromRef.current = null;
+      } else {
+        return;
+      }
+    }
+
+    // Reconcile persisted per-project workspace state once the file index loads
+    if (filesQ.isSuccess && workspaceOwnerSlugRef.current === slug && hydratedSlugRef.current !== slug) {
+      hydratedSlugRef.current = slug;
+      const saved = loadFilesWorkspace(slug);
+      const filePathSet = new Set(files.map((f) => f.path));
+      const prunedTabs = (saved?.openTabs ?? []).filter((p) => filePathSet.has(p));
+
+      // Handle expanded folders: preserve saved expansion (even empty = collapsed all) if present
+      let nextExpandedBase: Set<string>;
+      if (saved) {
+        nextExpandedBase = new Set(saved.expanded.filter((d) => knownFolderPaths.has(d)));
+      } else {
+        nextExpandedBase = new Set<string>();
+        for (const f of files) {
+          const first = f.path.split("/")[0];
+          if (f.path.includes("/") && first && !first.startsWith(".")) {
+            nextExpandedBase.add(first);
+          }
+        }
+      }
+      if (queryDir) {
+        nextExpandedBase = expandWithAncestors(nextExpandedBase, queryDir);
+      }
+      autoExpandedSlugRef.current = slug;
+
+      if (queryDir && appliedQueryDirRef.current !== `${slug}:${queryDir}`) {
+        appliedQueryDirRef.current = `${slug}:${queryDir}`;
+        setOpenTabs(prunedTabs);
+        setActiveFolder(queryDir);
+        setExpanded(nextExpandedBase);
+        if (!queryPath) {
+          latestWorkspaceRef.current = {
+            ownerSlug: slug,
+            openTabs: prunedTabs,
+            selectedPath: "",
+            activeFolder: queryDir,
+            expanded: Array.from(nextExpandedBase),
+          };
+          setSelectedPath("");
+          setPane("files");
+          setHighlightedLine(null);
+          setJumpToPage(null);
+          return;
+        }
+      }
+
+      if (queryPath && !knownFolderPaths.has(normalizeRelDir(queryPath))) {
+        appliedQueryPathRef.current = `${slug}:${queryPath}`;
+        const mergedTabs = prunedTabs.includes(queryPath)
+          ? prunedTabs
+          : [...prunedTabs, queryPath];
+        const parent = getParentDir(queryPath);
+        latestWorkspaceRef.current = {
+          ownerSlug: slug,
+          openTabs: mergedTabs,
+          selectedPath: queryPath,
+          activeFolder: parent || "",
+          expanded: Array.from(nextExpandedBase),
+        };
+        setOpenTabs(mergedTabs);
+        setSelectedPath(queryPath);
+        setHighlightedLine(queryLine);
+        appliedQueryPageRef.current = queryPage ? `${slug}:${queryPath}:${queryPage}` : "";
+        setJumpToPage(queryPage ? { page: queryPage, seq: ++jumpSeqRef.current } : null);
+        if (queryCommentId && appliedQueryCommentRef.current !== `${slug}:${queryCommentId}`) {
+          appliedQueryCommentRef.current = `${slug}:${queryCommentId}`;
+          setActiveCommentId(queryCommentId);
+          setCommentsOpen(true);
+        }
+        setPane("file");
+        if (parent) setActiveFolder(parent);
+        setExpanded(nextExpandedBase);
+        return;
+      }
+
+      if (queryPath && knownFolderPaths.has(normalizeRelDir(queryPath))) {
+        const normPath = normalizeRelDir(queryPath);
+        appliedQueryPathRef.current = `${slug}:${queryPath}`;
+        const finalExpanded = expandWithAncestors(nextExpandedBase, normPath);
+        latestWorkspaceRef.current = {
+          ownerSlug: slug,
+          openTabs: prunedTabs,
+          selectedPath: "",
+          activeFolder: normPath,
+          expanded: Array.from(finalExpanded),
+        };
+        setOpenTabs(prunedTabs);
+        setActiveFolder(normPath);
+        setSelectedPath("");
+        setPane("files");
+        setHighlightedLine(null);
+        setJumpToPage(null);
+        setExpanded(finalExpanded);
+        setSearchParams(
+          (prev) => {
+            const next = new URLSearchParams(prev);
+            next.delete("path");
+            next.delete("line");
+            next.delete("page");
+            next.set("dir", normPath);
+            return next;
+          },
+          { replace: true }
+        );
+        return;
+      }
+
+      if (saved) {
+        const validSelected =
+          saved.selectedPath && filePathSet.has(saved.selectedPath)
+            ? saved.selectedPath
+            : prunedTabs[prunedTabs.length - 1] ?? "";
+        const mergedTabs =
+          validSelected && !prunedTabs.includes(validSelected)
+            ? [...prunedTabs, validSelected]
+            : prunedTabs;
+        const parent = validSelected ? getParentDir(validSelected) : "";
+        const validFolder = parent
+          ? parent
+          : saved.activeFolder && knownFolderPaths.has(saved.activeFolder)
+            ? saved.activeFolder
+            : "";
+        latestWorkspaceRef.current = {
+          ownerSlug: slug,
+          openTabs: mergedTabs,
+          selectedPath: validSelected,
+          activeFolder: validFolder,
+          expanded: Array.from(nextExpandedBase),
+        };
+        setOpenTabs(mergedTabs);
+        setSelectedPath(validSelected);
+        setExpanded(nextExpandedBase);
+        setActiveFolder(validFolder);
+        if (validSelected) {
+          setPane("file");
+          syncPathParam(validSelected);
+        } else {
+          setPane("files");
+        }
+        return;
+      }
+
+      // First-ever visit to this project with no saved state
+      if (files.length > 0) {
+        const initial = pickInitialFile(files);
+        if (initial) {
+          const parent = getParentDir(initial);
+          latestWorkspaceRef.current = {
+            ownerSlug: slug,
+            openTabs: [initial],
+            selectedPath: initial,
+            activeFolder: parent || "",
+            expanded: Array.from(nextExpandedBase),
+          };
+          setSelectedPath(initial);
+          setOpenTabs([initial]);
+          setPane("file");
+          if (parent) setActiveFolder(parent);
+          setExpanded(nextExpandedBase);
+          return;
+        }
+      }
+      latestWorkspaceRef.current = {
+        ownerSlug: slug,
+        openTabs: [],
+        selectedPath: "",
+        activeFolder: "",
+        expanded: Array.from(nextExpandedBase),
+      };
+      setExpanded(nextExpandedBase);
+      return;
+    }
 
     if (queryDir && appliedQueryDirRef.current !== `${slug}:${queryDir}`) {
       appliedQueryDirRef.current = `${slug}:${queryDir}`;
@@ -278,6 +650,8 @@ export default function FilesCommentsPage() {
       setExpanded((prev) => expandWithAncestors(prev, queryDir));
       if (!queryPath) {
         setSelectedPath("");
+        setHighlightedLine(null);
+        setJumpToPage(null);
       }
       return;
     }
@@ -289,11 +663,15 @@ export default function FilesCommentsPage() {
         appliedQueryPathRef.current = `${slug}:${queryPath}`;
         setActiveFolder(normPath);
         setSelectedPath("");
+        setHighlightedLine(null);
+        setJumpToPage(null);
         setExpanded((prev) => expandWithAncestors(prev, normPath));
         setSearchParams(
           (prev) => {
             const next = new URLSearchParams(prev);
             next.delete("path");
+            next.delete("line");
+            next.delete("page");
             next.set("dir", normPath);
             return next;
           },
@@ -303,41 +681,52 @@ export default function FilesCommentsPage() {
       }
       appliedQueryPathRef.current = `${slug}:${queryPath}`;
       setSelectedPath(queryPath);
+      setHighlightedLine(queryLine);
+      const pageKey = queryPage ? `${slug}:${queryPath}:${queryPage}` : "";
+      appliedQueryPageRef.current = pageKey;
+      setJumpToPage(queryPage ? { page: queryPage, seq: ++jumpSeqRef.current } : null);
+      if (queryCommentId && appliedQueryCommentRef.current !== `${slug}:${queryCommentId}`) {
+        appliedQueryCommentRef.current = `${slug}:${queryCommentId}`;
+        setActiveCommentId(queryCommentId);
+        setCommentsOpen(true);
+      }
+      setPane("file");
       setOpenTabs((tabs) => (tabs.includes(queryPath) ? tabs : [...tabs, queryPath]));
       const parent = getParentDir(queryPath);
       if (parent) {
         setActiveFolder(parent);
-        setExpanded((prev) => expandWithAncestors(prev, parent));
       }
       return;
     }
-    if (files.length === 0) return;
-    if (!selectedPath && !queryPath && !queryDir) {
-      const initial = pickInitialFile(files);
-      if (initial) {
-        setSelectedPath(initial);
-        setOpenTabs([initial]);
-        const parent = getParentDir(initial);
-        if (parent) setActiveFolder(parent);
+    if (queryPath && selectedPath === queryPath) {
+      setHighlightedLine(queryLine);
+      const pageKey = queryPage ? `${slug}:${queryPath}:${queryPage}` : "";
+      if (pageKey !== appliedQueryPageRef.current) {
+        appliedQueryPageRef.current = pageKey;
+        setJumpToPage(queryPage ? { page: queryPage, seq: ++jumpSeqRef.current } : null);
+      }
+      if (queryCommentId && appliedQueryCommentRef.current !== `${slug}:${queryCommentId}`) {
+        appliedQueryCommentRef.current = `${slug}:${queryCommentId}`;
+        setActiveCommentId(queryCommentId);
+        setCommentsOpen(true);
       }
     }
-    if (autoExpandedSlugRef.current !== slug) {
-      const topFolders = new Set<string>();
-      for (const f of files) {
-        const first = f.path.split("/")[0];
-        if (f.path.includes("/") && first && !first.startsWith(".")) {
-          topFolders.add(first);
-        }
-      }
-      setExpanded((prev) => {
-        const merged = new Set(topFolders);
-        for (const p of prev) merged.add(p);
-        if (queryDir) return expandWithAncestors(merged, queryDir);
-        return merged;
-      });
-      autoExpandedSlugRef.current = slug;
-    }
-  }, [slug, files, filesQ.isPending, knownFolderPaths, selectedPath, queryPath, queryDir, setSearchParams]);
+  }, [
+    slug,
+    files,
+    filesQ.isPending,
+    filesQ.isSuccess,
+    knownFolderPaths,
+    selectedPath,
+    queryPath,
+    queryDir,
+    queryLine,
+    queryPage,
+    queryCommentId,
+    setCommentsOpen,
+    setSearchParams,
+    syncPathParam,
+  ]);
 
   const commentStatsByPath = useMemo(() => {
     const map: Record<string, CommentStats> = {};
@@ -387,40 +776,91 @@ export default function FilesCommentsPage() {
     return dirty;
   }, [draftBuffers, savedBuffers]);
 
-  const selectFile = useCallback((relPath: string) => {
-    setSelectedPath(relPath);
-    if (slug) appliedQueryPathRef.current = `${slug}:${relPath}`;
-    const parent = getParentDir(relPath);
-    setActiveFolder(parent);
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev);
-      next.delete("dir");
-      next.set("path", relPath);
-      return next;
-    }, { replace: true });
-    setPendingPin(null);
-    setPendingLineAnchor(null);
-    setActiveCommentId(null);
-    setOpenTabs((tabs) => (tabs.includes(relPath) ? tabs : [...tabs, relPath]));
-    if (parent) {
-      setExpanded((prev) => expandWithAncestors(prev, parent));
-    }
-  }, [slug, setSearchParams]);
-
-  const closeTab = useCallback(
+  const selectFile = useCallback(
     (relPath: string) => {
-      setOpenTabs((tabs) => {
-        const next = tabs.filter((t) => t !== relPath);
-        if (selectedPath === relPath) {
-          setSelectedPath(next[next.length - 1] ?? "");
-          setPendingPin(null);
-          setPendingLineAnchor(null);
+      if (relPath === selectedPath) {
+        setPane("file");
+        return;
+      }
+      setSelectedPath(relPath);
+      setPane("file");
+      const parent = getParentDir(relPath);
+      setActiveFolder(parent);
+      syncPathParam(relPath);
+      setPendingAnchor(null);
+      setHighlightedLine(null);
+      setJumpToPage(null);
+      setActiveCommentId(null);
+      setOpenTabs((tabs) => (tabs.includes(relPath) ? tabs : [...tabs, relPath]));
+    },
+    [selectedPath, syncPathParam]
+  );
+
+  const closeTabBatch = useCallback(
+    async (toClose: string[]) => {
+      if (toClose.length === 0) return;
+      const dirtyInBatch = toClose.filter((p) => dirtyPaths.has(p));
+      if (dirtyInBatch.length > 0) {
+        const ok = await askToConfirm({
+          title:
+            dirtyInBatch.length === 1
+              ? `Close ${getBaseName(dirtyInBatch[0])} with unsaved changes?`
+              : `Close ${dirtyInBatch.length} files with unsaved changes?`,
+          body: "Your unsaved edits in those tab(s) will be discarded.",
+          confirmLabel: "Discard & Close",
+          danger: true,
+        });
+        if (!ok) return;
+      }
+      const closeSet = new Set(toClose);
+      const nextTabs = openTabs.filter((t) => !closeSet.has(t));
+      setDraftBuffers((prev) => {
+        const next = { ...prev };
+        for (const p of dirtyInBatch) {
+          if (savedBuffers[p] !== undefined) next[p] = savedBuffers[p];
+          else delete next[p];
         }
         return next;
       });
+      setOpenTabs(nextTabs);
+      if (closeSet.has(selectedPath)) {
+        const fallback = nextTabs[nextTabs.length - 1] ?? "";
+        setSelectedPath(fallback);
+        setPendingAnchor(null);
+        setHighlightedLine(null);
+        setJumpToPage(null);
+        syncPathParam(fallback);
+      }
     },
-    [selectedPath]
+    [dirtyPaths, openTabs, savedBuffers, selectedPath, syncPathParam]
   );
+
+  const closeTab = useCallback((relPath: string) => void closeTabBatch([relPath]), [closeTabBatch]);
+  const closeOtherTabs = useCallback(
+    (keepPath: string) => void closeTabBatch(openTabs.filter((t) => t !== keepPath)),
+    [closeTabBatch, openTabs]
+  );
+  const closeTabsToRight = useCallback(
+    (pivotPath: string) => {
+      const idx = openTabs.indexOf(pivotPath);
+      if (idx === -1) return;
+      void closeTabBatch(openTabs.slice(idx + 1));
+    },
+    [closeTabBatch, openTabs]
+  );
+  const closeAllTabs = useCallback(() => void closeTabBatch([...openTabs]), [closeTabBatch, openTabs]);
+
+  const revealInExplorer = useCallback((relPath: string) => {
+    setSidebarOpen(true);
+    setPane("files");
+    const parent = getParentDir(relPath);
+    setActiveFolder(parent);
+    if (parent) {
+      setExpanded((prev) => expandWithAncestors(prev, parent));
+    }
+    setArtifactFilter("all");
+    setSearchQuery("");
+  }, []);
 
   const saveM = useMutation({
     mutationFn: () =>
@@ -438,10 +878,10 @@ export default function FilesCommentsPage() {
   });
 
   const handleCopyText = useCallback((text: string, label: string) => {
-    void navigator.clipboard.writeText(text).then(
-      () => pushToast(`${label} copied`),
-      () => pushToast(`Copy failed`, "destructive")
-    );
+    void copyToClipboard(text, { silent: true }).then((res) => {
+      if (res.ok) pushToast(`${label} copied`);
+      else pushToast("Copy failed", "destructive");
+    });
   }, []);
 
   const handleCreateFile = async (relPath: string) => {
@@ -460,9 +900,9 @@ export default function FilesCommentsPage() {
   const handleCreateFolder = async (relPath: string) => {
     try {
       await studioApi.post(`/projects/${slug}/folders`, { rel_path: relPath });
-      pushToast(`Created folder ${relPath}/`);
+      pushToast(`Created folder ${relPath}`);
+      setExpanded((prev) => expandWithAncestors(prev, relPath));
       await qc.invalidateQueries({ queryKey: ["studio", "files", slug] });
-      setExpanded((prev) => new Set([...prev, relPath]));
     } catch (e) {
       pushToast((e as Error).message, "destructive");
     }
@@ -470,11 +910,8 @@ export default function FilesCommentsPage() {
 
   const handleMovePath = async (fromPath: string, toPath: string) => {
     try {
-      await studioApi.post(`/projects/${slug}/file-move`, {
-        from_path: fromPath,
-        to_path: toPath,
-      });
-      pushToast(`Moved ${fromPath} → ${toPath}`);
+      await studioApi.post(`/projects/${slug}/file-move`, { from_path: fromPath, to_path: toPath });
+      pushToast(`Moved to ${toPath}`);
       setOpenTabs((tabs) =>
         tabs.map((t) =>
           t === fromPath ? toPath : t.startsWith(`${fromPath}/`) ? `${toPath}${t.slice(fromPath.length)}` : t
@@ -482,8 +919,11 @@ export default function FilesCommentsPage() {
       );
       if (selectedPath === fromPath) {
         setSelectedPath(toPath);
+        syncPathParam(toPath);
       } else if (selectedPath.startsWith(`${fromPath}/`)) {
-        setSelectedPath(`${toPath}${selectedPath.slice(fromPath.length)}`);
+        const nextP = `${toPath}${selectedPath.slice(fromPath.length)}`;
+        setSelectedPath(nextP);
+        syncPathParam(nextP);
       }
       await qc.invalidateQueries({ queryKey: ["studio", "files", slug] });
       await qc.invalidateQueries({ queryKey: ["studio", "comments", slug] });
@@ -503,6 +943,7 @@ export default function FilesCommentsPage() {
       );
       if (selectedPath === relPath || selectedPath.startsWith(`${relPath}/`)) {
         setSelectedPath("");
+        syncPathParam("");
       }
       await qc.invalidateQueries({ queryKey: ["studio", "files", slug] });
       await qc.invalidateQueries({ queryKey: ["studio", "comments", slug] });
@@ -530,8 +971,8 @@ export default function FilesCommentsPage() {
     if (uploadedCount > 0) {
       pushToast(
         uploadedCount === total
-          ? `Uploaded ${uploadedCount} file(s)${dirPath ? ` to ${dirPath}/` : ""}`
-          : `Uploaded ${uploadedCount}/${total} file(s)${dirPath ? ` to ${dirPath}/` : ""}`
+          ? `Uploaded ${plural(uploadedCount, "file")}${dirPath ? ` to ${dirPath}/` : ""}`
+          : `Uploaded ${uploadedCount}/${plural(total, "file")}${dirPath ? ` to ${dirPath}/` : ""}`
       );
       await qc.invalidateQueries({ queryKey: ["studio", "files", slug] });
       if (lastUploaded) selectFile(lastUploaded);
@@ -550,28 +991,47 @@ export default function FilesCommentsPage() {
               : selectedKind === "csv"
                 ? "table"
                 : "text",
-        anchor: pendingPin
-          ? { x_pct: pendingPin.x_pct, y_pct: pendingPin.y_pct, w_pct: 4, h_pct: 4 }
-          : { line_start: pendingLineAnchor ?? 1 },
+        anchor: serializePendingAnchor(pendingAnchor),
         body,
         severity,
       }),
     onSuccess: () => {
-      pushToast("Anchored comment pinned");
-      setPendingPin(null);
-      setPendingLineAnchor(null);
+      pushToast("Comment added");
+      setPendingAnchor(null);
       void qc.invalidateQueries({ queryKey: ["studio", "comments", slug] });
     },
     onError: (e: Error) => pushToast(e.message, "destructive"),
   });
 
   const lastHeartbeatRef = useRef<number>(0);
+
   const handleReply = async (id: string, body: string) => {
     try {
       await studioApi.post(`/comments/${id}/reply`, { body });
       await qc.invalidateQueries({ queryKey: ["studio", "comments", slug] });
     } catch (e) {
       pushToast(e instanceof Error ? e.message : "Failed to post reply", "destructive");
+    }
+  };
+
+  const handleEditComment = async (id: string, payload: { body: string; severity: string }) => {
+    try {
+      await studioApi.patch(`/comments/${id}`, payload);
+      pushToast("Comment updated");
+      await qc.invalidateQueries({ queryKey: ["studio", "comments", slug] });
+    } catch (e) {
+      pushToast(e instanceof Error ? e.message : "Failed to update comment", "destructive");
+    }
+  };
+
+  const handleDeleteComment = async (id: string) => {
+    try {
+      await studioApi.del(`/comments/${id}`);
+      pushToast("Comment deleted");
+      if (activeCommentId === id) setActiveCommentId(null);
+      await qc.invalidateQueries({ queryKey: ["studio", "comments", slug] });
+    } catch (e) {
+      pushToast(e instanceof Error ? e.message : "Failed to delete comment", "destructive");
     }
   };
 
@@ -589,20 +1049,26 @@ export default function FilesCommentsPage() {
     const startX = startEvent.clientX;
     const startW = sidebarWidth;
     const onMove = (ev: MouseEvent) => {
-      const clamped = Math.max(250, Math.min(460, startW + (ev.clientX - startX)));
-      setSidebarWidth(clamped);
+      setSidebarWidth(clampSidebarWidth(startW + (ev.clientX - startX)));
     };
     const onUp = () => {
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", onUp);
-      try {
-        window.localStorage.setItem(SIDEBAR_WIDTH_KEY, String(sidebarWidth));
-      } catch {
-        /* ignore */
-      }
     };
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onUp);
+  };
+
+  const resizeWithKeys = (e: React.KeyboardEvent) => {
+    const next = {
+      ArrowLeft: sidebarWidth - 16,
+      ArrowRight: sidebarWidth + 16,
+      Home: MIN_SIDEBAR_WIDTH,
+      End: MAX_SIDEBAR_WIDTH,
+    }[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    setSidebarWidth(clampSidebarWidth(next));
   };
 
   useEffect(() => {
@@ -623,6 +1089,12 @@ export default function FilesCommentsPage() {
     () => allComments.filter((c) => c.artifact_path === selectedPath),
     [allComments, selectedPath]
   );
+  const commentsOpen =
+    commentsPref === "open"
+      ? true
+      : commentsPref === "closed"
+        ? false
+        : fileComments.length > 0 || Boolean(pendingAnchor) || Boolean(searchParams.get("comment"));
 
   const switcherMatches = useMemo(() => {
     const q = switcherQuery.trim().toLowerCase();
@@ -643,7 +1115,6 @@ export default function FilesCommentsPage() {
         scored.push({ file: f, score: 60 });
         continue;
       }
-      // Subsequence fuzzy match
       let qi = 0;
       for (let pi = 0; pi < p.length && qi < q.length; pi++) {
         if (p[pi] === q[qi]) qi++;
@@ -656,82 +1127,89 @@ export default function FilesCommentsPage() {
     return scored.slice(0, 40).map((s) => s.file);
   }, [files, switcherQuery]);
 
+  const paneProps = (id: Pane) =>
+    narrow
+      ? {
+          role: "tabpanel",
+          id: `files-pane-${id}`,
+          "aria-labelledby": `files-tab-${id}`,
+          className: pane === id ? "flex min-w-0 flex-1" : "hidden",
+        }
+      : { className: "contents" };
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
-      {/* Slim Workbench Top Bar */}
-      <div className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-4">
-        <div className="flex min-w-0 items-center gap-2">
-          <button
-            type="button"
-            title={sidebarOpen ? "Collapse explorer" : "Expand explorer"}
-            aria-label={sidebarOpen ? "Collapse explorer" : "Expand explorer"}
-            onClick={() => setSidebarOpen((o) => !o)}
-            className={cn(
-              "rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
-              sidebarOpen && "text-foreground"
-            )}
-          >
-            <PanelLeft className="h-4 w-4" aria-hidden="true" />
-          </button>
-          <h1 className="truncate text-sm font-semibold tracking-tight text-foreground">
-            Files & Universal Anchored Comments
-          </h1>
-          <InfoTooltip
-            title="SHA-256 Anchors & 8s Typing Grace Lock"
-            content="Every comment hashes the artifact at pin time and records coordinates or line anchors. When a file changes later, stale anchors are flagged automatically. While typing, an 8-second grace lock pauses agent writes."
-          />
-        </div>
+    <div
+      ref={pageRef}
+      data-narrow={narrow || undefined}
+      className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background"
+    >
+      {/* Accessible heading kept without spending an extra desktop header bar (Point #20) */}
+      <h1 className="sr-only">Files &amp; Comments</h1>
 
-        <div className="flex shrink-0 items-center gap-2">
-          <button
-            type="button"
-            title={`Quick open file (${formatShortcut("P")})`}
-            aria-label="Quick open file"
-            onClick={() => {
-              setSwitcherQuery("");
-              setSwitcherIdx(0);
-              setSwitcherOpen(true);
+      {/* Narrow-screen pane switcher bar (hidden on desktop to maximize reading height) */}
+      {narrow && (
+        <>
+          <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-2.5">
+            <PaneSwitch
+              pane={pane}
+              onChange={setPane}
+              fileName={selectedPath}
+              commentCount={fileComments.length}
+            />
+            <button
+              type="button"
+              title="Quick open file"
+              aria-label="Quick open file"
+              onClick={() => {
+                setSwitcherQuery("");
+                setSwitcherIdx(0);
+                setSwitcherOpen(true);
+              }}
+              className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-border bg-background px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <Search className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+          {pane !== "files" && (
+            <div className="flex shrink-0 justify-end border-b border-border bg-card px-3 py-1">
+              {pane === "file" ? (
+                <AgentPromptButton
+                  prompt={agentPrompts.explainVisually(slug ?? "")}
+                  label="Visual Brief"
+                  variant="secondary"
+                  size="xs"
+                />
+              ) : (
+                <AgentPromptButton
+                  prompt={agentPrompts.reviewComments(slug ?? "")}
+                  label="Review Open Comments"
+                  size="xs"
+                />
+              )}
+            </div>
+          )}
+        </>
+      )}
+
+      {(filesQ.isError || allCommentsQ.isError) && (
+        <div className="shrink-0 px-3 py-1.5">
+          <QueryErrorState
+            compact
+            title={filesQ.isError ? "Could not load project file list" : "Could not load comments"}
+            error={filesQ.isError ? filesQ.error : allCommentsQ.error}
+            onRetry={() => {
+              if (filesQ.isError) void filesQ.refetch();
+              if (allCommentsQ.isError) void allCommentsQ.refetch();
             }}
-            className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-background px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Search className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">Quick Open</span>
-            <kbd className="rounded border border-border bg-muted px-1 py-0 text-[10px] font-medium">
-              {formatShortcut("P")}
-            </kbd>
-          </button>
-          <AgentPromptButton
-            prompt={agentPrompts.explainVisually(slug ?? "")}
-            label="Visual Brief"
-            variant="secondary"
-            testId="ask-agent-visual-brief"
           />
-          <AgentPromptButton
-            prompt={agentPrompts.reviewComments(slug ?? "")}
-            label="Review Open Comments"
-            testId="ask-agent-review-comments"
-          />
-          <button
-            type="button"
-            title={commentsOpen ? "Collapse comments rail" : "Expand comments rail"}
-            aria-label={commentsOpen ? "Collapse comments rail" : "Expand comments rail"}
-            onClick={() => setCommentsOpen((o) => !o)}
-            className={cn(
-              "rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
-              commentsOpen && "text-foreground"
-            )}
-          >
-            <PanelRight className="h-4 w-4" aria-hidden="true" />
-          </button>
         </div>
-      </div>
+      )}
 
-      {/* Full-Bleed IDE Split Shell */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        {sidebarOpen && (
-          <>
+        {(sidebarOpen || narrow) && (
+          <div {...paneProps("files")}>
             <FileTreeSidebar
-              width={sidebarWidth}
+              width={narrow ? "100%" : sidebarWidth}
               rootPath={rootPath}
               nodes={filteredTree.nodes}
               allFolderPaths={treeBuilt.folderPaths}
@@ -775,114 +1253,207 @@ export default function FilesCommentsPage() {
               onCopyText={handleCopyText}
               downloadUrlFor={downloadUrlFor}
             />
-            <div
-              role="separator"
-              aria-orientation="vertical"
-              aria-label="Resize file explorer"
-              onMouseDown={startResize}
-              className="w-1 shrink-0 cursor-col-resize bg-transparent transition-colors hover:bg-primary/40 active:bg-primary/60"
-            />
-          </>
+            {!narrow && (
+              <div
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Resize file explorer"
+                aria-valuenow={sidebarWidth}
+                aria-valuemin={MIN_SIDEBAR_WIDTH}
+                aria-valuemax={MAX_SIDEBAR_WIDTH}
+                tabIndex={0}
+                onKeyDown={resizeWithKeys}
+                onMouseDown={startResize}
+                className="w-1 shrink-0 cursor-col-resize bg-transparent transition-colors hover:bg-primary/40 focus-visible:bg-primary focus-visible:outline-none active:bg-primary/60"
+              />
+            )}
+          </div>
         )}
 
-        <EditorWorkbench
-          projectSlug={slug}
-          rootPath={rootPath}
-          openTabs={openTabs}
-          selectedPath={selectedPath}
-          activeFolder={activeFolder}
-          isSymlink={Boolean(selectedEntry?.is_symlink)}
-          fileData={fileQ.data?.path === selectedPath ? fileQ.data : undefined}
-          isLoadingFile={!skipTextFetch && fileQ.isPending && Boolean(selectedPath)}
-          editorText={draftBuffers[selectedPath] ?? ""}
-          dirtyPaths={dirtyPaths}
-          saving={saveM.isPending}
-          typingLockActive={typingLockActive}
-          comments={fileComments}
-          pendingPin={pendingPin}
-          pendingLineAnchor={pendingLineAnchor}
-          activeCommentId={activeCommentId}
-          commentsOpen={commentsOpen}
-          rawUrl={rawUrl}
-          downloadUrl={selectedPath ? downloadUrlFor(selectedPath) : "#"}
-          onSelectTab={selectFile}
-          onCloseTab={closeTab}
-          onEditorChange={(val) => {
-            if (!selectedPath) return;
-            setDraftBuffers((prev) => ({ ...prev, [selectedPath]: val }));
-            if (slug) {
-              setTypingLockActive(true);
-              if (lockTimerRef.current !== null) window.clearTimeout(lockTimerRef.current);
-              lockTimerRef.current = window.setTimeout(() => setTypingLockActive(false), 8000);
-              const nowMs = Date.now();
-              if (nowMs - lastHeartbeatRef.current >= 3000) {
-                lastHeartbeatRef.current = nowMs;
-                void studioApi
-                  .post(`/projects/${slug}/typing-heartbeat`, { rel_path: selectedPath })
-                  .catch(() => {});
+        <div {...paneProps("file")}>
+          {!skipTextFetch && fileQ.isError && Boolean(selectedPath) ? (
+            <div className="flex flex-1 items-center justify-center p-6">
+              <div className="w-full max-w-md">
+                <QueryErrorState
+                  title={`Could not load "${getBaseName(selectedPath)}"`}
+                  error={fileQ.error}
+                  fallback="Editing is paused so your saved file is not overwritten."
+                  onRetry={() => void fileQ.refetch()}
+                />
+              </div>
+            </div>
+          ) : (
+            <EditorWorkbench
+              projectSlug={slug}
+              rootPath={rootPath}
+              openTabs={openTabs}
+              selectedPath={selectedPath}
+              activeFolder={activeFolder}
+              isSymlink={Boolean(selectedEntry?.is_symlink)}
+              isLinkedExternal={Boolean(
+                selectedEntry?.is_linked_external || fileQ.data?.is_linked_external
+              )}
+              fileData={fileQ.data?.path === selectedPath ? fileQ.data : undefined}
+              isLoadingFile={!skipTextFetch && fileQ.isPending && Boolean(selectedPath)}
+              editorText={draftBuffers[selectedPath] ?? ""}
+              dirtyPaths={dirtyPaths}
+              saving={saveM.isPending}
+              typingLockActive={typingLockActive}
+              comments={fileComments}
+              pendingAnchor={pendingAnchor}
+              highlightedLine={highlightedLine}
+              jumpToPage={jumpToPage}
+              activeCommentId={activeCommentId}
+              commentsOpen={commentsOpen && !narrow}
+              sidebarOpen={sidebarOpen}
+              narrow={narrow}
+              rawUrl={rawUrl}
+              downloadUrl={selectedPath ? downloadUrlFor(selectedPath) : "#"}
+              onSelectTab={(p) => {
+                setGraphMode(false);
+                selectFile(p);
+              }}
+              graphMode={graphMode}
+              onToggleGraphMode={() => {
+                setGraphMode((prev) => {
+                  const next = !prev;
+                  setSearchParams(
+                    (sp) => {
+                      const out = new URLSearchParams(sp);
+                      if (next) out.set("view", "graph");
+                      else out.delete("view");
+                      return out;
+                    },
+                    { replace: true }
+                  );
+                  return next;
+                });
+              }}
+              graphContent={
+                slug ? (
+                  <ProjectKnowledgeGraph
+                    slug={slug}
+                    selectedPath={selectedPath}
+                    onOpenFile={(relPath) => {
+                      setGraphMode(false);
+                      setSearchParams(
+                        (sp) => {
+                          const out = new URLSearchParams(sp);
+                          out.delete("view");
+                          out.set("path", relPath);
+                          return out;
+                        },
+                        { replace: true }
+                      );
+                      selectFile(relPath);
+                    }}
+                  />
+                ) : null
               }
-            }
-          }}
-          onSave={() => saveM.mutate()}
-          onDiscard={() => {
-            if (!selectedPath) return;
-            setDraftBuffers((prev) => ({ ...prev, [selectedPath]: savedBuffers[selectedPath] ?? "" }));
-          }}
-          onImagePinClick={(pin) => {
-            setPendingPin(pin);
-            setPendingLineAnchor(null);
-            setCommentsOpen(true);
-          }}
-          onLineAnchorClick={(line) => {
-            setPendingLineAnchor(line);
-            setPendingPin(null);
-            setCommentsOpen(true);
-          }}
-          onFocusComment={(id) => {
-            setActiveCommentId(id);
-            setCommentsOpen(true);
-          }}
-          onCopyText={handleCopyText}
-          onToggleComments={() => setCommentsOpen((o) => !o)}
-          onUploadFiles={handleUploadFiles}
-        />
+              onCloseTab={closeTab}
+              onCloseOtherTabs={closeOtherTabs}
+              onCloseTabsToRight={closeTabsToRight}
+              onCloseAllTabs={closeAllTabs}
+              onRevealInExplorer={revealInExplorer}
+              onOpenQuickOpen={() => {
+                setSwitcherQuery("");
+                setSwitcherIdx(0);
+                setSwitcherOpen(true);
+              }}
+              onToggleSidebar={() => setSidebarOpen((o) => !o)}
+              onEditorChange={(val) => {
+                if (!selectedPath) return;
+                if (!skipTextFetch && (fileQ.isError || fileQ.isPending)) return;
+                if (selectedEntry?.is_linked_external || fileQ.data?.is_linked_external) return;
+                setDraftBuffers((prev) => ({ ...prev, [selectedPath]: val }));
+                if (slug) {
+                  setTypingLockActive(true);
+                  if (lockTimerRef.current !== null) window.clearTimeout(lockTimerRef.current);
+                  lockTimerRef.current = window.setTimeout(() => setTypingLockActive(false), 8000);
+                  const nowMs = Date.now();
+                  if (nowMs - lastHeartbeatRef.current >= 3000) {
+                    lastHeartbeatRef.current = nowMs;
+                    void studioApi
+                      .post(`/projects/${slug}/typing-heartbeat`, { rel_path: selectedPath })
+                      .catch(() => {});
+                  }
+                }
+              }}
+              onSave={() => {
+                if (!skipTextFetch && (fileQ.isError || fileQ.isPending)) return;
+                saveM.mutate();
+              }}
+              onDiscard={() => {
+                if (!selectedPath) return;
+                setDraftBuffers((prev) => ({
+                  ...prev,
+                  [selectedPath]: savedBuffers[selectedPath] ?? "",
+                }));
+              }}
+              onAnchorSelect={(anchor) => {
+                setPendingAnchor(anchor);
+                showComments();
+              }}
+              onFocusComment={(id) => {
+                setActiveCommentId(id);
+                showComments();
+              }}
+              onCopyText={handleCopyText}
+              onToggleComments={() => (narrow ? setPane("comments") : setCommentsOpen(!commentsOpen))}
+              onUploadFiles={handleUploadFiles}
+            />
+          )}
+        </div>
 
-        {commentsOpen && (
-          <CommentsInspector
-            key={slug ?? ""}
-            slug={slug ?? ""}
-            selectedPath={selectedPath}
-            allComments={allComments}
-            pendingPin={pendingPin}
-            pendingLineAnchor={pendingLineAnchor}
-            activeCommentId={activeCommentId}
-            submitting={commentM.isPending}
-            onClearAnchors={() => {
-              setPendingPin(null);
-              setPendingLineAnchor(null);
-            }}
-            onSubmitComment={async ({ body, severity }) => {
-              await commentM.mutateAsync({ body, severity });
-            }}
-            onReply={handleReply}
-            onToggleStatus={handleToggleStatus}
-            onJumpToComment={(c) => {
-              if (c.artifact_path !== selectedPath) {
-                selectFile(c.artifact_path);
-              }
-              setActiveCommentId(c.id);
-            }}
-          />
+        {(commentsOpen || narrow) && (
+          <div {...paneProps("comments")}>
+            <CommentsInspector
+              key={slug ?? ""}
+              slug={slug ?? ""}
+              selectedPath={selectedPath}
+              allComments={allComments}
+              pendingAnchor={pendingAnchor}
+              activeCommentId={activeCommentId}
+              submitting={commentM.isPending}
+              onClearAnchors={() => setPendingAnchor(null)}
+              onSubmitComment={async ({ body, severity }) => {
+                await commentM.mutateAsync({ body, severity });
+              }}
+              onEditComment={handleEditComment}
+              onDeleteComment={handleDeleteComment}
+              onReply={handleReply}
+              onToggleStatus={handleToggleStatus}
+              onJumpToComment={(c) => {
+                if (c.artifact_path !== selectedPath) {
+                  selectFile(c.artifact_path);
+                }
+                const targetLine =
+                  typeof c.anchor?.line_start === "number" && c.anchor.line_start > 0
+                    ? c.anchor.line_start
+                    : null;
+                const targetPage =
+                  typeof c.anchor?.page === "number" && c.anchor.page > 0
+                    ? c.anchor.page
+                    : null;
+                if (targetLine) setHighlightedLine(targetLine);
+                if (targetPage) setJumpToPage({ page: targetPage, seq: ++jumpSeqRef.current });
+                setPane("file");
+                setActiveCommentId(c.id);
+              }}
+            />
+          </div>
         )}
       </div>
 
       {/* Cmd/Ctrl+P Quick File Switcher Overlay */}
       {switcherOpen && (
         <div
+          ref={switcherRef}
+          tabIndex={-1}
           role="dialog"
           aria-modal="true"
           aria-label="Quick file switcher"
-          className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 px-4 pt-[12vh] backdrop-blur-[1px]"
+          className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 px-4 pt-[12vh] backdrop-blur-[1px] focus:outline-none"
           onClick={() => setSwitcherOpen(false)}
         >
           <div
@@ -892,7 +1463,8 @@ export default function FilesCommentsPage() {
             <div className="flex items-center gap-2 border-b border-border px-3">
               <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               <input
-                ref={switcherInputRef}
+                data-autofocus
+                aria-label="File name or path"
                 value={switcherQuery}
                 onChange={(e) => {
                   setSwitcherQuery(e.target.value);
@@ -912,15 +1484,12 @@ export default function FilesCommentsPage() {
                       selectFile(picked.path);
                       setSwitcherOpen(false);
                     }
-                  } else if (e.key === "Escape") {
-                    e.preventDefault();
-                    setSwitcherOpen(false);
                   }
                 }}
                 placeholder="Type a filename or path to open..."
                 className="h-11 w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
               />
-              <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+              <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
                 ESC
               </kbd>
             </div>

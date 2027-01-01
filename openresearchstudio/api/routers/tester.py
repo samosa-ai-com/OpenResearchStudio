@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import shutil
 import time
@@ -20,10 +21,14 @@ from openresearchstudio.api.deps import (
     AdminAuthDep,
     get_db_conn,
     get_redactor,
+    get_registry,
     get_vault_resolver,
 )
-from openresearchstudio.api.errors import ApiError
-from openresearchstudio.db.repositories import UpstreamServerRepository, UpstreamTransport
+from openresearchstudio.api.errors import ApiError, safe_json_loads
+from openresearchstudio.db.repositories import (
+    UpstreamServerRepository,
+    UpstreamTransport,
+)
 from openresearchstudio.engine.audit_middleware import _TOKEN_VALUE_RE
 from openresearchstudio.engine.namespace import (
     ReservedToolNameError,
@@ -191,7 +196,7 @@ def _model_to_dict(obj: Any) -> dict[str, Any] | None:
     if isinstance(obj, dict):
         return obj
     if hasattr(obj, "model_dump"):
-        dumped = obj.model_dump(mode="json", exclude_none=True)
+        dumped = obj.model_dump(mode="json", by_alias=True, exclude_none=True)
         return dumped if isinstance(dumped, dict) else None
     return None
 
@@ -219,16 +224,16 @@ async def test_server_connection(
             body.transport.value if body.transport is not None else saved_server.transport.value
         )
         command = body.command if body.command is not None else saved_server.command
-        args = body.args if body.args is not None else json.loads(saved_server.args_json)
+        args = body.args if body.args is not None else safe_json_loads(saved_server.args_json, [])
         cwd = body.cwd if body.cwd is not None else saved_server.cwd
         env_refs = (
-            body.env_refs if body.env_refs is not None else json.loads(saved_server.env_refs_json)
+            body.env_refs if body.env_refs is not None else safe_json_loads(saved_server.env_refs_json, {})
         )
         url = body.url if body.url is not None else saved_server.url
         headers_refs = (
             body.headers_refs
             if body.headers_refs is not None
-            else json.loads(saved_server.headers_refs_json)
+            else safe_json_loads(saved_server.headers_refs_json, {})
         )
         accept_encoding_identity = (
             body.accept_encoding_identity
@@ -642,6 +647,44 @@ async def test_server_connection(
                 warnings.append(f"prompts/list warning: {pr_exc}")
 
             diag_all = stderr_buf.lines() + warnings
+            no_config_overrides = (
+                body.slug is None
+                and body.transport is None
+                and body.command is None
+                and body.args is None
+                and body.cwd is None
+                and body.env_refs is None
+                and body.url is None
+                and body.headers_refs is None
+                and body.accept_encoding_identity is None
+            )
+            if saved_server is not None and no_config_overrides:
+                registry = get_registry(request)
+                if registry is not None:
+                    with suppress(Exception):
+                        sync_timeout_s = min(float(body.timeout_s), 30.0)
+                        if registry.get_spec(saved_server.slug) is None:
+                            env_m = json.loads(saved_server.env_refs_json or "{}")
+                            hdr_m = json.loads(saved_server.headers_refs_json or "{}")
+                            spec = UpstreamSpec.from_server(
+                                saved_server,
+                                resolved_env=vault_resolver.resolve_mapping(env_m) if env_m else {},
+                                resolved_headers=vault_resolver.resolve_mapping(hdr_m) if hdr_m else {},
+                            )
+                            await asyncio.wait_for(
+                                registry.add_upstream(
+                                    spec,
+                                    server_id=saved_server.id,
+                                    sync_catalog=False,
+                                    broadcast=False,
+                                    replace_if_exists=True,
+                                ),
+                                timeout=sync_timeout_s,
+                            )
+                        await asyncio.wait_for(
+                            registry.sync_server_catalog(saved_server.slug),
+                            timeout=sync_timeout_s,
+                        )
             stages.append(
                 TestStageDTO(
                     stage="discover",

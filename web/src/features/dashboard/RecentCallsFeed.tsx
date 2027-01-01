@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ScrollText } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Status } from "@/components/ui/status";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { ApiSchemas } from "@/lib/api";
 import { useSseEvent } from "@/lib/sse";
@@ -22,17 +22,17 @@ function formatTime(ts: string): string {
   });
 }
 
-function statusBadgeVariant(status: string): "healthy" | "degraded" | "failed" | "secondary" {
+function statusBadgeVariant(status: string): "success" | "warning" | "danger" | "neutral" {
   switch (status) {
     case "ok":
-      return "healthy";
+      return "success";
     case "denied":
     case "timeout":
-      return "degraded";
+      return "warning";
     case "error":
-      return "failed";
+      return "danger";
     default:
-      return "secondary";
+      return "neutral";
   }
 }
 
@@ -121,7 +121,7 @@ export function RecentCallsFeed({ initialCalls }: RecentCallsFeedProps) {
             No recent tool calls recorded yet.
           </div>
         ) : (
-          <div className="divide-y divide-border rounded-lg border border-border bg-background/50">
+          <div className="max-h-[340px] divide-y divide-border overflow-y-auto rounded-lg border border-border bg-background/50">
             {mergedCalls.map((call) => {
               const targetName =
                 call.server_slug && call.tool_name
@@ -139,9 +139,9 @@ export function RecentCallsFeed({ initialCalls }: RecentCallsFeedProps) {
                   className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <Badge variant={statusBadgeVariant(call.status)} className="shrink-0">
+                    <Status tone={statusBadgeVariant(call.status)} className="shrink-0">
                       {call.status}
-                    </Badge>
+                    </Status>
                     <code className="truncate font-mono text-foreground">
                       {targetName}
                     </code>
@@ -151,7 +151,7 @@ export function RecentCallsFeed({ initialCalls }: RecentCallsFeedProps) {
                     </span>
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-3 font-mono text-[11px] text-muted-foreground">
+                  <div className="flex shrink-0 items-center gap-3 font-mono text-xs text-muted-foreground">
                     <span>{call.duration_ms}ms</span>
                     <span>{formatTime(call.ts)}</span>
                   </div>

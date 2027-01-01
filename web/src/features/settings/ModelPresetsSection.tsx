@@ -10,16 +10,17 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { copyToClipboard } from "@/lib/clipboard";
+import { moveAndSelect } from "@/lib/moveFocus";
 import { cn } from "@/lib/utils";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pushToast } from "@/components/ui/toast";
 import { agentPrompts } from "@/features/studio/agentPrompts";
-import { studioApi, TIER_STYLES } from "@/features/studio/studioApi";
+import { studioApi } from "@/features/studio/studioApi";
 
 interface StudioPreferences {
   active_model_preset: string;
@@ -70,6 +71,7 @@ export function ModelPresetsSection() {
   const [selectedPresetId, setSelectedPresetId] = useState<string | null>(null);
   const [baseUrlInput, setBaseUrlInput] = useState("");
   const [snippetFormat, setSnippetFormat] = useState<SnippetFormat>("env");
+  const [snippetsOpen, setSnippetsOpen] = useState(false);
   const [copiedSnippet, setCopiedSnippet] = useState(false);
 
   const presetsQuery = useQuery({
@@ -223,7 +225,7 @@ export function ModelPresetsSection() {
             <div>
               <div className="flex items-center gap-2">
                 <CardTitle className="text-base">
-                  Model Endpoints &amp; AIR Presets
+                  Model Endpoints &amp; AI Research (AIR) Presets
                 </CardTitle>
                 <InfoTooltip
                   title="Zero Lock-In Model Routing"
@@ -243,7 +245,7 @@ export function ModelPresetsSection() {
       <CardContent className="space-y-5">
         {presetsQuery.isLoading ? (
           <div className="space-y-3" aria-label="Loading model presets">
-            <div className="grid gap-3 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               <Skeleton className="h-28 w-full" />
               <Skeleton className="h-28 w-full" />
               <Skeleton className="h-28 w-full" />
@@ -275,9 +277,9 @@ export function ModelPresetsSection() {
           <>
             {/* 4 Clickable Preset Cards */}
             <div
-              role="radiogroup"
+              role="radiogroup" onKeyDown={moveAndSelect}
               aria-label="Model endpoint presets"
-              className="grid gap-3 md:grid-cols-2"
+              className="grid grid-cols-1 gap-3 md:grid-cols-2"
             >
               {presets.map((preset) => {
                 const isComingSoon = preset.status === "coming_soon";
@@ -292,6 +294,7 @@ export function ModelPresetsSection() {
                     type="button"
                     role="radio"
                     aria-checked={isSelected}
+                    tabIndex={isSelected || (!selectedPreset && preset === presets[0]) ? 0 : -1}
                     data-testid={`preset-card-${preset.id}`}
                     onClick={() => handleSelectCard(preset)}
                     className={cn(
@@ -312,26 +315,23 @@ export function ModelPresetsSection() {
                         </span>
                         <div className="flex shrink-0 items-center gap-1.5">
                           {isComingSoon && (
-                            <Badge variant="secondary" className="text-[10px]">
+                            <Tag>
                               Coming Soon
-                            </Badge>
+                            </Tag>
                           )}
                           {isActive && (
-                            <Badge variant="healthy" className="text-[10px]">
+                            <Status tone="success">
                               Active
-                            </Badge>
+                            </Status>
                           )}
                           {isEditing && (
-                            <Badge
-                              variant="outline"
-                              className="border-primary/50 bg-primary/10 text-[10px] text-primary"
-                            >
+                            <Tag className="text-primary">
                               Editing
-                            </Badge>
+                            </Tag>
                           )}
-                          <Badge variant="outline" className="text-[10px]">
+                          <Tag>
                             {TIER_LABELS[preset.tier] ?? preset.tier}
-                          </Badge>
+                          </Tag>
                         </div>
                       </div>
                       <p className="text-xs leading-relaxed text-muted-foreground">
@@ -342,23 +342,14 @@ export function ModelPresetsSection() {
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center gap-1.5">
                         {preset.allowed_data_tiers.map((tier) => (
-                          <span
-                            key={tier}
-                            className={cn(
-                              "inline-flex rounded-full border px-2 py-0.5 font-mono text-[10px] font-medium",
-                              TIER_STYLES[tier] ??
-                                "border-border bg-muted text-muted-foreground"
-                            )}
-                          >
-                            {tier}
-                          </span>
+                          <Tag key={tier}>{tier}</Tag>
                         ))}
                       </div>
-                      <div className="truncate font-mono text-[11px] text-muted-foreground">
+                      <div className="truncate font-mono text-xs text-muted-foreground">
                         {isComingSoon
                           ? preset.interest_requested
                             ? "Requested ✓"
-                            : "Not yet available — request early access"
+                            : "Not available yet"
                           : preset.base_url || "Harness provider default"}
                       </div>
                     </div>
@@ -379,14 +370,14 @@ export function ModelPresetsSection() {
                       <h3 className="text-sm font-semibold text-foreground">
                         {selectedPreset.label}
                       </h3>
-                      <Badge variant="secondary" className="text-[10px]">
+                      <Tag>
                         Coming Soon
-                      </Badge>
+                      </Tag>
                     </div>
                     <p className="max-w-2xl text-xs leading-relaxed text-muted-foreground">
                       {selectedPreset.notes}
                     </p>
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       No email, project details, or free text are collected —
                       clicking only increments an anonymous count for this tier
                       when telemetry is active in{" "}
@@ -455,16 +446,13 @@ export function ModelPresetsSection() {
                         {selectedPreset.label}
                       </h3>
                       {selectedPreset.id === activePresetId ? (
-                        <Badge variant="healthy" className="text-[10px]">
+                        <Status tone="success">
                           Active Preset
-                        </Badge>
+                        </Status>
                       ) : (
-                        <Badge
-                          variant="outline"
-                          className="border-primary/50 bg-primary/10 text-[10px] text-primary"
-                        >
+                        <Tag className="text-primary">
                           Editing
-                        </Badge>
+                        </Tag>
                       )}
                     </div>
                     <div className="flex flex-wrap items-center gap-2 pt-0.5">
@@ -472,16 +460,7 @@ export function ModelPresetsSection() {
                         Allowed data tiers:
                       </span>
                       {selectedPreset.allowed_data_tiers.map((tier) => (
-                        <span
-                          key={tier}
-                          className={cn(
-                            "inline-flex rounded-full border px-2 py-0.5 font-mono text-[10px] font-medium",
-                            TIER_STYLES[tier] ??
-                              "border-border bg-muted text-muted-foreground"
-                          )}
-                        >
-                          {tier}
-                        </span>
+                        <Tag key={tier}>{tier}</Tag>
                       ))}
                       <InfoTooltip
                         title="HIPAA & PHI Data Tier Rules"
@@ -542,7 +521,7 @@ export function ModelPresetsSection() {
                           onClick={() =>
                             setBaseUrlInput(selectedPreset.default_base_url)
                           }
-                          className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+                          className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
                         >
                           <RotateCcw className="h-3 w-3" />
                           Reset to default
@@ -573,73 +552,88 @@ export function ModelPresetsSection() {
                         : "Save & Set Active Preset"}
                     </Button>
                   </div>
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     Saved per preset in Studio preferences. API keys remain in
                     your harness environment or the Secrets Vault — never stored
                     here.
                   </p>
                 </div>
 
-                {/* Copyable Harness Env / Config Snippet */}
-                <div className="space-y-2 border-t border-border pt-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div
-                      role="group"
-                      aria-label="Snippet format"
-                      className="inline-flex rounded-md border border-border bg-background p-0.5 text-xs"
-                    >
-                      <button
-                        type="button"
-                        aria-pressed={snippetFormat === "env"}
-                        onClick={() => setSnippetFormat("env")}
-                        className={cn(
-                          "rounded px-2.5 py-1 font-medium transition-colors",
-                          snippetFormat === "env"
-                            ? "bg-muted text-foreground"
-                            : "text-muted-foreground hover:text-foreground"
-                        )}
-                      >
-                        Shell Env Export
-                      </button>
-                      <button
-                        type="button"
-                        aria-pressed={snippetFormat === "opencode"}
-                        onClick={() => setSnippetFormat("opencode")}
-                        className={cn(
-                          "rounded px-2.5 py-1 font-medium transition-colors",
-                          snippetFormat === "opencode"
-                            ? "bg-muted text-foreground"
-                            : "text-muted-foreground hover:text-foreground"
-                        )}
-                      >
-                        OpenCode Provider JSON
-                      </button>
+                {/* Copyable Harness Env / Config Snippet (collapsed by default) */}
+                <div className="border-t border-border pt-3">
+                  <button
+                    type="button"
+                    data-testid="toggle-model-snippets-btn"
+                    aria-expanded={snippetsOpen}
+                    onClick={() => setSnippetsOpen((v) => !v)}
+                    className="flex w-full items-center justify-between rounded-md py-1 text-left text-xs font-medium text-muted-foreground hover:text-foreground"
+                  >
+                    <span>
+                      {snippetsOpen ? "▾" : "▸"} Manual setup snippets (Shell Env Export / OpenCode JSON)
+                    </span>
+                  </button>
+                  {snippetsOpen && (
+                    <div className="mt-2 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div
+                          role="group"
+                          aria-label="Snippet format"
+                          className="inline-flex rounded-md border border-border bg-background p-0.5 text-xs"
+                        >
+                          <button
+                            type="button"
+                            aria-pressed={snippetFormat === "env"}
+                            onClick={() => setSnippetFormat("env")}
+                            className={cn(
+                              "rounded px-2.5 py-1 font-medium transition-colors",
+                              snippetFormat === "env"
+                                ? "bg-muted text-foreground"
+                                : "text-muted-foreground hover:text-foreground"
+                            )}
+                          >
+                            Shell Env Export
+                          </button>
+                          <button
+                            type="button"
+                            aria-pressed={snippetFormat === "opencode"}
+                            onClick={() => setSnippetFormat("opencode")}
+                            className={cn(
+                              "rounded px-2.5 py-1 font-medium transition-colors",
+                              snippetFormat === "opencode"
+                                ? "bg-muted text-foreground"
+                                : "text-muted-foreground hover:text-foreground"
+                            )}
+                          >
+                            OpenCode Provider JSON
+                          </button>
+                        </div>
+
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => void handleCopySnippet()}
+                          className="h-7 gap-1.5 text-xs"
+                        >
+                          {copiedSnippet ? (
+                            <>
+                              <Check className="h-3 w-3 text-status-healthy" />
+                              Copied
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3 w-3" />
+                              Copy Snippet
+                            </>
+                          )}
+                        </Button>
+                      </div>
+
+                      <pre className="overflow-x-auto rounded-lg border border-border bg-background p-3 font-mono text-xs text-foreground">
+                        {renderedSnippet}
+                      </pre>
                     </div>
-
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => void handleCopySnippet()}
-                      className="h-7 gap-1.5 text-xs"
-                    >
-                      {copiedSnippet ? (
-                        <>
-                          <Check className="h-3 w-3 text-status-healthy" />
-                          Copied
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-3 w-3" />
-                          Copy Snippet
-                        </>
-                      )}
-                    </Button>
-                  </div>
-
-                  <pre className="overflow-x-auto rounded-lg border border-border bg-background p-3 font-mono text-xs text-foreground">
-                    {renderedSnippet}
-                  </pre>
+                  )}
                 </div>
               </div>
             ) : null}

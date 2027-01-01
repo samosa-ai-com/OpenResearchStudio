@@ -1,21 +1,25 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import {
   AlertCircle,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   Eye,
+  MessageSquarePlus,
   RefreshCw,
   RotateCcw,
+  Scale,
   ShieldCheck,
   XCircle,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Status } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pushToast } from "@/components/ui/toast";
+import { FeedbackDialog } from "@/features/feedback";
 import { studioApi } from "@/features/studio/studioApi";
 import type { TelemetryStatusResponse } from "@/features/shell/FirstRunPrivacyDialog";
 
@@ -26,6 +30,7 @@ const COLLECTED_ITEMS = [
   "Selected domain pack slug, pipeline phase transitions, and Gate 1–5 decision enum",
   "Dataset privacy tier enum (public, deidentified, restricted_phi) & coarse feature counts",
   "Optional anonymous vote when you click Request ZDR or Request HIPAA/BAA Endpoint",
+  "Optional quick thumbs-up / thumbs-down signal (surface enum + optional reason enum only)",
 ];
 
 const NEVER_COLLECTED_ITEMS = [
@@ -39,7 +44,9 @@ const NEVER_COLLECTED_ITEMS = [
 export function PrivacySettingsSection() {
   const queryClient = useQueryClient();
   const [showSchema, setShowSchema] = useState(false);
-  const [showPayloads, setShowPayloads] = useState(true);
+  const [showPayloads, setShowPayloads] = useState(false);
+  const [showDetailsList, setShowDetailsList] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
 
   const statusQuery = useQuery({
     queryKey: ["studio", "telemetry", "status"],
@@ -99,22 +106,23 @@ export function PrivacySettingsSection() {
               <p className="mt-0.5 text-xs text-muted-foreground">
                 Control whether OpenResearchStudio shares minimal,
                 closed-vocabulary app-usage counts to fix bugs and prioritize
-                privacy-focused endpoint options.
+                privacy-focused endpoint options. Written feedback is separate
+                and sent only when you explicitly submit the Send Feedback form.
               </p>
             </div>
           </div>
           {statusQuery.data && (
-            <Badge
-              variant={
+            <Status
+              tone={
                 statusQuery.data.env_disabled
-                  ? "outline"
+                  ? "neutral"
                   : !statusQuery.data.configured_in_build
-                    ? "secondary"
+                    ? "neutral"
                     : !statusQuery.data.telemetry_enabled
-                      ? "outline"
+                      ? "neutral"
                       : statusQuery.data.effective_active === false
-                        ? "degraded"
-                        : "healthy"
+                        ? "warning"
+                        : "success"
               }
             >
               {statusQuery.data.env_disabled
@@ -128,7 +136,7 @@ export function PrivacySettingsSection() {
                       : statusQuery.data.effective_active === false
                         ? "Paused"
                         : "Active"}
-            </Badge>
+            </Status>
           )}
         </div>
       </CardHeader>
@@ -205,37 +213,57 @@ export function PrivacySettingsSection() {
               />
             </div>
 
-            {/* Two-column promise */}
-            <div className="grid gap-3 md:grid-cols-2">
-              <div className="space-y-2.5 rounded-xl border border-border bg-card p-4">
-                <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
-                  <CheckCircle2 className="h-4 w-4 text-status-healthy" />
-                  <span>What We Collect (Closed Vocabulary Only)</span>
-                </div>
-                <ul className="space-y-1.5 text-xs text-muted-foreground">
-                  {COLLECTED_ITEMS.map((item) => (
-                    <li key={item} className="flex gap-2 leading-relaxed">
-                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-status-healthy/80" />
-                      <span>{item}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+            {/* Compact privacy promise + expandable collected vs never-collected list */}
+            <div className="rounded-xl border border-border bg-muted/10">
+              <button
+                type="button"
+                aria-expanded={showDetailsList}
+                data-testid="toggle-privacy-details-list"
+                onClick={() => setShowDetailsList((v) => !v)}
+                className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-xs font-medium text-foreground hover:bg-muted/30"
+              >
+                <span>
+                  View full list — what IS collected ({COLLECTED_ITEMS.length}) vs. what is NEVER collected ({NEVER_COLLECTED_ITEMS.length})
+                </span>
+                {showDetailsList ? (
+                  <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+                ) : (
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                )}
+              </button>
+              {showDetailsList && (
+                <div className="grid grid-cols-1 gap-3 border-t border-border p-4 md:grid-cols-2">
+                  <div className="space-y-2.5 rounded-xl border border-border bg-card p-4">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                      <CheckCircle2 className="h-4 w-4 text-status-healthy" />
+                      <span>What We Collect (Closed Vocabulary Only)</span>
+                    </div>
+                    <ul className="space-y-1.5 text-xs text-muted-foreground">
+                      {COLLECTED_ITEMS.map((item) => (
+                        <li key={item} className="flex gap-2 leading-relaxed">
+                          <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-success-fill/80" />
+                          <span>{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
 
-              <div className="space-y-2.5 rounded-xl border border-border bg-card p-4">
-                <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
-                  <XCircle className="h-4 w-4 text-destructive" />
-                  <span>What We NEVER Collect</span>
+                  <div className="space-y-2.5 rounded-xl border border-border bg-card p-4">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                      <XCircle className="h-4 w-4 text-destructive" />
+                      <span>What We NEVER Collect</span>
+                    </div>
+                    <ul className="space-y-1.5 text-xs text-muted-foreground">
+                      {NEVER_COLLECTED_ITEMS.map((item) => (
+                        <li key={item} className="flex gap-2 leading-relaxed">
+                          <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-destructive/80" />
+                          <span>{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 </div>
-                <ul className="space-y-1.5 text-xs text-muted-foreground">
-                  {NEVER_COLLECTED_ITEMS.map((item) => (
-                    <li key={item} className="flex gap-2 leading-relaxed">
-                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-destructive/80" />
-                      <span>{item}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+              )}
             </div>
 
             {/* Install metadata & reset */}
@@ -305,7 +333,7 @@ export function PrivacySettingsSection() {
                   ) : (
                     <pre
                       data-testid="privacy-recent-payloads"
-                      className="max-h-72 overflow-auto rounded-lg border border-border bg-background p-3 font-mono text-[11px] leading-relaxed text-foreground"
+                      className="max-h-72 overflow-auto rounded-lg border border-border bg-background p-3 font-mono text-xs leading-relaxed text-foreground"
                     >
                       {JSON.stringify(statusQuery.data.recent_payloads, null, 2)}
                     </pre>
@@ -347,7 +375,7 @@ export function PrivacySettingsSection() {
                           <td className="py-2 pr-4 align-top font-mono font-medium text-foreground">
                             {ev.event}
                           </td>
-                          <td className="py-2 font-mono text-[11px] text-muted-foreground">
+                          <td className="py-2 font-mono text-xs text-muted-foreground">
                             {ev.props
                               .map((p) =>
                                 p.kind === "words"
@@ -365,9 +393,39 @@ export function PrivacySettingsSection() {
                 </div>
               )}
             </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs text-muted-foreground">
+              <span>
+                Need the complete Terms of Service, Research Integrity &amp; AI Disclaimer, or
+                GDPR/CCPA/DPDP rights?
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-8 gap-1.5 border border-transparent bg-teal-700 px-2.5 text-xs font-semibold text-white hover:bg-teal-800 hover:opacity-100 dark:bg-teal-400 dark:text-slate-950 dark:hover:bg-teal-300"
+                  data-testid="privacy-send-feedback-btn"
+                  onClick={() => setFeedbackOpen(true)}
+                >
+                  <MessageSquarePlus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Send Feedback</span>
+                </Button>
+                <Link
+                  to="/settings?tab=legal"
+                  className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-transparent px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Scale className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Open Legal &amp; Terms</span>
+                </Link>
+              </div>
+            </div>
           </>
         ) : null}
       </CardContent>
+      <FeedbackDialog
+        open={feedbackOpen}
+        onClose={() => setFeedbackOpen(false)}
+        defaultSurface="settings"
+      />
     </Card>
   );
 }

@@ -340,9 +340,14 @@ async def list_enriched_presets(
     conn: aiosqlite.Connection,
     *,
     category: str | None = None,
+    vault_resolver: Any | None = None,
 ) -> list[dict[str, Any]]:
     servers = await UpstreamServerRepository(conn).list_all()
     by_slug = {s.slug: s for s in servers}
+    known_secrets: set[str] = set()
+    if vault_resolver is not None and getattr(vault_resolver, "store", None) is not None:
+        with suppress(Exception):
+            known_secrets = set(vault_resolver.store.list_names())
     items: list[dict[str, Any]] = []
     cat_filter = category.strip().lower() if category and category.strip() else None
 
@@ -353,9 +358,19 @@ async def list_enriched_presets(
             continue
         srv = by_slug.get(preset.slug)
         ready, detail = check_preset_runtime(preset)
+        preset_dict = preset.to_dict()
+        enriched_secrets = [
+            {**sec, "configured": sec["name"] in known_secrets}
+            for sec in preset_dict["required_secrets"]
+        ]
+        missing_secrets = [
+            sec["name"] for sec in enriched_secrets if not sec["configured"]
+        ]
+        preset_dict["required_secrets"] = enriched_secrets
         items.append(
             {
-                **preset.to_dict(),
+                **preset_dict,
+                "missing_secrets": missing_secrets,
                 "installed": srv is not None,
                 "server_id": srv.id if srv is not None else None,
                 "enabled": srv.enabled if srv is not None else False,

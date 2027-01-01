@@ -149,10 +149,14 @@ async def stream_sse_events(
         # Initial handshake frame
         yield f"retry: {SSE_RETRY_MS}\n\n: connected\n\n".encode()
 
-        local_queue: asyncio.Queue[EventEnvelope] = asyncio.Queue(maxsize=512)
+        local_queue: asyncio.Queue[EventEnvelope | None] = asyncio.Queue(maxsize=512)
         bg_tasks: list[asyncio.Task[None]] = []
+        health_state = getattr(request.app.state, "health_state", None)
 
-        def _enqueue_local(env: EventEnvelope) -> None:
+        def _is_shutting_down() -> bool:
+            return event_bus.is_closed or bool(getattr(health_state, "shutting_down", False))
+
+        def _enqueue_local(env: EventEnvelope | None) -> None:
             if local_queue.full():
                 with suppress(asyncio.QueueEmpty):
                     local_queue.get_nowait()
@@ -160,13 +164,16 @@ async def stream_sse_events(
                 local_queue.put_nowait(env)
 
         async def _pump_bus() -> None:
-            async for env in event_bus.subscribe(
-                topics=selected_topics,
-                server_slug=server_slug,
-                agent_id=agent_id,
-                last_event_id=last_event_id,
-            ):
-                _enqueue_local(env)
+            try:
+                async for env in event_bus.subscribe(
+                    topics=selected_topics,
+                    server_slug=server_slug,
+                    agent_id=agent_id,
+                    last_event_id=last_event_id,
+                ):
+                    _enqueue_local(env)
+            finally:
+                _enqueue_local(None)
 
         async def _pump_stderr(slug: str, buf: Any) -> None:
             server_ids = _resolve_server_id_map(request)
@@ -197,8 +204,10 @@ async def stream_sse_events(
 
         async def _poll_health_diffs() -> None:
             prev = _collect_health_snapshots(request)
-            while True:
+            while not _is_shutting_down():
                 await asyncio.sleep(_HEALTH_POLL_INTERVAL_S)
+                if _is_shutting_down():
+                    break
                 curr = _collect_health_snapshots(request)
                 server_ids = _resolve_server_id_map(request)
                 for slug, cur_val in curr.items():
@@ -247,13 +256,15 @@ async def stream_sse_events(
 
         try:
             while True:
-                if await request.is_disconnected():
+                if _is_shutting_down() or await request.is_disconnected():
                     break
                 try:
                     env = await asyncio.wait_for(
                         local_queue.get(),
                         timeout=SSE_HEARTBEAT_INTERVAL_S,
                     )
+                    if env is None or _is_shutting_down():
+                        break
                     frame = format_sse_frame(
                         event_id=env.id,
                         event=env.event,
@@ -261,6 +272,8 @@ async def stream_sse_events(
                     )
                     yield frame.encode("utf-8")
                 except TimeoutError:
+                    if _is_shutting_down():
+                        break
                     yield f": ping {utc_now_ms_iso()}\n\n".encode()
         except asyncio.CancelledError:
             raise

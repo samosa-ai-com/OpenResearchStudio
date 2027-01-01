@@ -1,21 +1,30 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   createColumnHelper,
   flexRender,
+  type Cell,
   getCoreRowModel,
+  getPaginationRowModel,
   getSortedRowModel,
   type SortingState,
   useReactTable,
 } from "@tanstack/react-table";
 import {
   Activity,
+  ArrowDown,
+  ArrowUp,
   ArrowUpDown,
+  ChevronLeft,
+  ChevronRight,
+  MoreHorizontal,
   Pencil,
+  RefreshCw,
   RotateCw,
   Terminal,
   Trash2,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { askToConfirm } from "@/components/ui/ask";
+import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
@@ -31,30 +40,46 @@ interface ServersTableProps {
   togglingIds: Record<string, boolean>;
   restartingIds: Record<string, boolean>;
   deletingIds: Record<string, boolean>;
+  syncingIds?: Record<string, boolean>;
   onToggleEnabled: (server: UpstreamServerDTO) => void;
   onRestart: (server: UpstreamServerDTO) => void;
+  onSync?: (server: UpstreamServerDTO) => void;
   onOpenStderr: (server: UpstreamServerDTO) => void;
   onOpenTest: (server: UpstreamServerDTO) => void;
   onEdit: (server: UpstreamServerDTO) => void;
   onDelete: (server: UpstreamServerDTO) => void;
+  onInspectTools?: (server: UpstreamServerDTO) => void;
 }
 
 const columnHelper = createColumnHelper<UpstreamServerDTO>();
+
+/**
+ * Called as a function on purpose. flexRender would treat each new cell function as a new component
+ * and rebuild every button on every update, which drops the keyboard focus.
+ */
+function renderCell(cell: Cell<UpstreamServerDTO, unknown>): ReactNode {
+  const template = cell.column.columnDef.cell;
+  return typeof template === "function" ? template(cell.getContext()) : template;
+}
 
 export function ServersTable({
   servers,
   togglingIds,
   restartingIds,
   deletingIds,
+  syncingIds = {},
   onToggleEnabled,
   onRestart,
+  onSync,
   onOpenStderr,
   onOpenTest,
   onEdit,
   onDelete,
+  onInspectTools,
 }: ServersTableProps) {
   const [sorting, setSorting] = useState<SortingState>([]);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 10 });
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
 
   const columns = useMemo(
     () => [
@@ -70,14 +95,15 @@ export function ServersTable({
                   {srv.display_name}
                 </span>
                 {srv.transport === "sse" && (
-                  <Badge variant="degraded" className="px-1.5 py-0 text-[10px]">
+                  <Status tone="warning">
                     Legacy SSE
-                  </Badge>
+                  </Status>
                 )}
               </div>
               <div className="mt-0.5 flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
                 <span>{srv.slug}</span>
-                <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-foreground/80">
+                <span aria-hidden="true">·</span>
+                <span>
                   {nsPrefix}
                 </span>
               </div>
@@ -109,7 +135,7 @@ export function ServersTable({
               </div>
               {srv.runtime?.breaker_state &&
                 srv.runtime.breaker_state !== "closed" && (
-                  <span className="mt-0.5 inline-block font-mono text-[10px] text-status-failed">
+                  <span className="mt-0.5 inline-block font-mono text-xs text-status-failed">
                     breaker: {srv.runtime.breaker_state}
                   </span>
                 )}
@@ -123,12 +149,12 @@ export function ServersTable({
           const srv = info.row.original;
           return (
             <div className="flex flex-wrap items-center gap-1.5">
-              <Badge variant="secondary" className="font-mono text-[11px]">
+              <Tag className="whitespace-nowrap font-mono">
                 {formatTransportLabel(srv.transport)}
-              </Badge>
-              <Badge variant="outline" className="text-[11px] text-muted-foreground">
+              </Tag>
+              <Tag className="whitespace-nowrap">
                 {formatSessionModeLabel(srv.session_mode)}
-              </Badge>
+              </Tag>
             </div>
           );
         },
@@ -139,6 +165,18 @@ export function ServersTable({
         cell: (info) => {
           const srv = info.row.original;
           const count = srv.runtime?.tool_count;
+          if (typeof count === "number" && onInspectTools) {
+            return (
+              <button
+                type="button"
+                onClick={() => onInspectTools(srv)}
+                title={`Inspect ${count} tool(s) for ${srv.display_name}`}
+                className="rounded px-1.5 py-0.5 font-mono text-xs text-primary underline-offset-2 hover:bg-primary/10 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {count} {count === 1 ? "tool" : "tools"} ↗
+              </button>
+            );
+          }
           return (
             <span className="font-mono text-xs">
               {typeof count === "number" ? count : "—"}
@@ -147,25 +185,24 @@ export function ServersTable({
         },
       }),
       columnHelper.accessor((row) => row.runtime?.active_sessions ?? -1, {
-        id: "sessions",
-        header: "Sessions",
+        id: "runtime",
+        header: "Runtime",
         cell: (info) => {
-          const count = info.row.original.runtime?.active_sessions;
+          const rt = info.row.original.runtime;
+          const sessions = rt?.active_sessions;
+          const latency = rt?.p95_latency_ms;
+          const hasSessions = typeof sessions === "number" && sessions > 0;
+          const hasLatency = typeof latency === "number" && latency >= 0;
+          if (!hasSessions && !hasLatency) {
+            return <span className="text-xs text-muted-foreground">Idle</span>;
+          }
           return (
-            <span className="font-mono text-xs text-muted-foreground">
-              {typeof count === "number" ? count : "—"}
+            <span className="whitespace-nowrap font-mono text-xs text-muted-foreground">
+              {hasSessions ? `${sessions} sess` : "0 sess"}
+              {hasLatency ? ` · ${formatLatencyMs(latency)}` : ""}
             </span>
           );
         },
-      }),
-      columnHelper.accessor((row) => row.runtime?.p95_latency_ms ?? -1, {
-        id: "latency",
-        header: "p95 Latency",
-        cell: (info) => (
-          <span className="font-mono text-xs text-muted-foreground">
-            {formatLatencyMs(info.row.original.runtime?.p95_latency_ms)}
-          </span>
-        ),
       }),
       columnHelper.accessor("enabled", {
         header: "Enabled",
@@ -178,16 +215,18 @@ export function ServersTable({
               role="switch"
               aria-checked={srv.enabled}
               aria-label={`Enable ${srv.display_name}`}
-              disabled={busy}
-              onClick={() => onToggleEnabled(srv)}
+              aria-disabled={busy}
+              onClick={() => {
+                if (!busy) onToggleEnabled(srv);
+              }}
               className={cn(
-                "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
-                srv.enabled ? "bg-status-healthy" : "bg-input"
+                "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
+                srv.enabled ? "bg-success-fill" : "bg-input"
               )}
             >
               <span
                 className={cn(
-                  "pointer-events-none block h-4 w-4 rounded-full bg-white shadow-xs transition-transform",
+                  "pointer-events-none block h-4 w-4 rounded-full bg-card shadow-xs transition-transform",
                   srv.enabled ? "translate-x-4" : "translate-x-0"
                 )}
               />
@@ -201,11 +240,13 @@ export function ServersTable({
         cell: (info) => {
           const srv = info.row.original;
           const restarting = Boolean(restartingIds[srv.id]);
+          const syncing = Boolean(syncingIds[srv.id]);
           const deleting = Boolean(deletingIds[srv.id]);
-          const isConfirming = confirmDeleteId === srv.id;
+
+          const menuOpen = openMenuId === srv.id;
 
           return (
-            <div className="flex items-center justify-end gap-1">
+            <div className="relative flex items-center justify-end gap-1">
               <Button
                 type="button"
                 variant="ghost"
@@ -216,36 +257,7 @@ export function ServersTable({
                 className="h-7 gap-1 px-2 text-xs"
               >
                 <Activity className="h-3.5 w-3.5" />
-                <span className="hidden xl:inline">Test</span>
-              </Button>
-
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => onOpenStderr(srv)}
-                aria-label={`Stderr ${srv.display_name}`}
-                title="View Stderr Tail"
-                className="h-7 gap-1 px-2 text-xs"
-              >
-                <Terminal className="h-3.5 w-3.5" />
-                <span className="hidden xl:inline">Stderr</span>
-              </Button>
-
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={restarting || !srv.enabled}
-                onClick={() => onRestart(srv)}
-                aria-label={`Restart ${srv.display_name}`}
-                title="Restart Server"
-                className="h-7 gap-1 px-2 text-xs"
-              >
-                <RotateCw
-                  className={cn("h-3.5 w-3.5", restarting && "animate-spin")}
-                />
-                <span className="hidden xl:inline">Restart</span>
+                <span className="hidden lg:inline">Test</span>
               </Button>
 
               <Button
@@ -260,34 +272,86 @@ export function ServersTable({
                 <Pencil className="h-3.5 w-3.5" />
               </Button>
 
-              {isConfirming ? (
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="sm"
-                  disabled={deleting}
-                  onClick={() => {
-                    setConfirmDeleteId(null);
-                    onDelete(srv);
-                  }}
-                  aria-label={`Confirm delete ${srv.display_name}`}
-                  className="h-7 px-2 text-xs"
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                aria-label={`More actions for ${srv.display_name}`}
+                onClick={() => setOpenMenuId(menuOpen ? null : srv.id)}
+                className="h-7 w-7"
+              >
+                <MoreHorizontal className="h-4 w-4" />
+              </Button>
+
+              {menuOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 top-8 z-30 w-44 rounded-lg border border-border bg-popover p-1 shadow-lg"
                 >
-                  Confirm
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  disabled={deleting}
-                  onClick={() => setConfirmDeleteId(srv.id)}
-                  aria-label={`Delete ${srv.display_name}`}
-                  title="Delete Server"
-                  className="h-7 w-7 text-muted-foreground hover:text-status-failed"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </Button>
+                  {onSync && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={syncing || !srv.enabled}
+                      onClick={() => {
+                        setOpenMenuId(null);
+                        onSync(srv);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-popover-foreground hover:bg-accent disabled:opacity-50"
+                    >
+                      <RefreshCw className={cn("h-3.5 w-3.5", syncing && "animate-spin")} />
+                      <span>Sync Tools</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpenMenuId(null);
+                      onOpenStderr(srv);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-popover-foreground hover:bg-accent"
+                  >
+                    <Terminal className="h-3.5 w-3.5" />
+                    <span>View Logs (Stderr)</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={restarting || !srv.enabled}
+                    onClick={() => {
+                      setOpenMenuId(null);
+                      onRestart(srv);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-popover-foreground hover:bg-accent disabled:opacity-50"
+                  >
+                    <RotateCw className={cn("h-3.5 w-3.5", restarting && "animate-spin")} />
+                    <span>Restart Server</span>
+                  </button>
+                  <div className="my-1 border-t border-border" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={deleting}
+                    onClick={() => {
+                      setOpenMenuId(null);
+                      void askToConfirm({
+                        title: `Delete server "${srv.display_name}"?`,
+                        body: "Its tools are no longer available to your agents.",
+                        confirmLabel: "Delete",
+                        danger: true,
+                      }).then((confirmed) => {
+                        if (confirmed) onDelete(srv);
+                      });
+                    }}
+                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-destructive hover:bg-destructive/10 disabled:opacity-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Delete Server</span>
+                  </button>
+                </div>
               )}
             </div>
           );
@@ -295,15 +359,18 @@ export function ServersTable({
       }),
     ],
     [
-      confirmDeleteId,
       deletingIds,
       onDelete,
       onEdit,
+      onInspectTools,
       onOpenStderr,
+      openMenuId,
       onOpenTest,
       onRestart,
+      onSync,
       onToggleEnabled,
       restartingIds,
+      syncingIds,
       togglingIds,
     ]
   );
@@ -311,64 +378,146 @@ export function ServersTable({
   const table = useReactTable({
     data: servers,
     columns,
-    state: { sorting },
+    state: { sorting, pagination },
     onSortingChange: setSorting,
+    onPaginationChange: setPagination,
+    autoResetPageIndex: false,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
+    getPaginationRowModel: getPaginationRowModel(),
   });
 
+  const pageCount = Math.max(1, table.getPageCount());
+  const { pageIndex, pageSize } = table.getState().pagination;
+
+  useEffect(() => {
+    if (pageIndex >= pageCount) {
+      setPagination((prev) => ({ ...prev, pageIndex: Math.max(0, pageCount - 1) }));
+    }
+  }, [pageIndex, pageCount]);
+  const startRow = servers.length === 0 ? 0 : pageIndex * pageSize + 1;
+  const endRow = Math.min((pageIndex + 1) * pageSize, servers.length);
+
   return (
-    <div className="overflow-x-auto rounded-xl border border-border bg-card">
-      <table className="w-full border-collapse text-left text-sm">
-        <thead>
-          {table.getHeaderGroups().map((headerGroup) => (
-            <tr
-              key={headerGroup.id}
-              className="border-b border-border bg-muted/40 text-xs font-medium text-muted-foreground"
-            >
-              {headerGroup.headers.map((header) => {
-                const canSort = header.column.getCanSort();
-                return (
-                  <th key={header.id} className="px-4 py-3">
-                    {header.isPlaceholder ? null : canSort ? (
-                      <button
-                        type="button"
-                        onClick={header.column.getToggleSortingHandler()}
-                        className="inline-flex items-center gap-1 hover:text-foreground"
-                      >
-                        {flexRender(
+    <div className="overflow-hidden rounded-xl border border-border bg-card">
+      <div className="relative overflow-x-auto">
+        <table className="w-full border-collapse text-left text-sm">
+          <thead>
+            {table.getHeaderGroups().map((headerGroup) => (
+              <tr
+                key={headerGroup.id}
+                className="border-b border-border bg-muted/40 text-xs font-medium text-muted-foreground"
+              >
+                {headerGroup.headers.map((header) => {
+                  const canSort = header.column.getCanSort();
+                  const sortDir = header.column.getIsSorted();
+                  const ariaSort = !canSort
+                    ? undefined
+                    : sortDir === "asc"
+                      ? "ascending"
+                      : sortDir === "desc"
+                        ? "descending"
+                        : "none";
+                  return (
+                    <th key={header.id} aria-sort={ariaSort} className="px-4 py-3">
+                      {header.isPlaceholder ? null : canSort ? (
+                        <button
+                          type="button"
+                          onClick={header.column.getToggleSortingHandler()}
+                          className="inline-flex items-center gap-1 hover:text-foreground"
+                        >
+                          {flexRender(
+                            header.column.columnDef.header,
+                            header.getContext()
+                          )}
+                          {sortDir === "asc" ? (
+                            <ArrowUp className="h-3 w-3 text-foreground" aria-hidden="true" />
+                          ) : sortDir === "desc" ? (
+                            <ArrowDown className="h-3 w-3 text-foreground" aria-hidden="true" />
+                          ) : (
+                            <ArrowUpDown className="h-3 w-3 opacity-60" aria-hidden="true" />
+                          )}
+                        </button>
+                      ) : (
+                        flexRender(
                           header.column.columnDef.header,
                           header.getContext()
-                        )}
-                        <ArrowUpDown className="h-3 w-3 opacity-60" />
-                      </button>
-                    ) : (
-                      flexRender(
-                        header.column.columnDef.header,
-                        header.getContext()
-                      )
-                    )}
-                  </th>
-                );
-              })}
-            </tr>
-          ))}
-        </thead>
-        <tbody className="divide-y divide-border">
-          {table.getRowModel().rows.map((row) => (
-            <tr
-              key={row.id}
-              className="transition-colors hover:bg-muted/30"
+                        )
+                      )}
+                    </th>
+                  );
+                })}
+              </tr>
+            ))}
+          </thead>
+          <tbody className="divide-y divide-border">
+            {table.getRowModel().rows.map((row) => (
+              <tr
+                key={row.id}
+                className="transition-colors hover:bg-muted/30"
+              >
+                {row.getVisibleCells().map((cell) => (
+                  <td key={cell.id} className="px-4 py-3 align-middle">
+                    {renderCell(cell)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {servers.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-muted/20 px-4 py-2 text-xs text-muted-foreground">
+          <div className="flex items-center gap-2">
+            <span className="tabular-nums">
+              Showing {startRow}–{endRow} of {servers.length}
+            </span>
+            <select
+              aria-label="Servers per page"
+              value={pageSize}
+              onChange={(e) => {
+                const nextSize = Number(e.target.value);
+                setPagination({ pageIndex: 0, pageSize: nextSize });
+              }}
+              className="h-7 rounded-md border border-input bg-background px-1.5 text-xs text-foreground"
             >
-              {row.getVisibleCells().map((cell) => (
-                <td key={cell.id} className="px-4 py-3 align-middle">
-                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                </td>
+              {[10, 25, 50].map((sz) => (
+                <option key={sz} value={sz}>
+                  {sz} / page
+                </option>
               ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+            </select>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-7 gap-1 px-2 text-xs"
+              disabled={!table.getCanPreviousPage()}
+              onClick={() => table.previousPage()}
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+              Prev
+            </Button>
+            <span className="px-1 font-mono tabular-nums">
+              {pageIndex + 1}/{pageCount}
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-7 gap-1 px-2 text-xs"
+              disabled={!table.getCanNextPage()}
+              onClick={() => table.nextPage()}
+            >
+              Next
+              <ChevronRight className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

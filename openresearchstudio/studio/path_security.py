@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 import time
+import uuid
 from collections.abc import Sequence
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -65,7 +66,7 @@ def atomic_replace(tmp_path: str | Path, target_path: str | Path, *, retries: in
 def atomic_write_text(target_path: Path, content: str, *, encoding: str = "utf-8") -> Path:
     """Write text atomically to `target_path` via a sibling temp file."""
     target_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = target_path.with_name(f".{target_path.name}.{os.getpid()}.tmp")
+    tmp_path = target_path.with_name(f".{target_path.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp")
     try:
         tmp_path.write_text(content, encoding=encoding)
         atomic_replace(tmp_path, target_path)
@@ -78,7 +79,7 @@ def atomic_write_text(target_path: Path, content: str, *, encoding: str = "utf-8
 def atomic_write_bytes(target_path: Path, data: bytes) -> Path:
     """Write bytes atomically to `target_path` via a sibling temp file."""
     target_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = target_path.with_name(f".{target_path.name}.{os.getpid()}.tmp")
+    tmp_path = target_path.with_name(f".{target_path.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp")
     try:
         tmp_path.write_bytes(data)
         atomic_replace(tmp_path, target_path)
@@ -96,7 +97,7 @@ def resolve_within_root(root: Path, rel_path: str, *, allow_root: bool = False) 
         if allow_root:
             return resolved_root
         raise PathAccessError("Relative path must not be empty.")
-    if raw.startswith("/") or "\x00" in raw:
+    if raw.startswith("/") or re.match(r"^[A-Za-z]:", raw) or "\x00" in raw:
         raise PathAccessError(f"Absolute or null-byte path rejected: {rel_path!r}")
     parts = PurePosixPath(raw).parts
     if ".." in parts:

@@ -309,7 +309,8 @@ describe("SetupPage researcher-first wizard", () => {
       "ors setup-agent codex"
     );
 
-    // Mint one-time token and verify prefix notice
+    // Switch to Option B tab to mint one-time token and verify prefix notice
+    fireEvent.click(screen.getByRole("tab", { name: /Option B/i }));
     await waitFor(() => {
       expect(screen.getByTestId("setup-mint-token-btn")).not.toBeDisabled();
     });

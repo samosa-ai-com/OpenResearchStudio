@@ -106,13 +106,15 @@ async def get_auth_status(request: Request) -> AuthStatusResponse:
     conn = get_db_conn(request)
     settings = await AppSettingsRepository(conn).get()
     admin_auth = await get_admin_auth_service(request).get_admin_auth()
+    effective_bind_host = str(getattr(request.app.state, "bind_host", "127.0.0.1"))
+    effective_lan = not is_loopback_host(effective_bind_host)
     return AuthStatusResponse(
         setup_completed=settings.setup_completed,
         password_set=admin_auth.password_hash is not None,
         password_updated_at=admin_auth.password_updated_at,
         authenticated=auth_mode != "unauthenticated",
         auth_mode=auth_mode,
-        lan_mode_enabled=settings.lan_mode_enabled,
+        lan_mode_enabled=effective_lan,
         session=_to_session_dto(session, is_current=True) if session is not None else None,
     )
 
@@ -156,7 +158,7 @@ async def login(
         response,
         issued.token,
         max_age_s=settings.admin_session_ttl_hours * 3600,
-        tls_enabled=settings.tls_enabled,
+        tls_enabled=(str(getattr(request.app.state, "effective_scheme", "http")) == "https"),
         request_scheme=request.url.scheme,
     )
     return AdminLoginResponse(
@@ -168,8 +170,6 @@ async def login(
 @router.post("/logout", response_model=AdminLogoutResponse)
 async def logout(request: Request, response: Response) -> AdminLogoutResponse:
     reject_client_token_if_present(request)
-    conn = get_db_conn(request)
-    settings = await AppSettingsRepository(conn).get()
     auth_service = get_admin_auth_service(request)
 
     cookie_val = request.cookies.get(ADMIN_SESSION_COOKIE_NAME)
@@ -178,7 +178,7 @@ async def logout(request: Request, response: Response) -> AdminLogoutResponse:
 
     clear_admin_session_cookie(
         response,
-        tls_enabled=settings.tls_enabled,
+        tls_enabled=(str(getattr(request.app.state, "effective_scheme", "http")) == "https"),
         request_scheme=request.url.scheme,
     )
     return AdminLogoutResponse(ok=True)
@@ -224,7 +224,7 @@ async def set_or_change_password(
             response,
             issued.token,
             max_age_s=settings.admin_session_ttl_hours * 3600,
-            tls_enabled=settings.tls_enabled,
+            tls_enabled=(str(getattr(request.app.state, "effective_scheme", "http")) == "https"),
             request_scheme=request.url.scheme,
         )
         session_issued = True

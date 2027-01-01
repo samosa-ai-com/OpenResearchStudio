@@ -131,9 +131,19 @@ def main() -> int:
         if "openresearchstudio/_data/skill_index/catalog.json" not in names:
             print("[build] ERROR: wheel missing openresearchstudio/_data/skill_index/catalog.json", file=sys.stderr)
             return 1
-        if "openresearchstudio/telemetry/schema-1/vocab.v1.json" not in names:
-            print("[build] ERROR: wheel missing openresearchstudio/telemetry/schema-1/vocab.v1.json", file=sys.stderr)
+        if "openresearchstudio/telemetry/schema-1/vocab.v2.json" not in names:
+            print("[build] ERROR: wheel missing openresearchstudio/telemetry/schema-1/vocab.v2.json", file=sys.stderr)
             return 1
+        for legal_name in (
+            "terms.md",
+            "disclaimer.md",
+            "privacy-data-retention.md",
+            "notices.md",
+        ):
+            legal_path = f"openresearchstudio/legal/{legal_name}"
+            if legal_path not in names:
+                print(f"[build] ERROR: wheel missing {legal_path}", file=sys.stderr)
+                return 1
         whl_bundled = [n for n in names if n.startswith("openresearchstudio/_data/bundled_skills/") and n.endswith("/SKILL.md")]
         if len(whl_bundled) < 1250:
             print(f"[build] ERROR: wheel has only {len(whl_bundled)} bundled SKILL.md files (expected >= 1250)", file=sys.stderr)

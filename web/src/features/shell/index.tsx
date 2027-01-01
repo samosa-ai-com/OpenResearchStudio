@@ -4,37 +4,40 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   BookOpen,
+  Brain,
+  ChevronDown,
   ChevronRight,
   Compass,
   Database,
   FileCode2,
   FileText,
-  FolderInput,
   GitBranch,
-  Globe,
   Inbox,
   KeyRound,
-  Laptop,
   LayoutDashboard,
   LogOut,
+  Maximize2,
   Menu,
+  MessageSquarePlus,
+  Minimize2,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
   ScrollText,
   Search,
   Send,
+  Server,
   ShieldCheck,
   Sparkles,
   Sun,
-  Wrench,
   X,
   type LucideIcon,
 } from "lucide-react";
 import { BrandLogo, type BrandLogoVariant } from "@/components/brand/BrandLogo";
-import { Badge } from "@/components/ui/badge";
+import { QueryErrorState } from "@/components/ui/QueryErrorState";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { factLinkClass, Status, type StatusTone } from "@/components/ui/status";
 import { pushToast } from "@/components/ui/toast";
 import { api, type ApiSchemas } from "@/lib/api";
 import { humanizeStage } from "@/lib/labels";
@@ -42,12 +45,21 @@ import { formatShortcut, isPrimaryModEvent } from "@/lib/shortcuts";
 import { sseStore, useSseConnectionState, useSseEvent } from "@/lib/sse";
 import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
+import { useDialog } from "@/lib/useDialog";
 import { studioApi, type ProjectSummary } from "@/features/studio/studioApi";
-import { useLiveStudioStatus } from "@/features/studio/useLiveStudioStatus";
+import {
+  activeProjectState,
+  useLiveStudioStatus,
+  waitingForYou,
+} from "@/features/studio/useLiveStudioStatus";
+import { ActivityPulseLine } from "./ActivityPulseLine";
 import { CommandPalette } from "./CommandPalette";
+import { FeedbackDialog, surfaceFromPathname } from "@/features/feedback";
 import { FirstRunPrivacyDialog } from "./FirstRunPrivacyDialog";
 import { LiveStatusWidget } from "./LiveStatusWidget";
 import { LoginGate } from "./LoginGate";
+import { ProjectTabBar } from "./ProjectTabBar";
+import { resolveProjectRoute, saveProjectLastRoute } from "./projectRouteMemory";
 
 type AuthStatusResponse = ApiSchemas["AuthStatusResponse"];
 type ReadyzResponse = ApiSchemas["ReadyzResponse"];
@@ -87,7 +99,7 @@ const NAV_GROUPS: NavGroupConfig[] = [
     items: [
       { to: "/snippets", label: "Connect Agent", icon: FileCode2 },
       { to: "/clients", label: "Access & Roles", icon: ShieldCheck },
-      { to: "/servers", label: "Upstream Tools", icon: Wrench },
+      { to: "/servers", label: "MCP Servers", icon: Server },
     ],
   },
   {
@@ -95,8 +107,6 @@ const NAV_GROUPS: NavGroupConfig[] = [
     items: [
       { to: "/setup", label: "Setup Wizard", icon: Compass },
       { to: "/gateway", label: "Gateway Status", icon: Activity },
-      { to: "/tools", label: "Tools Catalog", icon: Wrench },
-      { to: "/import", label: "Import Config", icon: FolderInput },
       { to: "/logs", label: "Logs & Audit", icon: ScrollText },
       { to: "/settings", label: "Settings", icon: KeyRound },
     ],
@@ -114,6 +124,7 @@ const PROJECT_TABS: ProjectTabConfig[] = [
   { segment: "files", label: "Files & Comments", icon: FileText },
   { segment: "pipeline", label: "Pipeline & Gates", icon: GitBranch },
   { segment: "literature", label: "Literature", icon: BookOpen },
+  { segment: "memory", label: "Memory", icon: Brain },
   { segment: "submission", label: "Submission", icon: Send },
 ];
 
@@ -144,21 +155,22 @@ function getGatewayHealthSummary(
       case "degraded":
         return { status: "degraded", label: "Gateway Degraded" };
       case "initializing":
-        return { status: "initializing", label: "Initializing" };
+        return { status: "initializing", label: "Gateway Starting" };
       case "unavailable":
-        return { status: "unavailable", label: "Unavailable" };
+        return { status: "unavailable", label: "Gateway Unavailable" };
     }
   }
   if (healthz?.status === "ok") {
     return { status: "ok", label: "Gateway Healthy" };
   }
   if (isError) {
-    return { status: "unavailable", label: "Unreachable" };
+    return { status: "unavailable", label: "Gateway Unreachable" };
   }
-  return { status: "initializing", label: "Checking..." };
+  return { status: "initializing", label: "Checking gateway…" };
 }
 
 const NAV_COLLAPSED_KEY = "ors.nav.collapsed";
+const FOCUS_CHROME_KEY = "ors.chrome.focus";
 
 export function AppShell() {
   const location = useLocation();
@@ -167,6 +179,10 @@ export function AppShell() {
   const sseState = useSseConnectionState();
   const queryClient = useQueryClient();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const mobileNavRef = useDialog({
+    open: mobileNavOpen,
+    onClose: () => setMobileNavOpen(false),
+  });
   const [verifiedPulse, setVerifiedPulse] = useState(false);
   const [desktopNavCollapsed, setDesktopNavCollapsed] = useState<boolean>(() => {
     try {
@@ -175,8 +191,27 @@ export function AppShell() {
       return false;
     }
   });
+  const [focusChrome, setFocusChrome] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(FOCUS_CHROME_KEY) === "true";
+    } catch {
+      return false;
+    }
+  });
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+
+  const toggleFocusChrome = useCallback(() => {
+    setFocusChrome((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(FOCUS_CHROME_KEY, String(next));
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  }, []);
 
   const toggleDesktopNav = useCallback(() => {
     setDesktopNavCollapsed((prev) => {
@@ -209,8 +244,32 @@ export function AppShell() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [toggleDesktopNav]);
 
+  // The phone menu is hidden on wide screens, so it must not stay open behind the scenes.
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const wide = window.matchMedia("(min-width: 768px)");
+    const close = () => {
+      if (wide.matches) setMobileNavOpen(false);
+    };
+    wide.addEventListener("change", close);
+    return () => wide.removeEventListener("change", close);
+  }, [mobileNavOpen]);
+
+  const [expandedNavGroups, setExpandedNavGroups] = useState<Record<string, boolean>>({
+    Research: true,
+    Connect: true,
+    System: false,
+  });
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const activeProjectSlug = extractProjectSlug(location.pathname);
   const isWorkbenchRoute = /^\/projects\/[^/]+\/files\/?$/.test(location.pathname);
+  const isCockpitRoute = /^\/logs\/?$|^\/data\/?$|^\/projects\/[^/]+\/data\/?$/.test(location.pathname);
+  const inFocusMode = focusChrome && Boolean(activeProjectSlug);
+
+  useEffect(() => {
+    if (!activeProjectSlug) return;
+    saveProjectLastRoute(activeProjectSlug, location.pathname, location.search);
+  }, [activeProjectSlug, location.pathname, location.search]);
 
   const authQuery = useQuery({
     queryKey: ["auth", "status"],
@@ -223,11 +282,36 @@ export function AppShell() {
   const liveStatusQuery = useLiveStudioStatus(isAuthenticated);
   const liveStatus = liveStatusQuery.data;
   const projectsListQ = useQuery({
-    queryKey: ["studio", "projects"],
-    enabled: isAuthenticated && Boolean(activeProjectSlug),
-    queryFn: () => studioApi.get<{ projects: ProjectSummary[] }>("/projects"),
+    queryKey: ["studio", "projects", "light"],
+    enabled: isAuthenticated,
+    queryFn: () => studioApi.get<{ projects: ProjectSummary[] }>("/projects?light=true"),
     staleTime: 15_000,
   });
+  const currentNavLabel =
+    NAV_GROUPS.flatMap((g) => g.items).find((item) =>
+      item.end
+        ? location.pathname === item.to
+        : location.pathname === item.to || location.pathname.startsWith(`${item.to}/`)
+    )?.label ?? null;
+  const activeTabLabel = activeProjectSlug
+    ? PROJECT_TABS.find((t) => location.pathname.endsWith(`/${t.segment}`))?.label ?? null
+    : null;
+  const activeProjectTitle = activeProjectSlug
+    ? projectsListQ.data?.projects?.find((p) => p.slug === activeProjectSlug)?.name ??
+      activeProjectSlug
+    : null;
+  useEffect(() => {
+    const parts: string[] = [];
+    if (activeProjectSlug) {
+      if (activeTabLabel) parts.push(activeTabLabel);
+      if (activeProjectTitle) parts.push(activeProjectTitle);
+    } else if (currentNavLabel) {
+      parts.push(currentNavLabel);
+    }
+    parts.push("OpenResearchStudio");
+    document.title = parts.join(" · ");
+  }, [activeProjectSlug, activeTabLabel, activeProjectTitle, currentNavLabel]);
+
   const showLogout =
     isAuthenticated && authQuery.data?.auth_mode !== "loopback_unlocked";
 
@@ -279,7 +363,14 @@ export function AppShell() {
       return;
     }
     sseStore.connect({
-      topics: ["server.health", "audit.entry", "client.connected", "policy.changed", "studio.changed"],
+      topics: [
+        "server.health",
+        "server.stderr",
+        "audit.entry",
+        "client.connected",
+        "policy.changed",
+        "studio.changed",
+      ],
     });
     return () => {
       sseStore.disconnect();
@@ -290,6 +381,38 @@ export function AppShell() {
     (payload: Record<string, unknown>) => {
       void queryClient.invalidateQueries({ queryKey: ["studio", "live-status"] });
       void queryClient.invalidateQueries({ queryKey: ["studio", "human-requests"] });
+      const kind = typeof payload?.kind === "string" ? payload.kind : "";
+      if (kind === "paywall_updated" || kind === "paywall_deleted") {
+        void queryClient.invalidateQueries({ queryKey: ["studio", "paywall"] });
+      }
+      if (kind === "paper_saved" || kind === "paper_updated") {
+        void queryClient.invalidateQueries({ queryKey: ["studio", "papers"] });
+      }
+      if (kind === "task_created" || kind === "task_updated" || kind === "task_deleted") {
+        void queryClient.invalidateQueries({ queryKey: ["studio", "tasks"] });
+      }
+      if (
+        kind === "project_created" ||
+        kind === "project_pinned" ||
+        kind === "project_updated" ||
+        kind === "project_deleted" ||
+        kind === "file_uploaded" ||
+        kind === "file_deleted" ||
+        kind === "gate_decided" ||
+        kind === "pivot_proposed" ||
+        kind === "pivot_decided" ||
+        kind === "batch_logged" ||
+        kind === "paywall_updated" ||
+        kind === "paywall_deleted" ||
+        kind === "comment_added" ||
+        kind === "comment_updated" ||
+        kind === "comment_deleted" ||
+        kind === "task_created" ||
+        kind === "task_updated" ||
+        kind === "task_deleted"
+      ) {
+        void queryClient.invalidateQueries({ queryKey: ["studio", "projects"] });
+      }
       if (
         payload &&
         (payload.kind === "gate_decided" ||
@@ -337,6 +460,33 @@ export function AppShell() {
     );
   }
 
+  if (authQuery.isError) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background p-6">
+        <div className="w-full max-w-md">
+          <QueryErrorState
+            title="Cannot reach OpenResearchStudio server"
+            error={authQuery.error}
+            fallback="Verify that the gateway is running and reload this page."
+            retryLabel="Retry Connection"
+            onRetry={() => void authQuery.refetch()}
+            secondaryAction={
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  if (typeof window !== "undefined") window.location.reload();
+                }}
+              >
+                Reload Page
+              </Button>
+            }
+          />
+        </div>
+      </div>
+    );
+  }
+
   if (
     authQuery.data &&
     (!authQuery.data.authenticated || authQuery.data.auth_mode === "unauthenticated")
@@ -357,20 +507,18 @@ export function AppShell() {
     readyzQuery.isError
   );
 
-  const inboxCount =
-    liveStatus?.attention.total_actionable_count ??
-    ((liveStatus?.attention.open_human_requests_count ??
-      liveStatus?.attention.open_human_requests?.length ??
-      0) +
-      (liveStatus?.attention.pending_gates_count ??
-        liveStatus?.attention.pending_gates.length ??
-        0) +
-      (liveStatus?.attention.pending_pivots_count ?? 0) +
-      (liveStatus?.attention.pending_human_tasks_count ?? 0) +
-      (liveStatus?.attention.open_paywall_count ?? 0) +
-      (liveStatus?.attention.open_templates_count ?? 0));
-
-  const activeProjectGatesCount = liveStatus?.active_project?.pending_gates_count ?? 0;
+  const inboxCount = waitingForYou(liveStatus).total;
+  const projectState = liveStatus ? activeProjectState(liveStatus) : null;
+  const gatewayTone: StatusTone =
+    gatewayHealth.status === "ok"
+      ? "success"
+      : gatewayHealth.status === "unavailable"
+        ? "danger"
+        : "warning";
+  const gatewayProblem =
+    gatewayHealth.status === "degraded" || gatewayHealth.status === "unavailable";
+  const liveUpdatesLost = sseState !== "open" && sseState !== "connecting" && sseState !== "idle";
+  const reach = authQuery.data?.lan_mode_enabled ? "Open to your network" : "This computer only";
 
   const brandVariant: BrandLogoVariant = verifiedPulse
     ? "verified"
@@ -392,7 +540,7 @@ export function AppShell() {
     <>
       <div
         className={cn(
-          "flex h-14 items-center border-b border-border",
+          "flex h-12 items-center border-b border-border",
           collapsed ? "justify-center px-2" : "justify-between px-4"
         )}
       >
@@ -430,14 +578,47 @@ export function AppShell() {
           collapsed ? "space-y-3 px-2" : "space-y-5 px-3"
         )}
       >
-        {NAV_GROUPS.map((group) => (
+        {NAV_GROUPS.map((group) => {
+          const hasActiveItem = group.items.some((item) =>
+            item.end
+              ? location.pathname === item.to
+              : location.pathname === item.to ||
+                location.pathname.startsWith(`${item.to}/`) ||
+                Boolean(item.matchPrefixes?.some((p) => location.pathname.startsWith(p)))
+          );
+          const isGroupOpen =
+            collapsed ||
+            group.heading === "Research" ||
+            hasActiveItem ||
+            Boolean(expandedNavGroups[group.heading]);
+          return (
           <div key={group.heading} className="space-y-1">
-            {!collapsed && (
-              <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80">
-                {group.heading}
-              </div>
-            )}
-            {group.items.map(({ to, label, icon: Icon, end, matchPrefixes }) => {
+            {!collapsed &&
+              (group.heading === "Research" ? (
+                <div className="px-2.5 pb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  {group.heading}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  aria-expanded={isGroupOpen}
+                  onClick={() =>
+                    setExpandedNavGroups((prev) => ({
+                      ...prev,
+                      [group.heading]: !isGroupOpen,
+                    }))
+                  }
+                  className="flex w-full items-center justify-between rounded px-2.5 pb-1 pt-0.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span>{group.heading}</span>
+                  {isGroupOpen ? (
+                    <ChevronDown className="h-3 w-3 opacity-70" aria-hidden="true" />
+                  ) : (
+                    <ChevronRight className="h-3 w-3 opacity-70" aria-hidden="true" />
+                  )}
+                </button>
+              ))}
+            {isGroupOpen && group.items.map(({ to, label, icon: Icon, end, matchPrefixes }) => {
               const prefixMatch = Boolean(
                 matchPrefixes?.some((prefix) =>
                   location.pathname.startsWith(prefix)
@@ -469,14 +650,14 @@ export function AppShell() {
                     collapsed ? (
                       <span
                         data-testid="nav-inbox-badge"
-                        className="absolute right-1 top-1 inline-flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-amber-500 px-1 text-[9px] font-bold leading-none text-white tabular-nums"
+                        className="absolute right-0.5 top-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-warning px-1 text-xs font-bold leading-none text-on-status tabular-nums"
                       >
                         {inboxCount > 99 ? "99+" : inboxCount}
                       </span>
                     ) : (
                       <span
                         data-testid="nav-inbox-badge"
-                        className="ml-auto inline-flex min-w-[18px] items-center justify-center rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 tabular-nums dark:text-amber-300"
+                        className="ml-auto inline-flex min-w-[18px] items-center justify-center rounded-full bg-warning px-1.5 py-0.5 text-xs font-semibold text-on-status tabular-nums"
                       >
                         {inboxCount}
                       </span>
@@ -486,116 +667,91 @@ export function AppShell() {
               );
             })}
           </div>
-        ))}
+          );
+        })}
       </nav>
 
-      {liveStatus?.active_project &&
-        (collapsed ? (
-          <div className="flex justify-center pb-2">
-            <Link
-              to={`/projects/${encodeURIComponent(liveStatus.active_project.slug)}/${liveStatus.active_project.suggested_tab}`}
-              onClick={() => setMobileNavOpen(false)}
-              title={`${liveStatus.active_project.name} (${liveStatus.state})`}
-              aria-label={`Active project: ${liveStatus.active_project.name}`}
-              className="flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background/80 hover:bg-muted"
-            >
-              <span
-                className={cn(
-                  "h-2 w-2 rounded-full",
-                  liveStatus.state === "running"
-                    ? "animate-pulse bg-primary"
-                    : liveStatus.state === "active"
-                      ? "bg-emerald-500"
-                      : liveStatus.state === "attention"
-                        ? "bg-amber-500"
-                        : "bg-muted-foreground/50"
-                )}
-              />
-            </Link>
-          </div>
-        ) : (
-          <div className="mx-3 mb-2 rounded-lg border border-border bg-background/80 p-2.5 text-xs">
-            <div className="mb-1 flex items-center gap-1.5">
-              <span
-                className={cn(
-                  "h-1.5 w-1.5 shrink-0 rounded-full",
-                  liveStatus.state === "running"
-                    ? "animate-pulse bg-primary"
-                    : liveStatus.state === "active"
-                      ? "bg-emerald-500"
-                      : liveStatus.state === "attention"
-                        ? "bg-amber-500"
-                        : "bg-muted-foreground/50"
-                )}
-              />
-              <span className="whitespace-nowrap text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                {liveStatus.state === "running"
-                  ? "Agent Working"
-                  : liveStatus.state === "active"
-                    ? "Agent Active"
-                    : liveStatus.state === "attention"
-                      ? "Needs Review"
-                      : "Active Project"}
+      {liveStatus?.active_project && projectState && (
+        <Link
+          to={`/projects/${encodeURIComponent(liveStatus.active_project.slug)}/${liveStatus.active_project.suggested_tab}`}
+          onClick={() => setMobileNavOpen(false)}
+          title={`${projectState.heading}: ${liveStatus.active_project.name}`}
+          aria-label={
+            collapsed ? `${projectState.heading}: ${liveStatus.active_project.name}` : undefined
+          }
+          className={cn(
+            "mb-2 border border-border bg-background/80 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            collapsed
+              ? "mx-auto flex h-8 w-8 items-center justify-center rounded-md"
+              : "mx-3 block rounded-lg p-2.5"
+          )}
+        >
+          {collapsed ? (
+            <Status tone={projectState.tone} />
+          ) : (
+            <>
+              <Status tone={projectState.tone} className="whitespace-nowrap">
+                {projectState.heading}
+              </Status>
+              <span className="mt-0.5 block truncate text-sm font-medium text-foreground">
+                {liveStatus.active_project.name}
               </span>
-            </div>
-            <Link
-              to={`/projects/${encodeURIComponent(liveStatus.active_project.slug)}/${liveStatus.active_project.suggested_tab}`}
-              onClick={() => setMobileNavOpen(false)}
-              className="block truncate font-medium text-foreground hover:text-primary hover:underline"
-              title={liveStatus.active_project.name}
-            >
-              {liveStatus.active_project.name}
-            </Link>
-            <p className="mt-0.5 truncate text-[10.5px] capitalize text-muted-foreground">
-              {liveStatus.in_flight.length > 0 ? (
-                <span className="normal-case text-primary">
-                  {liveStatus.in_flight[0].action_label}
-                </span>
-              ) : activeProjectGatesCount > 0 ? (
-                <span className="normal-case text-amber-700 dark:text-amber-400">
-                  {activeProjectGatesCount} gate(s) awaiting approval
-                </span>
-              ) : (
-                humanizeStage(liveStatus.active_project.current_phase)
-              )}
-            </p>
-          </div>
-        ))}
+              <span className="block truncate text-xs text-muted-foreground">
+                {projectState.detail ?? humanizeStage(liveStatus.active_project.current_phase)}
+              </span>
+            </>
+          )}
+        </Link>
+      )}
 
       <div
         className={cn(
           "border-t border-border py-3 text-xs text-muted-foreground",
-          collapsed ? "flex justify-center px-2" : "px-4"
+          collapsed ? "flex flex-col items-center gap-1.5 px-2" : "space-y-1 px-4"
         )}
       >
-        {collapsed ? (
-          <span
-            title={`Live: ${sseState}`}
-            className={cn(
-              "h-2.5 w-2.5 rounded-full",
-              sseState === "open"
-                ? "bg-status-healthy"
-                : sseState === "reconnecting" || sseState === "connecting"
-                  ? "bg-status-degraded"
-                  : "bg-status-disabled"
+        <Link
+          to="/gateway"
+          onClick={() => setMobileNavOpen(false)}
+          title={`${gatewayHealth.label} · ${reach}`}
+          aria-label={collapsed ? `${gatewayHealth.label}, ${reach}` : undefined}
+          className="block rounded-sm hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <Status tone={gatewayTone} className={collapsed ? "p-1.5 before:size-2.5" : undefined}>
+            {collapsed ? null : <span>{gatewayHealth.label}</span>}
+          </Status>
+        </Link>
+        {collapsed && (
+          <button
+            type="button"
+            title="Send Feedback"
+            aria-label="Send Feedback"
+            data-testid="sidebar-feedback-btn"
+            onClick={() => setFeedbackOpen(true)}
+            className="flex h-7 w-7 items-center justify-center rounded-md border border-teal-700/35 bg-teal-700 text-white shadow-2xs transition-colors hover:bg-teal-800 dark:border-teal-300/40 dark:bg-teal-400/18 dark:text-teal-200 dark:hover:bg-teal-400/28 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        )}
+        {!collapsed && (
+          <>
+            {liveUpdatesLost && (
+              <Status tone="warning">Live updates lost, reconnecting</Status>
             )}
-          />
-        ) : (
-          <div className="flex items-center justify-between">
-            <span className="flex items-center gap-1.5">
-              <span
-                className={cn(
-                  "h-2 w-2 rounded-full",
-                  sseState === "open"
-                    ? "bg-status-healthy"
-                    : sseState === "reconnecting" || sseState === "connecting"
-                      ? "bg-status-degraded"
-                      : "bg-status-disabled"
-                )}
-              />
-              <span>Live: {sseState}</span>
-            </span>
-            <span className="flex items-center gap-1.5 font-mono text-[10px] text-muted-foreground/80">
+            {authQuery.data && <p>{reach}</p>}
+            <button
+              type="button"
+              data-testid="sidebar-feedback-btn"
+              onClick={() => {
+                setMobileNavOpen(false);
+                setFeedbackOpen(true);
+              }}
+              className="mt-1.5 flex w-full items-center justify-center gap-1.5 rounded-lg border border-teal-700/35 bg-teal-700 px-2.5 py-1.5 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-teal-800 dark:border-teal-300/40 dark:bg-teal-400/18 dark:text-teal-200 dark:hover:bg-teal-400/28 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <MessageSquarePlus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Send Feedback</span>
+            </button>
+            <p className="flex flex-wrap items-center gap-1 pt-0.5 tabular-nums">
               <a
                 href="https://github.com/samosa-ai-com/OpenResearchStudio"
                 target="_blank"
@@ -605,9 +761,21 @@ export function AppShell() {
                 AGPL-3.0
               </a>
               <span aria-hidden="true">·</span>
-              <span>{appVersion.startsWith("v") ? appVersion : `v${appVersion}`}</span>
-            </span>
-          </div>
+              <Link
+                to="/settings?tab=legal"
+                onClick={() => setMobileNavOpen(false)}
+                className="hover:text-foreground hover:underline"
+              >
+                Legal &amp; Terms
+              </Link>
+              {appVersion && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>{appVersion}</span>
+                </>
+              )}
+            </p>
+          </>
         )}
       </div>
     </>
@@ -615,10 +783,21 @@ export function AppShell() {
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
+      <a
+        href="#main"
+        onClick={(e) => {
+          e.preventDefault();
+          document.getElementById("main")?.focus();
+        }}
+        className="sr-only rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:px-4 focus:py-2"
+      >
+        Skip to content
+      </a>
       {/* Desktop persistent sidebar */}
       <aside
         className={cn(
-          "hidden shrink-0 border-r border-border bg-card/60 transition-[width] duration-150 md:sticky md:top-0 md:flex md:h-screen md:flex-col",
+          "hidden shrink-0 border-r border-border bg-sidebar transition-[width] duration-150 md:sticky md:top-0 md:flex md:h-screen md:flex-col",
+          inFocusMode && "md:hidden",
           desktopNavCollapsed ? "w-14" : "w-60"
         )}
       >
@@ -632,21 +811,34 @@ export function AppShell() {
             className="fixed inset-0 bg-black/50"
             onClick={() => setMobileNavOpen(false)}
           />
-          <aside className="relative z-50 flex w-64 flex-col border-r border-border bg-card shadow-xl">
+          <div
+            ref={mobileNavRef}
+            tabIndex={-1}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menu"
+            className="relative z-50 flex w-64 flex-col border-r border-border bg-sidebar shadow-xl focus:outline-none"
+          >
             {renderNavContent(false)}
-          </aside>
+          </div>
         </div>
       )}
 
       <div
         className={cn(
           "flex min-w-0 flex-1 flex-col",
-          isWorkbenchRoute && "h-screen overflow-hidden"
+          isWorkbenchRoute && "h-screen overflow-hidden",
+          isCockpitRoute && "lg:h-screen lg:overflow-hidden"
         )}
       >
         {/* Top status bar */}
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-border bg-card/85 px-4 backdrop-blur-sm md:px-6">
-          <div className="flex min-w-0 items-center gap-2">
+        <header
+          className={cn(
+            "sticky top-0 z-20 flex h-12 items-center justify-between gap-2 border-b border-border bg-sidebar px-3 md:px-5",
+            inFocusMode && "md:hidden"
+          )}
+        >
+          <div className="flex min-w-0 shrink-0 items-center gap-2">
             <Button
               variant="ghost"
               size="icon"
@@ -676,52 +868,30 @@ export function AppShell() {
               )}
             </Button>
 
-            <Badge
-              variant={
-                gatewayHealth.status === "ok"
-                  ? "healthy"
-                  : gatewayHealth.status === "degraded" ||
-                      gatewayHealth.status === "initializing"
-                    ? "degraded"
-                    : "failed"
-              }
-              className="gap-1.5 whitespace-nowrap"
-            >
-              <span
+            {/* The gateway only takes header space when something is wrong; otherwise see the sidebar's foot. */}
+            {gatewayProblem && (
+              <Link
+                to="/gateway"
                 className={cn(
-                  "h-1.5 w-1.5 rounded-full",
-                  gatewayHealth.status === "ok"
-                    ? "bg-status-healthy"
-                    : gatewayHealth.status === "degraded" ||
-                        gatewayHealth.status === "initializing"
-                      ? "bg-status-degraded"
-                      : "bg-status-failed"
+                  factLinkClass,
+                  "shrink-0 whitespace-nowrap",
+                  gatewayTone === "danger" ? "text-danger" : "text-warning"
                 )}
-              />
-              <span>{gatewayHealth.label}</span>
-            </Badge>
-
-            {authQuery.data && (
-              <Badge
-                variant="outline"
-                className="hidden gap-1.5 whitespace-nowrap text-muted-foreground sm:inline-flex"
               >
-                {authQuery.data.lan_mode_enabled ? (
-                  <>
-                    <Globe className="h-3 w-3 text-primary" aria-hidden="true" />
-                    <span>LAN</span>
-                  </>
-                ) : (
-                  <>
-                    <Laptop className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
-                    <span>Loopback</span>
-                  </>
-                )}
-              </Badge>
+                <Status tone={gatewayTone}>
+                  Gateway {gatewayHealth.label.replace(/^Gateway /, "").toLowerCase()}
+                </Status>
+              </Link>
             )}
 
             <LiveStatusWidget enabled={isAuthenticated} />
           </div>
+
+          <ProjectTabBar
+            projects={projectsListQ.data?.projects ?? []}
+            loaded={projectsListQ.isSuccess}
+            activeProjectSlug={activeProjectSlug}
+          />
 
           <div className="flex shrink-0 items-center gap-1.5">
             <Button
@@ -734,7 +904,7 @@ export function AppShell() {
             >
               <Search className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">Search &amp; Jump</span>
-              <kbd className="hidden rounded border border-border bg-muted px-1 font-mono text-[10px] sm:inline">
+              <kbd className="hidden rounded border border-border bg-muted px-1 font-mono text-xs sm:inline">
                 {cmdKLabel}
               </kbd>
             </Button>
@@ -767,6 +937,11 @@ export function AppShell() {
               </Button>
             )}
           </div>
+          <ActivityPulseLine
+            enabled={isAuthenticated}
+            isRunning={Boolean(liveStatus && liveStatus.state === "running")}
+            inboxCount={inboxCount}
+          />
         </header>
 
         {/* Project context sub-bar */}
@@ -775,17 +950,17 @@ export function AppShell() {
             <div
               className={cn(
                 "flex w-full flex-wrap items-center justify-between gap-3 px-4 md:px-6",
-                isWorkbenchRoute
+                isWorkbenchRoute || inFocusMode
                   ? "py-1.5"
                   : cn(
-                      "mx-auto py-2.5",
+                      "mx-auto py-1.5",
                       desktopNavCollapsed ? "max-w-[1680px]" : "max-w-[1440px]"
                     )
               )}
             >
               <nav
                 aria-label="Project breadcrumb"
-                className="flex min-w-0 items-center gap-1.5 text-xs"
+                className="flex min-w-0 items-center gap-1.5 text-xs lg:hidden"
               >
                 <Link
                   to="/"
@@ -794,7 +969,7 @@ export function AppShell() {
                   Projects
                 </Link>
                 <ChevronRight
-                  className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70"
+                  className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
                   aria-hidden="true"
                 />
                 {(projectsListQ.data?.projects ?? []).length > 1 ? (
@@ -804,9 +979,7 @@ export function AppShell() {
                     onChange={(e) => {
                       const nextSlug = e.target.value;
                       if (!nextSlug || nextSlug === activeProjectSlug) return;
-                      const segMatch = /^\/projects\/[^/]+\/([^/]+)/.exec(location.pathname);
-                      const tab = segMatch ? segMatch[1] : "pipeline";
-                      navigate(`/projects/${encodeURIComponent(nextSlug)}/${tab}`);
+                      navigate(resolveProjectRoute(nextSlug, "pipeline"));
                     }}
                     className="h-7 max-w-[240px] truncate rounded-md border border-border bg-card px-2 text-xs font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
@@ -849,17 +1022,63 @@ export function AppShell() {
                     <span>{label}</span>
                   </NavLink>
                 ))}
+                <button
+                  type="button"
+                  data-testid="toggle-focus-chrome"
+                  onClick={toggleFocusChrome}
+                  title={
+                    inFocusMode
+                      ? "Exit focus mode (restore header & sidebar)"
+                      : "Focus mode — hide app header & sidebar"
+                  }
+                  aria-label={inFocusMode ? "Exit focus mode" : "Enter focus mode"}
+                  aria-pressed={inFocusMode}
+                  className={cn(
+                    "ml-1 hidden shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:inline-flex",
+                    inFocusMode
+                      ? "border-primary/45 bg-primary/10 text-primary hover:bg-primary/15"
+                      : "border-border bg-background/70 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  )}
+                >
+                  {inFocusMode ? (
+                    <>
+                      <Minimize2 className="h-3 w-3" aria-hidden="true" />
+                      <span>Exit Focus</span>
+                    </>
+                  ) : (
+                    <>
+                      <Maximize2 className="h-3 w-3" aria-hidden="true" />
+                      <span>Focus</span>
+                    </>
+                  )}
+                </button>
               </nav>
             </div>
           </div>
         )}
 
         {isWorkbenchRoute ? (
-          <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <main
+            id="main"
+            tabIndex={-1}
+            className="focus:outline-none flex min-h-0 flex-1 flex-col overflow-hidden">
             <Outlet />
           </main>
+        ) : isCockpitRoute ? (
+          <main
+            id="main"
+            tabIndex={-1}
+            className="focus:outline-none flex min-h-0 flex-1 flex-col px-4 py-3 md:px-5 lg:overflow-y-auto"
+          >
+            <div className="mx-auto flex min-h-0 w-full max-w-[1800px] flex-1 flex-col">
+              <Outlet />
+            </div>
+          </main>
         ) : (
-          <main className="flex-1 px-4 py-4 md:px-6 md:py-6">
+          <main
+            id="main"
+            tabIndex={-1}
+            className="focus:outline-none flex-1 px-4 py-4 md:px-6 md:py-6">
             <div
               className={cn(
                 "mx-auto w-full",
@@ -878,6 +1097,11 @@ export function AppShell() {
         enabled={isAuthenticated}
       />
       <FirstRunPrivacyDialog enabled={isAuthenticated} />
+      <FeedbackDialog
+        open={feedbackOpen}
+        onClose={() => setFeedbackOpen(false)}
+        defaultSurface={surfaceFromPathname(location.pathname)}
+      />
     </div>
   );
 }

@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronLeft,
   ChevronRight,
   Download,
+  Maximize2,
   RefreshCw,
   RotateCcw,
   Search,
@@ -11,11 +12,14 @@ import {
 } from "lucide-react";
 import { api, ApiClientError } from "@/lib/api";
 import { useSseEvent } from "@/lib/sse";
-import { Badge } from "@/components/ui/badge";
+import { Status } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { FullscreenModal } from "@/components/ui/FullscreenModal";
+import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pushToast } from "@/components/ui/toast";
+import { cn } from "@/lib/utils";
 import { AuditDetailDrawer } from "./AuditDetailDrawer";
 import { DiagnosticsPanel } from "./DiagnosticsPanel";
 import { LiveTerminalPanel } from "./LiveTerminalPanel";
@@ -62,11 +66,15 @@ function toIsoEndOrNull(dateStr: string): string | undefined {
 export default function LogsPage() {
   const queryClient = useQueryClient();
   const [filters, setFilters] = useState<AuditFilters>(INITIAL_FILTERS);
+  const [moreFiltersOpen, setMoreFiltersOpen] = useState(false);
+  const [rightTab, setRightTab] = useState<"diagnostics" | "stream">("diagnostics");
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [offset, setOffset] = useState(0);
   const [selectedEntry, setSelectedEntry] = useState<AuditLogDTO | null>(null);
   const [exportingFormat, setExportingFormat] = useState<"jsonl" | "csv" | null>(
     null
   );
+  const [auditFullscreen, setAuditFullscreen] = useState(false);
 
   const serversQuery = useQuery({
     queryKey: ["servers"],
@@ -90,6 +98,7 @@ export default function LogsPage() {
 
   const auditQuery = useQuery({
     queryKey: ["audit-logs", queryParams],
+    placeholderData: keepPreviousData,
     queryFn: () =>
       api.get<AuditLogListResponse>("/api/v1/audit", {
         query: queryParams,
@@ -155,127 +164,78 @@ export default function LogsPage() {
   const rangeStart = total === 0 ? 0 : offset + 1;
   const rangeEnd = offset + auditItems.length;
 
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            Live Logs &amp; Audit Trail
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Inspect redacted MCP call history, export compliance logs, and tail
-            live upstream stderr &amp; lifecycle events.
-          </p>
+  const renderAuditFilterBar = (compact: boolean) => {
+    const labelPrefix = compact ? "" : "Fullscreen: ";
+    return (
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div className={cn("relative flex-1", compact ? "min-w-[160px]" : "min-w-[240px]")}>
+          <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-muted-foreground" />
+          <input
+            type="search"
+            value={filters.q}
+            onChange={(e) => updateFilter("q", e.target.value)}
+            placeholder="Search tool, method, actor, error…"
+            aria-label={`${labelPrefix}Search audit logs`}
+            className="h-8 w-full rounded-md border border-border bg-background pl-8 pr-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+          />
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <select
+          value={filters.server_slug}
+          onChange={(e) => updateFilter("server_slug", e.target.value)}
+          aria-label={`${labelPrefix}Filter by server`}
+          className="h-8 min-w-[115px] rounded-md border border-border bg-background px-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+        >
+          <option value="">All servers</option>
+          {servers.map((srv) => (
+            <option key={srv.id} value={srv.slug}>
+              {srv.display_name} ({srv.slug})
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={filters.status}
+          onChange={(e) =>
+            updateFilter("status", e.target.value as "" | AuditStatus)
+          }
+          aria-label={`${labelPrefix}Filter by status`}
+          className="h-8 min-w-[105px] rounded-md border border-border bg-background px-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+        >
+          <option value="">All statuses</option>
+          <option value="ok">Succeeded</option>
+          <option value="denied">Blocked</option>
+          <option value="error">Error</option>
+          <option value="timeout">Timed Out</option>
+        </select>
+
+        {compact ? (
           <Button
             type="button"
-            variant="outline"
+            variant={moreFiltersOpen || filters.mcp_method || filters.since || filters.until ? "secondary" : "outline"}
             size="sm"
-            onClick={() => void handleExport("jsonl")}
-            disabled={exportingFormat !== null}
+            className="h-8 text-xs"
+            onClick={() => setMoreFiltersOpen((v) => !v)}
           >
-            <Download className="h-3.5 w-3.5" />
-            {exportingFormat === "jsonl" ? "Exporting…" : "Export JSONL"}
+            More Filters
+            {(filters.mcp_method ? 1 : 0) + (filters.since ? 1 : 0) + (filters.until ? 1 : 0) > 0
+              ? ` (${(filters.mcp_method ? 1 : 0) + (filters.since ? 1 : 0) + (filters.until ? 1 : 0)})`
+              : ""}
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => void handleExport("csv")}
-            disabled={exportingFormat !== null}
-          >
-            <Download className="h-3.5 w-3.5" />
-            {exportingFormat === "csv" ? "Exporting…" : "Export CSV"}
-          </Button>
-        </div>
-      </div>
+        ) : null}
 
-      <DiagnosticsPanel />
-
-      <Card>
-        <CardHeader className="pb-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <CardTitle className="text-base">Audit Log</CardTitle>
-            <div className="flex items-center gap-2">
-              {hasActiveFilters && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={resetFilters}
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  Reset filters
-                </Button>
-              )}
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => void auditQuery.refetch()}
-                disabled={auditQuery.isFetching}
-              >
-                <RefreshCw
-                  className={`h-3.5 w-3.5 ${auditQuery.isFetching ? "animate-spin" : ""}`}
-                />
-                Refresh
-              </Button>
-            </div>
-          </div>
-        </CardHeader>
-
-        <CardContent className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="relative min-w-[240px] flex-1">
-              <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-              <input
-                type="search"
-                value={filters.q}
-                onChange={(e) => updateFilter("q", e.target.value)}
-                placeholder="Search tool, method, actor, error…"
-                aria-label="Search audit logs"
-                className="h-9 w-full rounded-md border border-border bg-background pl-8 pr-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-              />
-            </div>
-
-            <select
-              value={filters.server_slug}
-              onChange={(e) => updateFilter("server_slug", e.target.value)}
-              aria-label="Filter by server"
-              className="h-9 min-w-[140px] rounded-md border border-border bg-background px-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-            >
-              <option value="">All servers</option>
-              {servers.map((srv) => (
-                <option key={srv.id} value={srv.slug}>
-                  {srv.display_name} ({srv.slug})
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={filters.status}
-              onChange={(e) =>
-                updateFilter("status", e.target.value as "" | AuditStatus)
-              }
-              aria-label="Filter by status"
-              className="h-9 min-w-[125px] rounded-md border border-border bg-background px-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-            >
-              <option value="">All statuses</option>
-              <option value="ok">ok</option>
-              <option value="denied">denied</option>
-              <option value="error">error</option>
-              <option value="timeout">timeout</option>
-            </select>
-
+        {(!compact || moreFiltersOpen) && (
+          <>
             <input
               type="text"
               value={filters.mcp_method}
               onChange={(e) => updateFilter("mcp_method", e.target.value)}
-              placeholder="Method (e.g. tools/call)"
-              aria-label="Filter by MCP method"
-              className="h-9 min-w-[185px] rounded-md border border-border bg-background px-2.5 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+              placeholder="Method (tools/call)"
+              aria-label={`${labelPrefix}Filter by MCP method`}
+              className={cn(
+                "h-8 rounded-md border border-border bg-background px-2 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring",
+                compact ? "w-[140px]" : "min-w-[185px]"
+              )}
             />
 
             <div className="flex items-center gap-1.5">
@@ -283,151 +243,407 @@ export default function LogsPage() {
                 type="date"
                 value={filters.since}
                 onChange={(e) => updateFilter("since", e.target.value)}
-                aria-label="Filter since date"
+                aria-label={`${labelPrefix}Filter since date`}
                 title="Since date"
-                className="h-9 w-[138px] rounded-md border border-border bg-background px-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                className="h-8 w-[124px] rounded-md border border-border bg-background px-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
               />
               <input
                 type="date"
                 value={filters.until}
                 onChange={(e) => updateFilter("until", e.target.value)}
-                aria-label="Filter until date"
+                aria-label={`${labelPrefix}Filter until date`}
                 title="Until date"
-                className="h-9 w-[138px] rounded-md border border-border bg-background px-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                className="h-8 w-[124px] rounded-md border border-border bg-background px-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
               />
             </div>
-          </div>
+          </>
+        )}
+      </div>
+    );
+  };
 
-          {auditQuery.isLoading ? (
-            <div className="space-y-2" aria-label="Loading audit logs">
-              <Skeleton className="h-9 w-full" />
-              <Skeleton className="h-9 w-full" />
-              <Skeleton className="h-9 w-full" />
-            </div>
-          ) : auditQuery.isError ? (
-            <div className="flex items-center justify-between rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-              <div className="flex items-center gap-2">
-                <ShieldAlert className="h-4 w-4 shrink-0" />
-                <span>
-                  {auditQuery.error instanceof ApiClientError
-                    ? auditQuery.error.message
-                    : "Failed to load audit logs."}
-                </span>
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => void auditQuery.refetch()}
+  const renderAuditTable = () => {
+    if (auditQuery.isLoading) {
+      return (
+        <div className="space-y-2" aria-label="Loading audit logs">
+          <Skeleton className="h-9 w-full" />
+          <Skeleton className="h-9 w-full" />
+          <Skeleton className="h-9 w-full" />
+        </div>
+      );
+    }
+    if (auditQuery.isError) {
+      return (
+        <div className="flex items-center justify-between rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          <div className="flex items-center gap-2">
+            <ShieldAlert className="h-4 w-4 shrink-0" />
+            <span>
+              {auditQuery.error instanceof ApiClientError
+                ? auditQuery.error.message
+                : "Failed to load audit logs."}
+            </span>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void auditQuery.refetch()}
+          >
+            Retry
+          </Button>
+        </div>
+      );
+    }
+    if (auditItems.length === 0) {
+      return (
+        <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">
+          {hasActiveFilters
+            ? "No audit entries match the current filters."
+            : "No audit entries recorded yet."}
+        </div>
+      );
+    }
+    return (
+      <div className="ors-scroll min-h-0 flex-1 overflow-auto rounded-lg border border-border">
+        <table className="w-full border-collapse text-left text-xs">
+          <thead className="sticky top-0 z-10 bg-muted/95 backdrop-blur-xs">
+            <tr className="border-b border-border text-muted-foreground">
+              <th className="px-2.5 py-2 font-medium">Timestamp</th>
+              <th className="px-2.5 py-2 font-medium">Status</th>
+              <th className="px-2.5 py-2 font-medium">Server</th>
+              <th className="px-2.5 py-2 font-medium">Method / Tool</th>
+              <th className="px-2.5 py-2 font-medium">Actor</th>
+              <th className="px-2.5 py-2 text-right font-medium">Duration</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {auditItems.map((row) => (
+              <tr
+                key={row.id}
+                onClick={() => setSelectedEntry(row)}
+                className="cursor-pointer transition-colors hover:bg-muted/40"
               >
-                Retry
-              </Button>
-            </div>
-          ) : auditItems.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">
-              {hasActiveFilters
-                ? "No audit entries match the current filters."
-                : "No audit entries recorded yet."}
-            </div>
-          ) : (
-            <div className="overflow-x-auto rounded-lg border border-border">
-              <table className="w-full border-collapse text-left text-xs">
-                <thead>
-                  <tr className="border-b border-border bg-muted/40 text-muted-foreground">
-                    <th className="px-3 py-2.5 font-medium">Timestamp</th>
-                    <th className="px-3 py-2.5 font-medium">Status</th>
-                    <th className="px-3 py-2.5 font-medium">Server</th>
-                    <th className="px-3 py-2.5 font-medium">Method / Tool</th>
-                    <th className="px-3 py-2.5 font-medium">Actor</th>
-                    <th className="px-3 py-2.5 text-right font-medium">
-                      Duration
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {auditItems.map((row) => (
-                    <tr
-                      key={row.id}
-                      onClick={() => setSelectedEntry(row)}
-                      className="cursor-pointer transition-colors hover:bg-muted/40"
-                    >
-                      <td
-                        className="whitespace-nowrap px-3 py-2.5 font-mono text-muted-foreground"
-                        title={row.ts}
-                      >
-                        {formatTimestamp(row.ts)}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-2.5">
-                        <Badge variant={statusBadgeVariant(row.status)}>
-                          {row.status}
-                        </Badge>
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-2.5 font-mono">
-                        {row.server_slug ?? "—"}
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <div className="font-mono font-medium text-foreground">
-                          {row.tool_name ?? row.mcp_method}
-                        </div>
-                        {row.tool_name && (
-                          <div className="font-mono text-[11px] text-muted-foreground">
-                            {row.mcp_method}
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <div className="text-foreground">
-                          {row.agent_display_name ??
-                            row.machine_display_name ??
-                            row.actor_type}
-                        </div>
-                        {row.token_prefix && (
-                          <div className="font-mono text-[11px] text-muted-foreground">
-                            {row.token_prefix}
-                          </div>
-                        )}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono text-muted-foreground">
-                        {row.duration_ms.toFixed(1)} ms
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                <td
+                  className="whitespace-nowrap px-2.5 py-2 font-mono text-muted-foreground"
+                  title={row.ts}
+                >
+                  {formatTimestamp(row.ts)}
+                </td>
+                <td className="whitespace-nowrap px-2.5 py-2">
+                  <Status tone={statusBadgeVariant(row.status)} className="capitalize">
+                    {row.status}
+                  </Status>
+                </td>
+                <td className="whitespace-nowrap px-2.5 py-2 font-mono">
+                  {row.server_slug ?? "—"}
+                </td>
+                <td className="px-2.5 py-2">
+                  {/* The row is clickable for the mouse; this is the way in for the keyboard. */}
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedEntry(row);
+                    }}
+                    className="rounded-sm text-left font-mono font-medium text-foreground hover:underline"
+                  >
+                    {row.tool_name ?? row.mcp_method}
+                  </button>
+                  {row.tool_name && row.mcp_method !== "tools/call" && (
+                    <div className="font-mono text-xs text-muted-foreground">
+                      {row.mcp_method}
+                    </div>
+                  )}
+                </td>
+                <td
+                  className="px-2.5 py-2"
+                  title={row.token_prefix ? `Token prefix: ${row.token_prefix}` : undefined}
+                >
+                  <div className="text-foreground">
+                    {row.agent_display_name ??
+                      row.machine_display_name ??
+                      row.actor_type}
+                  </div>
+                </td>
+                <td className="whitespace-nowrap px-2.5 py-2 text-right font-mono text-muted-foreground tabular-nums">
+                  {row.duration_ms.toFixed(1)} ms
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  };
+
+  const renderAuditPagination = () => (
+    <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+      <span className="font-mono tabular-nums">
+        Showing {rangeStart}–{rangeEnd} of {total}
+      </span>
+      <div className="flex items-center gap-1.5">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-7 px-2 text-xs"
+          disabled={offset === 0 || auditQuery.isFetching}
+          onClick={() => setOffset((prev) => Math.max(0, prev - PAGE_SIZE))}
+        >
+          <ChevronLeft className="h-3.5 w-3.5" />
+          Previous
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-7 px-2 text-xs"
+          disabled={!hasMore || auditQuery.isFetching}
+          onClick={() => setOffset((prev) => prev + PAGE_SIZE)}
+        >
+          Next
+          <ChevronRight className="h-3.5 w-3.5" />
+        </Button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div
+      data-testid="logs-cockpit"
+      className="flex min-h-0 flex-1 flex-col gap-3 lg:h-full lg:min-h-[520px]"
+    >
+      {/* Slim Cockpit Header */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <h1 className="text-lg font-semibold tracking-tight">
+            Live Logs &amp; Audit Trail
+          </h1>
+          <InfoTooltip
+            title="Live Logs & Audit Trail"
+            content="Inspect redacted MCP call history, export compliance logs, review forensic diagnostics, and tail live upstream stderr & lifecycle events in one cockpit. Use Full-Size on any pane for deep inspection."
+          />
+        </div>
+
+        <div className="relative flex flex-wrap items-center gap-1.5">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-8 text-xs"
+            aria-haspopup="menu"
+            aria-expanded={exportMenuOpen}
+            disabled={exportingFormat !== null}
+            onClick={() => setExportMenuOpen((v) => !v)}
+          >
+            <Download className="h-3.5 w-3.5" />
+            {exportingFormat ? `Exporting ${exportingFormat.toUpperCase()}…` : "Export ▾"}
+          </Button>
+          {exportMenuOpen && (
+            <div
+              role="menu"
+              className="absolute right-0 top-9 z-30 w-40 rounded-lg border border-border bg-popover p-1 shadow-lg"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setExportMenuOpen(false);
+                  void handleExport("jsonl");
+                }}
+                className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-popover-foreground hover:bg-accent"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Export JSONL</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setExportMenuOpen(false);
+                  void handleExport("csv");
+                }}
+                className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-popover-foreground hover:bg-accent"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Export CSV</span>
+              </button>
             </div>
           )}
+        </div>
+      </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-            <span className="font-mono">
-              Showing {rangeStart}–{rangeEnd} of {total}
-            </span>
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={offset === 0 || auditQuery.isFetching}
-                onClick={() => setOffset((prev) => Math.max(0, prev - PAGE_SIZE))}
-              >
-                <ChevronLeft className="h-3.5 w-3.5" />
-                Previous
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={!hasMore || auditQuery.isFetching}
-                onClick={() => setOffset((prev) => prev + PAGE_SIZE)}
-              >
-                Next
-                <ChevronRight className="h-3.5 w-3.5" />
-              </Button>
-            </div>
+      {/* 12-Column Single-Viewport Desktop Cockpit */}
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-12 lg:overflow-hidden">
+        {/* Left (7 cols): Audit Log */}
+        <div className="flex min-h-[380px] flex-col lg:col-span-7 lg:min-h-0">
+          <Card className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <CardHeader className="shrink-0 px-3.5 py-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <CardTitle className="text-sm font-semibold">Audit Log</CardTitle>
+                  <span className="rounded-full bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground tabular-nums">
+                    {total}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1">
+                  {hasActiveFilters && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 gap-1 px-2 text-xs"
+                      onClick={resetFilters}
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      Reset
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 gap-1 px-2 text-xs"
+                    onClick={() => void auditQuery.refetch()}
+                    disabled={auditQuery.isFetching}
+                  >
+                    <RefreshCw
+                      className={`h-3 w-3 ${auditQuery.isFetching ? "animate-spin" : ""}`}
+                    />
+                    Refresh
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 gap-1 px-2 text-xs"
+                    data-testid="expand-audit-log-btn"
+                    onClick={() => setAuditFullscreen(true)}
+                    aria-label="Expand audit log fullscreen"
+                    title="Full-Size audit log"
+                  >
+                    <Maximize2 className="h-3 w-3" />
+                    <span className="hidden xl:inline">Full-Size</span>
+                  </Button>
+                </div>
+              </div>
+            </CardHeader>
+
+            <CardContent className="flex min-h-0 flex-1 flex-col gap-2.5 px-3.5 pb-3 pt-0">
+              {renderAuditFilterBar(true)}
+              {renderAuditTable()}
+              {renderAuditPagination()}
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Right (5 cols): Single Tabbed Inspector — Diagnostics & Issues | Live Activity Stream */}
+        <div className="flex min-h-[320px] flex-col gap-2 lg:col-span-5 lg:min-h-0">
+          <div
+            role="tablist"
+            aria-label="Diagnostics and live stream"
+            className="inline-flex shrink-0 self-start rounded-md border border-border bg-muted/40 p-0.5 text-xs"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={rightTab === "diagnostics"}
+              onClick={() => setRightTab("diagnostics")}
+              className={cn(
+                "rounded px-2.5 py-1 font-medium transition-colors",
+                rightTab === "diagnostics"
+                  ? "bg-background text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              Diagnostics &amp; Issues
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={rightTab === "stream"}
+              onClick={() => setRightTab("stream")}
+              className={cn(
+                "rounded px-2.5 py-1 font-medium transition-colors",
+                rightTab === "stream"
+                  ? "bg-background text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              Live Activity Stream
+            </button>
           </div>
-        </CardContent>
-      </Card>
+          {rightTab === "diagnostics" ? (
+            <DiagnosticsPanel className="min-h-[260px] flex-1 lg:min-h-0" />
+          ) : (
+            <LiveTerminalPanel servers={servers} className="min-h-[260px] flex-1 lg:min-h-0" />
+          )}
+        </div>
+      </div>
 
-      <LiveTerminalPanel servers={servers} />
+      {/* Full-Size Audit Log Modal */}
+      <FullscreenModal
+        open={auditFullscreen}
+        title="Audit Log — Full View"
+        onClose={() => setAuditFullscreen(false)}
+        headerExtra={
+          <>
+            {hasActiveFilters && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 text-xs"
+                onClick={resetFilters}
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Reset
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 text-xs"
+              onClick={() => void handleExport("jsonl")}
+              disabled={exportingFormat !== null}
+            >
+              <Download className="h-3.5 w-3.5" />
+              JSONL
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 text-xs"
+              onClick={() => void handleExport("csv")}
+              disabled={exportingFormat !== null}
+            >
+              <Download className="h-3.5 w-3.5" />
+              CSV
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 text-xs"
+              onClick={() => void auditQuery.refetch()}
+              disabled={auditQuery.isFetching}
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${auditQuery.isFetching ? "animate-spin" : ""}`}
+              />
+              Refresh
+            </Button>
+          </>
+        }
+        bodyClassName="gap-3 p-4"
+      >
+        {renderAuditFilterBar(false)}
+        {renderAuditTable()}
+        {renderAuditPagination()}
+      </FullscreenModal>
 
       <AuditDetailDrawer
         entry={selectedEntry}

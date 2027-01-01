@@ -25,6 +25,7 @@ export function Step1ResearchFields({ onNext }: Step1ResearchFieldsProps) {
   const [selected, setSelected] = useState<string[]>([...DEFAULT_ENABLED_FIELD_IDS]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -52,21 +53,21 @@ export function Step1ResearchFields({ onNext }: Step1ResearchFieldsProps) {
 
   const handleSaveAndContinue = async () => {
     setSaving(true);
+    setSaveError(null);
     try {
       await studioApi.put("/preferences", {
         enabled_domain_packs: selected,
         fields_onboarding_completed: true,
       });
       pushToast("Saved active research fields");
+      onNext();
     } catch (err) {
-      pushToast(
-        err instanceof Error ? err.message : "Could not save research fields; continuing.",
-        "destructive"
-      );
+      const msg = err instanceof Error ? err.message : "Could not save research fields. Please try again.";
+      setSaveError(msg);
+      pushToast(msg, "destructive");
     } finally {
       setSaving(false);
     }
-    onNext();
   };
 
   return (
@@ -99,6 +100,11 @@ export function Step1ResearchFields({ onNext }: Step1ResearchFieldsProps) {
           />
         )}
 
+        {saveError && (
+          <p role="alert" className="text-xs font-medium text-danger">
+            {saveError}
+          </p>
+        )}
         <div className="flex items-center justify-end border-t border-border/60 pt-4">
           <Button
             type="button"

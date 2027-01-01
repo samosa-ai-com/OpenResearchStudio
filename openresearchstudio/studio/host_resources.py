@@ -3,11 +3,28 @@
 from __future__ import annotations
 
 import shutil
+import socket
 import subprocess
 from pathlib import Path
 from typing import Any
 
 import psutil
+
+HOST_COMPUTE_TOOLS: tuple[str, ...] = (
+    "studio__run_project_job",
+    "studio__download_open_dataset",
+    "studio__compile_manuscript",
+    "studio__run_pilot_dry_run",
+)
+
+HOST_SCOPE_NOTICE = (
+    "Reports live hardware, disk, and tools on the OpenResearchStudio HOST machine only. "
+    "Applies to Studio host-executed MCP tools "
+    "(studio__run_project_job, studio__download_open_dataset, "
+    "studio__compile_manuscript, studio__run_pilot_dry_run). "
+    "If your agent runs compute locally on a separate machine, check that machine's own "
+    "CPU/RAM/GPU/disk directly."
+)
 
 
 def _probe_gpus() -> list[dict[str, Any]]:
@@ -128,6 +145,10 @@ def get_host_resources(data_dir: Path | None = None) -> dict[str, Any]:
     ]
     installed = {tool: shutil.which(tool) for tool in tools if shutil.which(tool)}
     return {
+        "studio_hostname": socket.gethostname(),
+        "measured_machine": "studio_host",
+        "applies_to_tools": list(HOST_COMPUTE_TOOLS),
+        "scope_notice": HOST_SCOPE_NOTICE,
         "cpu_cores_logical": psutil.cpu_count(logical=True) or 1,
         "cpu_cores_physical": psutil.cpu_count(logical=False) or 1,
         "cpu_percent": psutil.cpu_percent(interval=None),
@@ -188,6 +209,10 @@ def check_preflight_budget(
         )
     return {
         "ok": len(blockers) == 0,
+        "studio_hostname": res["studio_hostname"],
+        "measured_machine": res["measured_machine"],
+        "applies_to_tools": res["applies_to_tools"],
+        "scope_notice": res["scope_notice"],
         "blockers": blockers,
         "warnings": warnings,
         "suggestions": suggestions,

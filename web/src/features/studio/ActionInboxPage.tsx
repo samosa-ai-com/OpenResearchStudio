@@ -4,6 +4,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Database,
   ExternalLink,
   FileText,
@@ -14,14 +16,13 @@ import {
   KeyRound,
   Lock,
   MessageSquare,
-  ShieldAlert,
   ShieldCheck,
   Sparkles,
   Wrench,
   X,
 } from "lucide-react";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
-import { Badge } from "@/components/ui/badge";
+import { factLinkClass, Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
@@ -29,8 +30,9 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pushToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
-import { humanizeGate, humanizeGateStatus, humanizeStage } from "@/lib/labels";
+import { humanizeGate, humanizeGateStatus, humanizeStage, plural } from "@/lib/labels";
 import { agentPrompts } from "./agentPrompts";
+import { AutoLinkProjectFiles } from "./AutoLinkProjectFiles";
 import { LocalFsBrowserModal } from "./LocalFsBrowserModal";
 import { studioApi, TIER_STYLES, type ProjectSummary } from "./studioApi";
 import { formatRelativeTime } from "./useLiveStudioStatus";
@@ -200,32 +202,49 @@ const KIND_META: Record<string, { label: string; Icon: typeof Database }> = {
   gate_autonomy_grant: { label: "Autonomy Grant Request", Icon: Sparkles },
 };
 
-function priorityBadgeVariant(priority: string): "failed" | "degraded" | "outline" {
-  if (priority === "blocking") return "failed";
-  if (priority === "high") return "degraded";
-  return "outline";
+function priorityBadgeVariant(priority: string): "danger" | "warning" | "neutral" {
+  if (priority === "blocking") return "danger";
+  if (priority === "high") return "warning";
+  return "neutral";
 }
 
 function suggestSecretName(req: HumanRequestDTO): string {
-  const raw = req.expected_artifact || req.title || "API_KEY";
-  const cleaned = raw
+  const exact = (req.expected_artifact ?? "").trim();
+  const refMatch = exact.match(/^\$\{secret:([A-Za-z_][A-Za-z0-9_]{0,63})\}$/);
+  if (refMatch) {
+    return refMatch[1];
+  }
+  if (/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(exact)) {
+    return exact;
+  }
+  const raw = exact || req.title || "API_KEY";
+  let cleaned = raw
     .replace(/[^A-Za-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "")
-    .toUpperCase()
-    .slice(0, 48);
-  return cleaned || "API_KEY";
+    .toUpperCase();
+  if (/^[0-9]/.test(cleaned)) {
+    cleaned = `SECRET_${cleaned}`;
+  }
+  return cleaned.slice(0, 64) || "API_KEY";
 }
 
 function OpenRequestCard({
   req,
   highlighted,
+  defaultExpanded = false,
   onMutated,
 }: {
   req: HumanRequestDTO;
   highlighted: boolean;
+  defaultExpanded?: boolean;
   onMutated: () => void;
 }) {
+  const qc = useQueryClient();
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const [expanded, setExpanded] = useState(defaultExpanded || highlighted);
+  useEffect(() => {
+    if (highlighted) setExpanded(true);
+  }, [highlighted]);
   const [tier, setTier] = useState<"public" | "deidentified" | "restricted-phi">(
     req.privacy_tier === "deidentified" || req.privacy_tier === "restricted-phi"
       ? req.privacy_tier
@@ -261,7 +280,7 @@ function OpenRequestCard({
       return studioApi.post(`/human-requests/${req.id}/fulfill-upload`, fd);
     },
     onSuccess: (_data, files) => {
-      pushToast(`Fulfilled "${req.title}" with ${files.length} file(s)`);
+      pushToast(`Fulfilled "${req.title}" with ${plural(files.length, "file")}`);
       onMutated();
     },
     onError: (e: Error) => pushToast(e.message, "destructive"),
@@ -298,6 +317,7 @@ function OpenRequestCard({
     onSuccess: () => {
       pushToast(`Saved ${secretName.trim()} encrypted to Vault & fulfilled request`);
       setSecretValue("");
+      void qc.invalidateQueries({ queryKey: ["secrets"] });
       onMutated();
     },
     onError: (e: Error) => pushToast(e.message, "destructive"),
@@ -346,28 +366,41 @@ function OpenRequestCard({
       data-testid={`human-request-card-${req.id}`}
       className={cn(
         "transition-colors",
-        highlighted ? "border-amber-500 ring-2 ring-amber-500/25" : "border-border"
+        highlighted ? "border-warning-fill ring-2 ring-warning-fill/25" : "border-border"
       )}
     >
-      <CardHeader className="space-y-2 pb-3">
+      <CardHeader className={cn("space-y-2", expanded ? "pb-3" : "py-3")}>
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <Badge variant={priorityBadgeVariant(req.priority)} className="text-[10px] uppercase">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            <button
+              type="button"
+              aria-expanded={expanded}
+              aria-label={expanded ? `Collapse ${req.title}` : `Expand ${req.title}`}
+              onClick={() => setExpanded((v) => !v)}
+              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {expanded ? (
+                <ChevronDown className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <ChevronRight className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
+            <Status tone={priorityBadgeVariant(req.priority)} className="capitalize">
               {req.priority}
-            </Badge>
-            <Badge variant="outline" className="gap-1 text-[10.5px]">
+            </Status>
+            <Tag>
               <KindIcon className="h-3 w-3" aria-hidden="true" />
               {meta.label}
-            </Badge>
+            </Tag>
             {req.project_slug && (
               <Link
                 to={`/projects/${encodeURIComponent(req.project_slug)}/${projectTabForKind}`}
-                className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-[10.5px] font-medium text-foreground hover:text-primary hover:underline"
+                className={cn(factLinkClass, "text-xs font-medium text-foreground")}
               >
                 {req.project_name || req.project_slug}
               </Link>
             )}
-            <span className="text-[11px] text-muted-foreground">
+            <span className="text-xs text-muted-foreground">
               by <span className="font-mono">{req.requested_by}</span> · {formatRelativeTime(req.created_at)}
             </span>
           </div>
@@ -385,29 +418,50 @@ function OpenRequestCard({
           )}
         </div>
 
-        <CardTitle className="text-base">{req.title}</CardTitle>
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          className="block w-full pl-8 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+        >
+          <CardTitle className="text-base">{req.title}</CardTitle>
+        </button>
       </CardHeader>
 
+      {expanded && (
       <CardContent className="space-y-3.5 text-xs">
         {req.reason && (
-          <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-200">
+          <div className="rounded-md border border-warning-fill/30 bg-warning-fill/10 px-3 py-2 text-warning">
             <strong className="font-semibold">Why the agent paused: </strong>
-            {req.reason}
+            <AutoLinkProjectFiles slug={req.project_slug} text={req.reason} />
           </div>
         )}
 
         {req.instructions && (
           <div className="space-y-1">
             <div className="font-semibold text-foreground">Instructions</div>
-            <p className="whitespace-pre-line text-muted-foreground">{req.instructions}</p>
+            <p className="whitespace-pre-line text-muted-foreground">
+              <AutoLinkProjectFiles slug={req.project_slug} text={req.instructions} />
+            </p>
           </div>
         )}
 
         {(req.expected_artifact || req.destination_hint) && (
-          <div className="flex flex-wrap gap-3 text-[11px] text-muted-foreground">
+          <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
             {req.expected_artifact && (
               <span>
-                Expected: <code className="rounded bg-muted px-1 py-0.5 font-mono text-foreground">{req.expected_artifact}</code>
+                Expected:{" "}
+                <code className="rounded bg-muted px-1 py-0.5 font-mono text-foreground">
+                  {req.project_slug &&
+                  req.kind !== "gate_autonomy_grant" &&
+                  req.kind !== "credential_or_secret" ? (
+                    <AutoLinkProjectFiles
+                      slug={req.project_slug}
+                      text={req.expected_artifact}
+                    />
+                  ) : (
+                    req.expected_artifact
+                  )}
+                </code>
               </span>
             )}
             {req.destination_hint && (
@@ -432,7 +486,7 @@ function OpenRequestCard({
         <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-3.5">
           {req.kind === "gate_autonomy_grant" ? (
             <div className="space-y-2.5">
-              <div className="flex items-start gap-2 rounded-md border border-primary/30 bg-primary/5 p-2.5 text-[11px] text-foreground">
+              <div className="flex items-start gap-2 rounded-md border border-primary/30 bg-primary/5 p-2.5 text-xs text-foreground">
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
                 <div>
                   <p className="font-medium">
@@ -480,13 +534,13 @@ function OpenRequestCard({
                 if (secretName.trim() && secretValue) secretM.mutate();
               }}
             >
-              <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                <Lock className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+              <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Lock className="h-3.5 w-3.5 text-success" aria-hidden="true" />
                 <span>
                   Stored encrypted in Studio&apos;s Vault. Raw secret values are never persisted in Action Inbox logs or chat transcripts.
                 </span>
               </div>
-              <div className="grid gap-2 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <Input
                   aria-label="Secret name"
                   value={secretName}
@@ -520,14 +574,14 @@ function OpenRequestCard({
             <>
               {(req.kind === "dataset_download" || req.kind === "file_upload") && (
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] text-muted-foreground">Privacy tier:</span>
+                  <span className="text-xs text-muted-foreground">Privacy tier:</span>
                   {(["public", "deidentified", "restricted-phi"] as const).map((t) => (
                     <button
                       key={t}
                       type="button"
                       onClick={() => setTier(t)}
                       className={cn(
-                        "rounded-full border px-2.5 py-0.5 text-[10.5px] font-medium transition-colors",
+                        "rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors",
                         tier === t
                           ? TIER_STYLES[t]
                           : "border-border bg-background text-muted-foreground hover:bg-muted"
@@ -553,7 +607,24 @@ function OpenRequestCard({
                     }
                     className="w-full rounded-md border border-input bg-background px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-ring"
                   />
-                  <div className="flex justify-end">
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    {req.kind === "manual_action" && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={respondM.isPending}
+                        onClick={() =>
+                          respondM.mutate({
+                            status: "fulfilled",
+                            response_text: answerText.trim() || "Marked done by human",
+                          })
+                        }
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        Mark Done
+                      </Button>
+                    )}
                     <Button
                       type="button"
                       size="sm"
@@ -614,11 +685,11 @@ function OpenRequestCard({
                         : "border-border bg-background/60"
                     )}
                   >
-                    <div className="text-[11px] text-muted-foreground">
+                    <div className="text-xs text-muted-foreground">
                       {uploadM.isPending
-                        ? `Uploading ${pendingUploadCount} file(s)...`
+                        ? `Uploading ${plural(pendingUploadCount, "file")}...`
                         : dropActive
-                          ? "Drop file(s) to upload & fulfill"
+                          ? "Drop files to upload & fulfill"
                           : req.kind === "paper_or_pdf"
                             ? "Drag & drop one or more PDFs here, or choose files"
                             : "Drag & drop one or more files here, or choose files"}
@@ -635,7 +706,7 @@ function OpenRequestCard({
                           ? `Uploading (${pendingUploadCount})...`
                           : req.kind === "paper_or_pdf"
                             ? "Upload PDF(s)"
-                            : "Upload File(s)"}
+                            : "Upload Files"}
                       </Button>
                       {req.kind === "dataset_download" && (
                         <Button
@@ -652,7 +723,7 @@ function OpenRequestCard({
                   </div>
 
                   {pickedLocal && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-primary/40 bg-primary/5 p-2.5 text-[11px]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-primary/40 bg-primary/5 p-2.5 text-xs">
                       <div className="min-w-0">
                         Selected: <code className="font-mono text-foreground">{pickedLocal.path}</code>
                       </div>
@@ -661,7 +732,7 @@ function OpenRequestCard({
                           aria-label="Storage mode"
                           value={localMode}
                           onChange={(e) => setLocalMode(e.target.value as "link" | "copy")}
-                          className="h-7 rounded border border-input bg-background px-2 text-[11px]"
+                          className="h-7 rounded border border-input bg-background px-2 text-xs"
                         >
                           <option value="link">Link Zero-Copy</option>
                           <option value="copy">Import Managed Copy</option>
@@ -691,18 +762,39 @@ function OpenRequestCard({
           )}
         </div>
 
-        {/* Dismiss / Skip */}
+        {/* Mark Done (upload requests) + Dismiss / Skip */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           {!dismissOpen ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-7 px-2 text-xs text-muted-foreground"
-              onClick={() => setDismissOpen(true)}
-            >
-              Skip / Dismiss
-            </Button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {showUpload && req.kind !== "manual_action" && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 gap-1 px-2.5 text-xs"
+                  disabled={respondM.isPending || uploadM.isPending || localM.isPending}
+                  onClick={() =>
+                    respondM.mutate({
+                      status: "fulfilled",
+                      response_text: note.trim() || "Completed externally by human",
+                    })
+                  }
+                >
+                  <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                  Mark Done
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2 text-xs text-muted-foreground"
+                disabled={respondM.isPending || uploadM.isPending || localM.isPending}
+                onClick={() => setDismissOpen(true)}
+              >
+                Skip / Dismiss
+              </Button>
+            </div>
           ) : (
             <div className="flex flex-1 flex-wrap items-center gap-2">
               <Input
@@ -737,11 +829,12 @@ function OpenRequestCard({
               </Button>
             </div>
           )}
-          <span className="text-[10.5px] text-muted-foreground">
+          <span className="text-xs text-muted-foreground">
             Or reply directly in your agent chat if faster
           </span>
         </div>
       </CardContent>
+      )}
 
       <LocalFsBrowserModal
         open={fsOpen}
@@ -782,33 +875,37 @@ function PivotDecisionCard({
   });
 
   return (
-    <Card className="border-amber-500/40">
+    <Card className="border-warning-fill/40">
       <CardHeader className="space-y-1.5 pb-2">
         <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="degraded" className="text-[10px]">
+          <Status tone="warning" className="capitalize">
             {pivot.impact_class}
-          </Badge>
-          <Badge variant="outline" className="gap-1 text-[10.5px]">
+          </Status>
+          <Tag>
             <GitBranch className="h-3 w-3" aria-hidden="true" />
             Study Pivot Proposal
-          </Badge>
+          </Tag>
           <Link
             to={`/projects/${encodeURIComponent(pivot.project_slug)}/pipeline`}
-            className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-[10.5px] font-medium hover:text-primary hover:underline"
+            className={cn(factLinkClass, "text-xs font-medium text-foreground")}
           >
             {pivot.project_name}
           </Link>
-          <span className="text-[11px] text-muted-foreground">
+          <span className="text-xs text-muted-foreground">
             {formatRelativeTime(pivot.created_at)}
           </span>
         </div>
         <CardTitle className="text-sm">{pivot.title}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3 text-xs">
-        {pivot.rationale && <p className="text-muted-foreground">{pivot.rationale}</p>}
+        {pivot.rationale && (
+          <p className="text-muted-foreground">
+            <AutoLinkProjectFiles slug={pivot.project_slug} text={pivot.rationale} />
+          </p>
+        )}
         {Array.isArray(pivot.options) && pivot.options.length > 0 && (
           <div className="space-y-1.5">
-            <div className="text-[11px] font-medium text-foreground">Select option:</div>
+            <div className="text-xs font-medium text-foreground">Select option:</div>
             <div className="flex flex-wrap gap-1.5">
               {pivot.options.map((opt, idx) => {
                 const label = opt.label || opt.name || `Option ${idx + 1}`;
@@ -818,7 +915,7 @@ function PivotDecisionCard({
                     type="button"
                     onClick={() => setSelectedOpt(label)}
                     className={cn(
-                      "rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                      "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
                       selectedOpt === label
                         ? "border-primary bg-primary/10 text-primary"
                         : "border-border bg-background text-muted-foreground hover:bg-muted",
@@ -864,6 +961,7 @@ export default function ActionInboxPage() {
   const urlTab = searchParams.get("tab") as InboxSectionTab | null;
   const autoSwitchedForIdRef = useRef<string | null>(null);
   const [tab, setTab] = useState<InboxSectionTab>(urlTab && ["all", "requests", "gates", "pivots", "tasks", "media", "alerts", "resolved"].includes(urlTab) ? urlTab : "all");
+  const [showEmptyTabs, setShowEmptyTabs] = useState(false);
   const [projectFilter, setProjectFilter] = useState("");
 
   useEffect(() => {
@@ -900,10 +998,24 @@ export default function ActionInboxPage() {
     void qc.invalidateQueries({ queryKey: ["studio", "live-status"] });
     void qc.invalidateQueries({ queryKey: ["studio", "tasks"] });
     void qc.invalidateQueries({ queryKey: ["studio", "datasets"] });
+    void qc.invalidateQueries({ queryKey: ["studio", "paywall"] });
     void qc.invalidateQueries({ queryKey: ["studio", "projects"] });
     void qc.invalidateQueries({ queryKey: ["studio", "project"] });
     void qc.invalidateQueries({ queryKey: ["studio", "comments"] });
   };
+
+  const resolvePaywallM = useMutation({
+    mutationFn: ({ slug, queueId }: { slug: string; queueId: string }) =>
+      studioApi.patch(
+        `/projects/${encodeURIComponent(slug)}/paywall-queue/${encodeURIComponent(queueId)}`,
+        { status: "resolved" }
+      ),
+    onSuccess: () => {
+      pushToast("Paywalled paper marked done");
+      refresh();
+    },
+    onError: (e: Error) => pushToast(e.message, "destructive"),
+  });
 
   const taskStatusM = useMutation({
     mutationFn: ({ id, status }: { id: string; status: string }) =>
@@ -1025,65 +1137,52 @@ export default function ActionInboxPage() {
         </select>
       </div>
 
-      {/* Unified Interactive KPI Strip */}
-      {data && (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
-          {[
-            { id: "requests" as const, label: "Agent Requests", val: data.counts.open, tone: "text-amber-500", Icon: Inbox },
-            { id: "gates" as const, label: "Gates", val: data.pending_gates.length, tone: "text-primary", Icon: ShieldAlert },
-            { id: "pivots" as const, label: "Study Pivots", val: openPivots.length, tone: "text-orange-500", Icon: GitBranch },
-            { id: "tasks" as const, label: "My Tasks", val: openHumanTasks.length, tone: "text-indigo-500", Icon: CheckCircle2 },
-            { id: "media" as const, label: "PDFs & Templates", val: mediaCount, tone: "text-sky-500", Icon: FileText },
-            { id: "alerts" as const, label: "Alerts & PHI", val: alertsCount, tone: "text-destructive", Icon: AlertTriangle },
-          ].map(({ id, label, val, tone, Icon }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setActiveTab(tab === id ? "all" : id)}
-              className={cn(
-                "rounded-lg border bg-card p-3.5 text-left transition-colors hover:bg-muted/40",
-                tab === id ? "border-primary ring-2 ring-primary/20" : "border-border",
-              )}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-[11px] text-muted-foreground">{label}</div>
-                  <div className="text-xl font-semibold tabular-nums">{val}</div>
-                </div>
-                <Icon className={cn("h-4 w-4 shrink-0", tone)} aria-hidden="true" />
-              </div>
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* Filter Tabs */}
-      <div className="flex flex-wrap items-center gap-1 rounded-lg border border-border bg-muted p-0.5 text-xs w-fit">
-        {(
-          [
-            { id: "all", label: `All Actionable (${totalActionable})` },
-            { id: "requests", label: `Requests (${openRequests.length})` },
-            { id: "gates", label: `Gates (${data?.pending_gates.length ?? 0})` },
-            { id: "pivots", label: `Pivots (${openPivots.length})` },
-            { id: "tasks", label: `My Tasks (${openHumanTasks.length})` },
-            { id: "media", label: `PDFs & Templates (${mediaCount})` },
-            { id: "alerts", label: `Alerts (${alertsCount})` },
-            { id: "resolved", label: `Resolved (${resolvedRequests.length + dismissedAlerts.length})` },
-          ] as Array<{ id: InboxSectionTab; label: string }>
-        ).map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setActiveTab(item.id)}
-            className={cn(
-              "rounded-md px-2.5 py-1.5 font-medium transition-colors",
-              tab === item.id ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+      {/* Filter Tabs (empty section tabs tucked behind toggle) */}
+      {(() => {
+        const allTabs: Array<{ id: InboxSectionTab; label: string; count: number; alwaysShow?: boolean }> = [
+          { id: "all", label: `All Actionable (${totalActionable})`, count: totalActionable, alwaysShow: true },
+          { id: "requests", label: `Requests (${openRequests.length})`, count: openRequests.length },
+          { id: "gates", label: `Gates (${data?.pending_gates.length ?? 0})`, count: data?.pending_gates.length ?? 0 },
+          { id: "pivots", label: `Pivots (${openPivots.length})`, count: openPivots.length },
+          { id: "tasks", label: `My Tasks (${openHumanTasks.length})`, count: openHumanTasks.length },
+          { id: "media", label: `PDFs & Templates (${mediaCount})`, count: mediaCount },
+          { id: "alerts", label: `Alerts (${alertsCount})`, count: alertsCount },
+          { id: "resolved", label: `Resolved (${resolvedRequests.length + dismissedAlerts.length})`, count: resolvedRequests.length + dismissedAlerts.length, alwaysShow: true },
+        ];
+        const emptyCount = allTabs.filter((t) => !t.alwaysShow && t.count === 0 && tab !== t.id).length;
+        const visibleTabs = showEmptyTabs
+          ? allTabs
+          : allTabs.filter((t) => t.alwaysShow || t.count > 0 || tab === t.id);
+        return (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1 rounded-lg border border-border bg-muted p-0.5 text-xs w-fit">
+              {visibleTabs.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={tab === item.id}
+                  onClick={() => setActiveTab(item.id)}
+                  className={cn(
+                    "rounded-md px-2.5 py-1.5 font-medium transition-colors",
+                    tab === item.id ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            {emptyCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowEmptyTabs((v) => !v)}
+                className="text-xs font-medium text-muted-foreground hover:text-foreground"
+              >
+                {showEmptyTabs ? "Hide empty" : `Show empty (${emptyCount})`}
+              </button>
             )}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
+          </div>
+        );
+      })()}
 
       {/* Main Content */}
       {inboxQ.isPending ? (
@@ -1106,7 +1205,7 @@ export default function ActionInboxPage() {
           {totalActionable === 0 && tab === "all" && (
             <Card className="border-dashed">
               <CardContent className="flex flex-col items-center justify-center py-12 text-center">
-                <CheckCircle2 className="mb-2 h-8 w-8 text-emerald-500" aria-hidden="true" />
+                <CheckCircle2 className="mb-2 h-8 w-8 text-success" aria-hidden="true" />
                 <h2 className="text-sm font-semibold">Inbox clear — nothing waiting on you</h2>
                 <p className="mt-1 max-w-md text-xs text-muted-foreground">
                   When an agent encounters anti-bot/CAPTCHA downloads, paywalled full text, missing API keys, study pivots, approval gates, or blocking tasks, they appear here.
@@ -1116,15 +1215,21 @@ export default function ActionInboxPage() {
           )}
 
           {/* Agent Requests */}
-          {(tab === "all" || tab === "requests") &&
-            openRequests.map((req) => (
+          {(tab === "all" || tab === "requests") && (() => {
+            const firstBlockingId = openRequests.find((r) => r.priority === "blocking")?.id;
+            return openRequests.map((req, idx) => (
               <OpenRequestCard
                 key={req.id}
                 req={req}
                 highlighted={highlightId === req.id}
+                defaultExpanded={
+                  openRequests.length === 1 ||
+                  (firstBlockingId ? req.id === firstBlockingId : idx === 0)
+                }
                 onMutated={refresh}
               />
-            ))}
+            ));
+          })()}
 
           {/* Proposed Study Pivots */}
           {(tab === "all" || tab === "pivots") && openPivots.length > 0 && (
@@ -1149,18 +1254,17 @@ export default function ActionInboxPage() {
                   <div key={tk.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
                     <div className="min-w-0 flex-1 space-y-0.5">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <Badge
-                          variant={tk.owner === "human" ? "default" : tk.owner === "joint" ? "degraded" : "outline"}
-                          className="text-[10px] capitalize"
-                        >
+                        <Tag className="capitalize">
                           {tk.owner}
-                        </Badge>
+                        </Tag>
                         {tk.status === "blocked" && (
-                          <Badge variant="failed" className="text-[10px]">Blocked</Badge>
+                          <Status tone="danger">Blocked</Status>
                         )}
-                        <span className="font-medium text-foreground">{tk.title}</span>
+                        <span className="font-medium text-foreground">
+                          <AutoLinkProjectFiles slug={tk.project_slug} text={tk.title} />
+                        </span>
                       </div>
-                      <div className="text-[11px] text-muted-foreground">
+                      <div className="text-xs text-muted-foreground">
                         <Link
                           to={`/projects/${encodeURIComponent(tk.project_slug)}/pipeline`}
                           className="hover:text-primary hover:underline"
@@ -1169,21 +1273,39 @@ export default function ActionInboxPage() {
                         </Link>
                         {" · "}
                         <span>{humanizeStage(tk.phase)}</span>
-                        {tk.description && <span className="ml-1">— {tk.description}</span>}
+                        {tk.description && (
+                          <span className="ml-1">
+                            — <AutoLinkProjectFiles slug={tk.project_slug} text={tk.description} />
+                          </span>
+                        )}
                       </div>
                     </div>
-                    <select
-                      aria-label={`Status for ${tk.title}`}
-                      value={tk.status}
-                      disabled={taskStatusM.isPending && taskStatusM.variables?.id === tk.id}
-                      onChange={(e) => taskStatusM.mutate({ id: tk.id, status: e.target.value })}
-                      className="h-7 rounded-md border border-input bg-background px-2 text-[11px] disabled:opacity-60"
-                    >
-                      <option value="pending">Pending</option>
-                      <option value="in_progress">In Progress</option>
-                      <option value="blocked">Blocked</option>
-                      <option value="done">Done</option>
-                    </select>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <select
+                        aria-label={`Status for ${tk.title}`}
+                        value={tk.status}
+                        disabled={taskStatusM.isPending && taskStatusM.variables?.id === tk.id}
+                        onChange={(e) => taskStatusM.mutate({ id: tk.id, status: e.target.value })}
+                        className="h-7 rounded-md border border-input bg-background px-2 text-xs disabled:opacity-60"
+                      >
+                        <option value="pending">Pending</option>
+                        <option value="in_progress">In Progress</option>
+                        <option value="blocked">Blocked</option>
+                        <option value="done">Done</option>
+                      </select>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-7 gap-1 px-2.5 text-xs"
+                        aria-label={`Mark "${tk.title}" done`}
+                        disabled={taskStatusM.isPending && taskStatusM.variables?.id === tk.id}
+                        onClick={() => taskStatusM.mutate({ id: tk.id, status: "done" })}
+                      >
+                        <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                        Done
+                      </Button>
+                    </div>
                   </div>
                 ))}
               </CardContent>
@@ -1196,7 +1318,7 @@ export default function ActionInboxPage() {
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm">Approval Gates Awaiting Action ({data.pending_gates.length})</CardTitle>
               </CardHeader>
-              <CardContent className="grid gap-2 sm:grid-cols-2 text-xs">
+              <CardContent className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs">
                 {data.pending_gates.map((g) => (
                   <Link
                     key={`${g.project_slug}-${g.gate_key}`}
@@ -1205,12 +1327,12 @@ export default function ActionInboxPage() {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-medium text-foreground">{humanizeGate(g.gate_key)}</span>
-                      <Badge variant="degraded" className="text-[10px]">
+                      <Status tone="warning">
                         {humanizeGateStatus(g.status ?? "pending")}
-                      </Badge>
+                      </Status>
                     </div>
-                    <div className="mt-0.5 text-[11px] text-muted-foreground">{g.project_name}</div>
-                    {g.summary && <p className="mt-1 line-clamp-2 text-[11px] text-muted-foreground">{g.summary}</p>}
+                    <div className="mt-0.5 text-xs text-muted-foreground">{g.project_name}</div>
+                    {g.summary && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{g.summary}</p>}
                   </Link>
                 ))}
               </CardContent>
@@ -1221,7 +1343,7 @@ export default function ActionInboxPage() {
           {(tab === "all" || tab === "media") &&
             data &&
             (data.open_paywall_items.length > 0 || data.open_template_items.length > 0) && (
-              <div className="grid gap-4 lg:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 {data.open_paywall_items.length > 0 && (
                   <Card>
                     <CardHeader className="pb-2">
@@ -1231,17 +1353,40 @@ export default function ActionInboxPage() {
                     </CardHeader>
                     <CardContent className="space-y-2 text-xs">
                       {data.open_paywall_items.slice(0, 10).map((pw) => (
-                        <Link
+                        <div
                           key={pw.id}
-                          to={`/projects/${encodeURIComponent(pw.project_slug)}/literature`}
-                          className="block rounded border border-border p-2 hover:bg-muted/50"
+                          className="flex items-center justify-between gap-2 rounded border border-border p-2 hover:bg-muted/30"
                         >
-                          <div className="truncate font-medium text-foreground">{pw.title}</div>
-                          <div className="text-[11px] text-muted-foreground">{pw.project_name}</div>
-                        </Link>
+                          <Link
+                            to={`/projects/${encodeURIComponent(pw.project_slug)}/literature`}
+                            className="min-w-0 flex-1"
+                          >
+                            <div className="truncate font-medium text-foreground hover:text-primary hover:underline">
+                              {pw.title}
+                            </div>
+                            <div className="text-xs text-muted-foreground">{pw.project_name}</div>
+                          </Link>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-7 shrink-0 gap-1 px-2.5 text-xs"
+                            aria-label={`Mark paywall item "${pw.title}" done`}
+                            disabled={
+                              resolvePaywallM.isPending &&
+                              resolvePaywallM.variables?.queueId === pw.id
+                            }
+                            onClick={() =>
+                              resolvePaywallM.mutate({ slug: pw.project_slug, queueId: pw.id })
+                            }
+                          >
+                            <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                            Done
+                          </Button>
+                        </div>
                       ))}
                       {(data.counts.open_paywall ?? data.open_paywall_items.length) > 10 && (
-                        <p className="text-[11px] text-muted-foreground">
+                        <p className="text-xs text-muted-foreground">
                           Showing 10 of {data.counts.open_paywall ?? data.open_paywall_items.length}.
                         </p>
                       )}
@@ -1264,11 +1409,11 @@ export default function ActionInboxPage() {
                           className="block rounded border border-border p-2 hover:bg-muted/50"
                         >
                           <div className="font-medium text-foreground">{tp.journal_name}</div>
-                          <div className="text-[11px] text-muted-foreground">{tp.project_name}</div>
+                          <div className="text-xs text-muted-foreground">{tp.project_name}</div>
                         </Link>
                       ))}
                       {(data.counts.open_templates ?? data.open_template_items.length) > 10 && (
-                        <p className="text-[11px] text-muted-foreground">
+                        <p className="text-xs text-muted-foreground">
                           Showing 10 of {data.counts.open_templates ?? data.open_template_items.length}.
                         </p>
                       )}
@@ -1280,9 +1425,9 @@ export default function ActionInboxPage() {
 
           {/* Alerts: Blocker/Stale Comments, High-PHI Datasets, Failed Batches, Phase Drift */}
           {(tab === "all" || tab === "alerts") && alertsCount > 0 && (
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               {phaseDriftItems.length > 0 && (
-                <Card className="border-amber-500/40">
+                <Card className="border-warning-fill/40">
                   <CardHeader className="pb-2">
                     <CardTitle className="text-sm">Phase / Gate Drift Alerts ({phaseDriftItems.length})</CardTitle>
                   </CardHeader>
@@ -1290,7 +1435,7 @@ export default function ActionInboxPage() {
                     {phaseDriftItems.map((pd) => (
                       <div
                         key={pd.project_id}
-                        className="space-y-2 rounded border border-amber-500/30 bg-amber-500/5 p-2.5"
+                        className="space-y-2 rounded border border-warning-fill/30 bg-warning-fill/5 p-2.5"
                       >
                         <div>
                           <Link
@@ -1299,12 +1444,14 @@ export default function ActionInboxPage() {
                           >
                             {pd.project_name}
                           </Link>
-                          <p className="mt-0.5 text-[11px] text-muted-foreground">{pd.summary}</p>
+                          <p className="mt-0.5 text-xs text-muted-foreground">
+                            <AutoLinkProjectFiles slug={pd.project_slug} text={pd.summary} />
+                          </p>
                         </div>
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <Link
                             to={`/projects/${encodeURIComponent(pd.project_slug)}/pipeline`}
-                            className="text-[11px] font-medium text-primary hover:underline"
+                            className="text-xs font-medium text-primary hover:underline"
                           >
                             Open Pipeline →
                           </Link>
@@ -1312,7 +1459,7 @@ export default function ActionInboxPage() {
                             type="button"
                             variant="outline"
                             size="sm"
-                            className="h-7 px-2.5 text-[11px]"
+                            className="h-7 px-2.5 text-xs"
                             data-testid={`ack-drift-${pd.project_slug}`}
                             disabled={
                               ackAlertM.isPending &&
@@ -1350,18 +1497,18 @@ export default function ActionInboxPage() {
                       >
                         <div>
                           <div className="font-medium text-foreground">{ds.name}</div>
-                          <div className="text-[11px] text-muted-foreground">
-                            {ds.unreviewed_high_phi_count} unreviewed high-PHI finding(s)
+                          <div className="text-xs text-muted-foreground">
+                            {plural(ds.unreviewed_high_phi_count, "unreviewed high-PHI finding")}
                             {ds.project_name ? ` · ${ds.project_name}` : ""}
                           </div>
-                          <p className="mt-1 text-[10.5px] text-muted-foreground">
+                          <p className="mt-1 text-xs text-muted-foreground">
                             Confirm or redact findings in Data Organizer to clear this safety alert.
                           </p>
                         </div>
                         <div className="flex justify-end">
                           <Link
                             to={ds.project_slug ? `/projects/${encodeURIComponent(ds.project_slug)}/data` : "/data"}
-                            className="inline-flex h-7 items-center rounded-md border border-destructive/40 bg-background px-2.5 text-[11px] font-medium text-destructive hover:bg-destructive/10"
+                            className="inline-flex h-7 items-center rounded-md border border-destructive/40 bg-background px-2.5 text-xs font-medium text-destructive hover:bg-destructive/10"
                           >
                             Review PHI Findings →
                           </Link>
@@ -1387,20 +1534,22 @@ export default function ActionInboxPage() {
                           <div className="flex items-center justify-between gap-2">
                             <Link
                               to={`/projects/${encodeURIComponent(cm.project_slug)}/files?path=${encodeURIComponent(cm.artifact_path)}`}
-                              className="truncate font-mono text-[11px] text-primary hover:underline"
+                              className="truncate font-mono text-xs text-primary hover:underline"
                             >
                               {cm.artifact_path}
                             </Link>
-                            <Badge variant={cm.severity === "blocker" ? "failed" : "degraded"} className="text-[9.5px]">
+                            <Status tone={cm.severity === "blocker" ? "danger" : "warning"} className="capitalize">
                               {cm.severity}
-                            </Badge>
+                            </Status>
                           </div>
-                          <p className="mt-0.5 line-clamp-2 text-[11px] text-muted-foreground">{cm.body}</p>
+                          <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
+                            <AutoLinkProjectFiles slug={cm.project_slug} text={cm.body} />
+                          </p>
                         </div>
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <Link
                             to={`/projects/${encodeURIComponent(cm.project_slug)}/files?path=${encodeURIComponent(cm.artifact_path)}`}
-                            className="text-[11px] font-medium text-primary hover:underline"
+                            className="text-xs font-medium text-primary hover:underline"
                           >
                             Open File →
                           </Link>
@@ -1409,7 +1558,7 @@ export default function ActionInboxPage() {
                               type="button"
                               variant="outline"
                               size="sm"
-                              className="h-7 px-2.5 text-[11px]"
+                              className="h-7 px-2.5 text-xs"
                               disabled={
                                 (resolveCommentM.isPending && resolveCommentM.variables === cm.id) ||
                                 (ackAlertM.isPending &&
@@ -1424,7 +1573,7 @@ export default function ActionInboxPage() {
                               type="button"
                               variant="ghost"
                               size="sm"
-                              className="h-7 px-2 text-[11px] text-muted-foreground"
+                              className="h-7 px-2 text-xs text-muted-foreground"
                               disabled={
                                 (resolveCommentM.isPending && resolveCommentM.variables === cm.id) ||
                                 (ackAlertM.isPending &&
@@ -1462,14 +1611,14 @@ export default function ActionInboxPage() {
                       >
                         <div>
                           <div className="font-medium text-foreground">{bq.batch_label}</div>
-                          <div className="text-[11px] text-muted-foreground">
+                          <div className="text-xs text-muted-foreground">
                             {bq.project_name} · {bq.anomalies.length} anomaly(ies)
                           </div>
                         </div>
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <Link
                             to={`/projects/${encodeURIComponent(bq.project_slug)}/data`}
-                            className="text-[11px] font-medium text-primary hover:underline"
+                            className="text-xs font-medium text-primary hover:underline"
                           >
                             Inspect in Data →
                           </Link>
@@ -1477,7 +1626,7 @@ export default function ActionInboxPage() {
                             type="button"
                             variant="outline"
                             size="sm"
-                            className="h-7 px-2.5 text-[11px]"
+                            className="h-7 px-2.5 text-xs"
                             disabled={
                               ackAlertM.isPending &&
                               ackAlertM.variables?.alert_kind === "failed_batch" &&
@@ -1533,17 +1682,21 @@ export default function ActionInboxPage() {
                       <CardContent className="flex flex-wrap items-start justify-between gap-3 p-4 text-xs">
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <Badge variant="secondary" className="text-[10px] uppercase">
+                            <Tag className="capitalize">
                               {al.alert_kind.replace(/_/g, " ")}
-                            </Badge>
+                            </Tag>
                             <span className="font-semibold text-foreground">{al.title}</span>
                             {al.project_name && (
                               <span className="text-muted-foreground">· {al.project_name}</span>
                             )}
                           </div>
-                          {al.summary && <p className="text-muted-foreground">{al.summary}</p>}
+                          {al.summary && (
+                            <p className="text-muted-foreground">
+                              <AutoLinkProjectFiles slug={al.project_slug} text={al.summary} />
+                            </p>
+                          )}
                           {al.acknowledged_at && (
-                            <p className="text-[11px] text-muted-foreground">
+                            <p className="text-xs text-muted-foreground">
                               Acknowledged {formatRelativeTime(al.acknowledged_at)}
                               {al.note ? ` · ${al.note}` : ""}
                             </p>
@@ -1553,7 +1706,7 @@ export default function ActionInboxPage() {
                           type="button"
                           variant="outline"
                           size="sm"
-                          className="h-7 px-2.5 text-[11px]"
+                          className="h-7 px-2.5 text-xs"
                           disabled={
                             restoreAlertM.isPending &&
                             restoreAlertM.variables?.alert_kind === al.alert_kind &&
@@ -1586,28 +1739,30 @@ export default function ActionInboxPage() {
                       key={req.id}
                       id={`req-${req.id}`}
                       className={cn(
-                        highlightId === req.id && "border-amber-500 ring-2 ring-amber-500/25"
+                        highlightId === req.id && "border-warning-fill ring-2 ring-warning-fill/25"
                       )}
                     >
                       <CardContent className="flex flex-wrap items-start justify-between gap-3 p-4 text-xs">
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <Badge
-                              variant={req.status === "fulfilled" ? "healthy" : "secondary"}
-                              className="text-[10px] uppercase"
+                            <Status
+                              tone={req.status === "fulfilled" ? "success" : "neutral"}
+                              className="capitalize"
                             >
                               {req.status}
-                            </Badge>
+                            </Status>
                             <span className="font-semibold text-foreground">{req.title}</span>
                             {req.project_name && (
                               <span className="text-muted-foreground">· {req.project_name}</span>
                             )}
                           </div>
                           {req.response_text && (
-                            <p className="text-muted-foreground">{req.response_text}</p>
+                            <p className="text-muted-foreground">
+                              <AutoLinkProjectFiles slug={req.project_slug} text={req.response_text} />
+                            </p>
                           )}
                           {req.response_artifact && (
-                            <div className="font-mono text-[11px] text-foreground">
+                            <div className="font-mono text-xs text-foreground">
                               Artifact:{" "}
                               {req.project_slug &&
                               !req.response_artifact.startsWith("/") &&

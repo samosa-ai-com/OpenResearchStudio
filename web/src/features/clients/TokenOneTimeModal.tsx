@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { AlertTriangle, Check, Copy, KeyRound, X } from "lucide-react";
 import { copyToClipboard } from "@/lib/clipboard";
+import { useDialog } from "@/lib/useDialog";
 import { Button } from "@/components/ui/button";
 
 export interface OneTimeTokenPayload {
@@ -24,6 +25,9 @@ export function TokenOneTimeModal({
 }: TokenOneTimeModalProps) {
   const [copied, setCopied] = useState(false);
 
+  // The token is never shown again, so only the buttons close this.
+  const dialogRef = useDialog({ open: Boolean(payload), onClose, closeOnEscape: false });
+
   if (!payload) return null;
 
   async function handleCopy() {
@@ -37,7 +41,9 @@ export function TokenOneTimeModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+      ref={dialogRef}
+      tabIndex={-1}
+      className="focus:outline-none fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-labelledby="one-time-token-title"
@@ -75,7 +81,7 @@ export function TokenOneTimeModal({
           </button>
         </div>
 
-        <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300">
+        <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-warning-fill/40 bg-warning-fill/10 p-3 text-xs text-warning">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <div className="space-y-1">
             <p className="font-semibold">This token is only shown once.</p>

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import math
 import re
@@ -36,6 +37,7 @@ from openresearchstudio.api.schemas import (
     UpstreamServerDTO,
     UpstreamServerListResponse,
     UpstreamServerStderrResponse,
+    UpstreamServerSyncAllResponse,
     UpstreamServerSyncResponse,
     UpstreamServerUpdateRequest,
 )
@@ -426,21 +428,10 @@ async def _build_runtime_status(
         elif tracker is not None and hasattr(tracker, "state"):
             snapshot = None
 
-    if not server.enabled:
-        health_state = UpstreamHealthState.DISABLED
-    elif snapshot is not None:
-        health_state = snapshot.state
-    elif registry.get_spec(server.slug) is not None:
-        health_state = UpstreamHealthState.HEALTHY
-    else:
-        health_state = UpstreamHealthState.UNKNOWN
-
     active_sessions = 0
     if server.enabled:
         if pool is not None and server.transport == UpstreamTransport.STDIO:
             active_sessions = pool.stats().per_server_counts.get(server.slug, 0)
-        elif registry.get_spec(server.slug) is not None:
-            active_sessions = 1
 
     provider = registry.aggregate.get_upstream(server.slug)
     in_flight_calls = provider.in_flight if isinstance(provider, DrainableProvider) else 0
@@ -485,6 +476,22 @@ async def _build_runtime_status(
         idx = max(0, math.ceil(0.95 * len(lat_rows)) - 1)
         p95_latency_ms = int(lat_rows[idx]["duration_ms"])
 
+    tool_count_val = int(tool_row["cnt"]) if tool_row else 0
+    resource_count_val = int(res_row["cnt"]) if res_row else 0
+    prompt_count_val = int(prompt_row["cnt"]) if prompt_row else 0
+    in_proc_healthy = server.slug in getattr(registry, "_in_process_healthy", set())
+
+    if not server.enabled:
+        health_state = UpstreamHealthState.DISABLED
+    elif snapshot is not None:
+        health_state = snapshot.state
+    elif registry.get_spec(server.slug) is not None and in_proc_healthy:
+        health_state = UpstreamHealthState.HEALTHY
+        if server.transport != UpstreamTransport.STDIO:
+            active_sessions = 1
+    else:
+        health_state = UpstreamHealthState.UNKNOWN
+
     breaker_val: Literal["closed", "open", "half_open"] = "closed"
     if snapshot is not None:
         raw_b = snapshot.breaker_state.value
@@ -510,9 +517,9 @@ async def _build_runtime_status(
         session_dead=snapshot.session_dead if snapshot else False,
         active_sessions=active_sessions,
         in_flight_calls=in_flight_calls,
-        tool_count=int(tool_row["cnt"]) if tool_row else 0,
-        resource_count=int(res_row["cnt"]) if res_row else 0,
-        prompt_count=int(prompt_row["cnt"]) if prompt_row else 0,
+        tool_count=tool_count_val,
+        resource_count=resource_count_val,
+        prompt_count=prompt_count_val,
         aliased_tool_count=int(tool_row["aliased"]) if tool_row else 0,
         p95_latency_ms=p95_latency_ms,
     )
@@ -634,6 +641,77 @@ async def list_server_templates(
     return ServerTemplateListResponse(items=items, total=len(items))
 
 
+@router.post("/sync-all", response_model=UpstreamServerSyncAllResponse)
+async def sync_all_servers(
+    request: Request,
+    _principal: AdminAuthDep,
+) -> UpstreamServerSyncAllResponse:
+    conn = get_db_conn(request)
+    registry = get_registry(request)
+    vault_resolver = get_vault_resolver(request)
+    redactor = get_redactor(request)
+    enabled_servers = await UpstreamServerRepository(conn).list_all(enabled_only=True)
+
+    async def _sync_one(srv: UpstreamServer) -> UpstreamServerSyncResponse:
+        timeout_s = min(float(srv.request_timeout_s or 30), 30.0)
+        try:
+            async def _ensure_and_sync() -> Any:
+                if registry.get_spec(srv.slug) is None:
+                    spec = _resolve_upstream_spec(srv, vault_resolver)
+                    await registry.add_upstream(
+                        spec,
+                        server_id=srv.id,
+                        sync_catalog=False,
+                        broadcast=False,
+                        replace_if_exists=True,
+                    )
+                return await registry.sync_server_catalog(srv.slug)
+
+            result = await asyncio.wait_for(_ensure_and_sync(), timeout=timeout_s)
+            return UpstreamServerSyncResponse(
+                server_id=result.server_id,
+                slug=result.slug,
+                generation=result.generation,
+                tools_count=result.tools_count,
+                resources_count=result.resources_count,
+                prompts_count=result.prompts_count,
+                aliased_tools_count=result.aliased_tools_count,
+                errors=[redactor.scrub_str(e) for e in result.errors],
+                stale=result.stale,
+                ok=result.ok,
+            )
+        except Exception as exc:
+            err_msg = redactor.scrub_str(str(exc) or type(exc).__name__)
+            return UpstreamServerSyncResponse(
+                server_id=srv.id,
+                slug=srv.slug,
+                generation=registry.slug_generation(srv.slug),
+                tools_count=0,
+                resources_count=0,
+                prompts_count=0,
+                aliased_tools_count=0,
+                errors=[err_msg],
+                stale=False,
+                ok=False,
+            )
+
+    results = (
+        list(await asyncio.gather(*(_sync_one(srv) for srv in enabled_servers)))
+        if enabled_servers
+        else []
+    )
+    synced_count = sum(1 for r in results if r.ok)
+    failed_count = len(results) - synced_count
+    return UpstreamServerSyncAllResponse(
+        synced_count=synced_count,
+        failed_count=failed_count,
+        total_tools=sum(r.tools_count for r in results),
+        total_resources=sum(r.resources_count for r in results),
+        total_prompts=sum(r.prompts_count for r in results),
+        results=results,
+    )
+
+
 @router.post("", response_model=UpstreamServerDTO, status_code=status.HTTP_201_CREATED)
 async def create_server(
     request: Request,
@@ -649,6 +727,14 @@ async def create_server(
         url=body.url,
         headers_refs=body.headers_refs,
     )
+
+    if body.slug.strip().lower() == "studio":
+        raise ApiError(
+            400,
+            "VALIDATION_ERROR",
+            "Server slug 'studio' is reserved for OpenResearchStudio built-in tools.",
+            details={"field": "slug"},
+        )
 
     conn = get_db_conn(request)
     repo = UpstreamServerRepository(conn)
@@ -740,6 +826,16 @@ async def update_server(
     raw_updates = body.model_dump(exclude_unset=True)
     if (
         "slug" in raw_updates
+        and str(raw_updates["slug"]).strip().lower() == "studio"
+    ):
+        raise ApiError(
+            400,
+            "VALIDATION_ERROR",
+            "Server slug 'studio' is reserved for OpenResearchStudio built-in tools.",
+            details={"field": "slug"},
+        )
+    if (
+        "slug" in raw_updates
         and raw_updates["slug"] != existing.slug
         and await repo.get_by_slug(raw_updates["slug"]) is not None
     ):
@@ -789,7 +885,8 @@ async def update_server(
             db_updates[key] = val
 
     updated = await repo.update(server_id, **db_updates) if db_updates else existing
-    assert updated is not None
+    if updated is None:
+        raise ApiError(404, "NOT_FOUND", f"Upstream server {server_id!r} not found")
 
     policy_engine = get_policy_engine(request)
     await _reload_policy(conn, policy_engine)
@@ -921,17 +1018,34 @@ async def sync_server(
         )
 
     registry = get_registry(request)
-    if registry.get_spec(srv.slug) is None:
-        spec = _resolve_upstream_spec(srv, get_vault_resolver(request))
-        await registry.add_upstream(
-            spec,
-            server_id=srv.id,
-            sync_catalog=False,
-            broadcast=False,
-            replace_if_exists=True,
-        )
+    timeout_s = min(float(srv.request_timeout_s or 30), 30.0)
 
-    result = await registry.sync_server_catalog(srv.slug)
+    async def _ensure_and_sync() -> Any:
+        if registry.get_spec(srv.slug) is None:
+            spec = _resolve_upstream_spec(srv, get_vault_resolver(request))
+            await registry.add_upstream(
+                spec,
+                server_id=srv.id,
+                sync_catalog=False,
+                broadcast=False,
+                replace_if_exists=True,
+            )
+        return await registry.sync_server_catalog(srv.slug)
+
+    try:
+        result = await asyncio.wait_for(_ensure_and_sync(), timeout=timeout_s)
+    except TimeoutError as exc:
+        raise ApiError(
+            504,
+            "UPSTREAM_TIMEOUT",
+            f"Catalog sync for {srv.slug!r} timed out after {int(timeout_s)}s",
+        ) from exc
+    except (OSError, RuntimeError) as exc:
+        raise ApiError(
+            502,
+            "UPSTREAM_ERROR",
+            f"Could not sync catalog for {srv.slug!r}. Check that the server is reachable and running.",
+        ) from exc
     return UpstreamServerSyncResponse(
         server_id=result.server_id,
         slug=result.slug,

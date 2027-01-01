@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { AlertCircle, Bot, X } from "lucide-react";
+import { useDialog } from "@/lib/useDialog";
+import { askToDiscard } from "@/components/ui/ask";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
@@ -65,6 +67,8 @@ export function AgentFormModal({
     setError(null);
   }, [open, editingAgent]);
 
+  const dialogRef = useDialog({ open, onClose, confirmDiscard: askToDiscard });
+
   if (!open) return null;
 
   async function handleSubmit(e: React.FormEvent) {
@@ -106,7 +110,9 @@ export function AgentFormModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+      ref={dialogRef}
+      tabIndex={-1}
+      className="focus:outline-none fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-labelledby="agent-form-title"
@@ -122,7 +128,7 @@ export function AgentFormModal({
                 id="agent-form-title"
                 className="text-base font-semibold tracking-tight"
               >
-                {editingAgent ? "Edit Agent" : "Create Agent"}
+                {editingAgent ? "Edit Role" : "Create Role"}
               </h3>
               <p className="text-xs text-muted-foreground">
                 Machine: <span className="font-medium text-foreground">{machineName}</span>
@@ -150,6 +156,7 @@ export function AgentFormModal({
             </label>
             <input
               id="agent-display-name"
+              data-autofocus
               type="text"
               value={displayName}
               onChange={(e) => {
@@ -189,7 +196,7 @@ export function AgentFormModal({
                 htmlFor="agent-client-type"
                 className="text-xs font-medium text-muted-foreground"
               >
-                Client Type
+                Default config format
               </label>
               <select
                 id="agent-client-type"
@@ -226,7 +233,7 @@ export function AgentFormModal({
                   <div className="font-semibold">
                     {mode === "direct" ? "Direct" : "Lazy BM25"}
                   </div>
-                  <div className="text-[11px] text-muted-foreground">
+                  <div className="text-xs text-muted-foreground">
                     {mode === "direct"
                       ? "Expose all allowed schemas"
                       : "On-demand tool search"}
@@ -260,7 +267,7 @@ export function AgentFormModal({
               onChange={(e) => setEnabled(e.target.checked)}
               className="h-4 w-4 rounded border-input"
             />
-            <span>Agent enabled</span>
+            <span>Role enabled</span>
           </label>
 
           {error && (
@@ -282,7 +289,7 @@ export function AgentFormModal({
                 ? "Saving..."
                 : editingAgent
                   ? "Save Changes"
-                  : "Create Agent"}
+                  : "Create Role"}
             </Button>
           </div>
         </form>

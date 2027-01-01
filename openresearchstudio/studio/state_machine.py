@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import re
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -27,6 +29,11 @@ STAGES: tuple[str, ...] = (
 STAGE_ORDER: dict[str, int] = {stage: idx for idx, stage in enumerate(STAGES)}
 
 VALID_RIGOR_MODES = frozenset({"exploratory", "standard", "preregistered_clinical"})
+RIGOR_ORDER: dict[str, int] = {
+    "exploratory": 0,
+    "standard": 1,
+    "preregistered_clinical": 2,
+}
 VALID_AUTONOMY_MODES = frozenset({"supervised", "delegated_gates", "autopilot_to_submission"})
 DELEGABLE_GATES: frozenset[str] = frozenset(
     {
@@ -45,6 +52,86 @@ GATE_ORDER_LIST: tuple[str, ...] = (
 )
 GATE_ORDER_INDEX: dict[str, int] = {gk: idx for idx, gk in enumerate(GATE_ORDER_LIST)}
 SATISFIED_GATE_STATUSES = frozenset({"approved", "waived", "delegated_approved"})
+
+_AUTONOMY_ALL_ALIASES = frozenset(
+    {
+        "all",
+        "all_delegable",
+        "autopilot",
+        "autopilot_to_submission",
+        "g1-g4",
+        "g1..g4",
+        "gate_1_direction..gate_4_journal",
+        "gate_1_direction-gate_4_journal",
+    }
+)
+_AUTONOMY_SINGLE_ALIASES: dict[str, str] = {
+    "g1": "gate_1_direction",
+    "gate_1": "gate_1_direction",
+    "gate_1_direction": "gate_1_direction",
+    "g2": "gate_2_data_prereg",
+    "gate_2": "gate_2_data_prereg",
+    "gate_2_data_prereg": "gate_2_data_prereg",
+    "g3": "gate_3_analysis_lock",
+    "gate_3": "gate_3_analysis_lock",
+    "gate_3_analysis_lock": "gate_3_analysis_lock",
+    "g4": "gate_4_journal",
+    "gate_4": "gate_4_journal",
+    "gate_4_journal": "gate_4_journal",
+}
+_AUTONOMY_RANGE_RE = re.compile(r"^g(?:ate_)?([1-9][0-9]*)(?:\.\.|-)g(?:ate_)?([1-9][0-9]*)$")
+
+
+def parse_autonomy_request_spec(
+    raw_spec: str | Sequence[str] | None,
+    *,
+    default_all_if_empty: bool = False,
+) -> tuple[list[str], list[str]]:
+    """Parse autonomy gate spec/shorthand into `(canonical_delegable_gates, rejected_tokens)`.
+
+    Accepts exact gate keys (`gate_1_direction`..`gate_4_journal`), shorthands (`G1`..`G4`,
+    `G1-G4`, `G1..G3`, `gate_1_direction..gate_4_journal`, `all`, `autopilot_to_submission`),
+    and hard-rejects `G5`, `gate_5`, `gate_5_presubmission`, out-of-range ranges, or unknown tokens.
+    """
+    delegable_list = list(GATE_ORDER_LIST[:4])
+    if raw_spec is None:
+        return (delegable_list, []) if default_all_if_empty else ([], [])
+
+    if isinstance(raw_spec, str):
+        stripped = raw_spec.strip()
+        if not stripped:
+            return (delegable_list, []) if default_all_if_empty else ([], [])
+        tokens = [t.strip() for t in re.split(r"[,;\n]+", stripped) if t.strip()]
+    else:
+        tokens = [str(t).strip() for t in raw_spec if str(t).strip()]
+        if not tokens:
+            return (delegable_list, []) if default_all_if_empty else ([], [])
+
+    selected: set[str] = set()
+    rejected: list[str] = []
+    for tok in tokens:
+        norm = re.sub(r"\s+", "", tok).replace("\u2013", "-").replace("\u2014", "-").lower()
+        if not norm:
+            continue
+        if norm in _AUTONOMY_ALL_ALIASES:
+            selected.update(delegable_list)
+            continue
+        if norm in _AUTONOMY_SINGLE_ALIASES:
+            selected.add(_AUTONOMY_SINGLE_ALIASES[norm])
+            continue
+        m_range = _AUTONOMY_RANGE_RE.fullmatch(norm)
+        if m_range:
+            start_n = int(m_range.group(1))
+            end_n = int(m_range.group(2))
+            if 1 <= start_n <= end_n <= 4:
+                selected.update(GATE_ORDER_LIST[start_n - 1 : end_n])
+                continue
+            rejected.append(tok)
+            continue
+        rejected.append(tok)
+
+    ordered = [g for g in delegable_list if g in selected]
+    return ordered, rejected
 
 GATES: tuple[dict[str, Any], ...] = (
     {
@@ -1189,6 +1276,7 @@ async def compute_project_phase_drift(
     project: dict[str, Any],
     *,
     ack_row: dict[str, Any] | None = None,
+    ack_loaded: bool = False,
     gates: list[dict[str, Any]] | None = None,
     papers_count: int | None = None,
 ) -> dict[str, Any]:
@@ -1236,7 +1324,7 @@ async def compute_project_phase_drift(
         pending_gate=pending_g,
         gates=gates_list,
     )
-    if ack_row is None:
+    if ack_row is None and not ack_loaded:
         acks = await list_alert_acknowledgements(conn, "phase_drift")
         ack_row = acks.get(("phase_drift", pid))
     return attach_drift_ack_state(raw_drift, ack_row)
@@ -1689,15 +1777,18 @@ async def build_next_hint(conn: aiosqlite.Connection, project_id: str) -> dict[s
     await cur.close()
 
     nudges: list[str] = []
-    if phase in {"lit_review", "gap_hypothesis"}:
-        if papers_count < 50:
-            nudges.append(
-                f"Only {papers_count} paper(s) saved in library; load ors:comprehensive-literature-review and screen >=50-100+ unique papers with paginated multi-source sweeps before Gate 1."
-            )
-        if open_paywall_count > 0:
-            nudges.append(
-                f"{open_paywall_count} open paywall_queue item(s); review via studio__get_paywall_batch and clear fulfilled or superseded entries with studio__resolve_paywalled_papers."
-            )
+    if open_human_requests_count > 0:
+        nudges.append(
+            f"{open_human_requests_count} open human Action Inbox request(s); inspect via studio__list_human_requests — if the user already completed or answered any item in chat, call studio__resolve_human_request immediately to keep Action Inbox synced (never for gate_autonomy_grant or credential_or_secret; share the Action Inbox link instead)."
+        )
+    if open_paywall_count > 0:
+        nudges.append(
+            f"{open_paywall_count} open paywall_queue item(s); review via studio__get_paywall_batch and clear fulfilled or superseded entries with studio__resolve_paywalled_papers."
+        )
+    if phase in {"lit_review", "gap_hypothesis"} and papers_count < 50:
+        nudges.append(
+            f"Only {papers_count} paper(s) saved in library; load ors:comprehensive-literature-review and screen >=50-100+ unique papers with paginated multi-source sweeps before Gate 1."
+        )
     if phase in {"data_discovery", "live_data_collection"}:
         nudges.append(
             "Independently verify files, unique subject IDs, labels, duplicates, sentinels, and units into protocol/dataset_verification.md before Gate 2 or modeling (ors:dataset-independent-verification)."

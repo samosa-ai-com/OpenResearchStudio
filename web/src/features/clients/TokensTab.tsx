@@ -9,7 +9,8 @@ import {
   Trash2,
 } from "lucide-react";
 import { api } from "@/lib/api";
-import { Badge } from "@/components/ui/badge";
+import { askToConfirm } from "@/components/ui/ask";
+import { Status } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pushToast } from "@/components/ui/toast";
@@ -41,7 +42,8 @@ export function TokensTab({ agentId, agentDisplayName }: TokensTabProps) {
   const queryClient = useQueryClient();
 
   const [labelInput, setLabelInput] = useState("default");
-  const [ttlDaysInput, setTtlDaysInput] = useState("");
+  const [ttlPreset, setTtlPreset] = useState<"1" | "30" | "never" | "custom">("1");
+  const [ttlDaysInput, setTtlDaysInput] = useState("1");
   const [oneTimePayload, setOneTimePayload] =
     useState<OneTimeTokenPayload | null>(null);
 
@@ -49,8 +51,6 @@ export function TokensTab({ agentId, agentDisplayName }: TokensTabProps) {
     null
   );
   const [overlapMinutes, setOverlapMinutes] = useState<number>(60);
-  const [revokingTokenId, setRevokingTokenId] = useState<string | null>(null);
-  const [deletingTokenId, setDeletingTokenId] = useState<string | null>(null);
   const [showRevoked, setShowRevoked] = useState(false);
 
   const tokensQuery = useQuery({
@@ -132,7 +132,6 @@ export function TokensTab({ agentId, agentDisplayName }: TokensTabProps) {
       api.post<ClientTokenDTO>(`/api/v1/tokens/${tokenId}/revoke`),
     onSuccess: () => {
       invalidateTokenCaches();
-      setRevokingTokenId(null);
       pushToast("Token revoked");
     },
     onError: (err) => {
@@ -150,7 +149,6 @@ export function TokensTab({ agentId, agentDisplayName }: TokensTabProps) {
       ),
     onSuccess: () => {
       invalidateTokenCaches();
-      setDeletingTokenId(null);
       pushToast("Token deleted");
     },
     onError: (err) => {
@@ -164,7 +162,16 @@ export function TokensTab({ agentId, agentDisplayName }: TokensTabProps) {
   function handleCreateSubmit(e: React.FormEvent) {
     e.preventDefault();
     const label = labelInput.trim() || "default";
-    const parsedTtl = ttlDaysInput.trim() ? Number(ttlDaysInput.trim()) : null;
+    const parsedTtl =
+      ttlPreset === "never"
+        ? null
+        : ttlPreset === "1"
+          ? 1
+          : ttlPreset === "30"
+            ? 30
+            : ttlDaysInput.trim()
+              ? Number(ttlDaysInput.trim())
+              : null;
     if (
       parsedTtl !== null &&
       (!Number.isInteger(parsedTtl) || parsedTtl <= 0)
@@ -200,23 +207,50 @@ export function TokensTab({ agentId, agentDisplayName }: TokensTabProps) {
           />
         </div>
 
-        <div className="w-36 space-y-1">
+        <div className="w-44 space-y-1">
           <label
-            htmlFor="new-token-ttl"
+            htmlFor="new-token-ttl-preset"
             className="text-xs font-medium text-muted-foreground"
           >
-            TTL Days (optional)
+            Lifetime
           </label>
-          <input
-            id="new-token-ttl"
-            type="number"
-            min={1}
-            value={ttlDaysInput}
-            onChange={(e) => setTtlDaysInput(e.target.value)}
-            placeholder="Never expires"
-            className="h-8 w-full rounded-md border border-input bg-background px-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-          />
+          <select
+            id="new-token-ttl-preset"
+            value={ttlPreset}
+            onChange={(e) => {
+              const next = e.target.value as "1" | "30" | "never" | "custom";
+              setTtlPreset(next);
+              if (next === "1" || next === "30") setTtlDaysInput(next);
+              if (next === "never") setTtlDaysInput("");
+            }}
+            className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
+          >
+            <option value="1">1 Day (Recommended)</option>
+            <option value="30">30 Days</option>
+            <option value="never">Never expires</option>
+            <option value="custom">Custom days…</option>
+          </select>
         </div>
+
+        {ttlPreset === "custom" && (
+          <div className="w-28 space-y-1">
+            <label
+              htmlFor="new-token-ttl"
+              className="text-xs font-medium text-muted-foreground"
+            >
+              Days
+            </label>
+            <input
+              id="new-token-ttl"
+              type="number"
+              min={1}
+              value={ttlDaysInput}
+              onChange={(e) => setTtlDaysInput(e.target.value)}
+              placeholder="e.g. 90"
+              className="h-8 w-full rounded-md border border-input bg-background px-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+            />
+          </div>
+        )}
 
         <Button
           type="submit"
@@ -347,13 +381,12 @@ export function TokensTab({ agentId, agentDisplayName }: TokensTabProps) {
             </thead>
             <tbody className="divide-y divide-border">
               {tokens.map((tok) => {
-                const isConfirmingRevoke = revokingTokenId === tok.id;
                 const statusVariant =
                   tok.status === "active"
-                    ? "healthy"
+                    ? "success"
                     : tok.status === "expired"
-                      ? "degraded"
-                      : "failed";
+                      ? "warning"
+                      : "danger";
 
                 return (
                   <tr key={tok.id} className="hover:bg-muted/20">
@@ -366,18 +399,15 @@ export function TokensTab({ agentId, agentDisplayName }: TokensTabProps) {
                     <td className="px-3.5 py-2.5 text-xs text-muted-foreground">
                       <span>{formatRelativeTime(tok.last_used_at)}</span>
                       {tok.last_ip ? (
-                        <span className="ml-1.5 font-mono text-[11px]">
+                        <span className="ml-1.5 font-mono text-xs">
                           ({tok.last_ip})
                         </span>
                       ) : null}
                     </td>
                     <td className="px-3.5 py-2.5">
-                      <Badge
-                        variant={statusVariant}
-                        className="px-2 py-0 text-[11px] capitalize"
-                      >
+                      <Status tone={statusVariant} className="capitalize">
                         {tok.status}
-                      </Badge>
+                      </Status>
                     </td>
                     <td className="px-3.5 py-2.5 text-right">
                       {tok.status === "active" ? (
@@ -388,7 +418,6 @@ export function TokensTab({ agentId, agentDisplayName }: TokensTabProps) {
                             variant="outline"
                             className="h-7 px-2 text-xs"
                             onClick={() => {
-                              setRevokingTokenId(null);
                               setOverlapMinutes(60);
                               setRotatingToken(tok);
                             }}
@@ -396,61 +425,24 @@ export function TokensTab({ agentId, agentDisplayName }: TokensTabProps) {
                             <RefreshCw className="h-3 w-3" />
                             Rotate
                           </Button>
-                          {isConfirmingRevoke ? (
-                            <div className="inline-flex items-center gap-1">
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="destructive"
-                                className="h-7 px-2 text-xs"
-                                disabled={revokeMutation.isPending}
-                                onClick={() => revokeMutation.mutate(tok.id)}
-                              >
-                                Confirm Revoke
-                              </Button>
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="ghost"
-                                className="h-7 px-2 text-xs"
-                                onClick={() => setRevokingTokenId(null)}
-                              >
-                                Cancel
-                              </Button>
-                            </div>
-                          ) : (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="ghost"
-                              className="h-7 px-2 text-xs text-destructive hover:text-destructive"
-                              onClick={() => setRevokingTokenId(tok.id)}
-                            >
-                              <Ban className="h-3 w-3" />
-                              Revoke
-                            </Button>
-                          )}
-                        </div>
-                      ) : deletingTokenId === tok.id ? (
-                        <div className="inline-flex items-center gap-1">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="destructive"
-                            className="h-7 px-2 text-xs"
-                            disabled={deleteMutation.isPending}
-                            onClick={() => deleteMutation.mutate(tok.id)}
-                          >
-                            Confirm Delete
-                          </Button>
                           <Button
                             type="button"
                             size="sm"
                             variant="ghost"
-                            className="h-7 px-2 text-xs"
-                            onClick={() => setDeletingTokenId(null)}
+                            className="h-7 px-2 text-xs text-destructive hover:text-destructive"
+                            onClick={() => {
+                              void askToConfirm({
+                                title: `Revoke token "${tok.label}"?`,
+                                body: "Anything still using it can no longer connect.",
+                                confirmLabel: "Revoke",
+                                danger: true,
+                              }).then((confirmed) => {
+                                if (confirmed) revokeMutation.mutate(tok.id);
+                              });
+                            }}
                           >
-                            Cancel
+                            <Ban className="h-3 w-3" />
+                            Revoke
                           </Button>
                         </div>
                       ) : (
@@ -459,7 +451,16 @@ export function TokensTab({ agentId, agentDisplayName }: TokensTabProps) {
                           size="sm"
                           variant="ghost"
                           className="h-7 px-2 text-xs text-muted-foreground hover:text-destructive"
-                          onClick={() => setDeletingTokenId(tok.id)}
+                          onClick={() => {
+                            void askToConfirm({
+                              title: `Delete token "${tok.label}"?`,
+                              body: "It is already inactive. This removes it from the list.",
+                              confirmLabel: "Delete",
+                              danger: true,
+                            }).then((confirmed) => {
+                              if (confirmed) deleteMutation.mutate(tok.id);
+                            });
+                          }}
                         >
                           <Trash2 className="h-3 w-3" />
                           Delete

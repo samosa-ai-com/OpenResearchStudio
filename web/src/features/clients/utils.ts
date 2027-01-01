@@ -68,6 +68,15 @@ export function classifyOriginIp(
 
   return { label: "Remote", isRemote: true };
 }
+export interface TokenReassignMachineResponse {
+  token_record: GlobalClientTokenDTO;
+  machine: MachineDTO;
+  agent: AgentDTO;
+  rotated: boolean;
+  new_token: string | null;
+  note: string;
+}
+
 export type ClientTokenCreateResponse = ApiSchemas["ClientTokenCreateResponse"];
 export type ClientTokenRotateResponse = ApiSchemas["ClientTokenRotateResponse"];
 export type PermissionMatrixResponseDTO = ApiSchemas["PermissionMatrixResponseDTO"];

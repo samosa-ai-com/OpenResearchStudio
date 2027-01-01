@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Copy, FileText, Maximize2, Minimize2, X } from "lucide-react";
 import { copyToClipboard } from "@/lib/clipboard";
-import { Badge } from "@/components/ui/badge";
+import { Status } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
+import { useDialog } from "@/lib/useDialog";
 import { cn } from "@/lib/utils";
 import {
   formatTimestamp,
@@ -18,29 +20,27 @@ interface AuditDetailDrawerProps {
 
 export function AuditDetailDrawer({ entry, onClose }: AuditDetailDrawerProps) {
   const [expanded, setExpanded] = useState(false);
+  const [metaOpen, setMetaOpen] = useState(false);
 
   useEffect(() => {
-    if (!entry) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [entry, onClose]);
+    setExpanded(false);
+  }, [entry?.id]);
 
-  if (!entry) return null;
+  const dialogRef = useDialog({ open: Boolean(entry), onClose });
+
+  if (!entry || typeof document === "undefined") return null;
 
   const formattedArgs = prettyFormatRedactedArgs(entry.redacted_args);
 
-  return (
+  return createPortal(
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={`Audit entry #${entry.id}`}
-      className="fixed inset-0 z-40 flex justify-end bg-black/40 backdrop-blur-xs"
+      data-testid="audit-detail-drawer"
+      className="focus:outline-none fixed inset-0 z-[60] flex justify-end bg-black/40 backdrop-blur-xs"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -61,9 +61,9 @@ export function AuditDetailDrawer({ entry, onClose }: AuditDetailDrawerProps) {
                 <h2 className="truncate text-sm font-semibold">
                   Audit Entry #{entry.id}
                 </h2>
-                <Badge variant={statusBadgeVariant(entry.status)}>
+                <Status tone={statusBadgeVariant(entry.status)} className="capitalize">
                   {entry.status}
-                </Badge>
+                </Status>
               </div>
               <p className="text-xs text-muted-foreground" title={entry.ts}>
                 {formatTimestamp(entry.ts)} · {entry.duration_ms.toFixed(1)} ms
@@ -96,10 +96,6 @@ export function AuditDetailDrawer({ entry, onClose }: AuditDetailDrawerProps) {
         <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-lg border border-border bg-muted/20 p-4 text-xs">
             <div>
-              <dt className="text-muted-foreground">MCP Method</dt>
-              <dd className="mt-0.5 font-mono font-medium">{entry.mcp_method}</dd>
-            </div>
-            <div>
               <dt className="text-muted-foreground">Tool Name</dt>
               <dd className="mt-0.5 font-mono font-medium">
                 {entry.tool_name ?? "—"}
@@ -110,40 +106,62 @@ export function AuditDetailDrawer({ entry, onClose }: AuditDetailDrawerProps) {
               <dd className="mt-0.5 font-mono">{entry.server_slug ?? "—"}</dd>
             </div>
             <div>
-              <dt className="text-muted-foreground">Actor Type</dt>
-              <dd className="mt-0.5 font-mono">{entry.actor_type}</dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Machine</dt>
+              <dt className="text-muted-foreground">Device</dt>
               <dd className="mt-0.5">
                 {entry.machine_display_name ?? entry.machine_id ?? "—"}
               </dd>
             </div>
             <div>
-              <dt className="text-muted-foreground">Agent</dt>
+              <dt className="text-muted-foreground">Agent / Role</dt>
               <dd className="mt-0.5">
                 {entry.agent_display_name ?? entry.agent_id ?? "—"}
               </dd>
             </div>
-            <div>
-              <dt className="text-muted-foreground">Token Prefix</dt>
-              <dd className="mt-0.5 font-mono">{entry.token_prefix ?? "—"}</dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Client IP</dt>
-              <dd className="mt-0.5 font-mono">{entry.client_ip ?? "—"}</dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Error Code</dt>
-              <dd className="mt-0.5 font-mono text-status-failed">
-                {entry.error_code ?? "—"}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Timestamp (UTC)</dt>
-              <dd className="mt-0.5 font-mono">{entry.ts}</dd>
-            </div>
+            {entry.error_code && (
+              <div className="col-span-2">
+                <dt className="text-muted-foreground">Error Code</dt>
+                <dd className="mt-0.5 font-mono text-status-failed">
+                  {entry.error_code}
+                </dd>
+              </div>
+            )}
           </dl>
+
+          <div className="overflow-hidden rounded-lg border border-border bg-muted/10">
+            <button
+              type="button"
+              aria-expanded={metaOpen}
+              onClick={() => setMetaOpen((v) => !v)}
+              className="flex w-full items-center justify-between px-4 py-2.5 text-left text-xs font-medium text-muted-foreground hover:text-foreground"
+            >
+              <span>{metaOpen ? "▾" : "▸"} Technical Metadata</span>
+              <span className="font-mono">{entry.mcp_method}</span>
+            </button>
+            {metaOpen && (
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-border p-4 text-xs">
+                <div>
+                  <dt className="text-muted-foreground">MCP Method</dt>
+                  <dd className="mt-0.5 font-mono font-medium">{entry.mcp_method}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">Actor Type</dt>
+                  <dd className="mt-0.5 font-mono">{entry.actor_type}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">Token Prefix</dt>
+                  <dd className="mt-0.5 font-mono">{entry.token_prefix ?? "—"}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">Client IP</dt>
+                  <dd className="mt-0.5 font-mono">{entry.client_ip ?? "—"}</dd>
+                </div>
+                <div className="col-span-2">
+                  <dt className="text-muted-foreground">Timestamp (UTC)</dt>
+                  <dd className="mt-0.5 font-mono">{entry.ts}</dd>
+                </div>
+              </dl>
+            )}
+          </div>
 
           <div className="space-y-2">
             <div className="flex items-center justify-between">
@@ -170,7 +188,7 @@ export function AuditDetailDrawer({ entry, onClose }: AuditDetailDrawerProps) {
               <pre
                 data-testid="redacted-args-json"
                 className={cn(
-                  "overflow-auto rounded-lg border border-border bg-zinc-950 p-3.5 font-mono text-xs leading-relaxed text-zinc-100",
+                  "overflow-auto rounded-lg border border-border bg-terminal p-3.5 font-mono text-xs leading-relaxed text-terminal-foreground",
                   expanded ? "max-h-[70vh]" : "max-h-96"
                 )}
               >
@@ -184,6 +202,7 @@ export function AuditDetailDrawer({ entry, onClose }: AuditDetailDrawerProps) {
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

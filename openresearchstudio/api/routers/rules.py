@@ -49,6 +49,7 @@ from openresearchstudio.db.repositories import (
     utc_now_iso,
 )
 from openresearchstudio.engine.namespace import format_namespaced_tool_name
+from openresearchstudio.engine.tool_hints import load_hints
 
 router = APIRouter(prefix="/rules", tags=["rules"])
 
@@ -201,7 +202,8 @@ async def get_permission_matrix(
             raise ApiError(404, "NOT_FOUND", f"Agent {scope_id!r} not found")
         machine_id = agent.machine_id
         machine = await machine_repo.get_by_id(machine_id)
-        assert machine is not None
+        if machine is None:
+            raise ApiError(404, "NOT_FOUND", f"Machine {machine_id!r} not found")
 
     servers = await UpstreamServerRepository(conn).list_all()
     all_rules = await AccessRuleRepository(conn).list_all()
@@ -286,7 +288,7 @@ async def get_permission_matrix(
                 )
             if eff_allowed:
                 allowed_tool_count += 1
-            ann = _safe_json_loads(row["annotations_json"], {}) or {}
+            ann = load_hints(row["annotations_json"]) or {}
             tool_items.append(
                 MatrixCapabilityItemDTO(
                     original_name=orig,
@@ -601,7 +603,8 @@ async def preview_policy(
     if agent is None:
         raise ApiError(404, "NOT_FOUND", f"Agent {body.agent_id!r} not found")
     machine = await MachineRepository(conn).get_by_id(agent.machine_id)
-    assert machine is not None
+    if machine is None:
+        raise ApiError(404, "NOT_FOUND", f"Machine {agent.machine_id!r} not found")
 
     servers = await UpstreamServerRepository(conn).list_all()
     if body.override_rules is not None:

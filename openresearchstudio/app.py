@@ -8,9 +8,10 @@ import socket
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import AsyncExitStack, asynccontextmanager, suppress
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import aiosqlite
+import structlog
 from fastapi import FastAPI
 from fastmcp import FastMCP
 from starlette.routing import Route
@@ -47,6 +48,7 @@ from openresearchstudio.engine.auth_middleware import (
     extract_client_token_from_headers,
 )
 from openresearchstudio.engine.discovery import DiscoveryMiddleware
+from openresearchstudio.engine.error_guidance import ErrorGuidanceMiddleware
 from openresearchstudio.engine.event_bus import EventBus
 from openresearchstudio.engine.registry import UpstreamRegistry
 from openresearchstudio.http.health import (
@@ -87,6 +89,8 @@ from openresearchstudio.supervisor.reconnector import UpstreamSupervisor
 from openresearchstudio.telemetry import TelemetryService
 from openresearchstudio.vault.redactor import SecretRedactor, global_redactor
 from openresearchstudio.vault.resolver import VaultResolver, create_vault
+
+_logger = structlog.get_logger(__name__)
 
 DEFAULT_BIND_HOST = "127.0.0.1"
 DEFAULT_BIND_PORT = 8790
@@ -307,6 +311,11 @@ def create_gateway_app(
     on_startup: Callable[[FastAPI], Awaitable[None]] | None = None,
     on_shutdown: Callable[[FastAPI], Awaitable[None]] | None = None,
     ui_dist_dir: Path | None = None,
+    bind_host_source: str = "default",
+    bind_port_source: str = "default",
+    effective_scheme: Literal["http", "https"] = "http",
+    effective_tls_cert_path: str | None = None,
+    effective_tls_key_path: str | None = None,
 ) -> FastAPI:
     """Create the unified FastAPI + FastMCP ASGI gateway application.
 
@@ -314,10 +323,11 @@ def create_gateway_app(
     1. ``DnsRebindingMiddleware`` (ASGI layer, exempts ``/healthz`` and ``/readyz``)
     2. ``AuditMiddleware`` (FastMCP outermost — captures both allowed calls and
        ``AuthorizationError`` denials raised by ``GatewayAuthMiddleware``)
-    3. ``DiscoveryMiddleware`` (must precede ``GatewayAuthMiddleware`` per T-M2-04 so
+    3. ``ErrorGuidanceMiddleware`` (enriches errors with RBAC- and PHI-safe ``Next step:`` hints)
+    4. ``DiscoveryMiddleware`` (must precede ``GatewayAuthMiddleware`` per T-M2-04 so
        ``BM25SearchTransform`` only indexes policy-filtered tools)
-    4. ``GatewayAuthMiddleware`` (enforces ``PolicyEngine.is_allowed``)
-    5. ``RegistryLifecycleMiddleware`` (FastMCP innermost — tracks active sessions
+    5. ``GatewayAuthMiddleware`` (enforces ``PolicyEngine.is_allowed``)
+    6. ``RegistryLifecycleMiddleware`` (FastMCP innermost — tracks active sessions
        and in-flight drain only for authorized calls)
     """
     resolved_config = config or EnvConfig.from_env()
@@ -398,7 +408,7 @@ def create_gateway_app(
         domain_packs_dir=resolve_domain_packs_dir(),
         collision_guard=CollisionGuard(),
         attestation=AttestationService.from_data_dir(resolved_config.data_dir),
-        base_url=_display_base_url(bind_host, bind_port),
+        base_url=_display_base_url(bind_host, bind_port, effective_scheme),
         policy_engine=active_policy,
         registry=active_registry,
         vault_resolver=active_vault,
@@ -414,6 +424,12 @@ def create_gateway_app(
     active_registry.aggregate.add_provider(studio_mcp)
 
     token_verifier = PolicyTokenVerifier(active_policy)
+    error_guidance_mw = ErrorGuidanceMiddleware(
+        policy_engine=active_policy,
+        alias_table=active_registry.alias_table,
+        redactor=active_redactor,
+        studio_ctx=studio_ctx,
+    )
     mcp = FastMCP(
         name="openresearchstudio",
         instructions=STUDIO_INSTRUCTIONS,
@@ -421,6 +437,7 @@ def create_gateway_app(
         auth=token_verifier,
         middleware=[
             audit_mw,
+            error_guidance_mw,
             discovery_mw,
             auth_mw,
             phi_guard_mw,
@@ -476,6 +493,7 @@ def create_gateway_app(
             else:
                 telemetry_service.set_connection(active_conn)
             phi_guard_mw.set_db_conn(active_conn)
+            error_guidance_mw.set_db_conn(active_conn)
             token_verifier.set_db_conn(active_conn)
             token_verifier.set_event_bus(active_event_bus)
             ensure_data_root_structure(resolved_config.data_dir)
@@ -485,6 +503,22 @@ def create_gateway_app(
                 for pr in await cur_p.fetchall():
                     diagnostics_logger.register_project(str(pr["id"]), str(pr["slug"]), str(pr["root_path"]))
                 await cur_p.close()
+            try:
+                from openresearchstudio.studio.memory import migrate_memory_storage
+
+                mem_mig = await migrate_memory_storage(active_conn, data_dir=resolved_config.data_dir)
+                if mem_mig.get("migrated_count") or mem_mig.get("errors"):
+                    _logger.info(
+                        "memory_storage_migrated",
+                        migrated=mem_mig["migrated_count"],
+                        normalized_lab=mem_mig["normalized_lab_count"],
+                        inferred_project=mem_mig["inferred_project_count"],
+                        unassigned=mem_mig.get("unassigned_count", 0),
+                        phi_flagged=mem_mig.get("phi_flagged_count", 0),
+                        errors=len(mem_mig.get("errors") or []),
+                    )
+            except Exception as exc:
+                _logger.warning("memory_storage_migration_failed", error=str(exc))
             with suppress(Exception):
                 catalog_path = resolve_skill_catalog_path()
                 await sync_skill_catalog(
@@ -539,6 +573,7 @@ def create_gateway_app(
                 gw_health.db_check = _check_db
 
             settings = await AppSettingsRepository(active_conn).get()
+            effective_lan = not is_loopback_host(bind_host)
             if security_policy is None:
                 active_sec_policy_ref.policy = (
                     SecurityPolicy(
@@ -546,14 +581,13 @@ def create_gateway_app(
                         allowed_origins=(),
                     )
                     if resolved_config.no_auth
-                    else SecurityPolicy.from_settings(settings)
+                    else SecurityPolicy.from_settings(
+                        settings, lan_mode_override=effective_lan
+                    )
                 )
 
             if admin_password_set is None and not resolved_config.no_auth:
                 admin_auth = await AdminAuthRepository(active_conn).get()
-                effective_lan = settings.lan_mode_enabled or (
-                    not is_loopback_host(bind_host)
-                )
                 validate_bind_config(
                     bind_host=bind_host,
                     lan_mode_enabled=effective_lan,
@@ -584,6 +618,10 @@ def create_gateway_app(
                 yield
             finally:
                 gw_health.shutting_down = True
+                error_guidance_mw.set_db_conn(None)
+                if owns_db:
+                    studio_ctx.db_conn = None
+                active_event_bus.close()
                 if on_shutdown is not None:
                     await on_shutdown(fastapi_app)
                 await telemetry_service.close()
@@ -664,12 +702,15 @@ def create_gateway_app(
     app.state.config = resolved_config
     app.state.bind_host = bind_host
     app.state.bind_port = bind_port
-    app.state.effective_scheme = "http"
-    app.state.effective_tls_cert_path = None
-    app.state.effective_tls_key_path = None
+    app.state.bind_host_source = bind_host_source
+    app.state.bind_port_source = bind_port_source
+    app.state.effective_scheme = effective_scheme
+    app.state.effective_tls_cert_path = effective_tls_cert_path
+    app.state.effective_tls_key_path = effective_tls_key_path
     app.state.registry = active_registry
     app.state.policy_engine = active_policy
     app.state.mcp = mcp
+    app.state.studio_mcp = studio_mcp
     app.state.mcp_http_app = mcp_http_app
     app.state.mcp_sse_app = mcp_sse_app
     app.state.audit_middleware = audit_mw

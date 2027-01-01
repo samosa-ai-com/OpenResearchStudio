@@ -154,6 +154,7 @@ describe("Multi-domain Pack UI Selectors", () => {
     expect((packSelect as HTMLSelectElement).value).toBe("auto");
 
     fireEvent.change(packSelect, { target: { value: "computer-science-ai" } });
+    fireEvent.click(screen.getByRole("button", { name: /More options/i }));
     fireEvent.click(screen.getByTestId("create-secondary-pack-mathematics"));
     fireEvent.change(screen.getByTestId("project-name-input"), {
       target: { value: "Eval Hygiene Benchmark" },
@@ -229,6 +230,8 @@ describe("Multi-domain Pack UI Selectors", () => {
       "/projects/combinatorics-demo/pipeline"
     );
 
+    const toggleBtn = await screen.findByTestId("toggle-pipeline-settings");
+    fireEvent.click(toggleBtn);
     const select = await screen.findByTestId("pipeline-domain-pack-select");
     fireEvent.change(select, { target: { value: "mathematics" } });
 

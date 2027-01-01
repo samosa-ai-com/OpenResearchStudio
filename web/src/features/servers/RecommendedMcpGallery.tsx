@@ -1,22 +1,26 @@
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CheckCircle2,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   ExternalLink,
   KeyRound,
   Loader2,
+  Search,
   Settings2,
   Sparkles,
   Zap,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { QueryErrorState } from "@/components/ui/QueryErrorState";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { pushToast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
+import { getRoleDisplayName } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import type { StartupMode, UpstreamTransport } from "./utils";
 
@@ -37,7 +41,9 @@ export interface McpPresetDTO {
     env_key: string;
     description: string;
     placeholder: string;
+    configured?: boolean;
   }>;
+  missing_secrets?: string[];
   essential: boolean;
   requires_api_key: boolean;
   needs_path_config: boolean;
@@ -63,6 +69,17 @@ const CATEGORIES = [
   { id: "web_code", label: "Web & Code" },
 ] as const;
 
+const PRESETS_PAGE_SIZE = 6;
+
+const STATUS_FILTERS = [
+  { id: "all", label: "All statuses" },
+  { id: "not_installed", label: "Not Installed" },
+  { id: "connected", label: "Connected" },
+  { id: "needs_setup", label: "Needs Setup" },
+] as const;
+
+type PresetStatusFilter = (typeof STATUS_FILTERS)[number]["id"];
+
 interface RecommendedMcpGalleryProps {
   initialCategory?: string;
   onConfigurePreset: (preset: McpPresetDTO) => void;
@@ -73,10 +90,14 @@ export function RecommendedMcpGallery({
   onConfigurePreset,
 }: RecommendedMcpGalleryProps) {
   const qc = useQueryClient();
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(initialCategory !== "all");
+  const autoOpenInitRef = useRef(false);
   const [category, setCategory] = useState(
     CATEGORIES.some((c) => c.id === initialCategory) ? initialCategory : "all"
   );
+  const [statusFilter, setStatusFilter] = useState<PresetStatusFilter>("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [page, setPage] = useState(1);
   const [installingId, setInstallingId] = useState<string | null>(null);
 
   const presetsQuery = useQuery({
@@ -112,6 +133,7 @@ export function RecommendedMcpGallery({
       }
       void qc.invalidateQueries({ queryKey: ["servers"] });
       void qc.invalidateQueries({ queryKey: ["mcp-presets"] });
+      void qc.invalidateQueries({ queryKey: ["tools"] });
     },
     onError: (err: Error) => {
       pushToast(`Install failed: ${err.message}`, "destructive");
@@ -126,25 +148,80 @@ export function RecommendedMcpGallery({
         {}
       ),
     onSuccess: (res) => {
-      pushToast(`Ensured ${res.total} essential research & data MCP server(s)`);
+      pushToast(`Ensured ${res.total} essential research & data MCP servers`);
       void qc.invalidateQueries({ queryKey: ["servers"] });
       void qc.invalidateQueries({ queryKey: ["mcp-presets"] });
+      void qc.invalidateQueries({ queryKey: ["tools"] });
     },
     onError: (err: Error) => {
       pushToast(`Failed to install essentials: ${err.message}`, "destructive");
     },
   });
 
-  if (presetsQuery.isError || (!presetsQuery.isLoading && !presetsQuery.data)) {
+  const allPresets = useMemo(
+    () => presetsQuery.data?.presets ?? [],
+    [presetsQuery.data?.presets]
+  );
+
+  // Default collapsed once loaded when all runtime-ready essentials are already installed.
+  useEffect(() => {
+    if (autoOpenInitRef.current || !presetsQuery.data) return;
+    autoOpenInitRef.current = true;
+    if (initialCategory !== "all") {
+      setOpen(true);
+      return;
+    }
+    const missingReadyEssentials = allPresets.some(
+      (p) => p.essential && !p.installed && p.runtime_ready
+    );
+    setOpen(missingReadyEssentials);
+  }, [presetsQuery.data, allPresets, initialCategory]);
+
+  const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return allPresets.filter((p) => {
+      if (category === "essential" && !p.essential) return false;
+      if (category !== "all" && category !== "essential" && p.category !== category) {
+        return false;
+      }
+      if (statusFilter === "connected" && !(p.installed && p.enabled)) return false;
+      if (statusFilter === "not_installed" && p.installed) return false;
+      if (
+        statusFilter === "needs_setup" &&
+        !((p.requires_api_key || p.needs_path_config || !p.runtime_ready) && !p.installed)
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        p.display_name.toLowerCase().includes(q) ||
+        p.slug.toLowerCase().includes(q) ||
+        p.description.toLowerCase().includes(q) ||
+        p.tags.some((t) => t.toLowerCase().includes(q))
+      );
+    });
+  }, [allPresets, category, statusFilter, searchQuery]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PRESETS_PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pageItems = filtered.slice(
+    (safePage - 1) * PRESETS_PAGE_SIZE,
+    safePage * PRESETS_PAGE_SIZE
+  );
+
+  if (presetsQuery.isError) {
+    return (
+      <QueryErrorState
+        compact
+        title="Could not load recommended MCP presets"
+        error={presetsQuery.error}
+        onRetry={() => void presetsQuery.refetch()}
+      />
+    );
+  }
+  if (!presetsQuery.isLoading && !presetsQuery.data) {
     return null;
   }
-
-  const allPresets = presetsQuery.data?.presets ?? [];
-  const filtered = allPresets.filter((p) => {
-    if (category === "all") return true;
-    if (category === "essential") return p.essential;
-    return p.category === category;
-  });
 
   const missingEssentials = allPresets.filter(
     (p) => p.essential && !p.installed && p.runtime_ready
@@ -165,9 +242,9 @@ export function RecommendedMcpGallery({
               <CardTitle className="text-sm font-semibold">
                 Recommended Research &amp; Data MCPs
               </CardTitle>
-              <Badge variant="outline" className="font-mono text-[10px]">
+              <Tag className="font-mono">
                 {allPresets.filter((p) => p.installed).length}/{allPresets.length} connected
-              </Badge>
+              </Tag>
               {open ? (
                 <ChevronDown className="h-4 w-4 text-muted-foreground" />
               ) : (
@@ -176,7 +253,7 @@ export function RecommendedMcpGallery({
             </button>
             <InfoTooltip
               title="One-Click Research & Data Connectors"
-              content="Essential zero-key MCPs use on-demand startup so they do not slow boot. Clicking Install registers the server AND automatically grants least-privilege access to Lead Researcher and Data Curator (never Reviewer)."
+              content="Essential zero-key MCPs use on-demand startup so they do not slow boot. Clicking Install registers the server AND automatically grants least-privilege access to Full Researcher and Data & PHI Curator (never Blind Peer Reviewer)."
             />
           </div>
 
@@ -201,32 +278,74 @@ export function RecommendedMcpGallery({
       </CardHeader>
 
       {open && (
-        <CardContent className="space-y-3.5 border-t border-border/70 pt-4">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {CATEGORIES.map((cat) => (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => setCategory(cat.id)}
-                className={cn(
-                  "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
-                  category === cat.id
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
-                )}
+        <CardContent className="space-y-3 border-t border-border/70 pt-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {CATEGORIES.map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => {
+                    setCategory(cat.id);
+                    setPage(1);
+                  }}
+                  className={cn(
+                    "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                    category === cat.id
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
+                  )}
+                >
+                  {cat.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setPage(1);
+                  }}
+                  placeholder="Search presets..."
+                  aria-label="Search MCP presets"
+                  className="h-8 w-44 rounded-md border border-input bg-background pl-8 pr-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+                />
+              </div>
+              <select
+                aria-label="Filter presets by status"
+                value={statusFilter}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value as PresetStatusFilter);
+                  setPage(1);
+                }}
+                className="h-8 rounded-md border border-input bg-background px-2 text-xs outline-none focus:ring-2 focus:ring-ring"
               >
-                {cat.label}
-              </button>
-            ))}
+                {STATUS_FILTERS.map((sf) => (
+                  <option key={sf.id} value={sf.id}>
+                    {sf.label}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           {presetsQuery.isLoading ? (
             <p className="py-4 text-xs text-muted-foreground">
               Loading recommended research MCP catalog...
             </p>
+          ) : pageItems.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-border py-6 text-center text-xs text-muted-foreground">
+              No presets match your current filter.
+            </p>
           ) : (
-            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-              {filtered.map((preset) => {
+            <>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+                {pageItems.map((preset) => {
                 const needsConfig =
                   preset.requires_api_key || preset.needs_path_config;
                 const isInstalling = installingId === preset.id;
@@ -241,7 +360,7 @@ export function RecommendedMcpGallery({
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
-                            <span className="truncate text-sm font-semibold text-foreground">
+                            <span className="min-w-0 break-words text-sm font-semibold text-foreground">
                               {preset.display_name}
                             </span>
                             {preset.docs_url && (
@@ -256,47 +375,36 @@ export function RecommendedMcpGallery({
                               </a>
                             )}
                           </div>
+                          <span className="block text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                            {preset.category.replace("_", " ")}
+                          </span>
                           <div className="mt-1 flex flex-wrap items-center gap-1">
-                            <Badge variant="outline" className="px-1.5 py-0 text-[10px] capitalize">
-                              {preset.category.replace("_", " ")}
-                            </Badge>
                             {preset.essential && (
-                              <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+                              <Tag>
                                 Essential
-                              </Badge>
+                              </Tag>
                             )}
                             {preset.tags.includes("experimental") && (
-                              <Badge variant="degraded" className="px-1.5 py-0 text-[10px]">
+                              <Tag>
                                 Experimental
-                              </Badge>
+                              </Tag>
                             )}
                             {preset.requires_api_key ? (
-                              <Badge variant="degraded" className="gap-0.5 px-1.5 py-0 text-[10px]">
+                              <Tag>
                                 <KeyRound className="h-2.5 w-2.5" />
-                                API Key
-                              </Badge>
+                                Needs an API key
+                              </Tag>
                             ) : preset.needs_path_config ? (
-                              <Badge variant="degraded" className="px-1.5 py-0 text-[10px]">
-                                Path Config
-                              </Badge>
+                              <Tag>Needs a path</Tag>
                             ) : (
-                              <Badge variant="healthy" className="px-1.5 py-0 text-[10px]">
-                                Zero-Key
-                              </Badge>
+                              <Tag>No key needed</Tag>
                             )}
                           </div>
                         </div>
 
-                        <span
-                          className={cn(
-                            "shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px]",
-                            preset.runtime_ready
-                              ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-                              : "bg-amber-500/10 text-amber-700 dark:text-amber-400"
-                          )}
-                        >
+                        <Status tone={preset.runtime_ready ? "success" : "warning"} className="shrink-0">
                           {preset.runtime_detail}
-                        </span>
+                        </Status>
                       </div>
 
                       <p className="text-xs leading-relaxed text-muted-foreground">
@@ -304,22 +412,21 @@ export function RecommendedMcpGallery({
                       </p>
 
                       <div className="text-[11px] text-muted-foreground">
-                        Roles:{" "}
-                        <span className="font-mono text-foreground">
-                          {preset.recommended_roles.join(", ")}
+                        Granted to:{" "}
+                        <span className="text-foreground">
+                          {preset.recommended_roles
+                            .map((r) => getRoleDisplayName(r))
+                            .join(", ")}
                         </span>
                       </div>
                     </div>
 
                     <div className="flex items-center justify-end gap-2 pt-1">
                       {preset.installed ? (
-                        <Badge
-                          variant={preset.enabled ? "healthy" : "secondary"}
-                          className="gap-1 px-2 py-0.5 text-[11px]"
-                        >
+                        <Status tone={preset.enabled ? "success" : "neutral"}>
                           <CheckCircle2 className="h-3 w-3" />
                           {preset.enabled ? "Connected" : "Installed (Disabled)"}
-                        </Badge>
+                        </Status>
                       ) : needsConfig ? (
                         <Button
                           type="button"
@@ -351,7 +458,45 @@ export function RecommendedMcpGallery({
                   </div>
                 );
               })}
-            </div>
+              </div>
+
+              {filtered.length > PRESETS_PAGE_SIZE && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2.5 text-xs text-muted-foreground">
+                  <span className="tabular-nums">
+                    Showing {(safePage - 1) * PRESETS_PAGE_SIZE + 1}–
+                    {Math.min(safePage * PRESETS_PAGE_SIZE, filtered.length)} of{" "}
+                    {filtered.length} presets
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 gap-1 px-2 text-xs"
+                      disabled={safePage <= 1}
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" />
+                      Prev
+                    </Button>
+                    <span className="px-1 font-mono tabular-nums">
+                      {safePage}/{totalPages}
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 gap-1 px-2 text-xs"
+                      disabled={safePage >= totalPages}
+                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    >
+                      Next
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </>
           )}
         </CardContent>
       )}

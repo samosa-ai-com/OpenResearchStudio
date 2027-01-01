@@ -50,10 +50,12 @@ _SOFT_BLOCK_STATUSES = frozenset(
         "BLOCKED",
         "GATE_REQUIRED",
         "GATE_ARTIFACT_LOCKED",
+        "HUMAN_SIGN_OFF_REQUIRED",
         "HUMAN_TASK_PROTECTED",
         "ROLE_FORBIDDEN",
         "PHI_EGRESS_BLOCKED",
         "PHI_EXPORT_BLOCKED",
+        "PHI_SCAN_INCOMPLETE",
         "RETRACTED_CITATION_BLOCKED",
         "INTEGRITY_BLOCKED",
         "REMOTE_EXEC_DISABLED",
@@ -61,6 +63,7 @@ _SOFT_BLOCK_STATUSES = frozenset(
         "BUSY",
         "USER_EDITING_LOCK",
         "DATA_WRITE_LOCK",
+        "WORKSPACE_LINK_READ_ONLY",
         "error",
     }
 )
@@ -362,7 +365,7 @@ class DiagnosticsLogger:
             f"# Project Forensic Incidents — `{project_slug}`",
             "",
             f"Updated: `{_utc_now_iso()}` | Total incidents (tail): **{len(incidents)}**",
-            f"Raw JSONL trace: `{jsonl_path}`",
+            "Raw JSONL trace: `logs/diagnostics.jsonl`",
             "",
         ]
         if not incidents:
@@ -779,19 +782,22 @@ class DiagnosticsLogger:
 
         prompt_lines = [
             "Inspect my OpenResearchStudio diagnostic logs to diagnose recent failures, tool bugs, or behavioral issues:",
-            f"- Summary digest: `{self.summary_markdown_path}`",
-            f"- Incidents JSONL: `{self.global_incidents_path}`",
-            f"- Raw events JSONL: `{self.global_events_path}`",
+            f"- Preferred (works locally & remotely): call `studio__get_diagnostics_summary` (project_id={proj_slug!r}, include_markdown_digest=True)"
+            if proj_slug
+            else "- Preferred (works locally & remotely): call `studio__get_diagnostics_summary(include_markdown_digest=True)`",
+            f"- Optional local-host fallback digest: `{self.summary_markdown_path}`",
+            f"- Optional local-host incidents JSONL: `{self.global_incidents_path}`",
+            f"- Optional local-host raw events JSONL: `{self.global_events_path}`",
         ]
         if proj_log_path:
-            prompt_lines.append(f"- Project forensic log: `{proj_log_path}`")
+            prompt_lines.append(f"- Optional local-host project forensic log: `{proj_log_path}`")
         prompt_lines.extend(
             [
                 "",
                 f"Current snapshot: {len(incidents)} incident(s) "
                 f"({sev_counts.get('error', 0) + sev_counts.get('critical', 0)} error/critical, "
                 f"{sev_counts.get('warning', 0)} warning, {behavioral_count} behavioral flag(s)).",
-                "1. Read `LATEST_SUMMARY.md` and the tail of `incidents.jsonl` (never modify project scientific data).",
+                "1. Call `studio__get_diagnostics_summary` (or read `LATEST_SUMMARY.md` on the host machine; never modify project scientific data).",
                 "2. Group root causes (backend/MCP bug, missing capability, gate/policy friction, slow/looping tool).",
                 "3. Propose minimal, tested fixes and log follow-up notes concisely.",
             ]

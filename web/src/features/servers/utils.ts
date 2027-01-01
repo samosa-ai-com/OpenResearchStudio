@@ -123,13 +123,13 @@ export interface HealthVisualMeta {
 const HEALTH_META: Record<UpstreamHealthState, HealthVisualMeta> = {
   healthy: {
     label: "Healthy",
-    dotClass: "bg-status-healthy",
+    dotClass: "bg-success-fill",
     textClass: "text-status-healthy",
     pulse: false,
   },
   degraded: {
     label: "Degraded",
-    dotClass: "bg-status-degraded",
+    dotClass: "bg-warning-fill",
     textClass: "text-status-degraded",
     pulse: false,
   },
@@ -147,7 +147,7 @@ const HEALTH_META: Record<UpstreamHealthState, HealthVisualMeta> = {
   },
   failed: {
     label: "Failed",
-    dotClass: "bg-status-failed",
+    dotClass: "bg-danger-fill",
     textClass: "text-status-failed",
     pulse: false,
   },
@@ -200,23 +200,40 @@ export function extractApiValidationErrors(err: unknown): ParsedValidationErrors
   const fields: Record<string, string> = {};
   const details = err.details ?? {};
 
-  // Handle details.fields map if provided
+  // Handle details.field_map or details.fields map if provided
+  if (details.field_map && typeof details.field_map === "object" && !Array.isArray(details.field_map)) {
+    for (const [k, v] of Object.entries(details.field_map as Record<string, unknown>)) {
+      if (typeof v === "string" && !fields[k]) {
+        fields[k] = v;
+      }
+    }
+  }
   if (details.fields && typeof details.fields === "object" && !Array.isArray(details.fields)) {
     for (const [k, v] of Object.entries(details.fields as Record<string, unknown>)) {
-      if (typeof v === "string") {
+      if (typeof v === "string" && !fields[k]) {
         fields[k] = v;
       }
     }
   }
 
-  // Handle FastAPI / Pydantic validation errors array in details.errors
-  if (Array.isArray(details.errors)) {
-    for (const item of details.errors) {
+  // Handle FastAPI / Pydantic validation errors array in details.fields or details.errors
+  const errorList = Array.isArray(details.fields)
+    ? details.fields
+    : Array.isArray(details.errors)
+      ? details.errors
+      : null;
+  if (errorList) {
+    for (const item of errorList) {
       if (item && typeof item === "object") {
         const rec = item as Record<string, unknown>;
         const loc = Array.isArray(rec.loc) ? rec.loc : [];
         const msg = typeof rec.msg === "string" ? rec.msg : undefined;
-        const fieldName = loc.length > 0 ? String(loc[loc.length - 1]) : undefined;
+        const fieldName =
+          typeof rec.field === "string" && rec.field.length > 0
+            ? rec.field
+            : loc.length > 0
+              ? String(loc[loc.length - 1])
+              : undefined;
         if (fieldName && msg && !fields[fieldName]) {
           fields[fieldName] = msg;
         }

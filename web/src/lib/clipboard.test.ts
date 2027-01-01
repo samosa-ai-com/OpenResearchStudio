@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { copyToClipboard, subscribeCopyEvents } from "./clipboard";
+import { copyRichTextToClipboard, copyToClipboard, subscribeCopyEvents } from "./clipboard";
 
 describe("copyToClipboard", () => {
   const originalClipboard = navigator.clipboard;
@@ -90,5 +90,75 @@ describe("copyToClipboard", () => {
     expect(document.body.querySelector("textarea")).toBeNull();
     expect(result).toEqual({ ok: true, method: "execCommand", label: "LAN URL" });
     expect(events).toEqual([{ ok: true, method: "execCommand", label: "LAN URL" }]);
+  });
+});
+
+describe("copyRichTextToClipboard", () => {
+  const originalClipboard = navigator.clipboard;
+  const originalExecCommand = document.execCommand;
+  const originalClipboardItem = (globalThis as { ClipboardItem?: unknown }).ClipboardItem;
+
+  afterEach(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: originalClipboard,
+      configurable: true,
+    });
+    document.execCommand = originalExecCommand;
+    if (originalClipboardItem === undefined) {
+      delete (globalThis as { ClipboardItem?: unknown }).ClipboardItem;
+    } else {
+      Object.defineProperty(globalThis, "ClipboardItem", {
+        value: originalClipboardItem,
+        configurable: true,
+      });
+    }
+    vi.restoreAllMocks();
+  });
+
+  it("writes ClipboardItem with text/plain and text/html when supported", async () => {
+    const write = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { write },
+      configurable: true,
+    });
+    class MockClipboardItem {
+      data: Record<string, Blob>;
+      constructor(data: Record<string, Blob>) {
+        this.data = data;
+      }
+    }
+    Object.defineProperty(globalThis, "ClipboardItem", {
+      value: MockClipboardItem,
+      configurable: true,
+    });
+
+    const result = await copyRichTextToClipboard("Hello world", "<p><strong>Hello</strong> world</p>", {
+      label: "Abstract",
+    });
+
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(result).toEqual({ ok: true, method: "clipboard", label: "Abstract" });
+  });
+
+  it("falls back to off-screen contentEditable execCommand on HTTP LAN origins", async () => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: undefined,
+      configurable: true,
+    });
+    const execMock = vi.fn().mockImplementation(() => {
+      const helper = document.body.querySelector("[data-clipboard-helper='true']");
+      expect(helper).not.toBeNull();
+      expect(helper?.innerHTML).toContain("<strong>Hello</strong>");
+      return true;
+    });
+    document.execCommand = execMock;
+
+    const result = await copyRichTextToClipboard("Hello", "<p><strong>Hello</strong></p>", {
+      label: "Rich Title",
+    });
+
+    expect(execMock).toHaveBeenCalledWith("copy");
+    expect(document.body.querySelector("[data-clipboard-helper='true']")).toBeNull();
+    expect(result).toEqual({ ok: true, method: "execCommand", label: "Rich Title" });
   });
 });

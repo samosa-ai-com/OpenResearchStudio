@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
@@ -13,10 +14,18 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 function renderImporter() {
+  const client = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false },
+      mutations: { retry: false },
+    },
+  });
   return render(
-    <MemoryRouter>
-      <ImporterPage />
-    </MemoryRouter>
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <ImporterPage />
+      </MemoryRouter>
+    </QueryClientProvider>
   );
 }
 
@@ -143,6 +152,7 @@ describe("ImporterPage (Screen 4)", () => {
 
     renderImporter();
 
+    fireEvent.click(screen.getByRole("tab", { name: "Paste or Upload Config" }));
     const textarea = screen.getByLabelText("Config content");
     fireEvent.change(textarea, { target: { value: pastedJson } });
 
@@ -214,7 +224,7 @@ describe("ImporterPage (Screen 4)", () => {
 
     // Summary links to /servers
     const serversLink = screen.getByRole("link", {
-      name: /Go to Upstream Servers/i,
+      name: /Go to MCP Servers/i,
     });
     expect(serversLink).toHaveAttribute("href", "/servers");
   });
@@ -273,6 +283,7 @@ describe("ImporterPage (Screen 4)", () => {
 
     renderImporter();
 
+    fireEvent.click(screen.getByRole("tab", { name: "Paste or Upload Config" }));
     fireEvent.change(screen.getByLabelText("Config content"), {
       target: { value: '[mcp_servers.good]\ncommand = "node"' },
     });
@@ -407,6 +418,7 @@ describe("ImporterPage (Screen 4)", () => {
     });
 
     // Trigger inline parse error
+    fireEvent.click(screen.getByRole("tab", { name: "Paste or Upload Config" }));
     fireEvent.change(screen.getByLabelText("Config content"), {
       target: { value: "{bad json" },
     });
@@ -449,7 +461,7 @@ describe("ImporterPage (Screen 4)", () => {
               command: "npx",
               args: ["-y", "existing-mcp"],
               cwd: null,
-              env_refs: { API_KEY: "${SECRET:EXISTING_API_KEY}" },
+              env_refs: { API_KEY: "${secret:EXISTING_API_KEY}" },
               url: null,
               headers_refs: {},
               session_mode: "shared_pool",
@@ -483,13 +495,14 @@ describe("ImporterPage (Screen 4)", () => {
 
     renderImporter();
 
+    fireEvent.click(screen.getByRole("tab", { name: "Paste or Upload Config" }));
     fireEvent.change(screen.getByLabelText("Config content"), {
       target: { value: pastedJson },
     });
     fireEvent.click(screen.getByRole("button", { name: "Parse Config" }));
 
     const row = await screen.findByTestId("importer-row-existing");
-    expect(within(row).getByText("Collision")).toBeInTheDocument();
+    expect(within(row).getByText("Name already exists")).toBeInTheDocument();
     expect(screen.getByText("Parser Warnings")).toBeInTheDocument();
     expect(screen.getByText("Deprecated field ignored")).toBeInTheDocument();
     expect(document.body.textContent).not.toContain(rawKey);
@@ -528,6 +541,6 @@ describe("ImporterPage (Screen 4)", () => {
     expect(sentBody.create_secrets).toEqual([
       { name: "CUSTOM_API_KEY", value: rawKey },
     ]);
-    expect(sentBody.items[0].env_refs.API_KEY).toBe("${SECRET:CUSTOM_API_KEY}");
+    expect(sentBody.items[0].env_refs.API_KEY).toBe("${secret:CUSTOM_API_KEY}");
   });
 });

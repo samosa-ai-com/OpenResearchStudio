@@ -1,5 +1,5 @@
 import { AlertTriangle, Eye, EyeOff, Lock, Wrench } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type {
@@ -18,6 +18,7 @@ interface CatalogListProps {
   tools: ToolCatalogItemDTO[];
   resources: ResourceCatalogItemDTO[];
   prompts: PromptCatalogItemDTO[];
+  flatList?: boolean;
   selected: SelectedCatalogItem | null;
   onSelect: (item: SelectedCatalogItem) => void;
   previewAgentId: string | null;
@@ -49,7 +50,7 @@ function QuickToggle({
   if (preview.locked_by_machine_ceiling) {
     return (
       <span
-        className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/60 px-2 py-1 text-xs text-muted-foreground"
+        className="inline-flex items-center gap-1 text-xs text-muted-foreground"
         title={preview.reason || "Blocked by machine ceiling"}
       >
         <Lock className="h-3 w-3" />
@@ -74,7 +75,7 @@ function QuickToggle({
       className={cn(
         "h-7 gap-1.5 px-2.5 text-xs font-medium",
         allowed
-          ? "border border-status-healthy/40 bg-status-healthy/10 text-status-healthy hover:bg-status-healthy/20"
+          ? "border border-success-fill/40 bg-success-fill/10 text-status-healthy hover:bg-success-fill/20"
           : "border border-border text-muted-foreground hover:text-foreground"
       )}
     >
@@ -121,6 +122,7 @@ export function CatalogList({
   tools,
   resources,
   prompts,
+  flatList = false,
   selected,
   onSelect,
   previewAgentId,
@@ -128,30 +130,37 @@ export function CatalogList({
   togglingKey,
 }: CatalogListProps) {
   if (activeTab === "tools") {
-    const groups = groupByServer(tools);
+    const groups = flatList
+      ? [{ serverId: "__all__", serverDisplayName: "Sorted Tools", serverSlug: "", items: tools }]
+      : groupByServer(tools);
     return (
       <div className="space-y-4">
         {groups.map((group) => (
           <section key={group.serverId} className="space-y-1.5">
-            <div className="flex items-center justify-between px-1">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  {group.serverDisplayName}
-                </span>
-                <span className="font-mono text-xs text-muted-foreground">
-                  {group.serverSlug}
+            {!flatList && (
+              <div className="flex items-center justify-between px-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    {group.serverDisplayName}
+                  </span>
+                  <span className="font-mono text-xs text-muted-foreground">
+                    {group.serverSlug}
+                  </span>
+                </div>
+                <span className="text-xs text-muted-foreground">
+                  {group.items.length}
                 </span>
               </div>
-              <span className="text-xs text-muted-foreground">
-                {group.items.length}
-              </span>
-            </div>
+            )}
 
             <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
               {group.items.map((tool) => {
                 const isSelected =
                   selected?.kind === "tool" &&
                   selected.item.exposed_name === tool.exposed_name;
+                const isBuiltinStudio =
+                  tool.server_id === "__builtin_studio__" ||
+                  tool.server_slug === "studio";
                 const over64 = isToolOver64(tool);
                 const annotationBadges = getAnnotationBadges(tool.annotations);
                 const key = `tool:${tool.server_id}:${tool.original_name}`;
@@ -163,6 +172,7 @@ export function CatalogList({
                     tabIndex={0}
                     onClick={() => onSelect({ kind: "tool", item: tool })}
                     onKeyDown={(e) => {
+                      if (e.target !== e.currentTarget) return;
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
                         onSelect({ kind: "tool", item: tool });
@@ -180,20 +190,20 @@ export function CatalogList({
                         <span className="truncate font-mono text-sm font-medium text-foreground">
                           {tool.exposed_name}
                         </span>
+                        {flatList && (
+                          <Tag className="font-mono">{tool.server_slug}</Tag>
+                        )}
+                        {isBuiltinStudio && <Tag>Built-in</Tag>}
                         {over64 && (
-                          <Badge variant="degraded" className="text-[11px]">
+                          <Status tone="warning">
                             <AlertTriangle className="h-3 w-3" />
                             &gt;64-char aliased
-                          </Badge>
+                          </Status>
                         )}
                         {annotationBadges.map((b) => (
-                          <Badge
-                            key={b.key}
-                            variant={b.variant}
-                            className="text-[11px]"
-                          >
+                          <Status key={b.key} tone={b.variant}>
                             {b.label}
-                          </Badge>
+                          </Status>
                         ))}
                       </div>
                       {tool.description ? (
@@ -201,32 +211,45 @@ export function CatalogList({
                           {tool.description}
                         </p>
                       ) : (
-                        <p className="text-xs italic text-muted-foreground/70">
+                        <p className="text-xs italic text-muted-foreground">
                           No description
                         </p>
                       )}
                     </div>
 
                     <div className="flex shrink-0 items-center gap-2">
-                      <span className="font-mono text-xs text-muted-foreground">
+                      <span
+                        title="Estimated context-window token cost of this tool's schema"
+                        className="font-mono text-xs text-muted-foreground"
+                      >
                         {formatTokens(tool.estimated_tokens)} tok
                       </span>
-                      {previewAgentId && (
-                        <QuickToggle
-                          preview={tool.preview}
-                          itemLabel={tool.exposed_name}
-                          isToggling={togglingKey === key}
-                          onToggle={(nextAllowed) =>
-                            onToggleRule({
-                              serverId: tool.server_id,
-                              capabilityType: "tool",
-                              targetPattern: tool.original_name,
-                              displayName: tool.exposed_name,
-                              nextAllowed,
-                            })
-                          }
-                        />
-                      )}
+                      {previewAgentId &&
+                        (isBuiltinStudio ? (
+                          tool.preview && (
+                            <Status
+                              tone={tool.preview.visible ? "success" : "neutral"}
+                              title="Controlled by Studio role allowlist for this agent role."
+                            >
+                              {tool.preview.visible ? "Role allowed" : "Role restricted"}
+                            </Status>
+                          )
+                        ) : (
+                          <QuickToggle
+                            preview={tool.preview}
+                            itemLabel={tool.exposed_name}
+                            isToggling={togglingKey === key}
+                            onToggle={(nextAllowed) =>
+                              onToggleRule({
+                                serverId: tool.server_id,
+                                capabilityType: "tool",
+                                targetPattern: tool.original_name,
+                                displayName: tool.exposed_name,
+                                nextAllowed,
+                              })
+                            }
+                          />
+                        ))}
                     </div>
                   </div>
                 );
@@ -239,24 +262,28 @@ export function CatalogList({
   }
 
   if (activeTab === "resources") {
-    const groups = groupByServer(resources);
+    const groups = flatList
+      ? [{ serverId: "__all__", serverDisplayName: "Sorted Resources", serverSlug: "", items: resources }]
+      : groupByServer(resources);
     return (
       <div className="space-y-4">
         {groups.map((group) => (
           <section key={group.serverId} className="space-y-1.5">
-            <div className="flex items-center justify-between px-1">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  {group.serverDisplayName}
-                </span>
-                <span className="font-mono text-xs text-muted-foreground">
-                  {group.serverSlug}
+            {!flatList && (
+              <div className="flex items-center justify-between px-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    {group.serverDisplayName}
+                  </span>
+                  <span className="font-mono text-xs text-muted-foreground">
+                    {group.serverSlug}
+                  </span>
+                </div>
+                <span className="text-xs text-muted-foreground">
+                  {group.items.length}
                 </span>
               </div>
-              <span className="text-xs text-muted-foreground">
-                {group.items.length}
-              </span>
-            </div>
+            )}
 
             <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
               {group.items.map((res) => {
@@ -272,6 +299,7 @@ export function CatalogList({
                     tabIndex={0}
                     onClick={() => onSelect({ kind: "resource", item: res })}
                     onKeyDown={(e) => {
+                      if (e.target !== e.currentTarget) return;
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
                         onSelect({ kind: "resource", item: res });
@@ -288,15 +316,18 @@ export function CatalogList({
                         <span className="truncate font-mono text-sm font-medium text-foreground">
                           {res.exposed_uri}
                         </span>
+                        {flatList && (
+                          <Tag className="font-mono">{res.server_slug}</Tag>
+                        )}
                         {res.is_template && (
-                          <Badge variant="outline" className="text-[11px]">
+                          <Tag>
                             template
-                          </Badge>
+                          </Tag>
                         )}
                         {res.mime_type && (
-                          <Badge variant="secondary" className="text-[11px]">
+                          <Tag>
                             {res.mime_type}
-                          </Badge>
+                          </Tag>
                         )}
                       </div>
                       <p className="line-clamp-1 text-xs text-muted-foreground">
@@ -332,24 +363,28 @@ export function CatalogList({
     );
   }
 
-  const groups = groupByServer(prompts);
+  const groups = flatList
+    ? [{ serverId: "__all__", serverDisplayName: "Sorted Prompts", serverSlug: "", items: prompts }]
+    : groupByServer(prompts);
   return (
     <div className="space-y-4">
       {groups.map((group) => (
         <section key={group.serverId} className="space-y-1.5">
-          <div className="flex items-center justify-between px-1">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                {group.serverDisplayName}
-              </span>
-              <span className="font-mono text-xs text-muted-foreground">
-                {group.serverSlug}
+          {!flatList && (
+            <div className="flex items-center justify-between px-1">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  {group.serverDisplayName}
+                </span>
+                <span className="font-mono text-xs text-muted-foreground">
+                  {group.serverSlug}
+                </span>
+              </div>
+              <span className="text-xs text-muted-foreground">
+                {group.items.length}
               </span>
             </div>
-            <span className="text-xs text-muted-foreground">
-              {group.items.length}
-            </span>
-          </div>
+          )}
 
           <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
             {group.items.map((prompt) => {
@@ -365,6 +400,7 @@ export function CatalogList({
                   tabIndex={0}
                   onClick={() => onSelect({ kind: "prompt", item: prompt })}
                   onKeyDown={(e) => {
+                    if (e.target !== e.currentTarget) return;
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
                       onSelect({ kind: "prompt", item: prompt });
@@ -381,10 +417,13 @@ export function CatalogList({
                       <span className="truncate font-mono text-sm font-medium text-foreground">
                         {prompt.exposed_name}
                       </span>
+                      {flatList && (
+                        <Tag className="font-mono">{prompt.server_slug}</Tag>
+                      )}
                       {prompt.arguments && prompt.arguments.length > 0 && (
-                        <Badge variant="outline" className="text-[11px]">
+                        <Tag>
                           {prompt.arguments.length} args
-                        </Badge>
+                        </Tag>
                       )}
                     </div>
                     <p className="line-clamp-1 text-xs text-muted-foreground">

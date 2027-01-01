@@ -30,6 +30,63 @@ UNIVERSAL_ORS_SKILL_IDS: tuple[str, ...] = (
     "ors:visual-research-briefs",
 )
 
+VALID_PROJECTS_LAYOUTS: frozenset[str] = frozenset({"cards", "table", "split", "board", "grid"})
+
+VALID_HOME_WIDGETS_PLACEMENTS: frozenset[str] = frozenset({"top", "slim", "rail", "hidden"})
+
+DEFAULT_HOME_DASHBOARD: dict[str, Any] = {
+    "widgets_placement": "rail",
+    "show_waiting": True,
+    "show_activity": True,
+    "show_host_budget": True,
+    "compact_header": False,
+    "custom_override": False,
+}
+
+_HOME_DASHBOARD_BOOL_KEYS: tuple[str, ...] = (
+    "show_waiting",
+    "show_activity",
+    "show_host_budget",
+    "compact_header",
+    "custom_override",
+)
+_ALLOWED_HOME_DASHBOARD_KEYS: frozenset[str] = frozenset(
+    {"widgets_placement", *_HOME_DASHBOARD_BOOL_KEYS}
+)
+
+
+def _normalize_home_dashboard(
+    val: Any,
+    *,
+    strict: bool,
+    base: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    fallback = dict(base) if isinstance(base, dict) else dict(DEFAULT_HOME_DASHBOARD)
+    if not isinstance(val, dict):
+        if strict:
+            raise ValueError("home_dashboard must be an object")
+        return fallback
+    if strict:
+        unknown_keys = set(val.keys()) - _ALLOWED_HOME_DASHBOARD_KEYS
+        if unknown_keys:
+            raise ValueError(f"Unsupported home_dashboard keys: {sorted(unknown_keys)}")
+    result = dict(fallback)
+    if "widgets_placement" in val:
+        raw_placement = val["widgets_placement"]
+        if isinstance(raw_placement, str) and raw_placement.strip().lower() in VALID_HOME_WIDGETS_PLACEMENTS:
+            result["widgets_placement"] = raw_placement.strip().lower()
+        elif strict:
+            raise ValueError(
+                f"home_dashboard.widgets_placement must be one of {sorted(VALID_HOME_WIDGETS_PLACEMENTS)}"
+            )
+    for bkey in _HOME_DASHBOARD_BOOL_KEYS:
+        if bkey in val:
+            if isinstance(val[bkey], bool):
+                result[bkey] = val[bkey]
+            elif strict:
+                raise ValueError(f"home_dashboard.{bkey} must be a boolean")
+    return result
+
 DEFAULT_STUDIO_PREFERENCES: dict[str, Any] = {
     "active_model_preset": "byok",
     "preset_base_urls": {},
@@ -40,9 +97,12 @@ DEFAULT_STUDIO_PREFERENCES: dict[str, Any] = {
     "default_mcps_seeded": False,
     "allow_remote_job_exec": False,
     "allowed_data_roots": [],
+    "projects_layout": "cards",
+    "home_dashboard": dict(DEFAULT_HOME_DASHBOARD),
     "telemetry_enabled": True,
     "telemetry_terms_accepted": False,
     "telemetry_terms_version": 0,
+    "telemetry_terms_accepted_at": None,
     "requested_air_tiers": [],
 }
 
@@ -65,9 +125,12 @@ async def get_studio_preferences(conn: aiosqlite.Connection) -> dict[str, Any]:
         "default_mcps_seeded": DEFAULT_STUDIO_PREFERENCES["default_mcps_seeded"],
         "allow_remote_job_exec": DEFAULT_STUDIO_PREFERENCES["allow_remote_job_exec"],
         "allowed_data_roots": [],
+        "projects_layout": DEFAULT_STUDIO_PREFERENCES["projects_layout"],
+        "home_dashboard": dict(DEFAULT_HOME_DASHBOARD),
         "telemetry_enabled": DEFAULT_STUDIO_PREFERENCES["telemetry_enabled"],
         "telemetry_terms_accepted": DEFAULT_STUDIO_PREFERENCES["telemetry_terms_accepted"],
         "telemetry_terms_version": DEFAULT_STUDIO_PREFERENCES["telemetry_terms_version"],
+        "telemetry_terms_accepted_at": DEFAULT_STUDIO_PREFERENCES["telemetry_terms_accepted_at"],
         "requested_air_tiers": [],
     }
     cur = await conn.execute("SELECT key, value_json FROM studio_preferences")
@@ -95,6 +158,12 @@ async def get_studio_preferences(conn: aiosqlite.Connection) -> dict[str, Any]:
         prefs["telemetry_terms_version"] = max(0, int(prefs["telemetry_terms_version"] or 0))
     except (TypeError, ValueError):
         prefs["telemetry_terms_version"] = 0
+    raw_accepted_at = prefs.get("telemetry_terms_accepted_at")
+    prefs["telemetry_terms_accepted_at"] = (
+        raw_accepted_at.strip()
+        if isinstance(raw_accepted_at, str) and raw_accepted_at.strip()
+        else None
+    )
     if not isinstance(prefs["requested_air_tiers"], list):
         prefs["requested_air_tiers"] = []
     else:
@@ -127,6 +196,9 @@ async def get_studio_preferences(conn: aiosqlite.Connection) -> dict[str, Any]:
         prefs["allowed_data_roots"] = [
             str(p).strip() for p in prefs["allowed_data_roots"] if isinstance(p, str) and p.strip()
         ]
+    layout_val = str(prefs.get("projects_layout") or "").strip().lower()
+    prefs["projects_layout"] = layout_val if layout_val in VALID_PROJECTS_LAYOUTS else "cards"
+    prefs["home_dashboard"] = _normalize_home_dashboard(prefs.get("home_dashboard"), strict=False)
     return prefs
 
 
@@ -203,6 +275,13 @@ async def update_studio_preferences(
             if isinstance(val, bool) or not isinstance(val, int) or val < 0:
                 raise ValueError("telemetry_terms_version must be a non-negative integer")
             clean_val = val
+        elif key == "telemetry_terms_accepted_at":
+            if val is None:
+                clean_val = None
+            elif isinstance(val, str) and val.strip():
+                clean_val = val.strip()
+            else:
+                raise ValueError("telemetry_terms_accepted_at must be an ISO timestamp string or null")
         elif key == "requested_air_tiers":
             if not isinstance(val, list) or not all(isinstance(item, str) for item in val):
                 raise ValueError("requested_air_tiers must be a list of tier strings")
@@ -220,6 +299,28 @@ async def update_studio_preferences(
             if not isinstance(val, list) or not all(isinstance(item, str) for item in val):
                 raise ValueError("allowed_data_roots must be a list of directory path strings")
             clean_val = [item.strip() for item in val if item.strip()]
+        elif key == "projects_layout":
+            if not isinstance(val, str) or val.strip().lower() not in VALID_PROJECTS_LAYOUTS:
+                raise ValueError(
+                    f"projects_layout must be one of {sorted(VALID_PROJECTS_LAYOUTS)}"
+                )
+            clean_val = val.strip().lower()
+        elif key == "home_dashboard":
+            cur_hd = await conn.execute(
+                "SELECT value_json FROM studio_preferences WHERE key = 'home_dashboard'"
+            )
+            hd_row = await cur_hd.fetchone()
+            await cur_hd.close()
+            existing_hd: dict[str, Any] = dict(DEFAULT_HOME_DASHBOARD)
+            if hd_row:
+                try:
+                    existing_hd = _normalize_home_dashboard(
+                        json.loads(hd_row["value_json"]),
+                        strict=False,
+                    )
+                except json.JSONDecodeError:
+                    existing_hd = dict(DEFAULT_HOME_DASHBOARD)
+            clean_val = _normalize_home_dashboard(val, strict=True, base=existing_hd)
         elif key == "preset_base_urls":
             if not isinstance(val, dict):
                 raise ValueError("preset_base_urls must be an object mapping preset_id -> base_url")
@@ -292,15 +393,48 @@ async def update_studio_preferences(
             )
 
     if non_english_changed is not None:
-        await conn.execute(
-            """
-            UPDATE skills
-            SET enabled = ?, updated_at = ?
-            WHERE language != 'en'
-              AND id NOT IN (SELECT skill_id FROM skill_preferences)
-            """,
-            (1 if non_english_changed else 0, now),
-        )
+        if non_english_changed:
+            if enabled_packs_changed is not None:
+                active_packs = list(enabled_packs_changed)
+            else:
+                cur_ep = await conn.execute(
+                    "SELECT value_json FROM studio_preferences WHERE key = 'enabled_domain_packs'"
+                )
+                ep_row = await cur_ep.fetchone()
+                await cur_ep.close()
+                if ep_row:
+                    try:
+                        parsed_ep = json.loads(ep_row["value_json"])
+                        active_packs = [str(p) for p in parsed_ep] if isinstance(parsed_ep, list) else list(DEFAULT_ENABLED_DOMAIN_PACKS)
+                    except json.JSONDecodeError:
+                        active_packs = list(DEFAULT_ENABLED_DOMAIN_PACKS)
+                else:
+                    active_packs = list(DEFAULT_ENABLED_DOMAIN_PACKS)
+            allowed_domains = ["general", "lab", "project", *active_packs]
+            dom_ph = ",".join("?" for _ in allowed_domains)
+            await conn.execute(
+                f"""
+                UPDATE skills
+                SET enabled = 1, updated_at = ?
+                WHERE language != 'en'
+                  AND audit_status != 'quarantined'
+                  AND (domain IN ({dom_ph}) OR origin IN ('lab_overlay', 'project_overlay'))
+                  AND id NOT IN (SELECT skill_id FROM skill_preferences)
+                """,
+                [now, *allowed_domains],
+            )
+        else:
+            uni_ph = ",".join("?" for _ in UNIVERSAL_ORS_SKILL_IDS)
+            await conn.execute(
+                f"""
+                UPDATE skills
+                SET enabled = 0, updated_at = ?
+                WHERE language != 'en'
+                  AND id NOT IN ({uni_ph})
+                  AND id NOT IN (SELECT skill_id FROM skill_preferences)
+                """,
+                [now, *UNIVERSAL_ORS_SKILL_IDS],
+            )
 
     await conn.commit()
     return await get_studio_preferences(conn)

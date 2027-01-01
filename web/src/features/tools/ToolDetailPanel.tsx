@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { AlertTriangle, Lock } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ToolRunner } from "./ToolRunner";
 import type { SelectedCatalogItem } from "./types";
@@ -19,6 +20,8 @@ export function ToolDetailPanel({
   selected,
   previewAgentId,
 }: ToolDetailPanelProps) {
+  const [rawSchemaOpen, setRawSchemaOpen] = useState(false);
+
   if (!selected) {
     return (
       <Card className="h-fit">
@@ -32,6 +35,8 @@ export function ToolDetailPanel({
 
   if (selected.kind === "tool") {
     const tool = selected.item;
+    const isBuiltinStudio =
+      tool.server_id === "__builtin_studio__" || tool.server_slug === "studio";
     const over64 = isToolOver64(tool);
     const annotationBadges = getAnnotationBadges(tool.annotations);
     const schemaFields = parseSchemaFields(tool.input_schema);
@@ -67,29 +72,39 @@ export function ToolDetailPanel({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
+            {isBuiltinStudio && <Tag>Built-in</Tag>}
             {over64 && (
-              <Badge variant="degraded">
+              <Status tone="warning">
                 <AlertTriangle className="h-3 w-3" />
                 &gt;64-char exposed name aliased
-              </Badge>
+              </Status>
             )}
             {annotationBadges.map((b) => (
-              <Badge key={b.key} variant={b.variant}>
+              <Status key={b.key} tone={b.variant}>
                 {b.label}
-              </Badge>
+              </Status>
             ))}
             {tool.preview && (
-              <Badge variant={tool.preview.visible ? "healthy" : "outline"}>
+              <Status tone={tool.preview.visible ? "success" : "neutral"}>
                 {tool.preview.locked_by_machine_ceiling && (
                   <Lock className="h-3 w-3" />
                 )}
                 {tool.preview.visible ? "Visible to agent" : "Hidden from agent"}
-              </Badge>
+              </Status>
             )}
           </div>
 
+          {isBuiltinStudio &&
+            (tool.preview?.reason === "role_allowlist" ||
+              tool.preview?.reason === "role_restricted") && (
+              <p className="rounded border border-border bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground">
+                Access to built-in Studio tools is controlled by the agent role allowlist (
+                {tool.preview.reason === "role_allowlist" ? "allowed for this role" : "restricted for this role"}).
+              </p>
+            )}
+
           {over64 && (
-            <p className="rounded border border-status-degraded/30 bg-status-degraded/10 px-2.5 py-1.5 font-mono text-xs text-status-degraded">
+            <p className="rounded border border-warning-fill/30 bg-warning-fill/10 px-2.5 py-1.5 font-mono text-xs text-status-degraded">
               Full namespaced name ({tool.full_namespaced_name.length} chars):{" "}
               {tool.full_namespaced_name}
             </p>
@@ -100,24 +115,27 @@ export function ToolDetailPanel({
           )}
         </CardHeader>
 
-        <CardContent className="space-y-5 pt-4">
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-foreground">
-                inputSchema Summary
-              </h3>
-              <span className="text-xs text-muted-foreground">
-                {schemaFields.length}{" "}
-                {schemaFields.length === 1 ? "property" : "properties"}
-              </span>
-            </div>
-            <pre className="max-h-52 overflow-auto rounded-md border border-border bg-muted/40 p-3 font-mono text-xs text-foreground">
-              {JSON.stringify(tool.input_schema ?? {}, null, 2)}
-            </pre>
-          </div>
+        <CardContent className="space-y-4 pt-4">
+          <ToolRunner tool={tool} previewAgentId={previewAgentId} />
 
-          <div className="border-t border-border pt-4">
-            <ToolRunner tool={tool} previewAgentId={previewAgentId} />
+          <div className="rounded-lg border border-border bg-muted/15">
+            <button
+              type="button"
+              data-testid="toggle-raw-schema-btn"
+              aria-expanded={rawSchemaOpen}
+              onClick={() => setRawSchemaOpen((v) => !v)}
+              className="flex w-full items-center justify-between px-3 py-2 text-left text-xs font-medium text-muted-foreground hover:text-foreground"
+            >
+              <span>
+                {rawSchemaOpen ? "▾" : "▸"} View raw JSON schema ({schemaFields.length}{" "}
+                {schemaFields.length === 1 ? "property" : "properties"})
+              </span>
+            </button>
+            {rawSchemaOpen && (
+              <pre className="max-h-56 overflow-auto border-t border-border bg-muted/40 p-3 font-mono text-xs text-foreground">
+                {JSON.stringify(tool.input_schema ?? {}, null, 2)}
+              </pre>
+            )}
           </div>
         </CardContent>
       </Card>
@@ -144,14 +162,14 @@ export function ToolDetailPanel({
             </span>
           </div>
           <div className="flex flex-wrap gap-1.5">
-            {res.is_template && <Badge variant="outline">URI Template</Badge>}
+            {res.is_template && <Tag>URI Template</Tag>}
             {res.mime_type && (
-              <Badge variant="secondary">{res.mime_type}</Badge>
+              <Tag>{res.mime_type}</Tag>
             )}
             {annotationBadges.map((b) => (
-              <Badge key={b.key} variant={b.variant}>
+              <Status key={b.key} tone={b.variant}>
                 {b.label}
-              </Badge>
+              </Status>
             ))}
           </div>
           {res.description && (
@@ -218,9 +236,9 @@ export function ToolDetailPanel({
                     {arg.name}
                   </span>
                   {arg.required && (
-                    <Badge variant="outline" className="text-[10px]">
+                    <Tag>
                       required
-                    </Badge>
+                    </Tag>
                   )}
                 </div>
                 {arg.description && (

@@ -501,8 +501,11 @@ describe("ToolsPage (Screen 5)", () => {
     const row = await screen.findByText("github__create_issue");
     fireEvent.click(row);
 
-    // Detail panel shows readOnlyHint badge and inputSchema summary
-    expect(screen.getByText("inputSchema Summary")).toBeInTheDocument();
+    // Detail panel shows readOnlyHint badge and collapsed raw JSON schema toggle
+    const rawSchemaToggle = screen.getByTestId("toggle-raw-schema-btn");
+    expect(rawSchemaToggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(rawSchemaToggle);
+    expect(rawSchemaToggle).toHaveAttribute("aria-expanded", "true");
     expect(screen.getAllByText("readOnlyHint").length).toBeGreaterThanOrEqual(1);
 
     // Fill typed schema form fields
@@ -539,7 +542,7 @@ describe("ToolsPage (Screen 5)", () => {
     });
 
     // Switch to Raw JSON mode and trigger an error envelope
-    fireEvent.click(screen.getByRole("button", { name: /Raw JSON/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Raw JSON$/i }));
     const rawTextarea = screen.getByLabelText("Arguments (JSON)");
     fireEvent.change(rawTextarea, {
       target: { value: '{"repo":"acme/raw","count":1}' },
@@ -708,5 +711,204 @@ describe("ToolsPage (Screen 5)", () => {
     expect(
       screen.getByRole("button", { name: "Deny github__create_issue" })
     ).toBeInTheDocument();
+  });
+
+  it("shows read-only role badges for built-in studio tools, requests include_builtin=true, and exposes Sync Catalog", async () => {
+    let seenIncludeBuiltin: string | null = null;
+    let syncAllCalled = false;
+    const builtinTool = makeTool({
+      server_id: "__builtin_studio__",
+      server_slug: "studio",
+      server_display_name: "OpenResearchStudio (Built-in)",
+      original_name: "list_vault_secrets",
+      exposed_name: "studio__list_vault_secrets",
+      full_namespaced_name: "studio__list_vault_secrets",
+      description: "List vault secret metadata",
+      preview: {
+        visible: true,
+        machine_allowed: true,
+        agent_allowed: true,
+        locked_by_machine_ceiling: false,
+        pinned: false,
+        reason: "role_allowlist",
+      },
+    });
+
+    vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      const method = init?.method ?? "GET";
+      if (url === "/api/v1/servers/sync-all" && method === "POST") {
+        syncAllCalled = true;
+        return Promise.resolve(
+          jsonResponse({
+            synced_count: 1,
+            failed_count: 0,
+            total_tools: 5,
+            total_resources: 0,
+            total_prompts: 0,
+            results: [],
+          })
+        );
+      }
+      if (url.startsWith("/api/v1/servers")) {
+        return Promise.resolve(
+          jsonResponse({
+            items: [
+              makeServer({
+                runtime: {
+                  ...makeServer().runtime,
+                  tool_count: 0,
+                  resource_count: 0,
+                  prompt_count: 0,
+                },
+              }),
+            ],
+            total: 1,
+          })
+        );
+      }
+      if (url.startsWith("/api/v1/agents")) {
+        return Promise.resolve(jsonResponse({ items: [makeAgent()], total: 1 }));
+      }
+      if (url.startsWith("/api/v1/rules")) {
+        return Promise.resolve(jsonResponse({ items: [], policy_version: 1 }));
+      }
+      if (url.startsWith("/api/v1/tools")) {
+        const parsed = new URL(url, "http://localhost");
+        seenIncludeBuiltin = parsed.searchParams.get("include_builtin");
+        return Promise.resolve(
+          jsonResponse({
+            items: [builtinTool],
+            total: 1,
+            limit: 200,
+            offset: 0,
+            has_more: false,
+            preview_summary: {
+              agent_id: "agent-cursor",
+              agent_display_name: "Cursor",
+              machine_id: "mach-1",
+              machine_display_name: "MacBook Pro",
+              discovery_mode: "direct",
+              visible_tools_count: 1,
+              total_tools_count: 1,
+              estimated_schema_tokens: 80,
+              direct_mode_estimated_tokens: 80,
+              lazy_bm25_recommended: false,
+              policy_version: 1,
+            },
+          })
+        );
+      }
+      return Promise.resolve(jsonResponse({}));
+    });
+
+    renderWithQuery(<ToolsPage />);
+    expect(await screen.findByText("studio__list_vault_secrets")).toBeInTheDocument();
+    expect(seenIncludeBuiltin).toBe("true");
+    expect(screen.getByTestId("unsynced-servers-strip")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Preview as Agent"), {
+      target: { value: "agent-cursor" },
+    });
+    expect(await screen.findByText("Role allowed")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Deny studio__list_vault_secrets" })
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("sync-catalog-btn"));
+    await waitFor(() => expect(syncAllCalled).toBe(true));
+  });
+
+  it("paginates tools (10/page default), toggles sort order, and resets page on search", async () => {
+    const manyTools = Array.from({ length: 15 }, (_, i) =>
+      makeTool({
+        original_name: `tool_${String(i + 1).padStart(2, "0")}`,
+        exposed_name: `github__tool_${String(i + 1).padStart(2, "0")}`,
+        full_namespaced_name: `github__tool_${String(i + 1).padStart(2, "0")}`,
+        estimated_tokens: (i + 1) * 10,
+      })
+    );
+    const seenUrls: URL[] = [];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      const parsed = new URL(url, "http://localhost");
+      if (url.startsWith("/api/v1/servers")) {
+        return Promise.resolve(jsonResponse({ items: [makeServer()], total: 1 }));
+      }
+      if (url.startsWith("/api/v1/agents")) {
+        return Promise.resolve(jsonResponse({ items: [makeAgent()], total: 1 }));
+      }
+      if (url.startsWith("/api/v1/tools")) {
+        seenUrls.push(parsed);
+        const q = (parsed.searchParams.get("q") ?? "").toLowerCase();
+        const sortBy = parsed.searchParams.get("sort_by") ?? "exposed_name";
+        const sortDir = parsed.searchParams.get("sort_dir") ?? "asc";
+        const limit = Number(parsed.searchParams.get("limit") ?? "10");
+        const offset = Number(parsed.searchParams.get("offset") ?? "0");
+        let list = manyTools.filter((t) =>
+          q ? t.exposed_name.toLowerCase().includes(q) : true
+        );
+        list = [...list].sort((a, b) => {
+          const cmp =
+            sortBy === "estimated_tokens"
+              ? a.estimated_tokens - b.estimated_tokens
+              : a.exposed_name.localeCompare(b.exposed_name);
+          return sortDir === "desc" ? -cmp : cmp;
+        });
+        const pageItems = list.slice(offset, offset + limit);
+        return Promise.resolve(
+          jsonResponse({
+            items: pageItems,
+            total: list.length,
+            limit,
+            offset,
+            has_more: offset + pageItems.length < list.length,
+            preview_summary: null,
+          })
+        );
+      }
+      return Promise.resolve(jsonResponse({}));
+    });
+
+    renderWithQuery(<ToolsPage />);
+    expect(await screen.findByText("github__tool_01")).toBeInTheDocument();
+    expect(screen.queryByText("github__tool_11")).not.toBeInTheDocument();
+    expect(screen.getByText("Showing 1–10 of 15")).toBeInTheDocument();
+    expect(screen.getByText("1/2")).toBeInTheDocument();
+
+    // Go to page 2
+    fireEvent.click(screen.getByRole("button", { name: /Next/i }));
+    expect(await screen.findByText("github__tool_11")).toBeInTheDocument();
+    expect(screen.getByText("Showing 11–15 of 15")).toBeInTheDocument();
+
+    // Sort by schema tokens descending resets to page 1 and sends sort params
+    fireEvent.change(screen.getByLabelText("Sort catalog"), {
+      target: { value: "estimated_tokens" },
+    });
+    fireEvent.click(screen.getByTestId("toggle-sort-dir-btn"));
+    await waitFor(() => {
+      const last = seenUrls[seenUrls.length - 1];
+      expect(last.searchParams.get("sort_by")).toBe("estimated_tokens");
+      expect(last.searchParams.get("sort_dir")).toBe("desc");
+      expect(last.searchParams.get("offset")).toBe("0");
+    });
+    expect(await screen.findByText("github__tool_15")).toBeInTheDocument();
+
+    // Change page size to 25
+    fireEvent.change(screen.getByLabelText("Items per page"), {
+      target: { value: "25" },
+    });
+    await waitFor(() => {
+      expect(screen.getByText("Showing 1–15 of 15")).toBeInTheDocument();
+    });
+
+    // Search resets cleanly
+    fireEvent.change(screen.getByLabelText("Search catalog"), {
+      target: { value: "tool_03" },
+    });
+    await waitFor(() => {
+      expect(screen.getByText("Showing 1–1 of 1")).toBeInTheDocument();
+    });
   });
 });

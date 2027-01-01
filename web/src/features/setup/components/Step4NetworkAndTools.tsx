@@ -15,8 +15,10 @@ import {
 import type { McpPresetDTO } from "@/features/servers/RecommendedMcpGallery";
 import { studioApi } from "@/features/studio/studioApi";
 import { ApiClientError, api } from "@/lib/api";
+import { plural } from "@/lib/labels";
+import { moveAndSelect } from "@/lib/moveFocus";
 import { cn } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -94,8 +96,7 @@ export function Step4NetworkAndTools({
   const candidateUrls = settings.network_info.candidate_urls ?? [];
   const lanCandidates = candidateUrls.filter((c) => c.kind !== "loopback");
 
-  const handleSaveNetwork = async (e: FormEvent) => {
-    e.preventDefault();
+  const saveNetworkIfValid = async (): Promise<boolean> => {
     setValidationError(null);
 
     const isLan = mode === "lan";
@@ -106,11 +107,11 @@ export function Step4NetworkAndTools({
         setValidationError(
           "An admin password of at least 8 characters is required when LAN mode is enabled."
         );
-        return;
+        return false;
       }
       if (newPassword !== confirmPassword) {
         setValidationError("Password confirmation does not match.");
-        return;
+        return false;
       }
     }
 
@@ -131,6 +132,7 @@ export function Step4NetworkAndTools({
       });
       onSettingsUpdated(updated);
       pushToast(isLan ? "LAN mode saved" : "Local-only mode saved");
+      return true;
     } catch (err) {
       const message =
         err instanceof ApiClientError
@@ -138,9 +140,30 @@ export function Step4NetworkAndTools({
           : "Failed to save network configuration.";
       setValidationError(message);
       pushToast(message, "destructive");
+      return false;
     } finally {
       setSavingNetwork(false);
     }
+  };
+
+  const handleSaveNetwork = async (e: FormEvent) => {
+    e.preventDefault();
+    await saveNetworkIfValid();
+  };
+
+  const handleFinishAtomic = async () => {
+    const isLan = mode === "lan";
+    const networkDirty =
+      isLan !== settings.lan_mode_enabled ||
+      (isLan && (!passwordAlreadySet || newPassword.length > 0));
+    if (networkDirty) {
+      const saved = await saveNetworkIfValid();
+      if (!saved) {
+        setTab("network");
+        return;
+      }
+    }
+    await onFinish();
   };
 
   const handleInstallEssentials = async () => {
@@ -150,7 +173,7 @@ export function Step4NetworkAndTools({
         "/mcp-presets/install-essentials",
         {}
       );
-      pushToast(`Installed ${res.total} essential research MCP tool(s)`);
+      pushToast(`Installed ${plural(res.total, "essential research MCP tool")}`);
       await loadPresets();
     } catch (err) {
       pushToast(
@@ -191,7 +214,7 @@ export function Step4NetworkAndTools({
               access to LAN/Tailscale or install curated upstream research tools below.
             </CardDescription>
           </div>
-          <Badge variant={tlsEnabled ? "healthy" : "degraded"} data-testid="tls-badge">
+          <Status tone={tlsEnabled ? "success" : "warning"} data-testid="tls-badge">
             {tlsEnabled ? (
               <>
                 <ShieldCheck className="h-3.5 w-3.5" />
@@ -203,13 +226,13 @@ export function Step4NetworkAndTools({
                 Plain HTTP (No TLS)
               </>
             )}
-          </Badge>
+          </Status>
         </div>
       </CardHeader>
 
       <CardContent className="space-y-5 pt-5">
         <div
-          role="tablist"
+          role="tablist" onKeyDown={moveAndSelect}
           aria-label="Optional settings tabs"
           className="inline-flex rounded-lg border border-border bg-muted p-1"
         >
@@ -217,6 +240,7 @@ export function Step4NetworkAndTools({
             type="button"
             role="tab"
             aria-selected={tab === "network"}
+            tabIndex={tab === "network" ? 0 : -1}
             onClick={() => setTab("network")}
             className={cn(
               "inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
@@ -232,6 +256,7 @@ export function Step4NetworkAndTools({
             type="button"
             role="tab"
             aria-selected={tab === "mcps"}
+            tabIndex={tab === "mcps" ? 0 : -1}
             onClick={() => setTab("mcps")}
             className={cn(
               "inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
@@ -248,14 +273,15 @@ export function Step4NetworkAndTools({
         {tab === "network" ? (
           <form onSubmit={handleSaveNetwork} className="space-y-5" noValidate>
             <div
-              role="radiogroup"
+              role="radiogroup" onKeyDown={moveAndSelect}
               aria-label="Network exposure mode"
-              className="grid gap-3 sm:grid-cols-2"
+              className="grid grid-cols-1 gap-3 sm:grid-cols-2"
             >
               <button
                 type="button"
                 role="radio"
                 aria-checked={mode === "local"}
+                tabIndex={mode === "local" ? 0 : -1}
                 onClick={() => {
                   setMode("local");
                   setValidationError(null);
@@ -286,6 +312,7 @@ export function Step4NetworkAndTools({
                 type="button"
                 role="radio"
                 aria-checked={mode === "lan"}
+                tabIndex={mode === "lan" ? 0 : -1}
                 onClick={() => {
                   setMode("lan");
                   setValidationError(null);
@@ -313,8 +340,8 @@ export function Step4NetworkAndTools({
               </button>
             </div>
 
-            {!tlsEnabled && (
-              <div className="rounded-md border border-status-degraded/30 bg-status-degraded/10 px-3.5 py-2.5 text-xs text-foreground">
+            {mode === "lan" && !tlsEnabled && (
+              <div className="rounded-md border border-warning-fill/30 bg-warning-fill/10 px-3.5 py-2.5 text-xs text-foreground">
                 <span className="font-medium">Honest TLS status:</span> Serving plain{" "}
                 <span className="font-mono">http://</span>. Use Tailscale or a reverse
                 proxy with TLS before exposing over untrusted networks.
@@ -335,9 +362,9 @@ export function Step4NetworkAndTools({
                           className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs"
                         >
                           <div className="flex items-center gap-2">
-                            <Badge variant="outline" className="font-mono text-[11px]">
+                            <Tag className="font-mono">
                               {candidate.kind}
-                            </Badge>
+                            </Tag>
                             <span className="font-medium">{candidate.label}</span>
                           </div>
                           <code className="font-mono text-xs text-primary">
@@ -371,7 +398,7 @@ export function Step4NetworkAndTools({
                   </div>
 
                   {(!passwordAlreadySet || changePassword) && (
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div className="space-y-1.5">
                         <Label htmlFor="wizard-admin-password">
                           Admin password (min 8 characters)
@@ -453,12 +480,12 @@ export function Step4NetworkAndTools({
               <p className="text-xs text-muted-foreground">
                 No presets available right now. You can add servers anytime on{" "}
                 <Link to="/servers" className="font-medium text-primary underline">
-                  Upstream Tools
+                  MCP Servers
                 </Link>
                 .
               </p>
             ) : (
-              <div className="grid gap-2.5 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 {presets.slice(0, 8).map((preset) => (
                   <div
                     key={preset.id}
@@ -467,9 +494,9 @@ export function Step4NetworkAndTools({
                     <div className="space-y-1">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-sm font-medium">{preset.display_name}</span>
-                        <Badge variant="outline" className="font-mono text-[10px]">
+                        <Tag className="font-mono">
                           {preset.category}
-                        </Badge>
+                        </Tag>
                       </div>
                       <p className="line-clamp-2 text-xs text-muted-foreground">
                         {preset.description}
@@ -477,10 +504,10 @@ export function Step4NetworkAndTools({
                     </div>
                     <div className="flex items-center justify-end">
                       {preset.installed ? (
-                        <Badge variant="healthy">
+                        <Status tone="success">
                           <CheckCircle2 className="h-3 w-3" />
                           Installed
-                        </Badge>
+                        </Status>
                       ) : (
                         <Button
                           type="button"
@@ -503,11 +530,11 @@ export function Step4NetworkAndTools({
                 to="/servers"
                 className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
               >
-                Manage All Upstream Tools
+                Manage All MCP Servers
                 <ExternalLink className="h-3 w-3" />
               </Link>
               <Link
-                to="/import"
+                to="/servers?tab=import"
                 className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
               >
                 Import Existing MCP Config
@@ -523,8 +550,8 @@ export function Step4NetworkAndTools({
           </Button>
           <Button
             type="button"
-            onClick={() => void onFinish()}
-            disabled={finishing}
+            onClick={() => void handleFinishAtomic()}
+            disabled={finishing || savingNetwork}
             data-testid="finish-setup-btn"
           >
             {finishing ? "Finishing…" : "Finish Setup"}

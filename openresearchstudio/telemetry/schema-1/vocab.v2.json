@@ -1,5 +1,5 @@
 {
-  "app_version_code": 1,
+  "app_version_code": 2,
   "events": {
     "app_error": {
       "props": {
@@ -520,9 +520,65 @@
           }
         }
       }
+    },
+    "ui_feedback": {
+      "props": {
+        "platform": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "linux",
+              "macos",
+              "windows"
+            ]
+          }
+        },
+        "reason": {
+          "optional": true,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "bug",
+              "clear",
+              "confusing",
+              "helpful",
+              "missing_feature",
+              "slow"
+            ]
+          }
+        },
+        "sentiment": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "down",
+              "up"
+            ]
+          }
+        },
+        "surface": {
+          "optional": false,
+          "vocab": {
+            "kind": "words",
+            "words": [
+              "files_viewer",
+              "knowledge_graph",
+              "literature_map",
+              "other",
+              "pipeline_gates",
+              "projects_home",
+              "second_brain",
+              "setup_wizard",
+              "submission_bundle"
+            ]
+          }
+        }
+      }
     }
   },
-  "generated_from": "openresearchstudio-v1",
+  "generated_from": "openresearchstudio-v2",
   "product": "openresearchstudio",
   "schema": 1
 }

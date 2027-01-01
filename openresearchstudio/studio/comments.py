@@ -16,6 +16,34 @@ from openresearchstudio.studio.provenance import sha256_file
 VALID_ARTIFACT_KINDS = frozenset({"text", "pdf", "image", "table", "media", "metadata"})
 VALID_COMMENT_SEVERITIES = frozenset({"note", "info", "suggestion", "minor", "major", "blocker"})
 
+_ARTIFACT_KIND_ALIASES: dict[str, str] = {
+    "tex": "text",
+    "latex": "text",
+    "md": "text",
+    "markdown": "text",
+    "code": "text",
+    "py": "text",
+    "json": "text",
+    "yaml": "text",
+    "yml": "text",
+    "txt": "text",
+    "bib": "text",
+    "csv": "table",
+    "tsv": "table",
+    "xlsx": "table",
+    "png": "image",
+    "jpg": "image",
+    "jpeg": "image",
+    "svg": "image",
+    "figure": "image",
+}
+
+_SEVERITY_ALIASES: dict[str, str] = {
+    "critical": "blocker",
+    "warning": "minor",
+    "error": "major",
+}
+
 
 def _utc_now_iso() -> str:
     return datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
@@ -44,9 +72,14 @@ async def add_comment(
     author_role: str = "human",
     severity: str = "note",
 ) -> dict[str, Any]:
-    if artifact_kind not in VALID_ARTIFACT_KINDS:
-        raise ValueError(f"Invalid artifact_kind: {artifact_kind!r}")
-    clean_sev = (severity or "note").strip().lower()
+    raw_kind = (artifact_kind or "text").strip().lower()
+    clean_kind = _ARTIFACT_KIND_ALIASES.get(raw_kind, raw_kind)
+    if clean_kind not in VALID_ARTIFACT_KINDS:
+        raise ValueError(
+            f"Invalid artifact_kind {artifact_kind!r}; expected one of {sorted(VALID_ARTIFACT_KINDS)}."
+        )
+    raw_sev = (severity or "note").strip().lower()
+    clean_sev = _SEVERITY_ALIASES.get(raw_sev, raw_sev)
     if clean_sev not in VALID_COMMENT_SEVERITIES:
         raise ValueError(
             f"Invalid severity {severity!r}; expected one of {sorted(VALID_COMMENT_SEVERITIES)}."
@@ -66,7 +99,7 @@ async def add_comment(
             comment_id,
             project_id,
             norm,
-            artifact_kind,
+            clean_kind,
             json.dumps(anchor),
             sha,
             author_role,
@@ -75,6 +108,10 @@ async def add_comment(
             now,
             now,
         ),
+    )
+    await conn.execute(
+        "UPDATE projects SET updated_at = ? WHERE id = ?",
+        (now, project_id),
     )
     await conn.commit()
     return await get_comment_thread(conn, comment_id, project_root=project_root, project_id=project_id)
@@ -109,7 +146,12 @@ async def list_comments(
     items: list[dict[str, Any]] = []
     for row in rows:
         item = dict(row)
-        item["anchor"] = json.loads(item.pop("anchor_json") or "{}")
+        raw_anchor = item.pop("anchor_json") or "{}"
+        try:
+            parsed_anchor = json.loads(raw_anchor)
+            item["anchor"] = parsed_anchor if isinstance(parsed_anchor, dict) else {}
+        except (ValueError, TypeError):
+            item["anchor"] = {}
         ap = str(item["artifact_path"])
         if ap not in sha_cache:
             sha_cache[ap] = _current_file_sha256(project_root, ap)
@@ -172,13 +214,17 @@ async def reply_to_comment(
     project_id: str | None = None,
 ) -> dict[str, Any]:
     if project_id:
-        cur = await conn.execute("SELECT id FROM comments WHERE id = ? AND project_id = ?", (comment_id, project_id))
+        cur = await conn.execute(
+            "SELECT id, project_id FROM comments WHERE id = ? AND project_id = ?",
+            (comment_id, project_id),
+        )
     else:
-        cur = await conn.execute("SELECT id FROM comments WHERE id = ?", (comment_id,))
-    if await cur.fetchone() is None:
-        await cur.close()
-        raise KeyError(f"Comment not found: {comment_id!r}")
+        cur = await conn.execute("SELECT id, project_id FROM comments WHERE id = ?", (comment_id,))
+    row = await cur.fetchone()
     await cur.close()
+    if row is None:
+        raise KeyError(f"Comment not found: {comment_id!r}")
+    resolved_project_id = str(row["project_id"])
     reply_id = str(uuid.uuid4())
     now = _utc_now_iso()
     await conn.execute(
@@ -186,8 +232,16 @@ async def reply_to_comment(
         (reply_id, comment_id, author_role, body, now),
     )
     await conn.execute("UPDATE comments SET updated_at = ? WHERE id = ?", (now, comment_id))
+    await conn.execute("UPDATE projects SET updated_at = ? WHERE id = ?", (now, resolved_project_id))
     await conn.commit()
-    return {"id": reply_id, "comment_id": comment_id, "author_role": author_role, "body": body, "created_at": now}
+    return {
+        "id": reply_id,
+        "comment_id": comment_id,
+        "project_id": resolved_project_id,
+        "author_role": author_role,
+        "body": body,
+        "created_at": now,
+    }
 
 
 async def mark_deleted_file_comments_stale(
@@ -235,6 +289,15 @@ async def update_comment_body(
     body: str,
     severity: str | None = None,
 ) -> dict[str, Any]:
+    clean_body = body.strip()
+    if not clean_body:
+        raise ValueError("Comment body cannot be empty.")
+    cur_pid = await conn.execute("SELECT project_id FROM comments WHERE id = ?", (comment_id,))
+    pid_row = await cur_pid.fetchone()
+    await cur_pid.close()
+    if pid_row is None:
+        raise KeyError(f"Comment not found: {comment_id!r}")
+    resolved_project_id = str(pid_row["project_id"])
     now = _utc_now_iso()
     out_severity: str | None = severity
     if severity is not None:
@@ -246,29 +309,45 @@ async def update_comment_body(
         out_severity = clean_sev
         cur = await conn.execute(
             "UPDATE comments SET body = ?, severity = ?, updated_at = ? WHERE id = ?",
-            (body, clean_sev, now, comment_id),
+            (clean_body, clean_sev, now, comment_id),
         )
     else:
         cur = await conn.execute(
             "UPDATE comments SET body = ?, updated_at = ? WHERE id = ?",
-            (body, now, comment_id),
+            (clean_body, now, comment_id),
         )
     rc = cur.rowcount
     await cur.close()
+    if rc > 0:
+        await conn.execute("UPDATE projects SET updated_at = ? WHERE id = ?", (now, resolved_project_id))
     await conn.commit()
     if rc == 0:
         raise KeyError(f"Comment not found: {comment_id!r}")
-    return {"id": comment_id, "body": body, "severity": out_severity, "updated_at": now}
+    return {
+        "id": comment_id,
+        "project_id": resolved_project_id,
+        "body": clean_body,
+        "severity": out_severity,
+        "updated_at": now,
+    }
 
 
 async def delete_comment(conn: aiosqlite.Connection, *, comment_id: str) -> dict[str, Any]:
+    cur_pid = await conn.execute("SELECT project_id FROM comments WHERE id = ?", (comment_id,))
+    pid_row = await cur_pid.fetchone()
+    await cur_pid.close()
+    if pid_row is None:
+        raise KeyError(f"Comment not found: {comment_id!r}")
+    resolved_project_id = str(pid_row["project_id"])
     cur = await conn.execute("DELETE FROM comments WHERE id = ?", (comment_id,))
     rc = cur.rowcount
     await cur.close()
+    if rc > 0:
+        await conn.execute("UPDATE projects SET updated_at = ? WHERE id = ?", (_utc_now_iso(), resolved_project_id))
     await conn.commit()
     if rc == 0:
         raise KeyError(f"Comment not found: {comment_id!r}")
-    return {"deleted": comment_id}
+    return {"deleted": comment_id, "project_id": resolved_project_id}
 
 
 async def set_comment_status(
@@ -280,6 +359,18 @@ async def set_comment_status(
 ) -> dict[str, Any]:
     if status not in {"open", "resolved"}:
         raise ValueError("status must be 'open' or 'resolved'")
+    if project_id:
+        cur_pid = await conn.execute(
+            "SELECT project_id FROM comments WHERE id = ? AND project_id = ?",
+            (comment_id, project_id),
+        )
+    else:
+        cur_pid = await conn.execute("SELECT project_id FROM comments WHERE id = ?", (comment_id,))
+    pid_row = await cur_pid.fetchone()
+    await cur_pid.close()
+    if pid_row is None:
+        raise KeyError(f"Comment not found: {comment_id!r}")
+    resolved_project_id = str(pid_row["project_id"])
     now = _utc_now_iso()
     if project_id:
         cur = await conn.execute(
@@ -293,7 +384,14 @@ async def set_comment_status(
         )
     rc = cur.rowcount
     await cur.close()
+    if rc > 0:
+        await conn.execute("UPDATE projects SET updated_at = ? WHERE id = ?", (now, resolved_project_id))
     await conn.commit()
     if rc == 0:
         raise KeyError(f"Comment not found: {comment_id!r}")
-    return {"id": comment_id, "status": status, "updated_at": now}
+    return {
+        "id": comment_id,
+        "project_id": resolved_project_id,
+        "status": status,
+        "updated_at": now,
+    }

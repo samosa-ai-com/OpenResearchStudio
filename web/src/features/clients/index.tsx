@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link, useInRouterContext } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useInRouterContext, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
@@ -18,8 +18,18 @@ import {
   Sparkles,
 } from "lucide-react";
 import { api } from "@/lib/api";
+import { formatErrorMessage } from "@/lib/errorFormatting";
+import {
+  getRoleDisplayName,
+  getRoleSubtitle,
+  isPrimaryRole,
+  isRestrictedRole,
+} from "@/lib/roles";
+import { studioApi } from "@/features/studio/studioApi";
+import { moveAndSelect } from "@/lib/moveFocus";
 import { cn } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
+import { askToConfirm } from "@/components/ui/ask";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
@@ -31,7 +41,6 @@ import { MachinesSidebar } from "./MachinesSidebar";
 import { PermissionMatrix } from "./PermissionMatrix";
 import { TokensTab } from "./TokensTab";
 import {
-  CLIENT_TYPE_LABELS,
   formatRelativeTime,
   type AgentDTO,
   type AgentListResponse,
@@ -46,6 +55,17 @@ type AgentTab = "matrix" | "tokens";
 type ScopeView = "agents" | "machine_ceiling";
 
 const SCOPED_ROLE_SLUGS = new Set(["reviewer", "advisory-qa", "data-curator"]);
+
+const ROLE_DESCRIPTIONS: Record<string, string> = {
+  "lead-researcher":
+    "Default all-in-one access role: read, write, run experiments, manage literature, and configure Studio (still can never approve gates or bypass PHI rules).",
+  reviewer:
+    "Read-only + submit_review_report: connect a second model/window for honest, isolated peer review that literally cannot modify your files.",
+  "advisory-qa":
+    "Pure read-only: inspect project context, papers, and memory to answer questions with zero write access.",
+  "data-curator":
+    "Dataset discovery, local linking, PHI scanning & batch QC only — cannot edit manuscripts, advance phases, or touch submissions.",
+};
 
 function SafeLink({
   to,
@@ -71,8 +91,32 @@ function SafeLink({
   );
 }
 
+function NewDeviceParamBridge({
+  onTrigger,
+}: {
+  onTrigger: () => void;
+}) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  useEffect(() => {
+    if (searchParams.get("newDevice") === "1") {
+      onTrigger();
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete("newDevice");
+          return next;
+        },
+        { replace: true }
+      );
+    }
+  }, [searchParams, setSearchParams, onTrigger]);
+  return null;
+}
+
 export default function ClientsPage() {
   const queryClient = useQueryClient();
+  const inRouter = useInRouterContext();
+  const [autoOpenNewDevice, setAutoOpenNewDevice] = useState(false);
 
   const [selectedMachineId, setSelectedMachineId] = useState<string | null>(
     null
@@ -91,14 +135,23 @@ export default function ClientsPage() {
     }
   });
 
-  const setMachinesSidebarCollapsed = (next: boolean) => {
+  const setMachinesSidebarCollapsed = useCallback((next: boolean) => {
     setMachinesCollapsed(next);
     try {
       window.localStorage.setItem("ors.clients.sidebarCollapsed", String(next));
     } catch {
       /* ignore */
     }
-  };
+  }, []);
+
+  const handleNewDeviceParam = useCallback(() => {
+    setMachinesSidebarCollapsed(false);
+    setAutoOpenNewDevice(true);
+  }, [setMachinesSidebarCollapsed]);
+
+  const handleAutoOpenCreateHandled = useCallback(() => {
+    setAutoOpenNewDevice(false);
+  }, []);
 
   const machinesQuery = useQuery({
     queryKey: ["machines"],
@@ -337,14 +390,15 @@ export default function ClientsPage() {
 
   return (
     <div className="space-y-5">
+      {inRouter && <NewDeviceParamBridge onTrigger={handleNewDeviceParam} />}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">
             Access &amp; Roles
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Manage client devices, CIDR pins, bearer tokens, built-in role
-            permissions, and upstream MCP access rules.
+            <strong>Client Devices</strong> are security profiles for each computer (Kill Switch, IP allowlist, PHI clearance).{" "}
+            <strong>Access Roles</strong> are reusable permission profiles — <em>not</em> built-in AI personas. Connect your own AI client (Claude Code, Codex, Cursor, Antigravity) using one role token.
           </p>
         </div>
       </div>
@@ -354,9 +408,8 @@ export default function ClientsPage() {
         <div className="flex items-center gap-2.5">
           <Info className="h-4 w-4 shrink-0 text-primary" />
           <span>
-            Most users only connect <strong>Lead Researcher</strong> once in{" "}
-            <strong>Connect Agent</strong>. Use scoped roles below only when you
-            want separate read-only or dataset-only tokens.
+            Most researchers only connect <strong>Full Researcher</strong> once in{" "}
+            <strong>Connect Agent</strong>. The other 3 are optional restricted roles for local PHI curation, blind peer review, or read-only Q&amp;A.
           </span>
         </div>
         <SafeLink
@@ -368,8 +421,9 @@ export default function ClientsPage() {
         </SafeLink>
       </div>
 
-      {/* Global Active Connections / Tokens Overview */}
+      {/* Global Active Connections / Tokens Overview (collapsed by default to keep workspace above the fold) */}
       <ConnectedAgentsPanel
+        defaultCollapsed
         onSelectDeviceRole={(machineId, agentId) => {
           setSelectedMachineId(machineId);
           setSelectedAgentId(agentId);
@@ -418,7 +472,7 @@ export default function ClientsPage() {
                   <span
                     className={cn(
                       "absolute right-1 top-1 h-1.5 w-1.5 rounded-full",
-                      m.enabled ? "bg-status-healthy" : "bg-status-failed"
+                      m.enabled ? "bg-success-fill" : "bg-danger-fill"
                     )}
                   />
                 </button>
@@ -445,11 +499,13 @@ export default function ClientsPage() {
             isSavingKillSwitch={killSwitchMutation.isPending}
             isSavingCidrs={cidrMutation.isPending}
             isCreatingMachine={createMachineMutation.isPending}
+            autoOpenCreate={autoOpenNewDevice}
+            onAutoOpenCreateHandled={handleAutoOpenCreateHandled}
             onCollapse={() => setMachinesSidebarCollapsed(true)}
           />
         )}
 
-        <main className="min-w-0 flex-1 space-y-4">
+        <div className="min-w-0 flex-1 space-y-4">
           {!selectedMachine ? (
             <Card>
               <CardContent className="flex flex-col items-center justify-center gap-2 p-10 text-center">
@@ -471,17 +527,14 @@ export default function ClientsPage() {
                   <code className="font-mono text-xs text-muted-foreground">
                     {selectedMachine.slug}
                   </code>
-                  <Badge
-                    variant={selectedMachine.enabled ? "healthy" : "failed"}
-                    className="px-2 py-0 text-[11px]"
-                  >
+                  <Status tone={selectedMachine.enabled ? "success" : "danger"}>
                     {selectedMachine.enabled ? "Active" : "Killed"}
-                  </Badge>
+                  </Status>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <div
-                    role="tablist"
+                    role="tablist" onKeyDown={moveAndSelect}
                     aria-label="Client device view"
                     className="inline-flex items-center rounded-md border border-border bg-muted/40 p-0.5"
                   >
@@ -489,6 +542,7 @@ export default function ClientsPage() {
                       type="button"
                       role="tab"
                       aria-selected={scopeView === "agents"}
+                      tabIndex={scopeView === "agents" ? 0 : -1}
                       onClick={() => setScopeView("agents")}
                       className={cn(
                         "rounded px-2.5 py-1 text-xs font-medium transition-colors",
@@ -503,6 +557,7 @@ export default function ClientsPage() {
                       type="button"
                       role="tab"
                       aria-selected={scopeView === "machine_ceiling"}
+                      tabIndex={scopeView === "machine_ceiling" ? 0 : -1}
                       onClick={() => setScopeView("machine_ceiling")}
                       className={cn(
                         "inline-flex items-center gap-1 rounded px-2.5 py-1 text-xs font-medium transition-colors",
@@ -523,28 +578,44 @@ export default function ClientsPage() {
                   <select
                     aria-label={`PHI clearance tier for ${selectedMachine.display_name}`}
                     value={String((selectedMachine as Record<string, unknown>).clearance_tier ?? "cloud")}
-                    onChange={(e) => {
+                    onChange={async (e) => {
                       const next = e.target.value;
-                      void fetch(`/api/v1/studio/machines/${selectedMachine.id}/clearance`, {
-                        method: "PATCH",
-                        headers: { "Content-Type": "application/json" },
-                        credentials: "include",
-                        body: JSON.stringify({ clearance_tier: next }),
-                      })
-                        .then(async (r) => {
-                          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+                      if (next === "local-only" || next === "hipaa-baa-verified") {
+                        const ok = await askToConfirm({
+                          title: `Allow raw PHI access on ${selectedMachine.display_name}?`,
+                          body: `Setting clearance to "${next}" allows agents on this device to read restricted-phi datasets.`,
+                          confirmLabel: "Allow PHI access",
+                          danger: true,
+                        });
+                        if (!ok) return;
+                      }
+                      void studioApi
+                        .patch(`/machines/${selectedMachine.id}/clearance`, {
+                          clearance_tier: next,
+                        })
+                        .then(() => {
                           pushToast(`PHI clearance set to ${next}`);
                           void queryClient.invalidateQueries({ queryKey: ["machines"] });
                         })
-                        .catch((err) => pushToast(err instanceof Error ? err.message : "Failed to update clearance", "destructive"));
+                        .catch((err) =>
+                          pushToast(
+                            formatErrorMessage(err, "Failed to update clearance"),
+                            "destructive"
+                          )
+                        );
                     }}
                     className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
                   >
-                    <option value="cloud">Clearance: cloud</option>
-                    <option value="zdr">Clearance: zdr</option>
-                    <option value="local-only">Clearance: local-only</option>
-                    <option value="hipaa-baa-verified">Clearance: hipaa-baa-verified</option>
+                    <option value="cloud">Clearance: Cloud (no raw PHI)</option>
+                    <option value="zdr">Clearance: Zero-Data-Retention (ZDR)</option>
+                    <option value="local-only">Clearance: Local-Only (raw PHI ok)</option>
+                    <option value="hipaa-baa-verified">Clearance: HIPAA BAA Verified</option>
                   </select>
+                  <InfoTooltip
+                    title="Device PHI Clearance"
+                    content="Controls whether agents on this device can access restricted-phi datasets. Cloud and ZDR block raw PHI; Local-Only and HIPAA BAA Verified allow it."
+                    side="bottom"
+                  />
 
                   <Button
                     type="button"
@@ -555,7 +626,7 @@ export default function ClientsPage() {
                     }}
                   >
                     <Plus className="h-3.5 w-3.5" />
-                    New Agent
+                    New Custom Role
                   </Button>
                 </div>
               </div>
@@ -609,23 +680,26 @@ export default function ClientsPage() {
                 </Card>
               ) : (
                 <>
-                  {/* Agent / role selector pills */}
-                  <div
-                    className="flex flex-wrap gap-2"
-                    role="tablist"
-                    aria-label="Roles on client device"
-                  >
-                    {machineAgents.map((agent) => {
+                  {/* Primary vs Optional Restricted Access Roles */}
+                  {(() => {
+                    const primaryRoles = machineAgents.filter(
+                      (a) => isPrimaryRole(a.slug) || !isRestrictedRole(a.slug)
+                    );
+                    const restrictedRoles = machineAgents.filter((a) => isRestrictedRole(a.slug));
+                    const renderRolePill = (agent: AgentDTO) => {
                       const active = agent.id === selectedAgent?.id;
-                      const isPrimary = agent.slug === "lead-researcher";
-                      const isScoped = SCOPED_ROLE_SLUGS.has(agent.slug);
+                      const primary = isPrimaryRole(agent.slug);
+                      const tokenCount = agent.active_token_count ?? 0;
+                      const label = getRoleDisplayName(agent.slug, agent.display_name);
                       return (
                         <button
                           key={agent.id}
                           type="button"
                           role="tab"
                           aria-selected={active}
+                          tabIndex={active || (!selectedAgent && agent === machineAgents[0]) ? 0 : -1}
                           onClick={() => setSelectedAgentId(agent.id)}
+                          title={getRoleSubtitle(agent.slug) ?? undefined}
                           className={cn(
                             "flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs transition-colors",
                             active
@@ -635,33 +709,50 @@ export default function ClientsPage() {
                         >
                           <span
                             className={cn(
-                              "h-2 w-2 rounded-full",
+                              "h-2 w-2 shrink-0 rounded-full",
                               agent.enabled
-                                ? "bg-status-healthy"
-                                : "bg-status-failed"
+                                ? tokenCount > 0
+                                  ? "bg-success-fill"
+                                  : "bg-muted-foreground/40"
+                                : "bg-danger-fill"
                             )}
                           />
-                          <span>{agent.display_name}</span>
-                          {isPrimary && (
-                            <Badge
-                              variant="healthy"
-                              className="px-1.5 py-0 text-[10px]"
-                            >
-                              Primary (All-in-One)
-                            </Badge>
-                          )}
-                          {isScoped && (
-                            <Badge
-                              variant="secondary"
-                              className="px-1.5 py-0 text-[10px]"
-                            >
-                              Optional Scoped Role
-                            </Badge>
-                          )}
+                          <span>{label}</span>
+                          {primary && <Tag>Default</Tag>}
+                          <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                            {tokenCount > 0 ? `${tokenCount} active` : "unused"}
+                          </span>
                         </button>
                       );
-                    })}
-                  </div>
+                    };
+                    return (
+                      <div className="space-y-3" role="tablist" onKeyDown={moveAndSelect} aria-label="Roles on client device">
+                        <div className="space-y-1.5">
+                          <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                            Primary Access Role
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            {primaryRoles.map(renderRolePill)}
+                          </div>
+                        </div>
+                        {restrictedRoles.length > 0 && (
+                          <div className="space-y-1.5">
+                            <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                              <span className="font-semibold uppercase tracking-wider">
+                                Optional Restricted Roles
+                              </span>
+                              <span>
+                                — only needed for a separate local-PHI model, blind peer reviewer, or read-only Q&amp;A token
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                              {restrictedRoles.map(renderRolePill)}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {selectedAgent && (
                     <Card>
@@ -670,28 +761,31 @@ export default function ClientsPage() {
                           <div className="space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
                               <CardTitle className="text-lg">
-                                {selectedAgent.display_name}
+                                {getRoleDisplayName(selectedAgent.slug, selectedAgent.display_name)}
                               </CardTitle>
                               <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
                                 {selectedAgent.slug}
                               </code>
                               {selectedAgent.slug === "lead-researcher" && (
-                                <Badge variant="healthy">
-                                  Primary (All-in-One)
-                                </Badge>
+                                <Tag>
+                                  Default (All-in-One)
+                                </Tag>
                               )}
                               {SCOPED_ROLE_SLUGS.has(selectedAgent.slug) && (
-                                <Badge variant="secondary">
-                                  Optional Scoped Role
-                                </Badge>
+                                <Tag>
+                                  Optional Restricted Role
+                                </Tag>
                               )}
-                              <Badge variant="outline">
-                                {CLIENT_TYPE_LABELS[selectedAgent.client_type]}
-                              </Badge>
                               {!selectedAgent.enabled && (
-                                <Badge variant="failed">Disabled</Badge>
+                                <Status tone="danger">Disabled</Status>
                               )}
                             </div>
+
+                            {ROLE_DESCRIPTIONS[selectedAgent.slug] && (
+                              <p className="max-w-2xl text-xs leading-relaxed text-muted-foreground">
+                                {ROLE_DESCRIPTIONS[selectedAgent.slug]}
+                              </p>
+                            )}
 
                             <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
                               <span className="inline-flex items-center gap-1">
@@ -743,7 +837,7 @@ export default function ClientsPage() {
                                       : "text-muted-foreground hover:text-foreground"
                                   )}
                                 >
-                                  Direct
+                                  Direct <span className="hidden font-normal opacity-75 sm:inline">· All tools</span>
                                 </button>
                                 <button
                                   type="button"
@@ -770,7 +864,7 @@ export default function ClientsPage() {
                                   )}
                                 >
                                   <Sparkles className="h-3 w-3" />
-                                  Lazy BM25
+                                  Lazy BM25 <span className="hidden font-normal opacity-75 sm:inline">· Search</span>
                                 </button>
                               </div>
                               <InfoTooltip
@@ -790,33 +884,32 @@ export default function ClientsPage() {
                               }}
                             >
                               <Edit3 className="h-3.5 w-3.5" />
-                              Edit Agent
+                              Edit Role
                             </Button>
                           </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                          <span className="inline-flex items-center gap-1 text-muted-foreground">
-                            <Pin className="h-3 w-3" />
-                            Pinned tools:
-                          </span>
-                          {selectedAgent.pinned_tools.length === 0 ? (
-                            <span className="text-muted-foreground">None</span>
-                          ) : (
-                            selectedAgent.pinned_tools.map((toolName) => (
-                              <Badge
-                                key={toolName}
-                                variant="secondary"
-                                className="font-mono text-[11px]"
-                              >
-                                {toolName}
-                              </Badge>
-                            ))
-                          )}
-                        </div>
+                        {(selectedAgent.pinned_tools.length > 0 ||
+                          selectedAgent.discovery_mode === "lazy_bm25") && (
+                          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                            <span className="inline-flex items-center gap-1 text-muted-foreground">
+                              <Pin className="h-3 w-3" />
+                              Pinned tools:
+                            </span>
+                            {selectedAgent.pinned_tools.length === 0 ? (
+                              <span className="text-muted-foreground">None</span>
+                            ) : (
+                              selectedAgent.pinned_tools.map((toolName) => (
+                                <Tag key={toolName} className="font-mono">
+                                  {toolName}
+                                </Tag>
+                              ))
+                            )}
+                          </div>
+                        )}
 
                         <div
-                          role="tablist"
+                          role="tablist" onKeyDown={moveAndSelect}
                           aria-label="Agent configuration tabs"
                           className="flex gap-2 pt-1"
                         >
@@ -824,6 +917,7 @@ export default function ClientsPage() {
                             type="button"
                             role="tab"
                             aria-selected={activeTab === "matrix"}
+                            tabIndex={activeTab === "matrix" ? 0 : -1}
                             onClick={() => setActiveTab("matrix")}
                             className={cn(
                               "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
@@ -839,6 +933,7 @@ export default function ClientsPage() {
                             type="button"
                             role="tab"
                             aria-selected={activeTab === "tokens"}
+                            tabIndex={activeTab === "tokens" ? 0 : -1}
                             onClick={() => setActiveTab("tokens")}
                             className={cn(
                               "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
@@ -873,7 +968,7 @@ export default function ClientsPage() {
               )}
             </>
           )}
-        </main>
+        </div>
       </div>
 
       <AgentFormModal

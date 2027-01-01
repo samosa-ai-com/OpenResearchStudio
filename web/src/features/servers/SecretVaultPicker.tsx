@@ -5,6 +5,8 @@ import { KeyRound, Plus, Search, ShieldCheck, X, Loader2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { pushToast } from "@/components/ui/toast";
+import { useDialog } from "@/lib/useDialog";
+import { askToDiscard } from "@/components/ui/ask";
 import {
   extractApiValidationErrors,
   type SecretListResponseDTO,
@@ -25,6 +27,7 @@ export function SecretVaultPicker({
   const [filter, setFilter] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const pickerRef = useDialog({ open, onClose: () => setOpen(false), modal: false });
 
   const secretsQuery = useQuery({
     queryKey: ["secrets"],
@@ -52,6 +55,11 @@ export function SecretVaultPicker({
     s.name.toLowerCase().includes(filter.trim().toLowerCase())
   );
 
+  function pick(secretName: string) {
+    onSelectRef(`\${secret:${secretName}}`);
+    setOpen(false);
+  }
+
   return (
     <div ref={containerRef} className="relative inline-block">
       <Button
@@ -59,6 +67,7 @@ export function SecretVaultPicker({
         variant="outline"
         size="sm"
         onClick={() => setOpen((prev) => !prev)}
+        aria-haspopup="dialog"
         aria-expanded={open}
         aria-label="Pick secret from vault"
         title="Insert secret reference from Vault"
@@ -70,16 +79,25 @@ export function SecretVaultPicker({
 
       {open && (
         <div
+          ref={pickerRef}
+          tabIndex={-1}
           role="dialog"
           aria-label="Secret Vault Picker"
-          className="absolute right-0 z-50 mt-1.5 w-72 rounded-lg border border-border bg-popover p-2 text-popover-foreground shadow-xl"
+          className="focus:outline-none absolute right-0 z-50 mt-1.5 w-72 rounded-lg border border-border bg-popover p-2 text-popover-foreground shadow-xl"
         >
-          <div className="mb-2 flex items-center gap-1.5 rounded-md border border-input bg-background px-2 py-1">
+          <div className="mb-2 flex items-center gap-1.5 rounded-md border border-input bg-background px-2 py-1 focus-within:ring-1 focus-within:ring-ring">
             <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
             <input
               type="text"
+              data-autofocus
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter") return;
+                // The picker sits inside the server form, which Enter would otherwise submit.
+                e.preventDefault();
+                if (filter.trim() && filtered.length === 1) pick(filtered[0].name);
+              }}
               placeholder="Filter secret names..."
               aria-label="Filter secrets"
               className="w-full bg-transparent text-xs outline-none placeholder:text-muted-foreground"
@@ -103,15 +121,12 @@ export function SecretVaultPicker({
                   : "No matching secret names."}
               </div>
             ) : (
-              <ul className="space-y-0.5" role="listbox" aria-label="Vault secrets">
+              <ul className="space-y-0.5" aria-label="Vault secrets">
                 {filtered.map((secret) => (
                   <li key={secret.name}>
                     <button
                       type="button"
-                      onClick={() => {
-                        onSelectRef(`\${secret:${secret.name}}`);
-                        setOpen(false);
-                      }}
+                      onClick={() => pick(secret.name)}
                       className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent hover:text-accent-foreground"
                     >
                       <div className="min-w-0 flex-1">
@@ -119,12 +134,12 @@ export function SecretVaultPicker({
                           {secret.name}
                         </div>
                         {secret.description && (
-                          <div className="truncate text-[11px] text-muted-foreground">
+                          <div className="truncate text-xs text-muted-foreground">
                             {secret.description}
                           </div>
                         )}
                       </div>
-                      <span className="ml-2 shrink-0 rounded bg-secondary px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                      <span className="ml-2 shrink-0 font-mono text-xs text-muted-foreground">
                         {secret.backend}
                       </span>
                     </button>
@@ -202,6 +217,8 @@ function CreateSecretModal({ onClose, onCreated }: CreateSecretModalProps) {
     },
   });
 
+  const dialogRef = useDialog({ open: true, onClose, confirmDiscard: askToDiscard });
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     e.stopPropagation();
@@ -224,10 +241,12 @@ function CreateSecretModal({ onClose, onCreated }: CreateSecretModalProps) {
 
   return createPortal(
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label="Create Secret"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+      className="focus:outline-none fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
     >
       <div className="w-full max-w-md rounded-xl border border-border bg-card p-5 text-card-foreground shadow-2xl">
         <div className="mb-4 flex items-start justify-between gap-3">
@@ -264,6 +283,7 @@ function CreateSecretModal({ onClose, onCreated }: CreateSecretModalProps) {
             </label>
             <input
               id="vault-secret-name"
+              data-autofocus
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -309,7 +329,7 @@ function CreateSecretModal({ onClose, onCreated }: CreateSecretModalProps) {
           </div>
 
           {errorMsg && (
-            <div className="rounded-md border border-status-failed/40 bg-status-failed/10 px-3 py-2 text-xs text-status-failed">
+            <div className="rounded-md border border-danger-fill/40 bg-danger-fill/10 px-3 py-2 text-xs text-status-failed">
               {errorMsg}
             </div>
           )}

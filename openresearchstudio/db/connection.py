@@ -17,7 +17,7 @@ from openresearchstudio.config import (
 REQUIRED_PRAGMAS: tuple[str, ...] = (
     "PRAGMA journal_mode = WAL;",
     "PRAGMA foreign_keys = ON;",
-    "PRAGMA busy_timeout = 5000;",
+    "PRAGMA busy_timeout = 15000;",
     "PRAGMA synchronous = NORMAL;",
     "PRAGMA temp_store = MEMORY;",
 )

@@ -57,6 +57,7 @@ from openresearchstudio.engine.namespace import (
     parse_namespaced_uri,
     validate_server_slug,
 )
+from openresearchstudio.engine.tool_hints import dump_hints
 from openresearchstudio.engine.transports import UpstreamSpec, build_upstream_provider
 
 DEFAULT_DRAIN_TIMEOUT_S = 10.0
@@ -470,6 +471,7 @@ class UpstreamRegistry:
         self._slug_generations: dict[str, int] = {}
         self._specs: dict[str, UpstreamSpec] = {}
         self._server_ids: dict[str, str] = {}
+        self._in_process_healthy: set[str] = set()
         self._draining_tasks: set[asyncio.Task[None]] = set()
         self._sessions: WeakSet[Any] = WeakSet()
         self._broadcast_listeners: list[BroadcastListener] = []
@@ -663,6 +665,7 @@ class UpstreamRegistry:
             self._slug_generations[slug] = self._generation
             self._specs.pop(slug, None)
             self._server_ids.pop(slug, None)
+            self._in_process_healthy.discard(slug)
             removed = self._aggregate.remove_upstream(slug)
             self._health_trackers.pop(slug, None)
 
@@ -755,11 +758,7 @@ class UpstreamRegistry:
                             if tool.output_schema is not None
                             else None
                         ),
-                        "annotations_json": (
-                            _json_dumps(tool.annotations.model_dump(exclude_none=True))
-                            if tool.annotations is not None
-                            else None
-                        ),
+                        "annotations_json": dump_hints(tool.annotations),
                         "last_seen_at": now,
                     }
                 )
@@ -791,11 +790,7 @@ class UpstreamRegistry:
                         "title": res.title,
                         "description": res.description,
                         "mime_type": res.mime_type,
-                        "annotations_json": (
-                            _json_dumps(res.annotations.model_dump(exclude_none=True))
-                            if res.annotations is not None
-                            else None
-                        ),
+                        "annotations_json": dump_hints(res.annotations),
                         "last_seen_at": now,
                     }
                 )
@@ -817,11 +812,7 @@ class UpstreamRegistry:
                         "title": tmpl.title,
                         "description": tmpl.description,
                         "mime_type": tmpl.mime_type,
-                        "annotations_json": (
-                            _json_dumps(tmpl.annotations.model_dump(exclude_none=True))
-                            if tmpl.annotations is not None
-                            else None
-                        ),
+                        "annotations_json": dump_hints(tmpl.annotations),
                         "last_seen_at": now,
                     }
                 )
@@ -893,9 +884,17 @@ class UpstreamRegistry:
                         full_namespaced_name=alias["full_namespaced_name"],
                     )
 
+            tools_ok = not any(e.startswith("tools:") for e in errors)
+            if tools_ok:
+                self._in_process_healthy.add(slug)
             tracker = self._health_trackers.get(slug)
-            if tracker is not None and not errors:
+            if tracker is not None and tools_ok:
                 with suppress(Exception):
+                    if getattr(tracker, "state", None) == UpstreamHealthState.UNKNOWN:
+                        tracker.transition_to(
+                            UpstreamHealthState.STARTING,
+                            reason="catalog_sync_start",
+                        )
                     tracker.transition_to(
                         UpstreamHealthState.HEALTHY,
                         reason="catalog_sync_ok",

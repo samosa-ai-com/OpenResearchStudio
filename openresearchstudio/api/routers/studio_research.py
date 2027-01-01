@@ -3,24 +3,28 @@
 from __future__ import annotations
 
 import asyncio
+import binascii
 import json
 import uuid
+import zipfile
 from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import quote
 
-from fastapi import APIRouter, File, Form, Request, UploadFile
+import structlog
+from fastapi import APIRouter, File, Form, Query, Request, UploadFile
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
-from openresearchstudio.api.errors import ApiError
+from openresearchstudio.api.errors import ApiError, clean_key_error, safe_json_loads
 from openresearchstudio.api.routers.secrets import _reload_referencing_servers
 from openresearchstudio.config import EnvConfig
 from openresearchstudio.db.repositories import SecretMetadataRepository, VaultBackend
 from openresearchstudio.engine.activity_tracker import describe_mcp_action, extract_project_ref
 from openresearchstudio.http.security import extract_host_parts
+from openresearchstudio.legal import get_legal_bundle
 from openresearchstudio.mcp_server.studio_provider import get_role_tools_matrix
 from openresearchstudio.paths import resolve_skill_catalog_path
 from openresearchstudio.studio.air_presets import (
@@ -64,6 +68,7 @@ from openresearchstudio.studio.datasets import (
     list_datasets,
 )
 from openresearchstudio.studio.domain_inference import infer_project_domains
+from openresearchstudio.studio.global_search import global_studio_search
 from openresearchstudio.studio.host_resources import get_host_resources
 from openresearchstudio.studio.human_requests import (
     create_human_request,
@@ -85,6 +90,7 @@ from openresearchstudio.studio.journals import (
     update_project_checklist_items,
     upload_journal_template,
 )
+from openresearchstudio.studio.knowledge_graph import build_project_knowledge_graph
 from openresearchstudio.studio.literature import search_multi_source
 from openresearchstudio.studio.manuscript_build import (
     compile_latex_to_pdf,
@@ -96,25 +102,35 @@ from openresearchstudio.studio.mcp_presets import (
     list_enriched_presets,
 )
 from openresearchstudio.studio.memory import (
-    memory_counts,
+    _UNSET as _MEMORY_UNSET,
+)
+from openresearchstudio.studio.memory import (
     memory_forget,
     memory_record,
-    memory_search,
-    memory_set_status,
+    memory_search_paginated,
+    memory_update,
 )
 from openresearchstudio.studio.paper_library import (
+    PAPER_SORT_SQL,
+    PAYWALL_SORT_SQL,
+    VALID_PAPER_PDF_STATUSES,
+    VALID_PAYWALL_STATUS_FILTERS,
     VALID_PURPOSES,
+    count_project_papers,
     fetch_oa_pdf,
     get_next_paywall_batch,
     import_bibtex_or_ris,
+    list_paywall_queue,
     list_project_papers,
     queue_paywalled_papers,
     resolve_paywall_upload,
     resolve_paywalled_papers,
+    summarize_project_papers,
     sync_project_bibtex,
     upsert_paper_and_link,
 )
 from openresearchstudio.studio.path_security import PathAccessError, atomic_write_text, slugify
+from openresearchstudio.studio.portal_kit import extract_portal_kit
 from openresearchstudio.studio.preferences import (
     get_studio_preferences,
     update_studio_preferences,
@@ -124,11 +140,14 @@ from openresearchstudio.studio.projects import (
     rmtree_force,
     save_uploaded_project_file,
     sync_project_contracts,
+    touch_project_updated_at,
 )
 from openresearchstudio.studio.review_packets import create_review_packet, list_review_packets
 from openresearchstudio.studio.skill_librarian import (
+    CoreSkillProtectedError,
     bulk_toggle_skills,
     query_skills_catalog,
+    reset_skill_overrides,
     set_skill_enabled,
     skills_load,
     sync_skill_catalog,
@@ -139,6 +158,7 @@ from openresearchstudio.studio.state_machine import (
 )
 from openresearchstudio.vault.base import InvalidSecretNameError, validate_secret_name
 
+_logger = structlog.get_logger("openresearchstudio.api.studio_research")
 router = APIRouter(prefix="/studio", tags=["studio-research"])
 
 
@@ -249,7 +269,7 @@ class PaperPurposePatchIn(BaseModel):
 
 
 class ChecklistItemPatchIn(BaseModel):
-    checked: bool
+    checked: bool | None = None
     note: str | None = None
 
 
@@ -281,14 +301,21 @@ class MemoryIn(BaseModel):
     category: str = "lessons_learned"
     title: str
     lesson: str
-    scope: str = "lab"
+    scope: str | None = None
     applies_when: str = ""
     tags: list[str] = []
     project_id: str | None = None
 
 
 class MemoryStatusIn(BaseModel):
-    status: str
+    status: str | None = None
+    scope: str | None = None
+    project_id: str | None = None
+    category: str | None = None
+    title: str | None = None
+    lesson: str | None = None
+    applies_when: str | None = None
+    tags: list[str] | None = None
 
 
 class CustomSkillIn(BaseModel):
@@ -322,6 +349,8 @@ class StudioPreferencesIn(BaseModel):
     fields_onboarding_completed: bool | None = None
     allow_remote_job_exec: bool | None = None
     allowed_data_roots: list[str] | None = None
+    projects_layout: str | None = None
+    home_dashboard: dict[str, Any] | None = None
 
 
 class TelemetryConsentIn(BaseModel):
@@ -337,6 +366,29 @@ class TelemetryInterestIn(BaseModel):
 class TelemetrySetupStepIn(BaseModel):
     step: Literal["complete", "connect_agent", "fields", "network", "readiness", "terms"]
     action: Literal["shown", "completed", "skipped"]
+
+
+class TelemetryUiFeedbackIn(BaseModel):
+    surface: Literal[
+        "files_viewer",
+        "knowledge_graph",
+        "literature_map",
+        "other",
+        "pipeline_gates",
+        "projects_home",
+        "second_brain",
+        "setup_wizard",
+        "submission_bundle",
+    ]
+    sentiment: Literal["up", "down"]
+    reason: Literal["bug", "clear", "confusing", "helpful", "missing_feature", "slow"] | None = None
+
+
+class TelemetryFeedbackIn(BaseModel):
+    category: Literal["bug", "feature_request", "other", "praise", "ux"]
+    message: str
+    surface: str = "global_dialog"
+    sentiment: Literal["up", "down", "neutral"] | None = None
 
 
 # --- Literature & Shared PDF Library ---
@@ -365,7 +417,7 @@ async def api_project_lit_search(project_ref: str, body: LitSearchIn, request: R
     try:
         await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     src_tuple = tuple(body.sources) if body.sources else ("openalex", "europe_pmc", "arxiv", "crossref")
     res = await search_multi_source(
         body.query,
@@ -389,23 +441,59 @@ async def api_list_papers(
     request: Request,
     purpose: str | None = None,
     q: str = "",
+    sort: str = "recent",
+    pdf_status: str = "all",
     limit: int = 200,
     offset: int = 0,
+    include_summary: bool = False,
 ) -> dict[str, Any]:
     conn = request.app.state.db_conn
+    sort_clean = (sort or "recent").strip().lower()
+    if sort_clean not in PAPER_SORT_SQL:
+        raise ApiError(
+            400,
+            "VALIDATION_ERROR",
+            f"Invalid sort: {sort!r}. Must be one of {sorted(PAPER_SORT_SQL)}.",
+        )
+    pdf_clean = (pdf_status or "all").strip().lower()
+    if pdf_clean not in VALID_PAPER_PDF_STATUSES:
+        raise ApiError(
+            400,
+            "VALIDATION_ERROR",
+            f"Invalid pdf_status: {pdf_status!r}. Must be one of {sorted(VALID_PAPER_PDF_STATUSES)}.",
+        )
+    bounded_limit = max(1, min(5000, int(limit)))
+    bounded_offset = max(0, int(offset))
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     papers = await list_project_papers(
         conn,
         proj["id"],
         purpose=purpose,
         query=q,
-        limit=limit,
-        offset=offset,
+        sort=sort_clean,
+        pdf_status=pdf_clean,
+        limit=bounded_limit,
+        offset=bounded_offset,
     )
-    return {"papers": papers}
+    total = await count_project_papers(
+        conn,
+        proj["id"],
+        purpose=purpose,
+        query=q,
+        pdf_status=pdf_clean,
+    )
+    payload: dict[str, Any] = {
+        "papers": papers,
+        "total": total,
+        "limit": bounded_limit,
+        "offset": bounded_offset,
+    }
+    if include_summary:
+        payload["summary"] = await summarize_project_papers(conn, proj["id"])
+    return payload
 
 
 @router.post("/projects/{project_ref}/papers/sync-bib")
@@ -414,7 +502,7 @@ async def api_sync_bibtex(project_ref: str, request: Request) -> dict[str, Any]:
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     return await sync_project_bibtex(conn, project_id=proj["id"], project_root=Path(proj["root_path"]))
 
 
@@ -432,9 +520,11 @@ async def api_import_bibtex(project_ref: str, body: ImportBibIn, request: Reques
             purpose=body.purpose,
         )
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     except ValueError as exc:
         raise ApiError(400, "VALIDATION_ERROR", str(exc))
+    await touch_project_updated_at(conn, proj["id"], commit=True)
+    _publish_studio_changed(request, kind="paper_saved", project_id=proj["id"])
     return res
 
 
@@ -451,11 +541,17 @@ async def api_fetch_oa_pdf(project_ref: str, paper_id: str, request: Request) ->
             paper_id=paper_id,
         )
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     except ValueError as exc:
         raise ApiError(400, "FETCH_ERROR", str(exc))
     except Exception as exc:
-        raise ApiError(502, "UPSTREAM_FETCH_ERROR", f"Failed downloading open-access PDF: {exc}")
+        _logger.warning("oa_pdf_download_failed", paper_id=paper_id, error=str(exc))
+        raise ApiError(
+            502,
+            "UPSTREAM_FETCH_ERROR",
+            "Could not download the open-access PDF from the upstream source. You can upload the PDF manually instead.",
+        )
+    _publish_studio_changed(request, kind="paper_updated", project_id=proj["id"])
     return res
 
 
@@ -482,9 +578,11 @@ async def api_save_paper(project_ref: str, body: SavePaperIn, request: Request) 
             purpose=body.purpose,
         )
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     except ValueError as exc:
         raise ApiError(400, "VALIDATION_ERROR", str(exc))
+    await touch_project_updated_at(conn, proj["id"], commit=True)
+    _publish_studio_changed(request, kind="paper_saved", project_id=proj["id"])
     return {"paper": saved}
 
 
@@ -505,14 +603,17 @@ async def api_patch_paper_purpose(
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     cur = await conn.execute(
         "UPDATE project_papers SET purpose = ? WHERE project_id = ? AND paper_id = ?",
         (body.purpose, proj["id"], paper_id),
     )
+    if cur.rowcount > 0:
+        await touch_project_updated_at(conn, proj["id"], commit=False)
     await conn.commit()
     if cur.rowcount == 0:
         raise ApiError(404, "NOT_FOUND", f"Paper link not found: {paper_id!r}")
+    _publish_studio_changed(request, kind="paper_updated", project_id=proj["id"])
     return {"paper_id": paper_id, "purpose": body.purpose}
 
 
@@ -522,33 +623,65 @@ async def api_unlink_paper(project_ref: str, paper_id: str, request: Request) ->
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     cur = await conn.execute(
         "DELETE FROM project_papers WHERE project_id = ? AND paper_id = ?",
         (proj["id"], paper_id),
     )
+    if cur.rowcount > 0:
+        await touch_project_updated_at(conn, proj["id"], commit=False)
     await conn.commit()
     if cur.rowcount == 0:
         raise ApiError(404, "NOT_FOUND", f"Paper link not found: {paper_id!r}")
+    _publish_studio_changed(request, kind="paper_updated", project_id=proj["id"])
     return {"deleted": True, "paper_id": paper_id}
 
 
 @router.get("/projects/{project_ref}/paywall-queue")
-async def api_get_paywall_queue(project_ref: str, request: Request) -> dict[str, Any]:
+async def api_get_paywall_queue(
+    project_ref: str,
+    request: Request,
+    q: str = "",
+    status: str = "all",
+    sort: str = "priority_asc",
+    limit: int | None = None,
+    offset: int = 0,
+) -> dict[str, Any]:
     conn = request.app.state.db_conn
+    status_clean = (status or "all").strip().lower()
+    if status_clean not in VALID_PAYWALL_STATUS_FILTERS:
+        raise ApiError(
+            400,
+            "VALIDATION_ERROR",
+            f"Invalid status filter: {status!r}. Must be one of {sorted(VALID_PAYWALL_STATUS_FILTERS)}.",
+        )
+    sort_clean = (sort or "priority_asc").strip().lower()
+    if sort_clean not in PAYWALL_SORT_SQL:
+        raise ApiError(
+            400,
+            "VALIDATION_ERROR",
+            f"Invalid sort: {sort!r}. Must be one of {sorted(PAYWALL_SORT_SQL)}.",
+        )
+    bounded_limit = max(1, min(5000, int(limit))) if limit is not None else None
+    bounded_offset = max(0, int(offset))
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
-    cur = await conn.execute(
-        "SELECT * FROM paywall_queue WHERE project_id = ? ORDER BY priority ASC, created_at ASC",
-        (proj["id"],),
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
+    res = await list_paywall_queue(
+        conn,
+        proj["id"],
+        query=q,
+        status=status_clean,
+        sort=sort_clean,
+        limit=bounded_limit,
+        offset=bounded_offset,
     )
-    rows = [dict(r) for r in await cur.fetchall()]
-    await cur.close()
-    for r in rows:
-        r["authors"] = json.loads(r.pop("authors_json") or "[]")
-    return {"items": rows}
+    return {
+        **res,
+        "limit": bounded_limit,
+        "offset": bounded_offset,
+    }
 
 
 @router.post("/projects/{project_ref}/paywall-queue", status_code=201)
@@ -557,8 +690,9 @@ async def api_add_paywall(project_ref: str, body: PaywallQueueIn, request: Reque
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     queued = await queue_paywalled_papers(conn, project_id=proj["id"], items=body.items)
+    await touch_project_updated_at(conn, proj["id"], commit=True)
     await sync_project_contracts(conn, project_id=proj["id"], data_dir=request.app.state.studio_ctx.data_dir)
     _publish_studio_changed(request, kind="paywall_updated", project_id=proj["id"])
     return {"queued": queued}
@@ -570,8 +704,11 @@ async def api_next_paywall_batch(project_ref: str, request: Request, batch_size:
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
-    return {"batch": await get_next_paywall_batch(conn, project_id=proj["id"], batch_size=batch_size, mark_opened=True)}
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
+    batch = await get_next_paywall_batch(conn, project_id=proj["id"], batch_size=batch_size, mark_opened=True)
+    if batch:
+        _publish_studio_changed(request, kind="paywall_updated", project_id=proj["id"])
+    return {"batch": batch}
 
 
 @router.post("/projects/{project_ref}/paywall-queue/resolve")
@@ -594,9 +731,10 @@ async def api_resolve_paywall_queue(
             note=body.note,
         )
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     except ValueError as exc:
         raise ApiError(400, "VALIDATION_ERROR", str(exc))
+    await touch_project_updated_at(conn, proj["id"], commit=True)
     await sync_project_contracts(conn, project_id=proj["id"], data_dir=request.app.state.studio_ctx.data_dir)
     _publish_studio_changed(request, kind="paywall_updated", project_id=proj["id"])
     tel = getattr(request.app.state, "telemetry", None)
@@ -624,11 +762,12 @@ async def api_patch_paywall_item(
             note=body.note,
         )
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     except ValueError as exc:
         raise ApiError(400, "VALIDATION_ERROR", str(exc))
     if res["updated_count"] == 0:
         raise ApiError(404, "NOT_FOUND", f"Paywall queue item not found: {queue_id!r}")
+    await touch_project_updated_at(conn, proj["id"], commit=True)
     await sync_project_contracts(conn, project_id=proj["id"], data_dir=request.app.state.studio_ctx.data_dir)
     _publish_studio_changed(request, kind="paywall_updated", project_id=proj["id"])
     tel = getattr(request.app.state, "telemetry", None)
@@ -648,11 +787,13 @@ async def api_delete_paywall_item(
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     cur = await conn.execute(
         "DELETE FROM paywall_queue WHERE project_id = ? AND id = ?",
         (proj["id"], queue_id),
     )
+    if cur.rowcount > 0:
+        await touch_project_updated_at(conn, proj["id"], commit=False)
     await conn.commit()
     if cur.rowcount == 0:
         raise ApiError(404, "NOT_FOUND", f"Paywall queue item not found: {queue_id!r}")
@@ -672,17 +813,25 @@ async def api_upload_paywall_pdf(
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     raw = await file.read()
-    res = await resolve_paywall_upload(
-        conn,
-        data_dir=request.app.state.studio_ctx.data_dir,
-        project_id=proj["id"],
-        project_root=Path(proj["root_path"]),
-        queue_id=queue_id or None,
-        filename=file.filename or "paper.pdf",
-        pdf_bytes=raw,
-    )
+    try:
+        res = await resolve_paywall_upload(
+            conn,
+            data_dir=request.app.state.studio_ctx.data_dir,
+            project_id=proj["id"],
+            project_root=Path(proj["root_path"]),
+            queue_id=queue_id or None,
+            filename=file.filename or "paper.pdf",
+            pdf_bytes=raw,
+        )
+    except (PathAccessError, PermissionError):
+        raise ApiError(403, "PATH_DENIED", "Cannot store the uploaded PDF at the requested path.")
+    except ValueError as exc:
+        raise ApiError(400, "VALIDATION_ERROR", str(exc))
+    except OSError:
+        raise ApiError(500, "IO_ERROR", "Could not save the uploaded PDF to disk.")
+    await touch_project_updated_at(conn, proj["id"], commit=True)
     await sync_project_contracts(conn, project_id=proj["id"], data_dir=request.app.state.studio_ctx.data_dir)
     _publish_studio_changed(request, kind="paywall_updated", project_id=proj["id"])
     tel = getattr(request.app.state, "telemetry", None)
@@ -704,7 +853,7 @@ async def api_list_comments(
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     items = await list_comments(
         conn,
         project_id=proj["id"],
@@ -721,7 +870,7 @@ async def api_add_comment(project_ref: str, body: CommentIn, request: Request) -
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     try:
         cmt = await add_comment(
             conn,
@@ -743,10 +892,21 @@ async def api_add_comment(project_ref: str, body: CommentIn, request: Request) -
 
 @router.post("/comments/{comment_id}/reply", status_code=201)
 async def api_reply_comment(comment_id: str, body: ReplyIn, request: Request) -> dict[str, Any]:
+    conn = request.app.state.db_conn
     try:
-        return {"reply": await reply_to_comment(request.app.state.db_conn, comment_id=comment_id, body=body.body, author_role="human")}
+        reply = await reply_to_comment(conn, comment_id=comment_id, body=body.body, author_role="human")
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
+    project_id = reply.get("project_id")
+    if project_id:
+        await sync_project_contracts(conn, project_id=project_id, data_dir=request.app.state.studio_ctx.data_dir)
+    _publish_studio_changed(
+        request,
+        kind="comment_updated",
+        project_id=project_id,
+        detail={"comment_id": comment_id},
+    )
+    return {"reply": reply}
 
 
 @router.patch("/comments/{comment_id}")
@@ -758,21 +918,38 @@ async def api_patch_comment(comment_id: str, body: CommentStatusIn, request: Req
             res.update(await update_comment_body(conn, comment_id=comment_id, body=body.body, severity=body.severity))
         if body.status is not None:
             res.update(await set_comment_status(conn, comment_id=comment_id, status=body.status))
-        _publish_studio_changed(request, kind="comment_updated", detail={"comment_id": comment_id})
+        project_id = res.get("project_id")
+        if project_id:
+            await sync_project_contracts(conn, project_id=project_id, data_dir=request.app.state.studio_ctx.data_dir)
+        _publish_studio_changed(
+            request,
+            kind="comment_updated",
+            project_id=project_id,
+            detail={"comment_id": comment_id},
+        )
         return res
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     except ValueError as exc:
         raise ApiError(400, "VALIDATION_ERROR", str(exc))
 
 
 @router.delete("/comments/{comment_id}")
 async def api_delete_comment(comment_id: str, request: Request) -> dict[str, Any]:
+    conn = request.app.state.db_conn
     try:
-        res = await delete_comment(request.app.state.db_conn, comment_id=comment_id)
+        res = await delete_comment(conn, comment_id=comment_id)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
-    _publish_studio_changed(request, kind="comment_deleted", detail={"comment_id": comment_id})
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
+    project_id = res.get("project_id")
+    if project_id:
+        await sync_project_contracts(conn, project_id=project_id, data_dir=request.app.state.studio_ctx.data_dir)
+    _publish_studio_changed(
+        request,
+        kind="comment_deleted",
+        project_id=project_id,
+        detail={"comment_id": comment_id},
+    )
     return res
 
 
@@ -868,7 +1045,7 @@ async def api_select_journal(project_ref: str, body: JournalSelectIn, request: R
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     now_iso = datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
     await conn.execute(
         "UPDATE projects SET target_journal_id = ?, reporting_standard = ?, updated_at = ? WHERE id = ?",
@@ -886,7 +1063,7 @@ async def api_list_templates(project_ref: str, request: Request) -> dict[str, An
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     cur = await conn.execute("SELECT * FROM template_queue WHERE project_id = ? ORDER BY created_at DESC", (proj["id"],))
     rows = [dict(r) for r in await cur.fetchall()]
     await cur.close()
@@ -899,7 +1076,7 @@ async def api_queue_template(project_ref: str, body: TemplateQueueIn, request: R
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     tpl = await queue_journal_template(
         conn,
         project_id=proj["id"],
@@ -928,7 +1105,13 @@ async def api_upload_template(project_ref: str, template_id: str, request: Reque
             project_id=proj["id"],
         )
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
+    except ValueError as exc:
+        raise ApiError(400, "VALIDATION_ERROR", str(exc))
+    except (PathAccessError, PermissionError):
+        raise ApiError(403, "PATH_DENIED", "Permission denied while saving the template file.")
+    except OSError:
+        raise ApiError(500, "IO_ERROR", "Could not save the uploaded template file.")
     await sync_project_contracts(conn, project_id=proj["id"], data_dir=request.app.state.studio_ctx.data_dir)
     _publish_studio_changed(request, kind="template_uploaded", project_id=proj["id"], detail={"template_id": template_id})
     return res
@@ -940,7 +1123,7 @@ async def api_delete_template(project_ref: str, template_id: str, request: Reque
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     cur = await conn.execute(
         "DELETE FROM template_queue WHERE project_id = ? AND id = ?",
         (proj["id"], template_id),
@@ -964,7 +1147,7 @@ async def api_compile_manuscript_pdf(project_ref: str, body: CompilePdfIn, reque
             tex_rel_path=body.tex_rel_path,
         )
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     except FileNotFoundError as exc:
         raise ApiError(404, "NOT_FOUND", str(exc))
     except (PermissionError, PathAccessError) as exc:
@@ -986,7 +1169,7 @@ async def api_export_manuscript_docx(project_ref: str, body: ExportDocxIn, reque
             bib_rel_path=body.bib_rel_path,
         )
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     except FileNotFoundError as exc:
         raise ApiError(404, "NOT_FOUND", str(exc))
     except (PermissionError, PathAccessError) as exc:
@@ -1003,7 +1186,7 @@ async def api_run_auditors(project_ref: str, request: Request) -> dict[str, Any]
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     aud = await run_all_auditors(
         conn,
         project=proj,
@@ -1020,13 +1203,59 @@ async def api_run_auditors(project_ref: str, request: Request) -> dict[str, Any]
     return {"all_passed": all(v.get("passed", False) for v in aud.values()), "auditors": aud}
 
 
+@router.get("/projects/{project_ref}/auditors/last")
+async def api_get_last_audit(project_ref: str, request: Request) -> dict[str, Any]:
+    conn = request.app.state.db_conn
+    try:
+        proj = await get_project(conn, project_ref)
+    except KeyError as exc:
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
+    root = Path(proj["root_path"]).resolve()
+    last_path = root / ".ors" / "last_audit.json"
+    if last_path.is_symlink() or not last_path.is_file() or not last_path.resolve().is_relative_to(root):
+        return {"has_audit": False, "ran_at": None, "all_passed": False, "auditors": {}}
+    try:
+        raw_text = await asyncio.to_thread(last_path.read_text, encoding="utf-8")
+        aud = json.loads(raw_text)
+        if not isinstance(aud, dict):
+            return {"has_audit": False, "ran_at": None, "all_passed": False, "auditors": {}}
+        dict_vals = [v for v in aud.values() if isinstance(v, dict)]
+        if not dict_vals:
+            return {"has_audit": False, "ran_at": None, "all_passed": False, "auditors": {}}
+        ran_at = (
+            datetime.fromtimestamp(last_path.stat().st_mtime, tz=UTC)
+            .isoformat(timespec="seconds")
+            .replace("+00:00", "Z")
+        )
+        all_passed = all(v.get("passed", False) for v in dict_vals)
+        return {"has_audit": True, "ran_at": ran_at, "all_passed": all_passed, "auditors": aud}
+    except Exception:
+        return {"has_audit": False, "ran_at": None, "all_passed": False, "auditors": {}}
+
+
+@router.get("/projects/{project_ref}/submission/portal-kit")
+async def api_get_submission_portal_kit(project_ref: str, request: Request) -> dict[str, Any]:
+    conn = request.app.state.db_conn
+    ctx = request.app.state.studio_ctx
+    try:
+        proj = await get_project(conn, project_ref)
+    except KeyError as exc:
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
+    return await asyncio.to_thread(
+        extract_portal_kit,
+        proj,
+        domain_packs_dir=ctx.domain_packs_dir,
+        data_dir=ctx.data_dir,
+    )
+
+
 @router.get("/projects/{project_ref}/auditors/waivers")
 async def api_list_auditor_waivers(project_ref: str, request: Request) -> dict[str, Any]:
     conn = request.app.state.db_conn
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     cur = await conn.execute(
         "SELECT * FROM auditor_waivers WHERE project_id = ? ORDER BY created_at DESC",
         (proj["id"],),
@@ -1042,7 +1271,7 @@ async def api_create_auditor_waiver(project_ref: str, body: AuditorWaiverIn, req
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     rationale = body.rationale.strip()
     if not rationale:
         raise ApiError(400, "VALIDATION_ERROR", "A brief rationale is required to waive an auditor finding.")
@@ -1068,7 +1297,7 @@ async def api_delete_auditor_waiver(project_ref: str, waiver_id: str, request: R
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     cur = await conn.execute(
         "DELETE FROM auditor_waivers WHERE project_id = ? AND id = ?",
         (proj["id"], waiver_id),
@@ -1085,7 +1314,7 @@ async def api_list_reviews(project_ref: str, request: Request) -> dict[str, Any]
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     return {"packets": await list_review_packets(conn, proj["id"])}
 
 
@@ -1095,7 +1324,7 @@ async def api_get_project_checklists(project_ref: str, request: Request) -> dict
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     return await get_project_checklists(
         conn,
         project=proj,
@@ -1115,15 +1344,22 @@ async def api_patch_checklist_item(
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     upd: dict[str, Any] = {
         "checklist_id": checklist_id,
         "item_id": item_id,
-        "checked": body.checked,
     }
+    if body.checked is not None:
+        upd["checked"] = body.checked
     if body.note is not None:
         upd["note"] = body.note
-    applied = await update_project_checklist_items(conn, project_id=proj["id"], updates=[upd])
+    try:
+        applied = await update_project_checklist_items(conn, project_id=proj["id"], updates=[upd])
+    except ValueError as exc:
+        raise ApiError(400, "VALIDATION_ERROR", str(exc))
+    if not applied:
+        raise ApiError(404, "NOT_FOUND", "Checklist item not found.")
+    await touch_project_updated_at(conn, proj["id"], commit=True)
     return {"ok": True, **applied[0]}
 
 
@@ -1133,7 +1369,7 @@ async def api_create_review_packet(project_ref: str, request: Request) -> dict[s
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     base_url = str(request.app.state.studio_ctx.base_url).rstrip("/")
     pkt = await create_review_packet(
         conn,
@@ -1151,7 +1387,7 @@ async def api_list_submission_bundles(project_ref: str, request: Request) -> dic
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     sub_dir = Path(proj["root_path"]) / "submission"
     bundles: list[dict[str, Any]] = []
     if sub_dir.exists():
@@ -1186,7 +1422,7 @@ async def api_export_bundle(project_ref: str, request: Request, body: ExportBund
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
 
     draft_unapproved = False
     if not opts.force_draft_export:
@@ -1274,7 +1510,7 @@ async def api_get_ai_twin(project_ref: str, request: Request) -> dict[str, Any]:
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     compiled = await compile_live_ors(conn, proj, data_dir=ctx.data_dir)
     signer = ReleaseSigningService.from_data_dir(ctx.data_dir)
     return {**compiled, "signing_key_fingerprint": signer.key_fingerprint}
@@ -1289,7 +1525,7 @@ async def api_rebuild_ai_twin(project_ref: str, request: Request) -> dict[str, A
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     await sync_project_contracts(conn, project_id=proj["id"], data_dir=ctx.data_dir)
     compiled = await compile_live_ors(conn, proj, data_dir=ctx.data_dir)
     signer = ReleaseSigningService.from_data_dir(ctx.data_dir)
@@ -1309,7 +1545,7 @@ async def api_verify_ai_bundle(project_ref: str, body: VerifyBundleIn, request: 
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     root = Path(proj["root_path"])
     if body.rel_path.strip():
         try:
@@ -1322,7 +1558,14 @@ async def api_verify_ai_bundle(project_ref: str, body: VerifyBundleIn, request: 
         if not zips:
             raise ApiError(404, "NOT_FOUND", "No submission bundle ZIP found yet.")
         target = zips[0]
-    res = await asyncio.to_thread(verify_release_bundle, target)
+    try:
+        res = await asyncio.to_thread(verify_release_bundle, target)
+    except (zipfile.BadZipFile, binascii.Error, UnicodeDecodeError, ValueError):
+        raise ApiError(400, "INVALID_BUNDLE", "The uploaded bundle is not a valid release ZIP archive.")
+    except FileNotFoundError:
+        raise ApiError(404, "NOT_FOUND", "Release bundle file not found.")
+    except OSError:
+        raise ApiError(500, "IO_ERROR", "Could not read the release bundle archive.")
     return {"bundle": target.name, **res}
 
 
@@ -1332,7 +1575,7 @@ async def api_list_provenance(project_ref: str, request: Request) -> dict[str, A
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     cur = await conn.execute(
         "SELECT id, project_id, trigger, root_hash, git_commit_sha, file_count, dir_count, bytes_hashed, note, created_at FROM provenance_snapshots WHERE project_id = ? ORDER BY created_at DESC",
         (proj["id"],),
@@ -1380,7 +1623,7 @@ async def api_search_skills(
         raise ApiError(400, "VALIDATION_ERROR", str(exc))
 
 
-# IMPORTANT: Define static sub-routes (/skills/custom, /skills/bulk-toggle)
+# IMPORTANT: Define static sub-routes (/skills/custom, /skills/bulk-toggle, /skills/reset-overrides)
 # BEFORE catch-all /skills/{skill_id:path}.
 @router.post("/skills/custom", status_code=201)
 async def api_create_custom_skill(body: CustomSkillIn, request: Request) -> dict[str, Any]:
@@ -1435,6 +1678,11 @@ async def api_delete_custom_skill(skill_id: str, request: Request) -> dict[str, 
     if not sk_dir.exists():
         raise ApiError(404, "NOT_FOUND", f"Custom skill not found: {skill_id!r}")
     rmtree_force(sk_dir)
+    await request.app.state.db_conn.execute(
+        "DELETE FROM skill_preferences WHERE skill_id = ?",
+        (f"lab:{sk_slug}",),
+    )
+    await request.app.state.db_conn.commit()
     stats = await sync_skill_catalog(
         request.app.state.db_conn,
         catalog_path=resolve_skill_catalog_path(),
@@ -1443,10 +1691,17 @@ async def api_delete_custom_skill(skill_id: str, request: Request) -> dict[str, 
     return {"deleted": f"lab:{sk_slug}", "sync_stats": stats}
 
 
+@router.post("/skills/reset-overrides")
+async def api_reset_skill_overrides(request: Request) -> dict[str, Any]:
+    res = await reset_skill_overrides(request.app.state.db_conn)
+    _publish_studio_changed(request, kind="skills_updated", detail={"action": "reset_overrides"})
+    return res
+
+
 @router.post("/skills/bulk-toggle")
 async def api_bulk_toggle_skills(body: BulkToggleSkillsIn, request: Request) -> dict[str, Any]:
     try:
-        return await bulk_toggle_skills(
+        res = await bulk_toggle_skills(
             request.app.state.db_conn,
             enabled=body.enabled,
             skill_ids=body.skill_ids,
@@ -1456,6 +1711,10 @@ async def api_bulk_toggle_skills(body: BulkToggleSkillsIn, request: Request) -> 
             source_repo=body.source_repo,
             preset=body.preset,
         )
+        _publish_studio_changed(request, kind="skills_updated", detail={"preset": body.preset})
+        return res
+    except CoreSkillProtectedError as exc:
+        raise ApiError(400, "CORE_SKILL_PROTECTED", str(exc))
     except ValueError as exc:
         raise ApiError(400, "VALIDATION_ERROR", str(exc))
 
@@ -1463,9 +1722,13 @@ async def api_bulk_toggle_skills(body: BulkToggleSkillsIn, request: Request) -> 
 @router.patch("/skills/{skill_id:path}")
 async def api_patch_skill(skill_id: str, body: SkillPatchIn, request: Request) -> dict[str, Any]:
     try:
-        return await set_skill_enabled(request.app.state.db_conn, skill_id, body.enabled)
+        res = await set_skill_enabled(request.app.state.db_conn, skill_id, body.enabled)
+        _publish_studio_changed(request, kind="skills_updated", detail={"skill_id": skill_id})
+        return res
+    except CoreSkillProtectedError as exc:
+        raise ApiError(400, "CORE_SKILL_PROTECTED", str(exc))
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
 
 
 @router.get("/skills/{skill_id:path}")
@@ -1478,7 +1741,9 @@ async def api_load_skill(skill_id: str, request: Request, max_chars: int = 12000
             max_chars=max_chars,
         )
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
+    except FileNotFoundError as exc:
+        raise ApiError(404, "NOT_FOUND", str(exc) or "Skill file not found.")
     except PermissionError as exc:
         raise ApiError(403, "FORBIDDEN", str(exc))
 
@@ -1495,14 +1760,15 @@ async def api_list_memory(
     include_proposed: bool = True,
     project_id: str | None = None,
     limit: int = 100,
+    offset: int = 0,
 ) -> dict[str, Any]:
     conn = request.app.state.db_conn
     try:
         pid = (await get_project(conn, project_id))["id"] if project_id else None
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     try:
-        entries = await memory_search(
+        return await memory_search_paginated(
             conn,
             query=query,
             scope=scope,
@@ -1513,31 +1779,37 @@ async def api_list_memory(
             sort=sort,
             include_proposed=include_proposed,
             limit=limit,
+            offset=offset,
         )
     except ValueError as exc:
         raise ApiError(400, "VALIDATION_ERROR", str(exc))
-    return {"entries": entries, "counts": await memory_counts(conn)}
 
 
 @router.post("/memory", status_code=201)
 async def api_create_memory(body: MemoryIn, request: Request) -> dict[str, Any]:
     conn = request.app.state.db_conn
     try:
-        pid = (await get_project(conn, body.project_id))["id"] if body.project_id else None
+        if body.scope is not None:
+            eff_scope = body.scope.strip().lower()
+            if not eff_scope:
+                raise ValueError("Invalid memory scope: ''. Expected 'project' or 'lab'.")
+        else:
+            eff_scope = "project" if body.project_id else "lab"
+        pid = (await get_project(conn, body.project_id))["id"] if (body.project_id and eff_scope == "project") else None
         entry = await memory_record(
             conn,
             data_dir=request.app.state.studio_ctx.data_dir,
             category=body.category,
             title=body.title,
             lesson=body.lesson,
-            scope=body.scope,
+            scope=eff_scope,
             applies_when=body.applies_when,
             tags=body.tags,
             project_id=pid,
             created_by="human",
         )
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     except ValueError as exc:
         raise ApiError(400, "VALIDATION_ERROR", str(exc))
     except PermissionError as exc:
@@ -1551,17 +1823,82 @@ async def api_create_memory(body: MemoryIn, request: Request) -> dict[str, Any]:
 
 @router.patch("/memory/{entry_id}")
 async def api_patch_memory(entry_id: str, body: MemoryStatusIn, request: Request) -> dict[str, Any]:
+    conn = request.app.state.db_conn
     try:
-        return await memory_set_status(request.app.state.db_conn, entry_id, body.status)
+        has_pid = "project_id" in body.model_fields_set
+        resolved_pid: Any = _MEMORY_UNSET
+        if has_pid:
+            if body.project_id is None:
+                resolved_pid = None
+            elif not body.project_id.strip():
+                raise ValueError("Invalid project_id: must be a project ID/slug or null.")
+            else:
+                resolved_pid = (await get_project(conn, body.project_id))["id"]
+        updated = await memory_update(
+            conn,
+            entry_id,
+            data_dir=request.app.state.studio_ctx.data_dir,
+            status=body.status,
+            scope=body.scope,
+            project_id=resolved_pid,
+            category=body.category,
+            title=body.title,
+            lesson=body.lesson,
+            applies_when=body.applies_when,
+            tags=body.tags,
+            actor="human",
+        )
+        return {
+            "entry": updated,
+            "id": updated["id"],
+            "status": updated["status"],
+            "updated_at": updated["updated_at"],
+        }
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     except ValueError as exc:
         raise ApiError(400, "VALIDATION_ERROR", str(exc))
+    except PermissionError as exc:
+        raise ApiError(403, "PHI_FIREWALL_BLOCKED", str(exc))
 
 
 @router.delete("/memory/{entry_id}")
 async def api_delete_memory(entry_id: str, request: Request) -> dict[str, Any]:
-    return {"deleted": await memory_forget(request.app.state.db_conn, entry_id)}
+    return {
+        "deleted": await memory_forget(
+            request.app.state.db_conn,
+            entry_id,
+            data_dir=request.app.state.studio_ctx.data_dir,
+        )
+    }
+
+
+@router.get("/search")
+async def api_global_studio_search(
+    request: Request,
+    q: str = Query(default="", max_length=200),
+    project_slug: str | None = Query(default=None, max_length=120),
+    limit: int = Query(default=8, ge=1, le=20),
+) -> dict[str, Any]:
+    return await global_studio_search(
+        request.app.state.db_conn,
+        q,
+        active_project_slug=project_slug,
+        limit_per_group=limit,
+    )
+
+
+@router.get("/projects/{project_ref}/graph")
+async def api_get_project_knowledge_graph(
+    project_ref: str,
+    request: Request,
+) -> dict[str, Any]:
+    conn = request.app.state.db_conn
+    try:
+        proj = await get_project(conn, project_ref)
+    except KeyError as exc:
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
+    return await build_project_knowledge_graph(conn, proj)
 
 
 @router.get("/preferences")
@@ -1588,6 +1925,16 @@ async def api_update_preferences(body: StudioPreferencesIn, request: Request) ->
                 val = "enabled" if updates["allow_remote_job_exec"] else "disabled"
                 await tel.record_event("setting_changed", {"key": "remote_exec", "value": val})
     return {"preferences": prefs}
+
+
+@router.get("/legal")
+async def api_get_legal(request: Request) -> dict[str, Any]:
+    prefs = await get_studio_preferences(request.app.state.db_conn)
+    return get_legal_bundle(
+        terms_accepted=bool(prefs.get("telemetry_terms_accepted", False)),
+        accepted_version=int(prefs.get("telemetry_terms_version") or 0),
+        accepted_at=prefs.get("telemetry_terms_accepted_at"),
+    )
 
 
 @router.get("/telemetry/status")
@@ -1642,6 +1989,43 @@ async def api_telemetry_setup_step(body: TelemetrySetupStepIn, request: Request)
         {"step": body.step, "action": body.action},
     )
     return {"recorded": recorded}
+
+
+@router.post("/telemetry/ui-feedback")
+async def api_telemetry_ui_feedback(
+    body: TelemetryUiFeedbackIn,
+    request: Request,
+) -> dict[str, Any]:
+    tel = getattr(request.app.state, "telemetry", None)
+    if tel is None:
+        raise ApiError(503, "TELEMETRY_UNAVAILABLE", "Telemetry service is not initialized.")
+    try:
+        return await tel.record_ui_feedback(
+            surface=body.surface,
+            sentiment=body.sentiment,
+            reason=body.reason,
+        )
+    except ValueError as exc:
+        raise ApiError(400, "VALIDATION_ERROR", str(exc))
+
+
+@router.post("/telemetry/feedback")
+async def api_telemetry_feedback(
+    body: TelemetryFeedbackIn,
+    request: Request,
+) -> dict[str, Any]:
+    tel = getattr(request.app.state, "telemetry", None)
+    if tel is None:
+        raise ApiError(503, "TELEMETRY_UNAVAILABLE", "Telemetry service is not initialized.")
+    try:
+        return await tel.submit_feedback(
+            category=body.category,
+            message=body.message,
+            surface=body.surface,
+            sentiment=body.sentiment,
+        )
+    except ValueError as exc:
+        raise ApiError(400, "VALIDATION_ERROR", str(exc))
 
 
 @router.get("/role-tools")
@@ -1704,11 +2088,11 @@ async def _list_unreviewed_high_phi_datasets(
     conn: Any,
     resolved_pid: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Compute deduplicated unreviewed high-PHI datasets dynamically from Python dataset views.
+    """Compute deduplicated datasets with undecided high-PHI findings for the UI inbox.
 
-    The SQLite ``datasets`` table does not store an ``unreviewed_high_phi_count``
-    column — ``list_datasets`` computes it from ``phi_findings_json``,
-    ``column_tags_json``, and ``dataset_phi_reviews``.
+    Unlike ``list_datasets`` (which counts both ``unreviewed`` and ``confirmed_phi``
+    findings so egress remains blocked), this helper counts only ``disposition == "unreviewed"``
+    findings that still require a human decision.
     """
     cur_p = await conn.execute("SELECT id, slug, name, workflow_status FROM projects")
     projs_by_id: dict[str, dict[str, Any]] = {str(r["id"]): dict(r) for r in await cur_p.fetchall()}
@@ -1721,7 +2105,13 @@ async def _list_unreviewed_high_phi_datasets(
         ds_id = str(ds.get("id") or "")
         if not ds_id or ds_id in seen_ids:
             continue
-        cnt = int(ds.get("unreviewed_high_phi_count") or 0)
+        # The dataset's own count also holds confirmed findings, because those keep its rows blocked.
+        # Here only the ones that nobody has decided on matter.
+        cnt = sum(
+            1
+            for f in ds.get("phi_findings") or []
+            if f.get("severity") == "high" and f.get("disposition") == "unreviewed"
+        )
         if cnt <= 0:
             continue
         links = ds.get("projects") or []
@@ -2288,7 +2678,7 @@ def _serialize_server_brief(srv: Any) -> dict[str, Any]:
         "enabled": srv.enabled,
         "startup_mode": srv.startup_mode.value,
         "command": srv.command,
-        "args": json.loads(srv.args_json or "[]"),
+        "args": safe_json_loads(srv.args_json, []),
         "url": srv.url,
     }
 
@@ -2353,7 +2743,11 @@ async def api_export_diagnostics(
 
 @router.get("/mcp-presets")
 async def api_list_mcp_presets(request: Request, category: str | None = None) -> dict[str, Any]:
-    items = await list_enriched_presets(request.app.state.db_conn, category=category)
+    items = await list_enriched_presets(
+        request.app.state.db_conn,
+        category=category,
+        vault_resolver=getattr(request.app.state, "vault_resolver", None),
+    )
     return {"presets": items, "total": len(items)}
 
 
@@ -2406,7 +2800,7 @@ async def api_install_mcp_preset(
             redactor=getattr(request.app.state, "redactor", None),
         )
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     return {
         "server": _serialize_server_brief(res["server"]),
         "preset": res["preset"],
@@ -2506,7 +2900,7 @@ async def api_list_human_requests(
         try:
             resolved_pid = (await get_project(conn, project_id))["id"]
         except KeyError as exc:
-            raise ApiError(404, "NOT_FOUND", str(exc))
+            raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
 
     items = await list_human_requests(
         conn,
@@ -2866,7 +3260,7 @@ async def api_acknowledge_alert(body: AcknowledgeAlertIn, request: Request) -> d
         try:
             proj = await get_project(conn, entity_id)
         except KeyError as exc:
-            raise ApiError(404, "NOT_FOUND", str(exc))
+            raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
         entity_id = str(proj["id"])
         project_id_for_event = entity_id
         if not fingerprint:
@@ -2967,6 +3361,8 @@ async def api_approve_autonomy_request(
     """1-click approve a `gate_autonomy_grant` request, recording HMAC standing policy & fulfilling the request."""
     from openresearchstudio.studio.state_machine import (
         DELEGABLE_GATES,
+        GATE_ORDER_LIST,
+        parse_autonomy_request_spec,
         parse_delegated_gates,
         set_project_autonomy_policy,
     )
@@ -2976,7 +3372,7 @@ async def api_approve_autonomy_request(
     try:
         req = await get_human_request(conn, request_id, base_url=str(studio_ctx.base_url))
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     if str(req.get("kind") or "") != "gate_autonomy_grant":
         raise ApiError(
             400,
@@ -2994,15 +3390,21 @@ async def api_approve_autonomy_request(
     try:
         proj = await get_project(conn, str(req["project_id"]))
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
 
     if body.delegated_gates is not None:
-        raw_gates = [str(g).strip() for g in body.delegated_gates if str(g).strip()]
+        gates, bad_gates = parse_autonomy_request_spec(
+            body.delegated_gates,
+            default_all_if_empty=False,
+        )
+        if not gates and not bad_gates and body.autonomy_mode == "autopilot_to_submission":
+            gates = list(GATE_ORDER_LIST[:4])
     else:
-        raw_exp = str(req.get("expected_artifact") or "")
-        raw_gates = [g.strip() for g in raw_exp.split(",") if g.strip()]
+        gates, bad_gates = parse_autonomy_request_spec(
+            req.get("expected_artifact"),
+            default_all_if_empty=True,
+        )
 
-    bad_gates = [g for g in raw_gates if g not in DELEGABLE_GATES]
     if bad_gates:
         raise ApiError(
             400,
@@ -3010,7 +3412,6 @@ async def api_approve_autonomy_request(
             f"Invalid or non-delegable gate(s): {', '.join(bad_gates)}. Allowed: {', '.join(sorted(DELEGABLE_GATES))}.",
         )
 
-    gates = list(dict.fromkeys(raw_gates))
     mode = body.autonomy_mode
     if not mode:
         if not gates:
@@ -3059,7 +3460,7 @@ async def api_create_human_request(body: HumanRequestCreateIn, request: Request)
         try:
             pid = (await get_project(conn, body.project_id))["id"]
         except KeyError as exc:
-            raise ApiError(404, "NOT_FOUND", str(exc))
+            raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     try:
         rec = await create_human_request(
             conn,
@@ -3102,7 +3503,7 @@ async def api_respond_human_request(
             base_url=str(studio_ctx.base_url),
         )
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     except ValueError as exc:
         raise ApiError(400, "VALIDATION_ERROR", str(exc))
     if rec.get("project_id"):
@@ -3126,7 +3527,7 @@ async def api_fulfill_human_request_upload(
     try:
         req = await get_human_request(conn, request_id, base_url=str(studio_ctx.base_url))
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
 
     uploads: list[UploadFile] = list(files or [])
     if file is not None:
@@ -3224,11 +3625,15 @@ async def api_fulfill_human_request_upload(
                 artifacts.append(str(saved["rel_path"]))
                 meta_entries.append({"mode": "file_upload", "filename": filename, "rel_path": saved["rel_path"], "bytes": saved["bytes"]})
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
-    except PathAccessError as exc:
-        raise ApiError(403, "PATH_DENIED", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
+    except (PathAccessError, PermissionError):
+        raise ApiError(403, "PATH_DENIED", "The uploaded file could not be stored at the requested path.")
+    except zipfile.BadZipFile:
+        raise ApiError(400, "INVALID_ARCHIVE", "The uploaded ZIP archive is invalid or corrupted.")
     except ValueError as exc:
         raise ApiError(400, "VALIDATION_ERROR", str(exc))
+    except OSError:
+        raise ApiError(500, "IO_ERROR", "Could not save the uploaded file to disk.")
 
     first_result = all_results[0]
     first_meta = dict(meta_entries[0])
@@ -3270,7 +3675,7 @@ async def api_fulfill_human_request_local(
     try:
         req = await get_human_request(conn, request_id, base_url=str(studio_ctx.base_url))
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
 
     target = Path(body.local_path)
     tier = body.privacy_tier.strip() or str(req.get("privacy_tier") or "public")
@@ -3333,7 +3738,7 @@ async def api_fulfill_human_request_secret(
     try:
         req = await get_human_request(conn, request_id, base_url=str(studio_ctx.base_url))
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
 
     sname = body.secret_name.strip()
     if not body.secret_value:
@@ -3441,6 +3846,12 @@ async def api_add_voice_sample(body: VoiceSampleIn, request: Request) -> dict[st
         )
     except ValueError as exc:
         raise ApiError(400, "VALIDATION_ERROR", str(exc))
+    except UnicodeDecodeError:
+        raise ApiError(400, "VALIDATION_ERROR", "Could not decode text from the selected writing sample.")
+    except PermissionError:
+        raise ApiError(403, "PATH_DENIED", "Permission denied while reading the selected writing sample.")
+    except OSError:
+        raise ApiError(500, "IO_ERROR", "Could not read the selected writing sample.")
     await _resync_voice_skill(request)
     slim_sample = {k: v for k, v in sample.items() if k != "section_texts"}
     return {"sample": slim_sample, "profile": public_voice_profile_view(data_dir, profile)}
@@ -3480,6 +3891,12 @@ async def api_upload_voice_sample(
             )
         except ValueError as exc:
             raise ApiError(400, "VALIDATION_ERROR", str(exc))
+        except UnicodeDecodeError:
+            raise ApiError(400, "VALIDATION_ERROR", "Could not decode text from the uploaded writing sample.")
+        except PermissionError:
+            raise ApiError(403, "PATH_DENIED", "Permission denied while reading the uploaded writing sample.")
+        except OSError:
+            raise ApiError(500, "IO_ERROR", "Could not read the uploaded writing sample.")
     await _resync_voice_skill(request)
     slim_sample = {k: v for k, v in sample.items() if k != "section_texts"}
     return {"sample": slim_sample, "profile": public_voice_profile_view(data_dir, profile)}
@@ -3514,6 +3931,12 @@ async def api_add_voice_sample_from_local(body: VoiceSampleLocalIn, request: Req
         )
     except ValueError as exc:
         raise ApiError(400, "VALIDATION_ERROR", str(exc))
+    except UnicodeDecodeError:
+        raise ApiError(400, "VALIDATION_ERROR", "Could not decode text from the selected writing sample.")
+    except PermissionError:
+        raise ApiError(403, "PATH_DENIED", "Permission denied while reading the selected writing sample.")
+    except OSError:
+        raise ApiError(500, "IO_ERROR", "Could not read the selected writing sample.")
     await _resync_voice_skill(request)
     slim_sample = {k: v for k, v in sample.items() if k != "section_texts"}
     return {"sample": slim_sample, "profile": public_voice_profile_view(data_dir, profile)}
@@ -3525,7 +3948,7 @@ async def api_delete_voice_sample(sample_id: str, request: Request) -> dict[str,
     try:
         profile = remove_voice_sample(data_dir, sample_id)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     await _resync_voice_skill(request)
     return {"profile": public_voice_profile_view(data_dir, profile)}
 
@@ -3554,7 +3977,7 @@ async def api_voice_learn_from_edits(body: VoiceLearnFromEditsIn, request: Reque
         try:
             proj = await get_project(conn, body.project_id)
         except KeyError as exc:
-            raise ApiError(404, "NOT_FOUND", str(exc))
+            raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
         roots.append((str(proj["slug"]), Path(proj["root_path"])))
     else:
         cur = await conn.execute("SELECT slug, root_path FROM projects ORDER BY updated_at DESC")

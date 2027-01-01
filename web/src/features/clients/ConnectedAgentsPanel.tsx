@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowUpRight,
   Ban,
   ChevronDown,
   ChevronRight,
@@ -11,11 +12,15 @@ import {
   RefreshCw,
   Search,
   Trash2,
+  X,
 } from "lucide-react";
 import { api } from "@/lib/api";
+import { useDialog } from "@/lib/useDialog";
 import { useSseEvent } from "@/lib/sse";
+import { moveAndSelect } from "@/lib/moveFocus";
 import { cn } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
+import { askToConfirm } from "@/components/ui/ask";
+import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
@@ -28,10 +33,15 @@ import {
 import {
   classifyOriginIp,
   formatRelativeTime,
+  parseCidrInput,
+  slugify,
   type ClientTokenDTO,
   type ClientTokenRotateResponse,
   type GlobalClientTokenDTO,
   type GlobalClientTokenListResponse,
+  type MachineListResponse,
+  type OsHint,
+  type TokenReassignMachineResponse,
 } from "./utils";
 
 type StatusFilter = "active" | "all" | "inactive";
@@ -60,8 +70,21 @@ export function ConnectedAgentsPanel({
   const [rotatingToken, setRotatingToken] =
     useState<GlobalClientTokenDTO | null>(null);
   const [overlapMinutes, setOverlapMinutes] = useState<number>(60);
-  const [revokingTokenId, setRevokingTokenId] = useState<string | null>(null);
-  const [deletingTokenId, setDeletingTokenId] = useState<string | null>(null);
+  const [promotingToken, setPromotingToken] =
+    useState<GlobalClientTokenDTO | null>(null);
+  const [promoMode, setPromoMode] = useState<"create" | "existing">("create");
+  const [promoTargetMachineId, setPromoTargetMachineId] = useState("");
+  const [promoName, setPromoName] = useState("");
+  const [promoSlug, setPromoSlug] = useState("");
+  const [promoSlugTouched, setPromoSlugTouched] = useState(false);
+  const [promoOsHint, setPromoOsHint] = useState<OsHint>("linux");
+  const [promoCidr, setPromoCidr] = useState("");
+  const [promoRotate, setPromoRotate] = useState(false);
+  const [promoError, setPromoError] = useState<string | null>(null);
+  const promoteDialogRef = useDialog({
+    open: Boolean(promotingToken),
+    onClose: () => setPromotingToken(null),
+  });
   const [oneTimePayload, setOneTimePayload] =
     useState<OneTimeTokenPayload | null>(null);
 
@@ -72,6 +95,17 @@ export function ConnectedAgentsPanel({
         query: { include_revoked: true },
       }),
   });
+
+  const machinesQuery = useQuery({
+    queryKey: ["machines"],
+    queryFn: () => api.get<MachineListResponse>("/api/v1/machines"),
+    enabled: Boolean(promotingToken),
+  });
+
+  const remoteMachines = useMemo(
+    () => (machinesQuery.data?.items ?? []).filter((m) => m.slug !== "local"),
+    [machinesQuery.data?.items]
+  );
 
   const handleClientConnected = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ["all-tokens"] });
@@ -128,7 +162,6 @@ export function ConnectedAgentsPanel({
       ),
     onSuccess: () => {
       invalidateTokenViews();
-      setRevokingTokenId(null);
       pushToast("Token revoked");
     },
     onError: (err) => {
@@ -146,7 +179,6 @@ export function ConnectedAgentsPanel({
       ),
     onSuccess: () => {
       invalidateTokenViews();
-      setDeletingTokenId(null);
       pushToast("Token deleted");
     },
     onError: (err) => {
@@ -156,6 +188,129 @@ export function ConnectedAgentsPanel({
       );
     },
   });
+
+  const promoteMutation = useMutation({
+    mutationFn: ({
+      tokenId,
+      payload,
+    }: {
+      tokenId: string;
+      payload:
+        | {
+            mode: "create";
+            machine_slug: string;
+            machine_display_name: string;
+            os_hint: OsHint;
+            allowed_cidrs: string[] | null;
+            rotate_token: boolean;
+          }
+        | {
+            mode: "existing";
+            target_machine_id: string;
+            rotate_token: boolean;
+          };
+    }) =>
+      api.post<TokenReassignMachineResponse>(
+        `/api/v1/tokens/${encodeURIComponent(tokenId)}/reassign-machine`,
+        payload
+      ),
+    onSuccess: (res) => {
+      invalidateTokenViews();
+      setPromotingToken(null);
+      setPromoError(null);
+      pushToast(
+        res.rotated
+          ? `Promoted to ${res.machine.display_name} & minted new token`
+          : `Promoted to ${res.machine.display_name} seamlessly`
+      );
+      if (res.rotated && res.new_token) {
+        setOneTimePayload({
+          mode: "rotate",
+          token: res.new_token,
+          tokenPrefix: res.token_record.token_prefix,
+          label: res.token_record.label,
+          warning: res.note,
+        });
+      }
+      onSelectDeviceRole?.(res.machine.id, res.agent.id);
+    },
+    onError: (err) => {
+      setPromoError(
+        err instanceof Error ? err.message : "Failed to promote token to remote device"
+      );
+    },
+  });
+
+  const openPromoteModal = (tok: GlobalClientTokenDTO) => {
+    const suggestedName = tok.label
+      ? tok.label.slice(0, 48)
+      : tok.last_ip
+        ? `Remote ${tok.last_ip}`
+        : "Remote Device";
+    const ipBase = tok.last_ip ? tok.last_ip.trim() : "";
+    const suggestedCidr = ipBase
+      ? ipBase.includes(":")
+        ? `${ipBase}/128`
+        : `${ipBase}/32`
+      : "";
+    setPromoMode("create");
+    setPromoTargetMachineId("");
+    setPromoName(suggestedName);
+    setPromoSlug(slugify(suggestedName).slice(0, 32) || "remote-device");
+    setPromoSlugTouched(false);
+    setPromoOsHint("linux");
+    setPromoCidr(suggestedCidr);
+    setPromoRotate(false);
+    setPromoError(null);
+    setPromotingToken(tok);
+  };
+
+  const handlePromoteSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!promotingToken) return;
+    setPromoError(null);
+    if (promoMode === "existing") {
+      if (!promoTargetMachineId) {
+        setPromoError("Select an existing remote device.");
+        return;
+      }
+      promoteMutation.mutate({
+        tokenId: promotingToken.id,
+        payload: {
+          mode: "existing",
+          target_machine_id: promoTargetMachineId,
+          rotate_token: promoRotate,
+        },
+      });
+      return;
+    }
+    const displayName = promoName.trim();
+    const slug = (promoSlug.trim() || slugify(displayName)).toLowerCase();
+    if (!displayName) {
+      setPromoError("Device display name is required.");
+      return;
+    }
+    if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(slug)) {
+      setPromoError("Slug must start with a letter/digit and use lowercase letters, digits, or hyphens.");
+      return;
+    }
+    const { cidrs, invalid } = parseCidrInput(promoCidr);
+    if (invalid.length > 0) {
+      setPromoError(`Invalid CIDR(s): ${invalid.join(", ")}`);
+      return;
+    }
+    promoteMutation.mutate({
+      tokenId: promotingToken.id,
+      payload: {
+        mode: "create",
+        machine_slug: slug,
+        machine_display_name: displayName,
+        os_hint: promoOsHint,
+        allowed_cidrs: cidrs.length > 0 ? cidrs : null,
+        rotate_token: promoRotate,
+      },
+    });
+  };
 
   const allItems = useMemo(
     () => (Array.isArray(tokensQuery.data?.items) ? tokensQuery.data.items : []),
@@ -248,17 +403,14 @@ export function ConnectedAgentsPanel({
               }
               side="top"
             />
-            <Badge
-              variant={counts.active > 0 ? "healthy" : "secondary"}
-              className="px-2 py-0 text-[11px]"
-            >
+            <Status tone={counts.active > 0 ? "success" : "neutral"}>
               {counts.active} active
-            </Badge>
+            </Status>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <div
-              role="tablist"
+              role="tablist" onKeyDown={moveAndSelect}
               aria-label="Filter agent connections by status"
               className="inline-flex items-center rounded-md border border-border bg-muted/40 p-0.5"
             >
@@ -266,6 +418,7 @@ export function ConnectedAgentsPanel({
                 type="button"
                 role="tab"
                 aria-selected={statusFilter === "active"}
+                tabIndex={statusFilter === "active" ? 0 : -1}
                 onClick={() => setStatusFilter("active")}
                 className={cn(
                   "rounded px-2.5 py-1 text-xs font-medium transition-colors",
@@ -280,6 +433,7 @@ export function ConnectedAgentsPanel({
                 type="button"
                 role="tab"
                 aria-selected={statusFilter === "all"}
+                tabIndex={statusFilter === "all" ? 0 : -1}
                 onClick={() => setStatusFilter("all")}
                 className={cn(
                   "rounded px-2.5 py-1 text-xs font-medium transition-colors",
@@ -294,6 +448,7 @@ export function ConnectedAgentsPanel({
                 type="button"
                 role="tab"
                 aria-selected={statusFilter === "inactive"}
+                tabIndex={statusFilter === "inactive" ? 0 : -1}
                 onClick={() => setStatusFilter("inactive")}
                 className={cn(
                   "rounded px-2.5 py-1 text-xs font-medium transition-colors",
@@ -353,12 +508,12 @@ export function ConnectedAgentsPanel({
                 <p className="text-xs font-medium">
                   Rotate{" "}
                   <span className="font-semibold">{rotatingToken.label}</span> (
-                  <code className="font-mono text-[11px]">
+                  <code className="font-mono text-xs">
                     {rotatingToken.token_prefix}
                   </code>
                   )
                 </p>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   Choose how long the previous token remains valid while you
                   update the client.
                 </p>
@@ -476,14 +631,12 @@ export function ConnectedAgentsPanel({
                     const origin = classifyOriginIp(tok.last_ip);
                     const isRemoteOnLocal =
                       tok.machine_slug === "local" && Boolean(origin?.isRemote);
-                    const isConfirmingRevoke = revokingTokenId === tok.id;
-                    const isConfirmingDelete = deletingTokenId === tok.id;
                     const statusVariant =
                       tok.status === "active"
-                        ? "healthy"
+                        ? "success"
                         : tok.status === "expired"
-                          ? "degraded"
-                          : "failed";
+                          ? "warning"
+                          : "danger";
 
                     return (
                       <tr key={tok.id} className="hover:bg-muted/20">
@@ -491,7 +644,7 @@ export function ConnectedAgentsPanel({
                           <div className="text-xs font-semibold text-foreground">
                             {tok.label}
                           </div>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                             <code className="font-mono">{tok.token_prefix}</code>
                             <span title={tok.created_at}>
                               · created {formatRelativeTime(tok.created_at)}
@@ -528,30 +681,21 @@ export function ConnectedAgentsPanel({
                           </div>
                           <div className="mt-1 flex flex-wrap items-center gap-1.5">
                             {!tok.machine_enabled && (
-                              <Badge
-                                variant="failed"
-                                className="px-1.5 py-0 text-[10px]"
-                              >
+                              <Status tone="danger">
                                 Device Killed
-                              </Badge>
+                              </Status>
                             )}
                             {!tok.agent_enabled && (
-                              <Badge
-                                variant="failed"
-                                className="px-1.5 py-0 text-[10px]"
-                              >
+                              <Status tone="danger">
                                 Role Disabled
-                              </Badge>
+                              </Status>
                             )}
                             {isRemoteOnLocal && (
                               <span className="inline-flex items-center gap-1">
-                                <Badge
-                                  variant="degraded"
-                                  className="px-1.5 py-0 text-[10px]"
-                                >
+                                <Status tone="warning">
                                   <AlertTriangle className="h-2.5 w-2.5" />
                                   Remote IP on Local profile
-                                </Badge>
+                                </Status>
                                 <InfoTooltip
                                   title="Shared Local Device Profile"
                                   content="This token is connecting from a remote IP while attached to Local Workstation. Register a separate remote device to give it its own Kill Switch, CIDR allowlist, and remote-execution safety gates."
@@ -569,21 +713,14 @@ export function ConnectedAgentsPanel({
                           >
                             {formatRelativeTime(tok.last_used_at)}
                           </div>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                             {tok.last_ip ? (
                               <>
                                 <code className="font-mono">{tok.last_ip}</code>
                                 {origin && (
-                                  <Badge
-                                    variant={
-                                      origin.label === "Tailscale"
-                                        ? "healthy"
-                                        : "outline"
-                                    }
-                                    className="px-1.5 py-0 text-[10px]"
-                                  >
+                                  <Tag>
                                     {origin.label}
-                                  </Badge>
+                                  </Tag>
                                 )}
                               </>
                             ) : (
@@ -599,17 +736,28 @@ export function ConnectedAgentsPanel({
                         </td>
 
                         <td className="px-3.5 py-2.5 align-top">
-                          <Badge
-                            variant={statusVariant}
-                            className="px-2 py-0 text-[11px] capitalize"
-                          >
+                          <Status tone={statusVariant} className="capitalize">
                             {tok.status}
-                          </Badge>
+                          </Status>
                         </td>
 
                         <td className="px-3.5 py-2.5 text-right align-top">
                           {tok.status === "active" ? (
-                            <div className="inline-flex items-center gap-1.5">
+                            <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                              {isRemoteOnLocal && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="secondary"
+                                  className="h-7 gap-1 px-2 text-xs"
+                                  aria-label={`Promote ${tok.label} to Remote Device`}
+                                  onClick={() => openPromoteModal(tok)}
+                                  data-testid={`promote-token-${tok.id}`}
+                                >
+                                  <ArrowUpRight className="h-3 w-3" />
+                                  Promote to Remote Device
+                                </Button>
+                              )}
                               <Button
                                 type="button"
                                 size="sm"
@@ -617,8 +765,6 @@ export function ConnectedAgentsPanel({
                                 className="h-7 px-2 text-xs"
                                 aria-label={`Rotate token ${tok.label}`}
                                 onClick={() => {
-                                  setRevokingTokenId(null);
-                                  setDeletingTokenId(null);
                                   setOverlapMinutes(60);
                                   setRotatingToken(tok);
                                 }}
@@ -626,68 +772,26 @@ export function ConnectedAgentsPanel({
                                 <RefreshCw className="h-3 w-3" />
                                 Rotate
                               </Button>
-                              {isConfirmingRevoke ? (
-                                <div className="inline-flex items-center gap-1">
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="destructive"
-                                    className="h-7 px-2 text-xs"
-                                    disabled={revokeMutation.isPending}
-                                    onClick={() =>
-                                      revokeMutation.mutate(tok.id)
-                                    }
-                                  >
-                                    Confirm Revoke
-                                  </Button>
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="ghost"
-                                    className="h-7 px-2 text-xs"
-                                    onClick={() => setRevokingTokenId(null)}
-                                  >
-                                    Cancel
-                                  </Button>
-                                </div>
-                              ) : (
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="ghost"
-                                  className="h-7 px-2 text-xs text-destructive hover:text-destructive"
-                                  aria-label={`Revoke token ${tok.label}`}
-                                  onClick={() => {
-                                    setRotatingToken(null);
-                                    setDeletingTokenId(null);
-                                    setRevokingTokenId(tok.id);
-                                  }}
-                                >
-                                  <Ban className="h-3 w-3" />
-                                  Revoke
-                                </Button>
-                              )}
-                            </div>
-                          ) : isConfirmingDelete ? (
-                            <div className="inline-flex items-center gap-1">
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="destructive"
-                                className="h-7 px-2 text-xs"
-                                disabled={deleteMutation.isPending}
-                                onClick={() => deleteMutation.mutate(tok.id)}
-                              >
-                                Confirm Delete
-                              </Button>
                               <Button
                                 type="button"
                                 size="sm"
                                 variant="ghost"
-                                className="h-7 px-2 text-xs"
-                                onClick={() => setDeletingTokenId(null)}
+                                className="h-7 px-2 text-xs text-destructive hover:text-destructive"
+                                aria-label={`Revoke token ${tok.label}`}
+                                onClick={() => {
+                                  setRotatingToken(null);
+                                  void askToConfirm({
+                                    title: `Revoke token "${tok.label}"?`,
+                                    body: "Anything still using it can no longer connect.",
+                                    confirmLabel: "Revoke",
+                                    danger: true,
+                                  }).then((confirmed) => {
+                                    if (confirmed) revokeMutation.mutate(tok.id);
+                                  });
+                                }}
                               >
-                                Cancel
+                                <Ban className="h-3 w-3" />
+                                Revoke
                               </Button>
                             </div>
                           ) : (
@@ -699,8 +803,14 @@ export function ConnectedAgentsPanel({
                               aria-label={`Delete token ${tok.label}`}
                               onClick={() => {
                                 setRotatingToken(null);
-                                setRevokingTokenId(null);
-                                setDeletingTokenId(tok.id);
+                                void askToConfirm({
+                                  title: `Delete token "${tok.label}"?`,
+                                  body: "It is already inactive. This removes it from the list.",
+                                  confirmLabel: "Delete",
+                                  danger: true,
+                                }).then((confirmed) => {
+                                  if (confirmed) deleteMutation.mutate(tok.id);
+                                });
                               }}
                             >
                               <Trash2 className="h-3 w-3" />
@@ -716,6 +826,240 @@ export function ConnectedAgentsPanel({
             </div>
           )}
         </CardContent>
+      )}
+
+      {promotingToken && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
+          onClick={() => setPromotingToken(null)}
+        >
+          <div
+            ref={promoteDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Promote to Remote Device"
+            tabIndex={-1}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-xl border border-border bg-popover p-5 text-popover-foreground shadow-2xl focus:outline-none"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="text-base font-semibold">Promote to Remote Device</h2>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Move <code className="font-mono">{promotingToken.token_prefix}</code> off{" "}
+                  <strong>Local Workstation</strong> into its own device profile with an independent Kill Switch, CIDR allowlist, and PHI clearance.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close promote dialog"
+                onClick={() => setPromotingToken(null)}
+                className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handlePromoteSubmit} className="mt-4 space-y-3 text-xs">
+              {remoteMachines.length > 0 && (
+                <div
+                  role="tablist"
+                  aria-label="Destination device mode"
+                  className="grid grid-cols-2 gap-1 rounded-md border border-border bg-muted/40 p-0.5"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={promoMode === "create"}
+                    onClick={() => setPromoMode("create")}
+                    className={cn(
+                      "rounded px-2 py-1 text-xs font-medium transition-colors",
+                      promoMode === "create"
+                        ? "bg-background text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    Create new remote device
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={promoMode === "existing"}
+                    onClick={() => {
+                      setPromoMode("existing");
+                      if (!promoTargetMachineId && remoteMachines[0]) {
+                        setPromoTargetMachineId(remoteMachines[0].id);
+                      }
+                    }}
+                    className={cn(
+                      "rounded px-2 py-1 text-xs font-medium transition-colors",
+                      promoMode === "existing"
+                        ? "bg-background text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    Move to existing device
+                  </button>
+                </div>
+              )}
+
+              {promoMode === "existing" && remoteMachines.length > 0 ? (
+                <div className="space-y-1">
+                  <label htmlFor="promo-existing-device" className="font-medium text-muted-foreground">
+                    Existing Remote Device
+                  </label>
+                  <select
+                    id="promo-existing-device"
+                    value={promoTargetMachineId}
+                    onChange={(e) => setPromoTargetMachineId(e.target.value)}
+                    className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {remoteMachines.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.display_name} ({m.slug})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <>
+              <div className="space-y-1">
+                <label htmlFor="promo-device-name" className="font-medium text-muted-foreground">
+                  Device Name
+                </label>
+                <input
+                  id="promo-device-name"
+                  type="text"
+                  value={promoName}
+                  onChange={(e) => {
+                    setPromoName(e.target.value);
+                    if (!promoSlugTouched) {
+                      setPromoSlug(slugify(e.target.value).slice(0, 32));
+                    }
+                  }}
+                  className="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="space-y-1">
+                  <label htmlFor="promo-device-slug" className="font-medium text-muted-foreground">
+                    Device Slug
+                  </label>
+                  <input
+                    id="promo-device-slug"
+                    type="text"
+                    value={promoSlug}
+                    onChange={(e) => {
+                      setPromoSlugTouched(true);
+                      setPromoSlug(e.target.value.toLowerCase());
+                    }}
+                    className="h-8 w-full rounded-md border border-input bg-background px-2.5 font-mono text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="promo-os-hint" className="font-medium text-muted-foreground">
+                    OS Hint
+                  </label>
+                  <select
+                    id="promo-os-hint"
+                    value={promoOsHint}
+                    onChange={(e) => setPromoOsHint(e.target.value as OsHint)}
+                    className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <option value="linux">Linux</option>
+                    <option value="macos">macOS</option>
+                    <option value="windows">Windows</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="promo-cidrs" className="font-medium text-muted-foreground">
+                  Allowed CIDRs (blank = allow any IP)
+                </label>
+                <input
+                  id="promo-cidrs"
+                  type="text"
+                  value={promoCidr}
+                  onChange={(e) => setPromoCidr(e.target.value)}
+                  placeholder="100.64.0.0/10"
+                  className="h-8 w-full rounded-md border border-input bg-background px-2.5 font-mono text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+                <div className="flex flex-wrap gap-1.5">
+                  {promotingToken.last_ip && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPromoCidr(
+                          promotingToken.last_ip!.includes(":")
+                            ? `${promotingToken.last_ip}/128`
+                            : `${promotingToken.last_ip}/32`
+                        )
+                      }
+                      className="rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[11px] hover:bg-muted"
+                    >
+                      This IP only
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setPromoCidr("100.64.0.0/10")}
+                    className="rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[11px] hover:bg-muted"
+                  >
+                    Tailscale (100.64.0.0/10)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPromoCidr("")}
+                    className="rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[11px] hover:bg-muted"
+                  >
+                    Any IP
+                  </button>
+                </div>
+              </div>
+                </>
+              )}
+
+              <label className="flex items-start gap-2 rounded-md border border-border bg-muted/20 p-2.5">
+                <input
+                  type="checkbox"
+                  checked={promoRotate}
+                  onChange={(e) => setPromoRotate(e.target.checked)}
+                  className="mt-0.5 rounded border-border"
+                />
+                <span>
+                  <span className="font-medium text-foreground">
+                    Mint a new token &amp; revoke old one
+                  </span>
+                  <span className="block text-[11px] text-muted-foreground">
+                    Leave unchecked for zero-reconfig reassignment on unified <code>/mcp</code> tokens. Check if your harness uses an explicit <code>/p/machine/role/mcp</code> URL.
+                  </span>
+                </span>
+              </label>
+
+              {promoError && (
+                <p role="alert" className="text-xs text-destructive">
+                  {promoError}
+                </p>
+              )}
+
+              <div className="flex justify-end gap-2 pt-1">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setPromotingToken(null)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" size="sm" disabled={promoteMutation.isPending}>
+                  {promoteMutation.isPending ? "Promoting…" : "Promote Device"}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
 
       <TokenOneTimeModal

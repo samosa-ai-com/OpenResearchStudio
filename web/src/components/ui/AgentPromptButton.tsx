@@ -10,6 +10,7 @@ import { createPortal } from "react-dom";
 import { Check, ChevronDown, Copy, Sparkles, X } from "lucide-react";
 import { pushToast } from "@/components/ui/toast";
 import { copyToClipboard } from "@/lib/clipboard";
+import { useDialog } from "@/lib/useDialog";
 import { cn } from "@/lib/utils";
 
 export interface AgentPromptButtonProps {
@@ -87,11 +88,15 @@ export function AgentPromptButton({
 }: AgentPromptButtonProps) {
   const popoverId = useId();
   const groupRef = useRef<HTMLDivElement | null>(null);
-  const popoverRef = useRef<HTMLDivElement | null>(null);
   const timerRef = useRef<number | null>(null);
 
   const [copied, setCopied] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const popoverRef = useDialog({
+    open: previewOpen,
+    onClose: () => setPreviewOpen(false),
+    modal: false,
+  });
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
 
   const clearTimer = useCallback(() => {
@@ -141,7 +146,7 @@ export function AgentPromptButton({
     left = Math.max(VIEWPORT_MARGIN, Math.min(vw - popRect.width - VIEWPORT_MARGIN, left));
 
     setCoords({ top, left });
-  }, []);
+  }, [popoverRef]);
 
   useLayoutEffect(() => {
     if (!previewOpen) {
@@ -153,13 +158,6 @@ export function AgentPromptButton({
 
   useEffect(() => {
     if (!previewOpen) return;
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        event.stopPropagation();
-        setPreviewOpen(false);
-      }
-    }
 
     function handlePointerDown(event: MouseEvent) {
       const target = event.target as Node | null;
@@ -176,20 +174,18 @@ export function AgentPromptButton({
       updateCoords();
     }
 
-    window.addEventListener("keydown", handleKeyDown, true);
     document.addEventListener("mousedown", handlePointerDown);
     window.addEventListener("resize", handleReposition);
     window.addEventListener("scroll", handleReposition, true);
     return () => {
-      window.removeEventListener("keydown", handleKeyDown, true);
       document.removeEventListener("mousedown", handlePointerDown);
       window.removeEventListener("resize", handleReposition);
       window.removeEventListener("scroll", handleReposition, true);
     };
-  }, [previewOpen, updateCoords]);
+  }, [previewOpen, updateCoords, popoverRef]);
 
   const heightCls = size === "xs" ? "h-7" : "h-8";
-  const mainPadCls = size === "xs" ? "px-2 text-[11px]" : "px-2.5 text-xs";
+  const mainPadCls = size === "xs" ? "px-2 text-xs" : "px-2.5 text-xs";
   const togglePadCls = size === "xs" ? "px-1.5" : "px-2";
   const iconCls = size === "xs" ? "h-3 w-3" : "h-3.5 w-3.5";
 
@@ -232,6 +228,7 @@ export function AgentPromptButton({
         <button
           type="button"
           aria-label={`Preview prompt for ${label}`}
+          aria-haspopup="dialog"
           aria-expanded={previewOpen}
           aria-controls={previewOpen ? popoverId : undefined}
           title="Preview exact prompt before copying"
@@ -259,6 +256,7 @@ export function AgentPromptButton({
         createPortal(
           <div
             ref={popoverRef}
+            tabIndex={-1}
             id={popoverId}
             role="dialog"
             aria-label={`Prompt preview: ${label}`}
@@ -267,7 +265,7 @@ export function AgentPromptButton({
                 ? { top: `${coords.top}px`, left: `${coords.left}px` }
                 : { top: "-9999px", left: "-9999px" }
             }
-            className="fixed z-50 w-[min(92vw,30rem)] rounded-lg border border-border bg-popover p-3 text-popover-foreground shadow-xl"
+            className="focus:outline-none fixed z-50 w-[min(92vw,30rem)] rounded-lg border border-border bg-popover p-3 text-popover-foreground shadow-xl"
           >
             <div className="mb-2 flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-1.5">
@@ -286,12 +284,12 @@ export function AgentPromptButton({
               </button>
             </div>
 
-            <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-border bg-muted/60 p-2.5 font-mono text-[11px] leading-relaxed text-foreground">
+            <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-border bg-muted/60 p-2.5 font-mono text-xs leading-relaxed text-foreground">
               {prompt}
             </pre>
 
             <div className="mt-2.5 flex items-center justify-between gap-3">
-              <p className="text-[11px] leading-snug text-muted-foreground">
+              <p className="text-xs leading-snug text-muted-foreground">
                 Paste this into your connected AI coding harness — it will ask you
                 for any missing details and call the right MCP tools.
               </p>

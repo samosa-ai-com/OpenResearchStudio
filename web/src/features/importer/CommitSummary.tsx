@@ -6,8 +6,7 @@ import {
   KeyRound,
   Zap,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Status, Tag } from "@/components/ui/status";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { ImportCommitResponse } from "./types";
 
@@ -24,8 +23,8 @@ export function CommitSummary({ response }: CommitSummaryProps) {
       data-testid="importer-commit-summary"
       className={
         hasFailures
-          ? "border-status-degraded/50 bg-status-degraded/5"
-          : "border-status-healthy/50 bg-status-healthy/5"
+          ? "border-warning-fill/50 bg-warning-fill/5"
+          : "border-success-fill/50 bg-success-fill/5"
       }
     >
       <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -42,20 +41,21 @@ export function CommitSummary({ response }: CommitSummaryProps) {
           </CardTitle>
         </div>
 
-        <Link to="/servers">
-          <Button type="button" size="sm" variant="outline">
-            Go to Upstream Servers
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Button>
+        <Link
+          to="/servers"
+          className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-transparent px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          Go to MCP Servers
+          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
         </Link>
       </CardHeader>
 
       <CardContent className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="healthy">{response.imported_count} imported</Badge>
-          <Badge variant="outline">{response.skipped_count} skipped</Badge>
+          <Status tone="success">{response.imported_count} imported</Status>
+          <Tag>{response.skipped_count} skipped</Tag>
           {response.failed_count > 0 && (
-            <Badge variant="failed">{response.failed_count} failed</Badge>
+            <Status tone="danger">{response.failed_count} failed</Status>
           )}
         </div>
 
@@ -84,7 +84,7 @@ export function CommitSummary({ response }: CommitSummaryProps) {
                 to="/servers"
                 className="font-medium text-primary underline underline-offset-2"
               >
-                Upstream Servers
+                MCP Servers
               </Link>{" "}
               screen.
             </span>

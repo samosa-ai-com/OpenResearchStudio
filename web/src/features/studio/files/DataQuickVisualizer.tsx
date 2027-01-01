@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { BarChart3, CheckCircle2, LineChart, AlertTriangle, XCircle } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Status } from "@/components/ui/status";
+import { plural } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 
 function toFiniteNumber(raw: string | undefined): number | null {
@@ -65,11 +66,13 @@ export function CsvQuickChart({
     if (resolvedY < 0) return [];
     const pts: Array<{ label: string; value: number }> = [];
     for (let ri = 0; ri < rows.length && pts.length < 40; ri += 1) {
-      const n = toFiniteNumber(rows[ri][resolvedY]);
-      if (n === null) continue;
+      const row = rows[ri];
+      if (!row) continue;
+      const n = toFiniteNumber(row[resolvedY]);
+      if (n === null || !Number.isFinite(n)) continue;
       const label =
-        resolvedX >= 0 && rows[ri][resolvedX]
-          ? String(rows[ri][resolvedX]).trim().slice(0, 18)
+        resolvedX >= 0 && row[resolvedX]
+          ? String(row[resolvedX]).trim().slice(0, 18)
           : `#${ri + 1}`;
       pts.push({ label, value: n });
     }
@@ -105,13 +108,20 @@ export function CsvQuickChart({
   }
 
   const width = 680;
-  const height = 260;
-  const pad = { top: 20, right: 20, bottom: 52, left: 54 };
+  const height = 276;
+  const pad = { top: 20, right: 20, bottom: 68, left: 54 };
   const plotW = width - pad.left - pad.right;
   const plotH = height - pad.top - pad.bottom;
   const minVal = Math.min(0, stats.min);
-  const maxVal = stats.max === minVal ? minVal + 1 : stats.max;
-  const yOf = (v: number) => pad.top + plotH - ((v - minVal) / (maxVal - minVal)) * plotH;
+  const rawMax = stats.max === minVal ? minVal + 1 : stats.max;
+  const span = rawMax - minVal;
+  const maxVal = Number.isFinite(span) && span > 0 ? rawMax : minVal + 1;
+  const safeSpan = Number.isFinite(maxVal - minVal) && maxVal - minVal > 0 ? maxVal - minVal : 1;
+  const yOf = (v: number) => {
+    const ratio = (v - minVal) / safeSpan;
+    const raw = pad.top + plotH - ratio * plotH;
+    return Number.isFinite(raw) ? raw : pad.top + plotH;
+  };
   const yZero = yOf(0);
   const stepX = plotW / Math.max(1, series.length);
   const barW = Math.max(6, Math.min(36, stepX * 0.66));
@@ -134,7 +144,7 @@ export function CsvQuickChart({
               type="button"
               onClick={() => setChartType("bar")}
               className={cn(
-                "inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors",
+                "inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-colors",
                 chartType === "bar" ? "bg-background text-foreground shadow-2xs" : "text-muted-foreground hover:text-foreground"
               )}
             >
@@ -145,7 +155,7 @@ export function CsvQuickChart({
               type="button"
               onClick={() => setChartType("line")}
               className={cn(
-                "inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors",
+                "inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-colors",
                 chartType === "line" ? "bg-background text-foreground shadow-2xs" : "text-muted-foreground hover:text-foreground"
               )}
             >
@@ -188,9 +198,9 @@ export function CsvQuickChart({
           </label>
         </div>
 
-        <div className="text-[11px] tabular-nums text-muted-foreground">
+        <div className="text-xs tabular-nums text-muted-foreground">
           {activePoint ? (
-            <span className="rounded bg-primary/10 px-2 py-0.5 font-medium text-primary">
+            <span className="font-medium text-foreground">
               {activePoint.label}: {fmtNum(activePoint.value)}
             </span>
           ) : rows.length > 40 ? (
@@ -214,7 +224,7 @@ export function CsvQuickChart({
             key={k.label}
             className="rounded-md border border-border bg-card px-3 py-2"
           >
-            <div className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+            <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
               {k.label}
             </div>
             <div className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-foreground">
@@ -247,11 +257,11 @@ export function CsvQuickChart({
                 />
                 <text
                   x={pad.left - 8}
-                  y={yy + 3.5}
+                  y={yy + 4.5}
                   textAnchor="end"
-                  fontSize="10"
+                  fontSize="13"
                   fill="currentColor"
-                  fillOpacity={0.6}
+                  fillOpacity={0.75}
                 >
                   {fmtNum(t)}
                 </text>
@@ -277,7 +287,7 @@ export function CsvQuickChart({
                     width={barW}
                     height={bh}
                     rx={3}
-                    fill={isHover ? "#1d4ed8" : "#3b82f6"}
+                    fill="var(--hue-blue)"
                     fillOpacity={isHover ? 0.95 : 0.78}
                   />
                 </g>
@@ -287,7 +297,7 @@ export function CsvQuickChart({
             <g>
               <polyline
                 fill="none"
-                stroke="#3b82f6"
+                stroke="var(--hue-blue)"
                 strokeWidth="2.2"
                 strokeLinejoin="round"
                 strokeLinecap="round"
@@ -303,8 +313,8 @@ export function CsvQuickChart({
                     cx={cx}
                     cy={cy}
                     r={isHover ? 5.5 : 3.5}
-                    fill={isHover ? "#1d4ed8" : "#3b82f6"}
-                    stroke="#ffffff"
+                    fill="var(--hue-blue)"
+                    stroke="var(--card)"
                     strokeWidth="1.5"
                     onMouseEnter={() => setHoverIdx(i)}
                     onMouseLeave={() => setHoverIdx(null)}
@@ -321,9 +331,9 @@ export function CsvQuickChart({
                 x={pad.left + stepX * i + stepX / 2}
                 y={height - pad.bottom + 16}
                 textAnchor="end"
-                fontSize="9.5"
+                fontSize="13"
                 fill="currentColor"
-                fillOpacity={0.65}
+                fillOpacity={0.75}
                 transform={`rotate(-28 ${pad.left + stepX * i + stepX / 2} ${height - pad.bottom + 16})`}
               >
                 {pt.label}
@@ -444,7 +454,7 @@ export function JsonQuickVisualizer({
         fallbackChecks.push({ name: "Subject / Group ID", status: data.has_group_id ? "warn" : "pass", detail: data.has_group_id ? "Enforce GroupKFold / LOSO" : "None detected" });
       }
       if (Array.isArray(data.phi_findings)) {
-        fallbackChecks.push({ name: "PHI Column Scan", status: data.phi_findings.length > 0 ? "warn" : "pass", detail: data.phi_findings.length > 0 ? `${data.phi_findings.length} finding(s)` : "Clean" });
+        fallbackChecks.push({ name: "PHI Column Scan", status: data.phi_findings.length > 0 ? "warn" : "pass", detail: data.phi_findings.length > 0 ? plural(data.phi_findings.length, "finding") : "Clean" });
       }
       if (Array.isArray(data.warnings)) {
         for (const w of data.warnings) {
@@ -455,29 +465,29 @@ export function JsonQuickVisualizer({
     const checks = rawChecks.length > 0 ? rawChecks : fallbackChecks;
     const variant =
       verdict === "GO" || verdict === "PASS"
-        ? "healthy"
+        ? "success"
         : verdict === "CAUTION" || verdict === "WARN"
-          ? "degraded"
-          : "outline";
+          ? "warning"
+          : "neutral";
 
     return (
       <div className="ors-scroll flex min-h-0 flex-1 flex-col gap-4 overflow-auto bg-background p-5">
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border bg-card p-4">
           <div className="space-y-1">
-            <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
               Pilot Feasibility Report Card
             </div>
             <div className="flex items-center gap-2.5">
-              <Badge variant={variant} className="px-2.5 py-0.5 text-xs font-bold">
+              <Status tone={variant}>
                 {verdict}
-              </Badge>
+              </Status>
               <span className="font-mono text-2xl font-bold tabular-nums text-foreground">
                 {score}/100
               </span>
             </div>
           </div>
           <div className="w-full max-w-xs space-y-1">
-            <div className="flex justify-between text-[11px] text-muted-foreground">
+            <div className="flex justify-between text-xs text-muted-foreground">
               <span>Readiness Score</span>
               <span className="tabular-nums">{score}%</span>
             </div>
@@ -485,7 +495,7 @@ export function JsonQuickVisualizer({
               <div
                 className={cn(
                   "h-full rounded-full transition-all",
-                  score >= 75 ? "bg-emerald-500" : score >= 50 ? "bg-amber-500" : "bg-rose-500"
+                  score >= 75 ? "bg-success-fill" : score >= 50 ? "bg-warning-fill" : "bg-danger-fill"
                 )}
                 style={{ width: `${score}%` }}
               />
@@ -494,7 +504,7 @@ export function JsonQuickVisualizer({
         </div>
 
         {checks.length > 0 && (
-          <div className="grid gap-2.5 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             {checks.map((c, idx) => {
               const rec: Record<string, unknown> = isPlainRecord(c) ? c : { value: c };
               const status = String(rec.status ?? (rec.passed === true ? "pass" : rec.passed === false ? "fail" : "")).toLowerCase();
@@ -506,11 +516,11 @@ export function JsonQuickVisualizer({
                   className="flex items-start gap-2.5 rounded-lg border border-border bg-card p-3 text-xs"
                 >
                   {status === "pass" || status === "ok" ? (
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" />
                   ) : status === "warn" ? (
-                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
                   ) : status === "fail" ? (
-                    <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
+                    <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
                   ) : (
                     <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary" />
                   )}
@@ -549,15 +559,15 @@ export function JsonQuickVisualizer({
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums">
           <span>
             {visibleRows.length === recordRows.length
-              ? `${recordRows.length} record(s)`
-              : `Showing ${visibleRows.length} of ${recordRows.length} record(s)`}{" "}
-            · {cols.length} col(s)
+              ? plural(recordRows.length, "record")
+              : `Showing ${visibleRows.length} of ${plural(recordRows.length, "record")}`}{" "}
+            · {plural(cols.length, "col")}
           </span>
           {recordRows.length > 50 && (
             <button
               type="button"
               onClick={() => setShowAllRows((v) => !v)}
-              className="rounded border border-border bg-card px-2 py-0.5 text-[11px] font-medium text-foreground hover:bg-muted"
+              className="rounded border border-border bg-card px-2 py-0.5 text-xs font-medium text-foreground hover:bg-muted"
             >
               {showAllRows ? "Show first 50 rows" : `Show all ${recordRows.length} rows`}
             </button>
@@ -591,7 +601,7 @@ export function JsonQuickVisualizer({
                         <td
                           key={col}
                           title={text}
-                          className="max-w-[240px] truncate px-3 py-2 font-mono text-[11px] tabular-nums"
+                          className="max-w-[240px] truncate px-3 py-2 font-mono text-xs tabular-nums"
                         >
                           {text}
                         </td>
@@ -625,7 +635,7 @@ export function JsonQuickVisualizer({
                   key={m.label}
                   className="rounded-lg border border-border bg-card p-3"
                 >
-                  <div className="truncate text-[10.5px] font-medium text-muted-foreground" title={m.label}>
+                  <div className="truncate text-xs font-medium text-muted-foreground" title={m.label}>
                     {m.label}
                   </div>
                   <div className="mt-1 font-mono text-lg font-bold tabular-nums text-foreground">
@@ -636,25 +646,25 @@ export function JsonQuickVisualizer({
             </div>
 
             <div className="space-y-2 rounded-lg border border-border bg-card p-4">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Normalized Metric Comparison
               </div>
               <div className="space-y-2">
                 {metrics.map((m) => (
                   <div key={`bar-${m.label}`} className="grid grid-cols-[minmax(160px,260px)_1fr_72px] items-center gap-3 text-xs">
-                    <span className="truncate font-mono text-[11px] text-foreground" title={m.label}>
+                    <span className="truncate font-mono text-xs text-foreground" title={m.label}>
                       {m.label}
                     </span>
                     <div className="h-2.5 overflow-hidden rounded-full bg-muted">
                       <div
                         className={cn(
                           "h-full rounded-full",
-                          m.value >= 0 ? "bg-primary" : "bg-rose-500"
+                          m.value >= 0 ? "bg-primary" : "bg-danger-fill"
                         )}
                         style={{ width: `${Math.min(100, Math.max(2, (Math.abs(m.value) / maxAbs) * 100))}%` }}
                       />
                     </div>
-                    <span className="text-right font-mono text-[11px] font-semibold tabular-nums text-foreground">
+                    <span className="text-right font-mono text-xs font-semibold tabular-nums text-foreground">
                       {fmtNum(m.value)}
                     </span>
                   </div>
@@ -670,7 +680,7 @@ export function JsonQuickVisualizer({
               <tbody className="divide-y divide-border">
                 {textEntries.slice(0, 20).map(([k, v]) => (
                   <tr key={k}>
-                    <td className="w-48 bg-muted/30 px-3 py-2 font-mono text-[11px] font-medium text-muted-foreground">
+                    <td className="w-48 bg-muted/30 px-3 py-2 font-mono text-xs font-medium text-muted-foreground">
                       {k}
                     </td>
                     <td className="px-3 py-2 text-foreground break-words">{String(v)}</td>

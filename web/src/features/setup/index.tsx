@@ -2,16 +2,18 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, Check } from "lucide-react";
 import { BrandLogo } from "@/components/brand/BrandLogo";
+import { QuickFeedbackBar } from "@/features/feedback";
 import { FirstRunPrivacyDialog } from "@/features/shell/FirstRunPrivacyDialog";
 import { LoginGate } from "@/features/shell/LoginGate";
 import { studioApi } from "@/features/studio/studioApi";
 import { ApiClientError, api } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
+import { Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pushToast } from "@/components/ui/toast";
+import { HowStudioWorksBanner } from "./components/HowStudioWorksBanner";
 import { Step1ResearchFields } from "./components/Step1ResearchFields";
 import { Step2ConnectAgent } from "./components/Step2ConnectAgent";
 import { Step3SystemReadiness } from "./components/Step3SystemReadiness";
@@ -125,9 +127,9 @@ export default function SetupPage() {
                 OpenResearchStudio — Setup Wizard
               </h1>
               {!loading && (
-                <Badge variant={isFirstRun ? "default" : "secondary"}>
+                <Tag>
                   {isFirstRun ? "First-run setup" : "Re-running wizard"}
-                </Badge>
+                </Tag>
               )}
             </div>
             <p className="text-sm text-muted-foreground">
@@ -136,16 +138,31 @@ export default function SetupPage() {
             </p>
           </div>
 
-          <Link
-            to="/"
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            Back to Projects
-          </Link>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-8 text-xs text-muted-foreground hover:text-foreground"
+              disabled={finishing}
+              data-testid="setup-skip-btn"
+              onClick={() => void completeAndExit(true)}
+            >
+              Skip for now
+            </Button>
+            <Link
+              to="/"
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              Back to Projects
+            </Link>
+          </div>
         </header>
 
-        <nav aria-label="Setup steps" className="grid gap-2 sm:grid-cols-4">
+        <HowStudioWorksBanner variant="full" defaultExpanded={isFirstRun} />
+
+        <nav aria-label="Setup steps" className="grid grid-cols-1 gap-2 sm:grid-cols-4">
           {STEPS.map((item) => {
             const isActive = step === item.step;
             const isDone = step > item.step;
@@ -168,11 +185,11 @@ export default function SetupPage() {
               >
                 <span
                   className={cn(
-                    "flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-semibold",
+                    "flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-xs font-semibold",
                     isActive
                       ? "bg-primary text-primary-foreground"
                       : isDone
-                        ? "bg-status-healthy/15 text-status-healthy"
+                        ? "bg-success-fill/15 text-status-healthy"
                         : "bg-muted text-muted-foreground"
                   )}
                 >
@@ -259,6 +276,9 @@ export default function SetupPage() {
             )}
           </>
         )}
+        <div className="flex justify-end pt-1">
+          <QuickFeedbackBar surface="setup_wizard" label="Was setup clear?" />
+        </div>
       </div>
       <FirstRunPrivacyDialog
         enabled={!loading && Boolean(authStatus?.authenticated)}

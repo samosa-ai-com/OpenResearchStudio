@@ -75,3 +75,8 @@ export function humanizeAutonomyMode(mode: string | null | undefined): string {
   if (!mode) return AUTONOMY_MODE_LABELS.supervised;
   return AUTONOMY_MODE_LABELS[mode] ?? mode.replace(/_/g, " ");
 }
+
+/** "1 gate", "3 gates". Pass the plural when adding an "s" is wrong. */
+export function plural(count: number, one: string, many = `${one}s`): string {
+  return `${count} ${count === 1 ? one : many}`;
+}

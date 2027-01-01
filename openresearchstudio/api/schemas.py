@@ -144,13 +144,16 @@ class AdminSessionRevokeResponse(ApiModel):
 class GatewayUrlCandidateDTO(ApiModel):
     label: str
     url: str
-    kind: Literal["lan_ip", "mdns", "https", "loopback"]
+    kind: Literal["tailscale", "lan_ip", "mdns", "https", "loopback"]
 
 
 class NetworkInfoDTO(ApiModel):
     effective_bind_host: str
     effective_bind_port: int
     effective_scheme: Literal["http", "https"]
+    effective_lan_mode: bool = False
+    bind_host_source: Literal["cli", "env", "saved_db", "default"] = "default"
+    bind_port_source: Literal["cli", "env", "saved_db", "default"] = "default"
     detected_lan_ips: list[str]
     detected_hostname: str | None
     detected_mdns_host: str | None
@@ -326,6 +329,15 @@ class UpstreamServerSyncResponse(ApiModel):
     ok: bool
 
 
+class UpstreamServerSyncAllResponse(ApiModel):
+    synced_count: int
+    failed_count: int
+    total_tools: int
+    total_resources: int
+    total_prompts: int
+    results: list[UpstreamServerSyncResponse]
+
+
 class UpstreamServerStderrResponse(ApiModel):
     server_id: str
     slug: str
@@ -416,12 +428,16 @@ class AgentDeleteResponse(ApiModel):
     deleted: bool = True
 
 
+ClearanceTier = Literal["cloud", "zdr", "local-only", "hipaa-baa-verified"]
+
+
 class MachineDTO(ApiModel):
     id: str
     slug: str
     display_name: str
     os_hint: OsHint | None
     allowed_cidrs: list[str] | None
+    clearance_tier: ClearanceTier = "cloud"
     enabled: bool
     last_seen_at: str | None
     created_at: str
@@ -532,6 +548,25 @@ class ClientTokenRotateResponse(ApiModel):
 class ClientTokenDeleteResponse(ApiModel):
     id: str
     deleted: bool = True
+
+
+class TokenReassignMachineRequest(ApiModel):
+    mode: Literal["create", "existing"] = "create"
+    target_machine_id: str | None = None
+    machine_slug: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9-]{0,31}$")
+    machine_display_name: str | None = Field(default=None, min_length=1, max_length=128)
+    os_hint: OsHint | None = None
+    allowed_cidrs: list[str] | None = None
+    rotate_token: bool = False
+
+
+class TokenReassignMachineResponse(ApiModel):
+    token_record: GlobalClientTokenDTO
+    machine: MachineDTO
+    agent: AgentDTO
+    rotated: bool = False
+    new_token: str | None = None
+    note: str
 
 
 # ---------------------------------------------------------------------------

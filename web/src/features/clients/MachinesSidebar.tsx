@@ -12,8 +12,9 @@ import {
 } from "lucide-react";
 import { ApiClientError } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
+import { askToConfirm } from "@/components/ui/ask";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import {
   OS_HINT_LABELS,
@@ -41,6 +42,8 @@ interface MachinesSidebarProps {
   isSavingKillSwitch?: boolean;
   isSavingCidrs?: boolean;
   isCreatingMachine?: boolean;
+  autoOpenCreate?: boolean;
+  onAutoOpenCreateHandled?: () => void;
   onCollapse?: () => void;
 }
 
@@ -54,6 +57,8 @@ export function MachinesSidebar({
   isSavingKillSwitch = false,
   isSavingCidrs = false,
   isCreatingMachine = false,
+  autoOpenCreate = false,
+  onAutoOpenCreateHandled,
   onCollapse,
 }: MachinesSidebarProps) {
   const selectedMachine =
@@ -62,6 +67,7 @@ export function MachinesSidebar({
   const [cidrInput, setCidrInput] = useState("");
   const [cidrError, setCidrError] = useState<string | null>(null);
   const [cidrDirty, setCidrDirty] = useState(false);
+  const [cidrOpen, setCidrOpen] = useState(false);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState("");
@@ -77,6 +83,13 @@ export function MachinesSidebar({
     setCidrError(null);
     setCidrDirty(false);
   }, [selectedMachine?.id, selectedMachine?.allowed_cidrs]);
+
+  useEffect(() => {
+    if (!autoOpenCreate) return;
+    setCreateError(null);
+    setCreateOpen(true);
+    onAutoOpenCreateHandled?.();
+  }, [autoOpenCreate, onAutoOpenCreateHandled]);
 
   async function handleSaveCidrs(e: React.FormEvent) {
     e.preventDefault();
@@ -175,9 +188,9 @@ export function MachinesSidebar({
             }
             side="right"
           />
-          <Badge variant="secondary" className="px-2 py-0 text-[11px]">
+          <Tag>
             {machines.length}
-          </Badge>
+          </Tag>
         </div>
         <div className="flex items-center gap-1">
           <Button
@@ -207,6 +220,9 @@ export function MachinesSidebar({
           )}
         </div>
       </div>
+      <p className="px-0.5 text-[11px] leading-snug text-muted-foreground">
+        Policy profiles: Kill Switch, CIDR allowlist &amp; PHI clearance. Tokens are listed above.
+      </p>
 
       {createOpen && (
         <form
@@ -359,7 +375,7 @@ export function MachinesSidebar({
       ) : (
         <div
           className="space-y-1.5"
-          role="listbox"
+          role="group"
           aria-label="Client device list"
         >
           {machines.map((machine) => {
@@ -368,8 +384,7 @@ export function MachinesSidebar({
               <button
                 key={machine.id}
                 type="button"
-                role="option"
-                aria-selected={isSelected}
+                aria-pressed={isSelected}
                 onClick={() => onSelectMachine(machine.id)}
                 className={cn(
                   "flex w-full flex-col gap-1.5 rounded-lg border p-3 text-left transition-colors",
@@ -384,8 +399,8 @@ export function MachinesSidebar({
                       className={cn(
                         "h-2 w-2 shrink-0 rounded-full",
                         machine.enabled
-                          ? "bg-status-healthy"
-                          : "bg-status-failed"
+                          ? "bg-success-fill"
+                          : "bg-danger-fill"
                       )}
                       aria-hidden="true"
                     />
@@ -394,17 +409,17 @@ export function MachinesSidebar({
                     </span>
                   </div>
                   {!machine.enabled ? (
-                    <Badge variant="failed" className="px-1.5 py-0 text-[10px]">
+                    <Status tone="danger">
                       Killed
-                    </Badge>
+                    </Status>
                   ) : machine.os_hint ? (
-                    <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
+                    <Tag>
                       {OS_HINT_LABELS[machine.os_hint]}
-                    </Badge>
+                    </Tag>
                   ) : null}
                 </div>
 
-                <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                <div className="flex items-center justify-between text-xs text-muted-foreground">
                   <span className="truncate font-mono">{machine.slug}</span>
                   <span>
                     {machine.agent_count}{" "}
@@ -431,7 +446,7 @@ export function MachinesSidebar({
                   side="right"
                 />
               </div>
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 {selectedMachine.enabled
                   ? "Device is active and allowed to connect."
                   : "All tokens on this device are blocked."}
@@ -443,17 +458,28 @@ export function MachinesSidebar({
               aria-checked={selectedMachine.enabled}
               aria-label={`Machine kill switch for ${selectedMachine.display_name}`}
               disabled={isSavingKillSwitch}
-              onClick={() => void onToggleKillSwitch(selectedMachine)}
+              onClick={async () => {
+                if (selectedMachine.enabled) {
+                  const ok = await askToConfirm({
+                    title: `Block all tokens on ${selectedMachine.display_name}?`,
+                    body: "Every agent running on this device will lose access immediately until re-enabled.",
+                    confirmLabel: "Block device",
+                    danger: true,
+                  });
+                  if (!ok) return;
+                }
+                void onToggleKillSwitch(selectedMachine);
+              }}
               className={cn(
                 "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
                 selectedMachine.enabled
-                  ? "border-status-healthy/40 bg-status-healthy"
-                  : "border-status-failed/40 bg-status-failed/80"
+                  ? "border-success-fill/40 bg-success-fill"
+                  : "border-danger-fill/40 bg-danger-fill/80"
               )}
             >
               <span
                 className={cn(
-                  "pointer-events-none block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform",
+                  "pointer-events-none block h-3.5 w-3.5 rounded-full bg-card shadow transition-transform",
                   selectedMachine.enabled ? "translate-x-4" : "translate-x-0.5"
                 )}
               />
@@ -461,7 +487,7 @@ export function MachinesSidebar({
           </div>
 
           {!selectedMachine.enabled && (
-            <div className="flex items-start gap-2 rounded-md border border-status-failed/30 bg-status-failed/10 px-2.5 py-2 text-xs text-status-failed">
+            <div className="flex items-start gap-2 rounded-md border border-danger-fill/30 bg-danger-fill/10 px-2.5 py-2 text-xs text-status-failed">
               <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               <span>
                 Kill switch active — all MCP requests from{" "}
@@ -471,80 +497,97 @@ export function MachinesSidebar({
             </div>
           )}
 
-          <form onSubmit={handleSaveCidrs} className="space-y-2">
+          <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5">
-                <label
-                  htmlFor="machine-cidr-input"
-                  className="flex items-center gap-1.5 text-xs font-semibold"
-                >
-                  <Network className="h-3.5 w-3.5 text-muted-foreground" />
-                  <span>CIDR Pin</span>
-                </label>
-                <InfoTooltip
-                  title="Optional IP Allowlist"
-                  content={
-                    <>
-                      Restrict this device&apos;s tokens to specific IP addresses
-                      or subnets (e.g.,{" "}
-                      <code className="font-mono text-popover-foreground">
-                        100.64.0.0/10
-                      </code>{" "}
-                      for Tailscale, or{" "}
-                      <code className="font-mono text-popover-foreground">
-                        127.0.0.1/32
-                      </code>{" "}
-                      for localhost only). Leave blank to allow any IP.
-                    </>
-                  }
-                  side="right"
-                />
+              <div className="flex items-center gap-1.5 text-xs">
+                <Network className="h-3.5 w-3.5 text-muted-foreground" />
+                <span className="font-semibold">IP Allowlist:</span>
+                <span className="font-mono text-muted-foreground">
+                  {selectedMachine.allowed_cidrs?.length
+                    ? selectedMachine.allowed_cidrs.join(", ")
+                    : "Any IP"}
+                </span>
               </div>
-              <span className="text-[11px] text-muted-foreground">
-                Seen: {formatRelativeTime(selectedMachine.last_seen_at)}
-              </span>
-            </div>
-
-            <input
-              id="machine-cidr-input"
-              aria-label="Allowed CIDRs"
-              type="text"
-              value={cidrInput}
-              onChange={(e) => {
-                setCidrInput(e.target.value);
-                setCidrDirty(true);
-                if (cidrError) setCidrError(null);
-              }}
-              placeholder="Any IP (e.g. 100.64.0.0/10)"
-              className="h-8 w-full rounded-md border border-input bg-background px-2.5 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-ring"
-            />
-
-            {cidrError && (
-              <p
-                role="alert"
-                className="flex items-start gap-1.5 text-xs text-destructive"
+              <button
+                type="button"
+                aria-expanded={cidrOpen}
+                onClick={() => setCidrOpen((v) => !v)}
+                className="text-xs font-medium text-primary hover:underline"
               >
-                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                <span>{cidrError}</span>
-              </p>
+                {cidrOpen ? "Hide" : "Edit"}
+              </button>
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Last seen: {formatRelativeTime(selectedMachine.last_seen_at)}
+            </p>
+            {cidrOpen && (
+              <form onSubmit={handleSaveCidrs} className="space-y-2 pt-1">
+                <div className="flex items-center gap-1.5">
+                  <label
+                    htmlFor="machine-cidr-input"
+                    className="text-xs font-medium text-muted-foreground"
+                  >
+                    Allowed CIDRs
+                  </label>
+                  <InfoTooltip
+                    title="Optional IP Allowlist"
+                    content={
+                      <>
+                        Restrict this device&apos;s tokens to specific IP addresses
+                        or subnets (e.g.,{" "}
+                        <code className="font-mono text-popover-foreground">
+                          100.64.0.0/10
+                        </code>{" "}
+                        for Tailscale, or{" "}
+                        <code className="font-mono text-popover-foreground">
+                          127.0.0.1/32
+                        </code>{" "}
+                        for localhost only). Leave blank to allow any IP.
+                      </>
+                    }
+                    side="right"
+                  />
+                </div>
+                <input
+                  id="machine-cidr-input"
+                  aria-label="Allowed CIDRs"
+                  type="text"
+                  value={cidrInput}
+                  onChange={(e) => {
+                    setCidrInput(e.target.value);
+                    setCidrDirty(true);
+                    if (cidrError) setCidrError(null);
+                  }}
+                  placeholder="Any IP (e.g. 100.64.0.0/10)"
+                  className="h-8 w-full rounded-md border border-input bg-background px-2.5 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-ring"
+                />
+                {cidrError && (
+                  <p
+                    role="alert"
+                    className="flex items-start gap-1.5 text-xs text-destructive"
+                  >
+                    <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span>{cidrError}</span>
+                  </p>
+                )}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-muted-foreground">
+                    Comma-separated CIDRs
+                  </span>
+                  <Button
+                    type="submit"
+                    size="sm"
+                    variant={cidrDirty ? "default" : "outline"}
+                    disabled={isSavingCidrs || !cidrDirty}
+                    className="h-7 px-2.5 text-xs"
+                  >
+                    <Check className="h-3 w-3" />
+                    {isSavingCidrs ? "Saving..." : "Save CIDR"}
+                  </Button>
+                </div>
+              </form>
             )}
-
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] text-muted-foreground">
-                Comma-separated IPv4/IPv6 CIDRs
-              </span>
-              <Button
-                type="submit"
-                size="sm"
-                variant={cidrDirty ? "default" : "outline"}
-                disabled={isSavingCidrs || !cidrDirty}
-                className="h-7 px-2.5 text-xs"
-              >
-                <Check className="h-3 w-3" />
-                {isSavingCidrs ? "Saving..." : "Save CIDR"}
-              </Button>
-            </div>
-          </form>
+          </div>
         </div>
       )}
     </aside>

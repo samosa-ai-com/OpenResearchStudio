@@ -14,9 +14,10 @@ import {
 import { api } from "@/lib/api";
 import { copyToClipboard } from "@/lib/clipboard";
 import { useSseEvent } from "@/lib/sse";
+import { useDialog } from "@/lib/useDialog";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { Tag } from "@/components/ui/status";
 import {
   type UpstreamServerDTO,
   type UpstreamServerStderrResponse,
@@ -35,17 +36,7 @@ export function StderrDrawer({ server, onClose }: StderrDrawerProps) {
   const [expanded, setExpanded] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
-    if (!server) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [server, onClose]);
+  const dialogRef = useDialog({ open: Boolean(server), onClose });
 
   const stderrQuery = useQuery({
     queryKey: ["server-stderr", server?.id],
@@ -87,10 +78,12 @@ export function StderrDrawer({ server, onClose }: StderrDrawerProps) {
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={`Stderr logs for ${server.display_name}`}
-      className="fixed inset-0 z-40 flex justify-end bg-black/40 backdrop-blur-xs"
+      className="focus:outline-none fixed inset-0 z-40 flex justify-end bg-black/40 backdrop-blur-xs"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -111,9 +104,9 @@ export function StderrDrawer({ server, onClose }: StderrDrawerProps) {
                 <h2 className="truncate text-sm font-semibold">
                   Stderr Tail — {server.display_name}
                 </h2>
-                <Badge variant="outline" className="font-mono text-[11px]">
+                <Tag className="font-mono">
                   {server.slug}
-                </Badge>
+                </Tag>
               </div>
               <p className="text-xs text-muted-foreground">
                 Buffered &amp; live SSE stderr output (redacted by gateway)
@@ -236,7 +229,7 @@ export function StderrDrawer({ server, onClose }: StderrDrawerProps) {
 
         <div
           ref={scrollRef}
-          className="flex-1 overflow-y-auto bg-[#0b0d11] p-4 font-mono text-xs leading-relaxed text-[#e2e8f0]"
+          className="dark flex-1 overflow-y-auto bg-terminal p-4 font-mono text-xs leading-relaxed text-terminal-foreground"
         >
           {stderrQuery.isLoading ? (
             <div className="text-muted-foreground">Loading stderr buffer...</div>
@@ -254,7 +247,7 @@ export function StderrDrawer({ server, onClose }: StderrDrawerProps) {
                 key={`${idx}-${line.slice(0, 24)}`}
                 className="whitespace-pre-wrap break-all py-0.5 hover:bg-white/5"
               >
-                <span className="mr-3 select-none text-slate-500">
+                <span className="mr-3 select-none text-terminal-muted">
                   {String(idx + 1).padStart(3, " ")}
                 </span>
                 <span>{line}</span>

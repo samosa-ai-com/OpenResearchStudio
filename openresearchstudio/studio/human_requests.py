@@ -25,6 +25,13 @@ VALID_REQUEST_PRIORITIES: frozenset[str] = frozenset({"blocking", "high", "norma
 VALID_REQUEST_STATUSES: frozenset[str] = frozenset({"open", "fulfilled", "dismissed"})
 VALID_PRIVACY_TIERS: frozenset[str] = frozenset({"public", "deidentified", "restricted-phi"})
 
+_KIND_ALIASES: dict[str, str] = {
+    "dataset_access": "dataset_download",
+    "paper_download": "paper_or_pdf",
+    "secret": "credential_or_secret",
+    "api_key": "credential_or_secret",
+}
+
 
 def _utc_now_iso() -> str:
     return datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
@@ -62,10 +69,11 @@ async def create_human_request(
     clean_title = title.strip()
     if not clean_title:
         raise ValueError("title must not be empty.")
-    clean_kind = kind.strip()
+    raw_kind = kind.strip().lower()
+    clean_kind = _KIND_ALIASES.get(raw_kind, raw_kind)
     if clean_kind not in VALID_REQUEST_KINDS:
         raise ValueError(
-            f"Invalid kind {clean_kind!r}; expected one of {sorted(VALID_REQUEST_KINDS)}."
+            f"Invalid kind {kind!r}; expected one of {sorted(VALID_REQUEST_KINDS)}."
         )
     clean_priority = priority.strip().lower() or "blocking"
     if clean_priority not in VALID_REQUEST_PRIORITIES:

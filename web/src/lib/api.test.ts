@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiClientError, api, parseApiErrorResponse } from "./api";
+import { ApiClientError, api, downloadBlobFromApi, parseApiErrorResponse } from "./api";
+import { formatErrorMessage } from "./errorFormatting";
+import { studioApi } from "@/features/studio/studioApi";
 
 describe("api client and error parsing", () => {
   afterEach(() => {
@@ -68,5 +70,100 @@ describe("api client and error parsing", () => {
       code: "LAN_PASSWORD_REQUIRED",
       isLanPasswordRequired: true,
     });
+  });
+
+  it("maps browser network failures to friendly NETWORK_ERROR", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    await expect(api.get("/api/v1/servers")).rejects.toMatchObject({
+      status: 0,
+      code: "NETWORK_ERROR",
+      message: expect.stringMatching(/Cannot reach the OpenResearchStudio server/i),
+    });
+    await expect(studioApi.get("/projects")).rejects.toMatchObject({
+      status: 0,
+      code: "NETWORK_ERROR",
+    });
+  });
+
+  it("never surfaces raw HTML gateway error bodies or corrupt 200 JSON", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response("<!DOCTYPE html><html><body>502 Bad Gateway</body></html>", {
+          status: 502,
+          headers: { "content-type": "text/html" },
+        })
+      )
+    );
+    await expect(studioApi.get("/projects")).rejects.toMatchObject({
+      status: 502,
+      message: expect.stringMatching(/invalid response/i),
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response("not-json{", {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      )
+    );
+    await expect(studioApi.get("/projects")).rejects.toMatchObject({
+      status: 200,
+      code: "INVALID_RESPONSE",
+    });
+    await expect(api.get("/api/v1/servers")).rejects.toMatchObject({
+      status: 200,
+      code: "INVALID_RESPONSE",
+    });
+  });
+
+  it("summarizes generic 422 Request validation failed using details.fields", () => {
+    const err = parseApiErrorResponse(422, {
+      error: {
+        code: "UNPROCESSABLE_ENTITY",
+        message: "Request validation failed",
+        details: {
+          fields: [{ loc: ["body", "port"], msg: "must be a whole number", type: "int_parsing" }],
+        },
+      },
+    });
+    expect(err.message).toBe("Invalid 'port': must be a whole number");
+  });
+
+  it("downloadBlobFromApi parses JSON error envelopes and dispatches 401 event", async () => {
+    const onUnauth = vi.fn();
+    window.addEventListener("ors:unauthenticated", onUnauth);
+    try {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(
+          new Response(
+            JSON.stringify({
+              error: { code: "UNAUTHENTICATED", message: "Sign in required" },
+            }),
+            { status: 401, headers: { "content-type": "application/json" } }
+          )
+        )
+      );
+      await expect(downloadBlobFromApi("/api/v1/backup/export", "b.zip")).rejects.toMatchObject({
+        status: 401,
+        code: "UNAUTHENTICATED",
+        message: "Sign in required",
+      });
+      expect(onUnauth).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener("ors:unauthenticated", onUnauth);
+    }
+  });
+
+  it("formatErrorMessage strips HTML, raw JSON envelopes, and raw HTTP codes", () => {
+    expect(formatErrorMessage(new TypeError("Failed to fetch"))).toMatch(/Cannot reach/i);
+    expect(formatErrorMessage("<!DOCTYPE html><html>err</html>")).toBe(
+      "Something went wrong. Please try again."
+    );
+    expect(formatErrorMessage("HTTP 503")).toMatch(/temporarily busy/i);
+    expect(formatErrorMessage('{"error":{"code":"X","message":"Nice msg"}}')).toBe("Nice msg");
   });
 });

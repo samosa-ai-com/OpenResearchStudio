@@ -1,4 +1,4 @@
-import { ApiClientError, type ApiSchemas } from "@/lib/api";
+import { ApiClientError, downloadBlobFromApi, type ApiSchemas } from "@/lib/api";
 
 export type SecretListResponseDTO = ApiSchemas["SecretListResponseDTO"];
 export type SecretSummaryDTO = ApiSchemas["SecretSummaryDTO"];
@@ -9,7 +9,27 @@ export type SecretBulkEnvRequest = ApiSchemas["SecretBulkEnvRequest"];
 export type SecretBulkEnvResponse = ApiSchemas["SecretBulkEnvResponse"];
 export type SecretDeleteResponse = ApiSchemas["SecretDeleteResponse"];
 
-export type SettingsResponseDTO = ApiSchemas["SettingsResponseDTO"];
+export type GatewayUrlCandidateDTO = Omit<
+  ApiSchemas["GatewayUrlCandidateDTO"],
+  "kind"
+> & {
+  kind: "tailscale" | "lan_ip" | "mdns" | "https" | "loopback";
+};
+export type NetworkInfoDTO = Omit<
+  ApiSchemas["NetworkInfoDTO"],
+  "candidate_urls"
+> & {
+  effective_lan_mode?: boolean;
+  bind_host_source?: "cli" | "env" | "saved_db" | "default";
+  bind_port_source?: "cli" | "env" | "saved_db" | "default";
+  candidate_urls: GatewayUrlCandidateDTO[];
+};
+export type SettingsResponseDTO = Omit<
+  ApiSchemas["SettingsResponseDTO"],
+  "network_info"
+> & {
+  network_info: NetworkInfoDTO;
+};
 export type SettingsPatchRequest = ApiSchemas["SettingsPatchRequest"];
 
 export type AuthStatusResponse = ApiSchemas["AuthStatusResponse"];
@@ -78,32 +98,5 @@ export async function downloadBackupFromApi(
   url: string,
   fallbackFilename: string
 ): Promise<void> {
-  const response = await fetch(url, {
-    method: "GET",
-    credentials: "include",
-  });
-  if (!response.ok) {
-    const text = await response.text().catch(() => "");
-    throw new ApiClientError(
-      response.status,
-      `HTTP_${response.status}`,
-      text || `Download failed with status ${response.status}`
-    );
-  }
-  const blob = await response.blob();
-  const disposition = response.headers.get("content-disposition") ?? "";
-  const match = /filename="?([^";]+)"?/i.exec(disposition);
-  const filename = match?.[1] ?? fallbackFilename;
-
-  const objectUrl = URL.createObjectURL(blob);
-  try {
-    const anchor = document.createElement("a");
-    anchor.href = objectUrl;
-    anchor.download = filename;
-    document.body.appendChild(anchor);
-    anchor.click();
-    document.body.removeChild(anchor);
-  } finally {
-    URL.revokeObjectURL(objectUrl);
-  }
+  return downloadBlobFromApi(url, fallbackFilename);
 }

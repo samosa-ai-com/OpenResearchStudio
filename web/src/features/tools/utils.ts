@@ -9,7 +9,7 @@ import type {
 export interface AnnotationBadgeSpec {
   key: string;
   label: string;
-  variant: "failed" | "healthy" | "degraded" | "secondary" | "outline";
+  variant: "danger" | "success" | "warning" | "neutral";
 }
 
 export function formatTokens(tokens: number | null | undefined): string {
@@ -37,28 +37,28 @@ export function getAnnotationBadges(
     badges.push({
       key: "destructiveHint",
       label: "destructiveHint",
-      variant: "failed",
+      variant: "danger",
     });
   }
   if (annotations.readOnlyHint === true) {
     badges.push({
       key: "readOnlyHint",
       label: "readOnlyHint",
-      variant: "healthy",
+      variant: "success",
     });
   }
   if (annotations.idempotentHint === true) {
     badges.push({
       key: "idempotentHint",
       label: "idempotentHint",
-      variant: "secondary",
+      variant: "neutral",
     });
   }
   if (annotations.openWorldHint === true) {
     badges.push({
       key: "openWorldHint",
       label: "openWorldHint",
-      variant: "degraded",
+      variant: "warning",
     });
   }
 
@@ -72,9 +72,9 @@ export function getAnnotationBadges(
       continue;
     }
     if (val === true) {
-      badges.push({ key, label: key, variant: "outline" });
+      badges.push({ key, label: key, variant: "neutral" });
     } else if (typeof val === "string" || typeof val === "number") {
-      badges.push({ key, label: `${key}: ${val}`, variant: "outline" });
+      badges.push({ key, label: `${key}: ${val}`, variant: "neutral" });
     }
   }
 

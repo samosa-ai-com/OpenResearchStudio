@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Maximize2, Minimize2, ShieldCheck, X } from "lucide-react";
+import { useDialog } from "@/lib/useDialog";
 import { cn } from "@/lib/utils";
 
 export const BRIEF_CSP =
@@ -14,14 +15,18 @@ export const BRIEF_CSP =
 export function buildSandboxedBriefHtml(rawHtml: string): string {
   const cspMeta = `<meta http-equiv="Content-Security-Policy" content="${BRIEF_CSP}" />`;
   const trimmed = rawHtml ?? "";
-  if (/<head[\s>]/i.test(trimmed)) {
-    return trimmed.replace(/<head(\s[^>]*)?>/i, (match) => `${match}\n${cspMeta}`);
+  // Strip HTML comments before locating <head>/<html> so a literal comment like
+  // <!-- <head> --> cannot swallow the injected CSP meta tag.
+  const uncommented = trimmed.replace(/<!--[\s\S]*?-->/g, (m) => " ".repeat(m.length));
+  const headMatch = /<head(\s[^>]*)?>/i.exec(uncommented);
+  if (headMatch) {
+    const insertAt = headMatch.index + headMatch[0].length;
+    return `${trimmed.slice(0, insertAt)}\n${cspMeta}${trimmed.slice(insertAt)}`;
   }
-  if (/<html[\s>]/i.test(trimmed)) {
-    return trimmed.replace(
-      /<html(\s[^>]*)?>/i,
-      (match) => `${match}\n<head><meta charset="utf-8" />${cspMeta}</head>`
-    );
+  const htmlMatch = /<html(\s[^>]*)?>/i.exec(uncommented);
+  if (htmlMatch) {
+    const insertAt = htmlMatch.index + htmlMatch[0].length;
+    return `${trimmed.slice(0, insertAt)}\n<head><meta charset="utf-8" />${cspMeta}</head>${trimmed.slice(insertAt)}`;
   }
   return `<!doctype html>
 <html lang="en">
@@ -59,14 +64,7 @@ export function HtmlBriefViewer({
 
   const securedHtml = useMemo(() => buildSandboxedBriefHtml(html), [html]);
 
-  useEffect(() => {
-    if (!expanded) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setExpanded(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [expanded]);
+  const dialogRef = useDialog({ open: expanded, onClose: () => setExpanded(false) });
 
   const frame = (isModal: boolean) => (
     <iframe
@@ -76,7 +74,7 @@ export function HtmlBriefViewer({
       srcDoc={securedHtml}
       data-testid={isModal ? "html-brief-iframe-modal" : "html-brief-iframe"}
       className={cn(
-        "w-full flex-1 border-0 bg-white dark:bg-zinc-950",
+        "w-full flex-1 border-0 bg-white dark:bg-terminal",
         isModal ? "h-full" : minHeightClass
       )}
     />
@@ -85,9 +83,9 @@ export function HtmlBriefViewer({
   return (
     <>
       <div className={cn("flex min-h-0 flex-1 flex-col overflow-hidden", className)}>
-        <div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-border bg-muted/25 px-3 text-[11px]">
+        <div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-border bg-muted/25 px-3 text-xs">
           <div className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
-            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-success" aria-hidden="true" />
             <span className="truncate font-medium text-foreground/85">
               Offline Sandbox
             </span>
@@ -98,7 +96,7 @@ export function HtmlBriefViewer({
               type="button"
               onClick={() => setExpanded(true)}
               aria-label="Expand HTML brief fullscreen"
-              className="inline-flex h-6 items-center gap-1 rounded border border-border bg-background px-2 text-[11px] font-medium text-foreground hover:bg-muted"
+              className="inline-flex h-6 items-center gap-1 rounded border border-border bg-background px-2 text-xs font-medium text-foreground hover:bg-muted"
             >
               <Maximize2 className="h-3 w-3" aria-hidden="true" />
               Expand
@@ -112,16 +110,18 @@ export function HtmlBriefViewer({
         typeof document !== "undefined" &&
         createPortal(
           <div
+            ref={dialogRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-label={`Fullscreen brief: ${title}`}
-            className="fixed inset-0 z-50 flex flex-col bg-background/95 backdrop-blur-xs"
+            className="focus:outline-none fixed inset-0 z-50 flex flex-col bg-background/95 backdrop-blur-xs"
           >
             <div className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-4">
               <div className="flex min-w-0 items-center gap-2">
-                <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                <ShieldCheck className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
                 <span className="truncate text-sm font-semibold">{title}</span>
-                <span className="hidden rounded border border-border bg-muted/40 px-1.5 py-0.5 text-[10px] text-muted-foreground sm:inline">
+                <span className="hidden text-xs text-muted-foreground sm:inline">
                   Offline Sandbox · No network
                 </span>
               </div>

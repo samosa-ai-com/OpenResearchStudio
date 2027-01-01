@@ -359,6 +359,17 @@ async def test_create_machine_scaffold_default_roles_and_preset_grants(
             assert r_bare.json()["agent_count"] == 0
             assert r_bare.json()["agents"] == []
 
+            # What the device may read is sent back, so the settings page can show it
+            assert r_bare.json()["clearance_tier"] == "cloud"
+            r_clear = await client.patch(
+                f"/api/v1/studio/machines/{r_bare.json()['id']}/clearance",
+                json={"clearance_tier": "local-only"},
+            )
+            assert r_clear.status_code == 200
+            r_list = await client.get("/api/v1/machines")
+            tiers = {m["slug"]: m["clearance_tier"] for m in r_list.json()["items"]}
+            assert tiers["bare-laptop"] == "local-only"
+
             # scaffold_default_roles=True creates all 4 roles & grants installed preset rules
             r_scaf = await client.post(
                 "/api/v1/machines",

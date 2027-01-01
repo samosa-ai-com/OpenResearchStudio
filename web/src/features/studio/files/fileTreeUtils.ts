@@ -1,10 +1,20 @@
 import katex from "katex";
+import {
+  buildProjectFileHref,
+  parsePathAndLine,
+  resolveProjectRef,
+  tokenizeProjectFileRefs,
+  type ProjectFileIndex,
+} from "../projectFileLinks";
 
 export interface FileEntry {
   path: string;
   size: number;
   mtime?: string;
   is_symlink: boolean;
+  is_linked_external?: boolean;
+  via_workspace_link?: string;
+  via_dataset_symlink?: string;
   ext: string;
 }
 
@@ -44,6 +54,7 @@ export interface FolderNode {
   fileCount: number;
   openCommentCount: number;
   staleCommentCount: number;
+  isLinkedExternal?: boolean;
 }
 
 export interface FileNode {
@@ -287,15 +298,27 @@ export function buildFileTree(
       let fileCount = 0;
       let openCommentCount = 0;
       let staleCommentCount = 0;
+      let isLinkedExternal = false;
       for (const ch of children) {
         if (ch.type === "folder") {
           fileCount += ch.fileCount;
           openCommentCount += ch.openCommentCount;
           staleCommentCount += ch.staleCommentCount;
+          if (ch.isLinkedExternal) {
+            isLinkedExternal = true;
+          }
         } else {
           fileCount += 1;
           openCommentCount += ch.openCommentCount;
           staleCommentCount += ch.staleCommentCount;
+          const wsRoot = ch.entry.via_workspace_link?.replace(/^\/+|\/+$/g, "");
+          if (
+            ch.entry.is_linked_external &&
+            wsRoot &&
+            (sf.path === wsRoot || sf.path.startsWith(`${wsRoot}/`))
+          ) {
+            isLinkedExternal = true;
+          }
         }
       }
       dirNodes.push({
@@ -307,6 +330,7 @@ export function buildFileTree(
         fileCount,
         openCommentCount,
         staleCommentCount,
+        ...(isLinkedExternal ? { isLinkedExternal: true } : {}),
       });
     }
 
@@ -474,6 +498,15 @@ function escapeHtml(raw: string): string {
 export interface MarkdownRenderOptions {
   projectSlug?: string;
   filePath?: string;
+  existingFiles?: ReadonlySet<string>;
+  existingDirs?: ReadonlySet<string>;
+  uniqueBasenames?: ReadonlyMap<string, string>;
+  /** Attach 1-based `data-line-start` / `data-line-end` attributes for comment anchoring. */
+  includeLineAttrs?: boolean;
+  /** Internal recursion offset (1-based line number of line 0 in `md`). */
+  _lineOffset?: number;
+  /** Internal blockquote/callout recursion depth cap. */
+  _depth?: number;
 }
 
 function encodeBase64Utf8(raw: string): string {
@@ -527,6 +560,119 @@ function renderKatexSafe(expr: string, displayMode: boolean): string {
   }
 }
 
+function resolveMarkdownProjectLink(
+  opts: MarkdownRenderOptions,
+  rawTarget: string
+): { path: string; kind: "file" | "dir"; line?: number; href: string } | null {
+  const slug = opts.projectSlug;
+  if (!slug) return null;
+  const trimmed = rawTarget.trim();
+  if (!trimmed) return null;
+  if (
+    /^(?:[a-z][a-z0-9+.-]*:\/\/|(?:mailto|javascript|data|vbscript|tel|urn|file|about|blob):)/i.test(
+      trimmed
+    )
+  ) {
+    return null;
+  }
+  if (trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.includes("\\")) {
+    return null;
+  }
+
+  let line: number | undefined;
+  let withoutLine = trimmed;
+  const hashMatch = /#L(\d+)(?:-L?\d+)?$/i.exec(withoutLine);
+  if (hashMatch) {
+    const parsedLine = Number(hashMatch[1]);
+    if (parsedLine > 0) line = parsedLine;
+    withoutLine = withoutLine.slice(0, hashMatch.index);
+  } else {
+    const hashIdx = withoutLine.indexOf("#");
+    if (hashIdx >= 0) withoutLine = withoutLine.slice(0, hashIdx);
+    const qIdx = withoutLine.indexOf("?");
+    if (qIdx >= 0) withoutLine = withoutLine.slice(0, qIdx);
+    const colonMatch = /:(\d+)(?:-\d+|:\d+)?$/.exec(withoutLine);
+    if (colonMatch) {
+      const candidateBase = withoutLine.slice(0, colonMatch.index);
+      const looksLikeScheme =
+        !candidateBase.includes("/") &&
+        !candidateBase.includes(".") &&
+        /^[a-z][a-z0-9+.-]*$/i.test(candidateBase) &&
+        !opts.existingFiles?.has(candidateBase) &&
+        !opts.uniqueBasenames?.has(candidateBase);
+      if (looksLikeScheme) return null;
+      const parsedLine = Number(colonMatch[1]);
+      if (parsedLine > 0) line = parsedLine;
+      withoutLine = candidateBase;
+    }
+  }
+
+  if (!withoutLine) return null;
+  const isDirHint = withoutLine.endsWith("/");
+  const relCandidate = resolveRelativeProjectPath(opts.filePath ?? "", withoutLine);
+  const rootCandidate = resolveRelativeProjectPath("", withoutLine);
+  const hasIndex = Boolean(opts.existingFiles?.size || opts.existingDirs?.size);
+
+  if (hasIndex) {
+    for (const cand of [relCandidate, rootCandidate]) {
+      if (!cand) continue;
+      if (opts.existingFiles?.has(cand)) {
+        return {
+          path: cand,
+          kind: "file",
+          line,
+          href: buildProjectFileHref(slug, "file", cand, line),
+        };
+      }
+      if (opts.existingDirs?.has(cand)) {
+        return {
+          path: cand,
+          kind: "dir",
+          href: buildProjectFileHref(slug, "dir", cand),
+        };
+      }
+    }
+    if (relCandidate && !withoutLine.includes("/") && !isDirHint) {
+      const mapped = opts.uniqueBasenames?.get(withoutLine);
+      if (mapped) {
+        return {
+          path: mapped,
+          kind: "file",
+          line,
+          href: buildProjectFileHref(slug, "file", mapped, line),
+        };
+      }
+    }
+  }
+
+  if (!relCandidate) return null;
+  const fallbackKind: "file" | "dir" = isDirHint ? "dir" : "file";
+  return {
+    path: relCandidate,
+    kind: fallbackKind,
+    line: fallbackKind === "file" ? line : undefined,
+    href: buildProjectFileHref(slug, fallbackKind, relCandidate, line),
+  };
+}
+
+function buildOptionalFileIndex(opts?: MarkdownRenderOptions): ProjectFileIndex | null {
+  if (!opts?.projectSlug) return null;
+  const files = opts.existingFiles;
+  const dirs = opts.existingDirs;
+  if (!files?.size && !dirs?.size) return null;
+  return {
+    files: files ?? new Set<string>(),
+    dirs: dirs ?? new Set<string>(),
+    uniqueBasenames: opts.uniqueBasenames ?? new Map<string, string>(),
+    ready: true,
+  };
+}
+
+function formatLinkAnchorTitle(path: string, kind: "file" | "dir", line?: number): string {
+  if (kind === "dir") return `Open folder ${path} in Files`;
+  return `Open ${path}${line ? ` (line ${line})` : ""} in Files`;
+}
+
 function renderInline(raw: string, opts?: MarkdownRenderOptions): string {
   const tokens: string[] = [];
   const stash = (html: string) => {
@@ -534,9 +680,38 @@ function renderInline(raw: string, opts?: MarkdownRenderOptions): string {
     tokens.push(html);
     return `\u0000TOK${idx}\u0000`;
   };
+  const fileIndex = buildOptionalFileIndex(opts);
+
+  const restoreForLinkLabel = (labelRaw: string): string => {
+    const escaped = escapeHtml(labelRaw);
+    // eslint-disable-next-line no-control-regex
+    return escaped.replace(/\u0000TOK(\d+)\u0000/g, (_m, idxStr: string) => {
+      const tok = tokens[Number(idxStr)] ?? "";
+      // Prevent nested <a> inside <a> when a link label wraps an auto-linked inline code span.
+      const unwrapped = /^<a\s[^>]*data-ors-internal-link="true"[^>]*>([\s\S]*)<\/a>$/.exec(tok);
+      return unwrapped ? unwrapped[1] : tok;
+    });
+  };
 
   // 1. Protect inline code spans before escaping / math / emphasis
-  let working = raw.replace(/`([^`]+)`/g, (_m, code: string) => stash(`<code>${escapeHtml(code)}</code>`));
+  let working = raw.replace(/`([^`]+)`/g, (_m, code: string) => {
+    if (fileIndex && opts?.projectSlug) {
+      const parsed = parsePathAndLine(code);
+      if (parsed) {
+        const resolved = resolveProjectRef(opts.projectSlug, code, fileIndex, {
+          allowUniqueBasename: true,
+          requireSlashForDir: true,
+        });
+        if (resolved && resolved.exists) {
+          const title = formatLinkAnchorTitle(resolved.path, resolved.kind, resolved.line);
+          return stash(
+            `<a href="${escapeHtml(resolved.href)}" data-ors-internal-link="true" class="ors-md-file-link" title="${escapeHtml(title)}"><code>${escapeHtml(code)}</code></a>`
+          );
+        }
+      }
+    }
+    return stash(`<code>${escapeHtml(code)}</code>`);
+  });
 
   // 2. Protect escaped literal dollar signs (\$)
   working = working.replace(/\\\$/g, () => stash("$"));
@@ -556,7 +731,13 @@ function renderInline(raw: string, opts?: MarkdownRenderOptions): string {
       );
     }
     if (opts?.projectSlug) {
-      const resolved = resolveRelativeProjectPath(opts.filePath ?? "", src);
+      let resolved = resolveRelativeProjectPath(opts.filePath ?? "", src);
+      if (fileIndex && resolved && !fileIndex.files.has(resolved)) {
+        const rootCandidate = resolveRelativeProjectPath("", src);
+        if (rootCandidate && fileIndex.files.has(rootCandidate)) {
+          resolved = rootCandidate;
+        }
+      }
       if (resolved) {
         const url = `/api/v1/studio/projects/${encodeURIComponent(opts.projectSlug)}/file-raw?path=${encodeURIComponent(resolved)}`;
         return stash(
@@ -567,16 +748,62 @@ function renderInline(raw: string, opts?: MarkdownRenderOptions): string {
     return stash(safeAlt ? `[image: ${safeAlt}]` : "[image]");
   });
 
-  let s = escapeHtml(working);
-  // Safe http/https links only
-  s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_m, label: string, url: string) => {
-    return `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+  // 4b. Markdown links [label](url) — external http(s) or safe relative project paths
+  working = working.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (fullMatch, label: string, url: string) => {
+    if (/^https?:\/\//i.test(url)) {
+      return stash(
+        `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${restoreForLinkLabel(label)}</a>`
+      );
+    }
+    if (opts?.projectSlug) {
+      const resolved = resolveMarkdownProjectLink(opts, url);
+      if (resolved) {
+        const title = formatLinkAnchorTitle(resolved.path, resolved.kind, resolved.line);
+        return stash(
+          `<a href="${escapeHtml(resolved.href)}" data-ors-internal-link="true" class="ors-md-file-link" title="${escapeHtml(title)}">${restoreForLinkLabel(label)}</a>`
+        );
+      }
+    }
+    return fullMatch;
   });
+
+  // 5. Auto-link bare existing project paths in plain text segments before emphasis mangles underscores
+  if (fileIndex && opts?.projectSlug) {
+    // eslint-disable-next-line no-control-regex
+    const chunks = working.split(/(\u0000TOK\d+\u0000)/);
+    working = chunks
+      .map((chunk) => {
+        if (!chunk) return chunk;
+        // eslint-disable-next-line no-control-regex
+        if (/^\u0000TOK\d+\u0000$/.test(chunk)) return chunk;
+        const segs = tokenizeProjectFileRefs(chunk, opts.projectSlug!, fileIndex, {
+          allowUniqueBasename: true,
+        });
+        if (segs.length === 1 && segs[0].type === "text") return chunk;
+        return segs
+          .map((seg) => {
+            if (seg.type === "text") return seg.value;
+            const title = formatLinkAnchorTitle(
+              seg.resolved.path,
+              seg.resolved.kind,
+              seg.resolved.line
+            );
+            return stash(
+              `<a href="${escapeHtml(seg.resolved.href)}" data-ors-internal-link="true" class="ors-md-file-link" title="${escapeHtml(title)}">${escapeHtml(seg.raw)}</a>`
+            );
+          })
+          .join("");
+      })
+      .join("");
+  }
+
+  let s = escapeHtml(working);
   s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   s = s.replace(/__([^_]+)__/g, "<strong>$1</strong>");
   s = s.replace(/~~([^~]+)~~/g, "<del>$1</del>");
   s = s.replace(/\*([^*]+)\*/g, "<em>$1</em>");
   s = s.replace(/(^|\s)_([^_]+)_(?=\s|$|[.,;:!?])/g, "$1<em>$2</em>");
+  // eslint-disable-next-line no-control-regex
   s = s.replace(/\u0000TOK(\d+)\u0000/g, (_m, idxStr: string) => tokens[Number(idxStr)] ?? "");
   return s;
 }
@@ -591,8 +818,20 @@ function splitTableRow(line: string): string[] {
 }
 
 export function renderMarkdownHtml(md: string, opts?: MarkdownRenderOptions): string {
+  if (typeof md !== "string") return "";
+  const depth = opts?._depth ?? 0;
+  if (depth > 12) {
+    return `<pre>${escapeHtml(md)}</pre>`;
+  }
   const lines = md.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
   const out: string[] = [];
+  const lineOffset = opts?._lineOffset ?? 1;
+  const lineAttr = (startIdx: number, endIdx: number): string => {
+    if (!opts?.includeLineAttrs) return "";
+    const s = lineOffset + startIdx;
+    const e = lineOffset + Math.max(startIdx, endIdx);
+    return ` data-line-start="${s}" data-line-end="${e}"`;
+  };
   let i = 0;
 
   while (i < lines.length) {
@@ -600,6 +839,7 @@ export function renderMarkdownHtml(md: string, opts?: MarkdownRenderOptions): st
 
     // Fenced code block (including Mermaid diagrams)
     if (/^```/.test(line.trim())) {
+      const startIdx = i;
       const lang = line.trim().slice(3).trim();
       const rawLines: string[] = [];
       i += 1;
@@ -607,26 +847,28 @@ export function renderMarkdownHtml(md: string, opts?: MarkdownRenderOptions): st
         rawLines.push(lines[i]);
         i += 1;
       }
+      const endIdx = Math.min(i, lines.length - 1);
       i += 1;
       const rawContent = rawLines.join("\n");
       if (lang.toLowerCase() === "mermaid") {
         const b64 = encodeBase64Utf8(rawContent);
         out.push(
-          `<div class="ors-mermaid" data-mermaid-b64="${b64}" data-mermaid-raw="${escapeHtml(rawContent)}"><pre class="ors-mermaid-fallback"><code>${escapeHtml(rawContent)}</code></pre></div>`
+          `<div class="ors-mermaid"${lineAttr(startIdx, endIdx)} data-mermaid-b64="${b64}" data-mermaid-raw="${escapeHtml(rawContent)}"><pre class="ors-mermaid-fallback"><code>${escapeHtml(rawContent)}</code></pre></div>`
         );
       } else {
         const cls = lang ? ` class="language-${escapeHtml(lang)}"` : "";
-        out.push(`<pre><code${cls}>${escapeHtml(rawContent)}</code></pre>`);
+        out.push(`<pre${lineAttr(startIdx, endIdx)}><code${cls}>${escapeHtml(rawContent)}</code></pre>`);
       }
       continue;
     }
 
     // Display math block ($$ ... $$ single-line or multi-line)
     if (/^\s*\$\$/.test(line)) {
+      const startIdx = i;
       const trimmed = line.trim();
       const singleLineMatch = /^\$\$(.+?)\$\$\s*$/.exec(trimmed);
       if (singleLineMatch) {
-        out.push(`<div class="ors-math-display">${renderKatexSafe(singleLineMatch[1], true)}</div>`);
+        out.push(`<div class="ors-math-display"${lineAttr(startIdx, startIdx)}>${renderKatexSafe(singleLineMatch[1], true)}</div>`);
         i += 1;
         continue;
       }
@@ -638,12 +880,13 @@ export function renderMarkdownHtml(md: string, opts?: MarkdownRenderOptions): st
         mathLines.push(lines[i]);
         i += 1;
       }
+      const endIdx = Math.min(i, lines.length - 1);
       if (i < lines.length) {
         const endText = lines[i].trim().replace(/\$\$\s*$/, "").trim();
         if (endText) mathLines.push(endText);
         i += 1;
       }
-      out.push(`<div class="ors-math-display">${renderKatexSafe(mathLines.join("\n"), true)}</div>`);
+      out.push(`<div class="ors-math-display"${lineAttr(startIdx, endIdx)}>${renderKatexSafe(mathLines.join("\n"), true)}</div>`);
       continue;
     }
 
@@ -654,7 +897,7 @@ export function renderMarkdownHtml(md: string, opts?: MarkdownRenderOptions): st
 
     // Horizontal rule
     if (/^(\*{3,}|-{3,}|_{3,})\s*$/.test(line.trim())) {
-      out.push("<hr />");
+      out.push(`<hr${lineAttr(i, i)} />`);
       i += 1;
       continue;
     }
@@ -663,30 +906,36 @@ export function renderMarkdownHtml(md: string, opts?: MarkdownRenderOptions): st
     const hm = /^(#{1,6})\s+(.*)$/.exec(line);
     if (hm) {
       const level = hm[1].length;
-      out.push(`<h${level}>${renderInline(hm[2], opts)}</h${level}>`);
+      out.push(`<h${level}${lineAttr(i, i)}>${renderInline(hm[2], opts)}</h${level}>`);
       i += 1;
       continue;
     }
 
     // Blockquote / GitHub-style Callout
     if (/^>\s?/.test(line)) {
+      const startIdx = i;
       const buf: string[] = [];
       while (i < lines.length && /^>\s?/.test(lines[i])) {
         buf.push(lines[i].replace(/^>\s?/, ""));
         i += 1;
       }
+      const endIdx = Math.max(startIdx, i - 1);
       const calloutMatch = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*(.*)$/i.exec(
         (buf[0] ?? "").trim()
       );
       if (calloutMatch) {
         const kind = calloutMatch[1].toLowerCase();
         const label = calloutMatch[1].toUpperCase();
-        const rest = [calloutMatch[2].trim(), ...buf.slice(1)].filter((l, idx) => idx > 0 || l);
+        const firstExtra = calloutMatch[2].trim();
+        const restLines = firstExtra ? [firstExtra, ...buf.slice(1)] : buf.slice(1);
+        const childOffset = lineOffset + startIdx + (firstExtra ? 0 : 1);
         out.push(
-          `<div class="ors-callout ors-callout-${kind}"><div class="ors-callout-title">${label}</div><div class="ors-callout-body">${renderMarkdownHtml(rest.join("\n"), opts)}</div></div>`
+          `<div class="ors-callout ors-callout-${kind}"${lineAttr(startIdx, endIdx)}><div class="ors-callout-title">${label}</div><div class="ors-callout-body">${renderMarkdownHtml(restLines.join("\n"), { ...opts, _lineOffset: childOffset, _depth: depth + 1 })}</div></div>`
         );
       } else {
-        out.push(`<blockquote>${renderMarkdownHtml(buf.join("\n"), opts)}</blockquote>`);
+        out.push(
+          `<blockquote${lineAttr(startIdx, endIdx)}>${renderMarkdownHtml(buf.join("\n"), { ...opts, _lineOffset: lineOffset + startIdx, _depth: depth + 1 })}</blockquote>`
+        );
       }
       continue;
     }
@@ -697,23 +946,26 @@ export function renderMarkdownHtml(md: string, opts?: MarkdownRenderOptions): st
       i + 1 < lines.length &&
       /^\s*\|?[\s:-]+\|[\s|:-]+\|?\s*$/.test(lines[i + 1])
     ) {
+      const startIdx = i;
       const headers = splitTableRow(line);
       i += 2;
-      const bodyRows: string[][] = [];
+      const bodyRows: Array<{ cells: string[]; lineIdx: number }> = [];
       while (i < lines.length && lines[i].includes("|") && lines[i].trim() !== "") {
-        bodyRows.push(splitTableRow(lines[i]));
+        bodyRows.push({ cells: splitTableRow(lines[i]), lineIdx: i });
         i += 1;
       }
-      const thead = `<thead><tr>${headers.map((h) => `<th>${renderInline(h, opts)}</th>`).join("")}</tr></thead>`;
+      const endIdx = Math.max(startIdx, i - 1);
+      const thead = `<thead><tr${lineAttr(startIdx, startIdx)}>${headers.map((h) => `<th>${renderInline(h, opts)}</th>`).join("")}</tr></thead>`;
       const tbody = `<tbody>${bodyRows
-        .map((r) => `<tr>${headers.map((_, ci) => `<td>${renderInline(r[ci] ?? "", opts)}</td>`).join("")}</tr>`)
+        .map((r) => `<tr${lineAttr(r.lineIdx, r.lineIdx)}>${headers.map((_, ci) => `<td>${renderInline(r.cells[ci] ?? "", opts)}</td>`).join("")}</tr>`)
         .join("")}</tbody>`;
-      out.push(`<div class="ors-table-wrap"><table>${thead}${tbody}</table></div>`);
+      out.push(`<div class="ors-table-wrap"${lineAttr(startIdx, endIdx)}><table>${thead}${tbody}</table></div>`);
       continue;
     }
 
     // Unordered / task list
     if (/^\s*[-*+]\s+/.test(line)) {
+      const startIdx = i;
       const items: string[] = [];
       while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) {
         const text = lines[i].replace(/^\s*[-*+]\s+/, "");
@@ -721,29 +973,33 @@ export function renderMarkdownHtml(md: string, opts?: MarkdownRenderOptions): st
         if (task) {
           const checked = task[1].toLowerCase() === "x";
           items.push(
-            `<li class="ors-task"><input type="checkbox" disabled ${checked ? "checked" : ""} /><span>${renderInline(task[2], opts)}</span></li>`
+            `<li class="ors-task"${lineAttr(i, i)}><input type="checkbox" disabled ${checked ? "checked" : ""} /><span>${renderInline(task[2], opts)}</span></li>`
           );
         } else {
-          items.push(`<li>${renderInline(text, opts)}</li>`);
+          items.push(`<li${lineAttr(i, i)}>${renderInline(text, opts)}</li>`);
         }
         i += 1;
       }
-      out.push(`<ul>${items.join("")}</ul>`);
+      const endIdx = Math.max(startIdx, i - 1);
+      out.push(`<ul${lineAttr(startIdx, endIdx)}>${items.join("")}</ul>`);
       continue;
     }
 
     // Ordered list
     if (/^\s*\d+\.\s+/.test(line)) {
+      const startIdx = i;
       const items: string[] = [];
       while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
-        items.push(`<li>${renderInline(lines[i].replace(/^\s*\d+\.\s+/, ""), opts)}</li>`);
+        items.push(`<li${lineAttr(i, i)}>${renderInline(lines[i].replace(/^\s*\d+\.\s+/, ""), opts)}</li>`);
         i += 1;
       }
-      out.push(`<ol>${items.join("")}</ol>`);
+      const endIdx = Math.max(startIdx, i - 1);
+      out.push(`<ol${lineAttr(startIdx, endIdx)}>${items.join("")}</ol>`);
       continue;
     }
 
     // Paragraph
+    const startIdx = i;
     const pbuf: string[] = [];
     while (
       i < lines.length &&
@@ -753,7 +1009,8 @@ export function renderMarkdownHtml(md: string, opts?: MarkdownRenderOptions): st
       pbuf.push(renderInline(lines[i], opts));
       i += 1;
     }
-    out.push(`<p>${pbuf.join("<br />")}</p>`);
+    const endIdx = Math.max(startIdx, i - 1);
+    out.push(`<p${lineAttr(startIdx, endIdx)}>${pbuf.join("<br />")}</p>`);
   }
 
   return out.join("\n");

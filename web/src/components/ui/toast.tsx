@@ -32,7 +32,7 @@ export function ToastViewport() {
       setToasts((prev) => [...prev.slice(-3), item]);
       setTimeout(() => {
         setToasts((prev) => prev.filter((t) => t.id !== item.id));
-      }, 2600);
+      }, item.variant === "destructive" ? 7000 : 2600);
     };
     toastListeners.add(addToast);
 
@@ -53,18 +53,18 @@ export function ToastViewport() {
     };
   }, []);
 
-  if (toasts.length === 0) return null;
-
   return (
+    // Always there, because screen readers only announce changes to a region they already know.
     <div
       aria-live="polite"
-      className="fixed bottom-4 right-4 z-50 flex flex-col gap-2"
+      className="pointer-events-none fixed bottom-4 right-4 z-[70] flex flex-col gap-2"
     >
       {toasts.map((t) => (
         <div
           key={t.id}
+          role={t.variant === "destructive" ? "alert" : undefined}
           className={cn(
-            "flex items-center gap-2 rounded-md border px-3.5 py-2.5 text-sm shadow-lg",
+            "pointer-events-auto flex items-center gap-2 rounded-md border px-3.5 py-2.5 text-sm shadow-lg",
             t.variant === "destructive"
               ? "border-destructive/40 bg-destructive text-destructive-foreground"
               : "border-border bg-popover text-popover-foreground"

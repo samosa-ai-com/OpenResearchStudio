@@ -15,18 +15,23 @@ import {
   Trash2,
   XCircle,
 } from "lucide-react";
+import { askToConfirm } from "@/components/ui/ask";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag, type StatusTone } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
+import { QueryErrorState } from "@/components/ui/QueryErrorState";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pushToast } from "@/components/ui/toast";
-import { humanizeAutonomyMode, humanizeGate, humanizeGateStatus, humanizeStage } from "@/lib/labels";
+import { humanizeAutonomyMode, humanizeGate, humanizeGateStatus, humanizeStage, plural } from "@/lib/labels";
+import { moveAndSelect } from "@/lib/moveFocus";
 import { cn } from "@/lib/utils";
 import { agentPrompts } from "./agentPrompts";
+import { AutoLinkProjectFiles, ProjectFileLink } from "./AutoLinkProjectFiles";
 import { GateReviewPacket } from "./GateReviewPacket";
+import { GateSignOffSeal } from "./GateSignOffSeal";
 import { studioApi, type DomainPackInfo, type PhaseDriftSummary, type ProjectSummary } from "./studioApi";
 
 const FALLBACK_DOMAIN_PACKS: DomainPackInfo[] = [
@@ -99,6 +104,15 @@ interface ProvenanceSnapshot {
   created_at: string;
 }
 
+const GATE_STATUS_TONE: Record<string, StatusTone> = {
+  approved: "success",
+  delegated_approved: "success",
+  waived: "info",
+  pending: "warning",
+  revision_requested: "warning",
+  rejected: "danger",
+};
+
 const LIFECYCLE_STAGES = [
   { key: "init", label: "Init", phases: ["init"], gateAfter: null },
   { key: "lit", label: "Literature", phases: ["lit_review", "gap_hypothesis"], gateAfter: "gate_1_direction" },
@@ -138,11 +152,26 @@ export default function PipelineGatesPage() {
   const [pivotTitle, setPivotTitle] = useState("");
   const [pivotRationale, setPivotRationale] = useState("");
   const [pivotImpact, setPivotImpact] = useState("Class B");
-  const [confirmRevertSha, setConfirmRevertSha] = useState<string | null>(null);
   const [expandedCommitSha, setExpandedCommitSha] = useState<string | null>(null);
   const [commitDetails, setCommitDetails] = useState<Record<string, CommitDetail>>({});
   const [loadingCommitSha, setLoadingCommitSha] = useState<string | null>(null);
   const [telemetryTab, setTelemetryTab] = useState<"provenance" | "batches">("provenance");
+  const [showProjectSettings, setShowProjectSettings] = useState(false);
+  const [showAddTaskForm, setShowAddTaskForm] = useState(false);
+  const [showLogPivotForm, setShowLogPivotForm] = useState(false);
+  const [showRunsAndFigures, setShowRunsAndFigures] = useState(false);
+  const [showGitHistory, setShowGitHistory] = useState(false);
+  const [showAuditTelemetry, setShowAuditTelemetry] = useState(false);
+  const [justApprovedGate, setJustApprovedGate] = useState<string | null>(null);
+  const approvedSealTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (approvedSealTimerRef.current !== null) {
+        window.clearTimeout(approvedSealTimerRef.current);
+      }
+    };
+  }, []);
 
   const detailQ = useQuery({
     queryKey: ["studio", "project", slug],
@@ -186,7 +215,6 @@ export default function PipelineGatesPage() {
     setPivotTitle("");
     setPivotRationale("");
     setPivotImpact("Class B");
-    setConfirmRevertSha(null);
     setExpandedCommitSha(null);
     setCommitDetails({});
     scrolledGateRef.current = "";
@@ -268,6 +296,16 @@ export default function PipelineGatesPage() {
       pushToast(`Gate ${vars.gateKey}: ${vars.decision} (HMAC-signed + snapshot)`);
       setGateNotes((prev) => ({ ...prev, [vars.gateKey]: "" }));
       setChangingDecisionGates((prev) => ({ ...prev, [vars.gateKey]: false }));
+      if (vars.decision === "approved") {
+        setJustApprovedGate(vars.gateKey);
+        if (approvedSealTimerRef.current !== null) {
+          window.clearTimeout(approvedSealTimerRef.current);
+        }
+        approvedSealTimerRef.current = window.setTimeout(() => {
+          setJustApprovedGate(null);
+          approvedSealTimerRef.current = null;
+        }, 1900);
+      }
       void qc.invalidateQueries({ queryKey: ["studio", "project", slug] });
       void qc.invalidateQueries({ queryKey: ["studio", "projects"] });
       void qc.invalidateQueries({ queryKey: ["studio", "provenance", slug] });
@@ -436,7 +474,6 @@ export default function PipelineGatesPage() {
     mutationFn: (sha: string) => studioApi.post(`/projects/${slug}/commits/${sha}/revert`),
     onSuccess: () => {
       pushToast("Reverted commit cleanly");
-      setConfirmRevertSha(null);
       void qc.invalidateQueries({ queryKey: ["studio", "project", slug] });
     },
     onError: (e: Error) => pushToast(e.message, "destructive"),
@@ -482,7 +519,7 @@ export default function PipelineGatesPage() {
           <Skeleton className="h-4 w-2/3" />
         </div>
         <Skeleton className="h-64 w-full rounded-lg" />
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Skeleton className="h-52 w-full rounded-lg" />
           <Skeleton className="h-52 w-full rounded-lg" />
         </div>
@@ -531,6 +568,19 @@ export default function PipelineGatesPage() {
 
   return (
     <div className="space-y-6">
+      {(tasksQ.isError || provenanceQ.isError || runsQ.isError || figuresQ.isError) && (
+        <QueryErrorState
+          compact
+          title="Some pipeline details could not be loaded"
+          error={tasksQ.error ?? provenanceQ.error ?? runsQ.error ?? figuresQ.error}
+          onRetry={() => {
+            if (tasksQ.isError) void tasksQ.refetch();
+            if (provenanceQ.isError) void provenanceQ.refetch();
+            if (runsQ.isError) void runsQ.refetch();
+            if (figuresQ.isError) void figuresQ.refetch();
+          }}
+        />
+      )}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight">
@@ -541,9 +591,9 @@ export default function PipelineGatesPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="outline" className="h-8 px-3 text-xs capitalize">
+          <Tag className="capitalize">
             Phase: {d.project.current_phase.replace(/_/g, " ")} ({d.project.workflow_status})
-          </Badge>
+          </Tag>
           <AgentPromptButton
             prompt={agentPrompts.manageGates(slug ?? "")}
             label="Ask Agent to Check Gates"
@@ -554,17 +604,17 @@ export default function PipelineGatesPage() {
 
       {/* Visual 9-Stage Research Lifecycle Stepper */}
       {openReqs.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-900 dark:text-amber-200">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning-fill/40 bg-warning-fill/10 px-4 py-2.5 text-xs text-warning">
           <div className="flex min-w-0 items-center gap-2">
-            <Inbox className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+            <Inbox className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
             <span className="truncate font-medium">
-              {openReqs.length} Action Inbox request(s) waiting on you:{" "}
+              {plural(openReqs.length, "Action Inbox request")} waiting on you:{" "}
               <strong>{openReqs[0].title}</strong>
             </span>
           </div>
           <Link
             to={`/inbox?id=${encodeURIComponent(openReqs[0].id)}`}
-            className="shrink-0 font-semibold text-amber-800 underline hover:opacity-80 dark:text-amber-300"
+            className="shrink-0 font-semibold text-warning underline hover:opacity-80"
           >
             Open Action Inbox →
           </Link>
@@ -575,38 +625,34 @@ export default function PipelineGatesPage() {
         <div
           role="status"
           data-testid="phase-drift-banner"
-          className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-amber-500/45 bg-amber-500/10 px-4 py-3 text-xs text-amber-950 dark:text-amber-100"
+          className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-warning-fill/45 bg-warning-fill/10 px-4 py-3 text-xs text-warning"
         >
           <div className="min-w-0 flex-1 space-y-1.5">
             <div className="flex flex-wrap items-center gap-2 font-semibold">
               <AlertCircle
-                className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400"
+                className="h-4 w-4 shrink-0 text-warning"
                 aria-hidden="true"
               />
               <span>
                 {phaseDrift.bypassed_gates.length > 0
-                  ? `Workspace ahead of recorded phase — locked gate(s): ${phaseDrift.bypassed_gates.join(", ")}`
+                  ? `Workspace ahead of recorded phase — not signed off: ${phaseDrift.bypassed_gates.map((g) => humanizeGate(g, true)).join(", ")}`
                   : `Recorded phase '${phaseDrift.recorded_phase}' is behind detected activity '${phaseDrift.detected_stage}'`}
               </span>
             </div>
-            <p className="leading-relaxed text-amber-900/90 dark:text-amber-200/90">
-              {phaseDrift.summary}
+            <p className="leading-relaxed text-warning">
+              <AutoLinkProjectFiles slug={slug} text={phaseDrift.summary} />
             </p>
             {phaseDrift.evidence.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                 {phaseDrift.evidence.map((ev) => (
-                  <Badge
-                    key={ev}
-                    variant="outline"
-                    className="border-amber-500/40 bg-background/60 px-2 py-0 font-mono text-[10.5px] text-amber-800 dark:text-amber-300"
-                  >
-                    {ev}
-                  </Badge>
+                  <Tag key={ev} className="font-mono text-warning">
+                    <AutoLinkProjectFiles slug={slug} text={ev} />
+                  </Tag>
                 ))}
               </div>
             )}
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             {phaseDrift.bypassed_gates.length === 0 ? (
               <Button
                 type="button"
@@ -657,17 +703,17 @@ export default function PipelineGatesPage() {
       {phaseDrift?.out_of_sync && phaseDrift.acknowledged && (
         <div
           data-testid="phase-drift-acknowledged-bar"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-3.5 py-2 text-[11.5px] text-muted-foreground"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-3.5 py-2 text-xs text-muted-foreground"
         >
           <span className="flex items-center gap-1.5">
-            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success" aria-hidden="true" />
             Phase/gate drift acknowledged (will re-alert if new gates are bypassed).
           </span>
           <Button
             type="button"
             size="sm"
             variant="ghost"
-            className="h-6 px-2 text-[11px]"
+            className="h-6 px-2 text-xs"
             disabled={restoreDriftM.isPending}
             onClick={() => restoreDriftM.mutate(d.project.id)}
           >
@@ -695,82 +741,130 @@ export default function PipelineGatesPage() {
                   : null;
                 return (
                   <div key={stage.key} className="flex flex-1 items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const targetGate = stage.gateAfter;
-                        if (targetGate) {
+                    {stage.gateAfter ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const targetGate = stage.gateAfter;
+                          if (targetGate) {
+                            setToggledGates((prev) => ({ ...prev, [targetGate]: true }));
+                            const el = document.getElementById(`gate-card-${targetGate}`);
+                            if (el && typeof el.scrollIntoView === "function") {
+                              el.scrollIntoView({ behavior: "smooth", block: "center" });
+                            }
+                          }
+                        }}
+                        title={
+                          driftAhead
+                            ? `${stage.label}: Artifacts detected on disk ahead of recorded phase`
+                            : `${stage.label} — click to jump to ${humanizeGate(stage.gateAfter, true)}`
+                        }
+                        className="flex min-w-0 flex-1 flex-col items-center gap-1.5 text-center rounded p-0.5 hover:bg-muted/50 transition-colors"
+                      >
+                        <div
+                          className={cn(
+                            "flex h-6 w-6 items-center justify-center rounded-full border text-xs font-semibold tabular-nums transition-colors",
+                            done
+                              ? "border-success-fill/60 bg-success-fill/15 text-success"
+                              : current
+                                ? "border-primary bg-primary text-primary-foreground"
+                                : driftAhead
+                                  ? "border-dashed border-warning-fill/70 bg-warning-fill/15 text-warning"
+                                  : "border-border bg-muted/40 text-muted-foreground"
+                          )}
+                        >
+                          {done ? "✓" : idx + 1}
+                        </div>
+                        <span
+                          className={cn(
+                            "truncate text-xs leading-tight",
+                            current
+                              ? "font-semibold text-foreground"
+                              : done
+                                ? "text-success"
+                                : driftAhead
+                                  ? "font-medium text-warning"
+                                  : "text-muted-foreground"
+                          )}
+                        >
+                          {stage.label}
+                        </span>
+                      </button>
+                    ) : (
+                      <div
+                        title={
+                          driftAhead
+                            ? `${stage.label}: Artifacts detected on disk ahead of recorded phase`
+                            : stage.label
+                        }
+                        className="flex min-w-0 flex-1 flex-col items-center gap-1.5 text-center rounded p-0.5"
+                      >
+                        <div
+                          className={cn(
+                            "flex h-6 w-6 items-center justify-center rounded-full border text-xs font-semibold tabular-nums transition-colors",
+                            done
+                              ? "border-success-fill/60 bg-success-fill/15 text-success"
+                              : current
+                                ? "border-primary bg-primary text-primary-foreground"
+                                : driftAhead
+                                  ? "border-dashed border-warning-fill/70 bg-warning-fill/15 text-warning"
+                                  : "border-border bg-muted/40 text-muted-foreground"
+                          )}
+                        >
+                          {done ? "✓" : idx + 1}
+                        </div>
+                        <span
+                          className={cn(
+                            "truncate text-xs leading-tight",
+                            current
+                              ? "font-semibold text-foreground"
+                              : done
+                                ? "text-success"
+                                : driftAhead
+                                  ? "font-medium text-warning"
+                                  : "text-muted-foreground"
+                          )}
+                        >
+                          {stage.label}
+                        </span>
+                      </div>
+                    )}
+                    {stage.gateAfter && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const targetGate = stage.gateAfter;
+                          if (!targetGate) return;
                           setToggledGates((prev) => ({ ...prev, [targetGate]: true }));
                           const el = document.getElementById(`gate-card-${targetGate}`);
                           if (el && typeof el.scrollIntoView === "function") {
                             el.scrollIntoView({ behavior: "smooth", block: "center" });
                           }
-                        }
-                      }}
-                      title={
-                        driftAhead
-                          ? `${stage.label}: Artifacts detected on disk ahead of recorded phase`
-                          : stage.gateAfter
-                            ? `${stage.label} — click to jump to ${humanizeGate(stage.gateAfter, true)}`
-                            : stage.label
-                      }
-                      className="flex min-w-0 flex-1 flex-col items-center gap-1.5 text-center rounded p-0.5 hover:bg-muted/50 transition-colors"
-                    >
-                      <div
+                        }}
+                        title={`${humanizeGate(stage.gateAfter, true)}: ${humanizeGateStatus(gateStatus ?? "locked")} — click to inspect`}
                         className={cn(
-                          "flex h-6 w-6 items-center justify-center rounded-full border text-[10.5px] font-semibold tabular-nums transition-colors",
-                          done
-                            ? "border-emerald-500/60 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
-                            : current
-                              ? "border-primary bg-primary text-primary-foreground"
-                              : driftAhead
-                                ? "border-dashed border-amber-500/70 bg-amber-500/15 text-amber-700 dark:text-amber-400"
-                                : "border-border bg-muted/40 text-muted-foreground"
-                        )}
-                      >
-                        {done ? "✓" : idx + 1}
-                      </div>
-                      <span
-                        className={cn(
-                          "truncate text-[10.5px] leading-tight",
-                          current
-                            ? "font-semibold text-foreground"
-                            : done
-                              ? "text-emerald-700 dark:text-emerald-400"
-                              : driftAhead
-                                ? "font-medium text-amber-700 dark:text-amber-400"
-                                : "text-muted-foreground"
-                        )}
-                      >
-                        {stage.label}
-                      </span>
-                    </button>
-                    {stage.gateAfter && (
-                      <div
-                        title={`${stage.gateAfter}: ${gateStatus}`}
-                        className={cn(
-                          "mb-4 flex shrink-0 items-center rounded border px-1 py-0.5 font-mono text-[9px] font-semibold",
+                          "mb-4 flex shrink-0 items-center rounded border px-1 py-0.5 font-mono text-xs font-semibold transition-colors hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                           gateStatus === "approved" || gateStatus === "delegated_approved"
-                            ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                            ? "border-success-fill/40 bg-success-fill/10 text-success"
                             : gateStatus === "waived"
-                              ? "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-400"
+                              ? "border-info-fill/40 bg-info-fill/10 text-info"
                               : gateStatus === "revision_requested"
-                                ? "border-orange-500/40 bg-orange-500/10 text-orange-700 dark:text-orange-400"
+                                ? "border-hue-orange/40 bg-hue-orange/10 text-hue-orange"
                                 : gateStatus === "rejected"
-                                  ? "border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-400"
+                                  ? "border-danger-fill/40 bg-danger-fill/10 text-danger"
                                   : gateStatus === "pending"
-                                    ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400"
+                                    ? "border-warning-fill/40 bg-warning-fill/10 text-warning"
                                     : "border-border bg-muted/40 text-muted-foreground"
                         )}
                       >
                         G{gateNum}
-                      </div>
+                      </button>
                     )}
                     {!stage.gateAfter && idx < LIFECYCLE_STAGES.length - 1 && (
                       <div
                         className={cn(
                           "mb-4 h-px w-3 shrink-0",
-                          done ? "bg-emerald-500/50" : "bg-border"
+                          done ? "bg-success-fill/50" : "bg-border"
                         )}
                       />
                     )}
@@ -801,238 +895,275 @@ export default function PipelineGatesPage() {
           />
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 p-3 text-xs">
-            <div className="flex flex-wrap items-center gap-3">
-              <label className="flex items-center gap-1.5 font-medium text-muted-foreground">
-                Subject:
-                <select
-                  aria-label="Project subject domain pack"
-                  data-testid="pipeline-domain-pack-select"
-                  value={d.project.domain_pack ?? "biomedical-engineering"}
-                  onChange={(e) => updateProjectSettingsM.mutate({ domain_pack: e.target.value })}
-                  className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
-                >
-                  <optgroup label="Active Fields">
+          <div className="rounded-lg border border-border bg-muted/20 text-xs">
+            <button
+              type="button"
+              aria-expanded={showProjectSettings}
+              data-testid="toggle-pipeline-settings"
+              onClick={() => setShowProjectSettings((v) => !v)}
+              className="flex w-full flex-wrap items-center justify-between gap-2 px-3 py-2 text-left transition-colors hover:bg-muted/40"
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                {showProjectSettings ? (
+                  <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+                ) : (
+                  <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+                )}
+                <span className="font-medium text-foreground">Project Settings &amp; Autonomy</span>
+                <Tag>
+                  {availableDomainPacks.find((dp) => dp.id === (d.project.domain_pack ?? "biomedical-engineering"))?.short_label ??
+                    d.project.domain_pack ??
+                    "Biomedical"}
+                </Tag>
+                <Tag className="capitalize">
+                  {((d.project as { rigor_mode?: string }).rigor_mode ?? "standard").replace(/_/g, " ")}
+                </Tag>
+                <Tag>
+                  {humanizeAutonomyMode(d.project.autonomy_mode)}
+                </Tag>
+              </div>
+              <span className="text-xs font-medium text-primary">
+                {showProjectSettings ? "Hide settings" : "Configure"}
+              </span>
+            </button>
+            {showProjectSettings && (
+              <div className="space-y-3 border-t border-border p-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="flex items-center gap-1.5 font-medium text-muted-foreground">
+                    Subject:
+                    <select
+                      aria-label="Project subject domain pack"
+                      data-testid="pipeline-domain-pack-select"
+                      value={d.project.domain_pack ?? "biomedical-engineering"}
+                      onChange={(e) => updateProjectSettingsM.mutate({ domain_pack: e.target.value })}
+                      className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
+                    >
+                      <optgroup label="Active Fields">
+                        {availableDomainPacks
+                          .filter((dp) => dp.id === "general" || dp.enabled !== false)
+                          .map((dp) => (
+                            <option key={dp.id} value={dp.id}>
+                              {dp.label}
+                            </option>
+                          ))}
+                      </optgroup>
+                      {availableDomainPacks.some((dp) => dp.id !== "general" && dp.enabled === false) && (
+                        <optgroup label="Other Installed Fields">
+                          {availableDomainPacks
+                            .filter((dp) => dp.id !== "general" && dp.enabled === false)
+                            .map((dp) => (
+                              <option key={dp.id} value={dp.id}>
+                                {dp.label}
+                              </option>
+                            ))}
+                        </optgroup>
+                      )}
+                      {d.project.domain_pack &&
+                        !availableDomainPacks.some((dp) => dp.id === d.project.domain_pack) && (
+                          <option value={d.project.domain_pack}>{d.project.domain_pack}</option>
+                        )}
+                    </select>
+                  </label>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-medium text-muted-foreground">Also blend:</span>
                     {availableDomainPacks
-                      .filter((dp) => dp.id === "general" || dp.enabled !== false)
-                      .map((dp) => (
-                        <option key={dp.id} value={dp.id}>
-                          {dp.label}
+                      .filter((dp) => {
+                        if (dp.id === "general") return false;
+                        if (dp.id === (d.project.domain_pack ?? "biomedical-engineering")) return false;
+                        const currentSec = d.project.secondary_domain_packs ?? [];
+                        return dp.enabled !== false || currentSec.includes(dp.id);
+                      })
+                      .map((dp) => {
+                        const currentSec = d.project.secondary_domain_packs ?? [];
+                        const isOn = currentSec.includes(dp.id);
+                        const nextSec = isOn
+                          ? currentSec.filter((id) => id !== dp.id)
+                          : [...currentSec, dp.id];
+                        return (
+                          <button
+                            key={dp.id}
+                            type="button"
+                            data-testid={`pipeline-secondary-pack-${dp.id}`}
+                            aria-pressed={isOn}
+                            disabled={updateProjectSettingsM.isPending}
+                            onClick={() =>
+                              updateProjectSettingsM.mutate({ secondary_domain_packs: nextSec })
+                            }
+                            className={cn(
+                              "rounded-full border px-2 py-0.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+                              isOn
+                                ? "border-primary bg-primary/15 text-primary"
+                                : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
+                            )}
+                          >
+                            {isOn ? "✓ " : "+ "}
+                            {dp.short_label || dp.label}
+                          </button>
+                        );
+                      })}
+                  </div>
+                  <label className="flex items-center gap-1.5 font-medium text-muted-foreground">
+                    Rigor Mode:
+                    <select
+                      aria-label="Project rigor mode"
+                      value={(d.project as { rigor_mode?: string }).rigor_mode ?? "standard"}
+                      onChange={(e) => updateProjectSettingsM.mutate({ rigor_mode: e.target.value })}
+                      className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
+                    >
+                      <option value="exploratory">Exploratory (G3 &amp; G5 required)</option>
+                      <option value="standard">Standard (EDA &amp; Draft unlocked)</option>
+                      <option value="preregistered_clinical">Preregistered Clinical (Strict G1–G5)</option>
+                    </select>
+                  </label>
+                  <label className="flex items-center gap-1.5 font-medium text-muted-foreground">
+                    Jump Phase:
+                    <select
+                      aria-label="Project current phase"
+                      value={d.project.current_phase}
+                      onChange={(e) => updateProjectSettingsM.mutate({ current_phase: e.target.value })}
+                      className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
+                    >
+                      {[
+                        "init",
+                        "lit_review",
+                        "gap_hypothesis",
+                        "study_and_protocol_design",
+                        "data_discovery",
+                        "live_data_collection",
+                        "full_analysis",
+                        "journal_match",
+                        "drafting",
+                        "peer_review",
+                        "submission_bundle",
+                      ].map((ph) => (
+                        <option key={ph} value={ph}>
+                          {humanizeStage(ph)}
                         </option>
                       ))}
-                  </optgroup>
-                  {availableDomainPacks.some((dp) => dp.id !== "general" && dp.enabled === false) && (
-                    <optgroup label="Other Installed Fields">
-                      {availableDomainPacks
-                        .filter((dp) => dp.id !== "general" && dp.enabled === false)
-                        .map((dp) => (
-                          <option key={dp.id} value={dp.id}>
-                            {dp.label}
-                          </option>
-                        ))}
-                    </optgroup>
-                  )}
-                  {d.project.domain_pack &&
-                    !availableDomainPacks.some((dp) => dp.id === d.project.domain_pack) && (
-                      <option value={d.project.domain_pack}>{d.project.domain_pack}</option>
-                    )}
-                </select>
-              </label>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="font-medium text-muted-foreground">Also blend:</span>
-                {availableDomainPacks
-                  .filter((dp) => {
-                    if (dp.id === "general") return false;
-                    if (dp.id === (d.project.domain_pack ?? "biomedical-engineering")) return false;
-                    const currentSec = d.project.secondary_domain_packs ?? [];
-                    return dp.enabled !== false || currentSec.includes(dp.id);
-                  })
-                  .map((dp) => {
-                    const currentSec = d.project.secondary_domain_packs ?? [];
-                    const isOn = currentSec.includes(dp.id);
-                    const nextSec = isOn
-                      ? currentSec.filter((id) => id !== dp.id)
-                      : [...currentSec, dp.id];
-                    return (
-                      <button
-                        key={dp.id}
-                        type="button"
-                        data-testid={`pipeline-secondary-pack-${dp.id}`}
-                        aria-pressed={isOn}
-                        disabled={updateProjectSettingsM.isPending}
-                        onClick={() =>
-                          updateProjectSettingsM.mutate({ secondary_domain_packs: nextSec })
-                        }
-                        className={cn(
-                          "rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
-                          isOn
-                            ? "border-primary bg-primary/15 text-primary"
-                            : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
-                        )}
-                      >
-                        {isOn ? "✓ " : "+ "}
-                        {dp.short_label || dp.label}
-                      </button>
-                    );
-                  })}
-              </div>
-              <label className="flex items-center gap-1.5 font-medium text-muted-foreground">
-                Rigor Mode:
-                <select
-                  aria-label="Project rigor mode"
-                  value={(d.project as { rigor_mode?: string }).rigor_mode ?? "standard"}
-                  onChange={(e) => updateProjectSettingsM.mutate({ rigor_mode: e.target.value })}
-                  className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
-                >
-                  <option value="exploratory">Exploratory (G3 &amp; G5 required)</option>
-                  <option value="standard">Standard (EDA &amp; Draft unlocked)</option>
-                  <option value="preregistered_clinical">Preregistered Clinical (Strict G1–G5)</option>
-                </select>
-              </label>
-              <label className="flex items-center gap-1.5 font-medium text-muted-foreground">
-                Jump Phase:
-                <select
-                  aria-label="Project current phase"
-                  value={d.project.current_phase}
-                  onChange={(e) => updateProjectSettingsM.mutate({ current_phase: e.target.value })}
-                  className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
-                >
-                  {[
-                    "init",
-                    "lit_review",
-                    "gap_hypothesis",
-                    "study_and_protocol_design",
-                    "data_discovery",
-                    "live_data_collection",
-                    "full_analysis",
-                    "journal_match",
-                    "drafting",
-                    "peer_review",
-                    "submission_bundle",
-                  ].map((ph) => (
-                    <option key={ph} value={ph}>
-                      {humanizeStage(ph)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-
-            {/* Human-Authorized Gate Autonomy Policy Card */}
-            <div className="rounded-lg border border-primary/30 bg-primary/[0.03] p-3.5 text-xs space-y-2.5" data-testid="autonomy-policy-card">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
-                  <span className="font-semibold text-foreground">Gate Autonomy Policy</span>
-                  <Badge variant="outline" className="text-[10px]">
-                    {humanizeAutonomyMode(d.project.autonomy_mode)}
-                  </Badge>
+                    </select>
+                  </label>
                 </div>
-                {d.project.autonomy_mode && d.project.autonomy_mode !== "supervised" && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-7 text-xs"
-                    disabled={autonomyM.isPending}
-                    onClick={() =>
-                      autonomyM.mutate({ autonomy_mode: "supervised", delegated_gates: [] })
-                    }
-                  >
-                    Revoke to Supervised
-                  </Button>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={(d.project.autonomy_mode ?? "supervised") === "supervised" ? "default" : "outline"}
-                  className="h-7 text-xs"
-                  disabled={autonomyM.isPending}
-                  onClick={() => autonomyM.mutate({ autonomy_mode: "supervised", delegated_gates: [] })}
-                >
-                  Supervised (Default)
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={d.project.autonomy_mode === "autopilot_to_submission" ? "default" : "outline"}
-                  className="h-7 text-xs"
-                  disabled={autonomyM.isPending}
-                  onClick={() =>
-                    autonomyM.mutate({
-                      autonomy_mode: "autopilot_to_submission",
-                      delegated_gates: ["gate_1_direction", "gate_2_data_prereg", "gate_3_analysis_lock", "gate_4_journal"],
-                    })
-                  }
-                >
-                  Autopilot to Gate 5 (G1–G4)
-                </Button>
-                <div className="flex flex-wrap items-center gap-1.5 border-l border-border pl-2">
-                  {(["gate_1_direction", "gate_2_data_prereg", "gate_3_analysis_lock", "gate_4_journal"] as const).map((gk) => {
-                    const activeList = customDelegatedGates ?? d.project.delegated_gates ?? [];
-                    const checked = activeList.includes(gk);
-                    return (
-                      <label key={gk} className="inline-flex cursor-pointer items-center gap-1 rounded border border-border bg-background px-2 py-1 text-[11px]">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => {
-                            const next = checked
-                              ? activeList.filter((x) => x !== gk)
-                              : [...activeList, gk];
-                            setCustomDelegatedGates(next);
-                          }}
-                          className="accent-primary"
-                        />
-                        <span>{humanizeGate(gk, true)}</span>
-                      </label>
-                    );
-                  })}
-                  {customDelegatedGates !== null && (
+
+                {/* Human-Authorized Gate Autonomy Policy Card */}
+                <div className="rounded-lg border border-primary/30 bg-primary/[0.03] p-3.5 text-xs space-y-2.5" data-testid="autonomy-policy-card">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
+                      <span className="font-semibold text-foreground">Gate Autonomy Policy</span>
+                      <Tag>
+                        {humanizeAutonomyMode(d.project.autonomy_mode)}
+                      </Tag>
+                    </div>
+                    {d.project.autonomy_mode && d.project.autonomy_mode !== "supervised" && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-xs"
+                        disabled={autonomyM.isPending}
+                        onClick={() =>
+                          autonomyM.mutate({ autonomy_mode: "supervised", delegated_gates: [] })
+                        }
+                      >
+                        Revoke to Supervised
+                      </Button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
                     <Button
                       type="button"
                       size="sm"
+                      variant={(d.project.autonomy_mode ?? "supervised") === "supervised" ? "default" : "outline"}
+                      className="h-7 text-xs"
+                      disabled={autonomyM.isPending}
+                      onClick={() => autonomyM.mutate({ autonomy_mode: "supervised", delegated_gates: [] })}
+                    >
+                      Supervised (Default)
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={d.project.autonomy_mode === "autopilot_to_submission" ? "default" : "outline"}
                       className="h-7 text-xs"
                       disabled={autonomyM.isPending}
                       onClick={() =>
                         autonomyM.mutate({
-                          autonomy_mode: customDelegatedGates.length > 0 ? "delegated_gates" : "supervised",
-                          delegated_gates: customDelegatedGates,
+                          autonomy_mode: "autopilot_to_submission",
+                          delegated_gates: ["gate_1_direction", "gate_2_data_prereg", "gate_3_analysis_lock", "gate_4_journal"],
                         })
                       }
                     >
-                      Save Custom
+                      Autopilot to Gate 5 (G1–G4)
                     </Button>
-                  )}
+                    <div className="flex flex-wrap items-center gap-1.5 border-l border-border pl-2">
+                      {(["gate_1_direction", "gate_2_data_prereg", "gate_3_analysis_lock", "gate_4_journal"] as const).map((gk) => {
+                        const activeList = customDelegatedGates ?? d.project.delegated_gates ?? [];
+                        const checked = activeList.includes(gk);
+                        return (
+                          <label key={gk} className="inline-flex cursor-pointer items-center gap-1 rounded border border-border bg-background px-2 py-1 text-xs">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => {
+                                const next = checked
+                                  ? activeList.filter((x) => x !== gk)
+                                  : [...activeList, gk];
+                                setCustomDelegatedGates(next);
+                              }}
+                              className="accent-primary"
+                            />
+                            <span>{humanizeGate(gk, true)}</span>
+                          </label>
+                        );
+                      })}
+                      {customDelegatedGates !== null && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="h-7 text-xs"
+                          disabled={autonomyM.isPending}
+                          onClick={() =>
+                            autonomyM.mutate({
+                              autonomy_mode: customDelegatedGates.length > 0 ? "delegated_gates" : "supervised",
+                              delegated_gates: customDelegatedGates,
+                            })
+                          }
+                        >
+                          Save Custom
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Delegated gates are recorded sequentially as <span className="font-mono">delegated_approved</span> with provenance snapshots once required artifacts exist. Non-delegable rails: <strong>Gate 5</strong>, PHI egress, retracted citations, locked preregistration, and human-owned tasks.
+                  </p>
                 </div>
+                <label className="flex items-center gap-1.5 text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    checked={advanceOnApprove}
+                    onChange={(e) => setAdvanceOnApprove(e.target.checked)}
+                    className="rounded border-input"
+                  />
+                  Auto-advance phase on Approve/Waive
+                </label>
               </div>
-              <p className="text-[11px] text-muted-foreground">
-                Delegated gates are recorded sequentially as <span className="font-mono">delegated_approved</span> with provenance snapshots once required artifacts exist. Non-delegable rails: <strong>Gate 5</strong>, PHI egress, retracted citations, locked preregistration, and human-owned tasks.
-              </p>
-            </div>
-            <label className="flex items-center gap-1.5 text-muted-foreground">
-              <input
-                type="checkbox"
-                checked={advanceOnApprove}
-                onChange={(e) => setAdvanceOnApprove(e.target.checked)}
-                className="rounded border-input"
-              />
-              Auto-advance phase on Approve/Waive
-            </label>
+            )}
           </div>
 
           <div className="space-y-2.5">
-            {d.gates.map((g) => {
-              const defaultExpanded =
-                g.status === "pending" ||
-                g.status === "revision_requested" ||
-                focusedGateParam === g.gate_key;
-              const isExpanded =
-                toggledGates[g.gate_key] !== undefined
-                  ? toggledGates[g.gate_key]
-                  : defaultExpanded;
+            {(() => {
+              const firstActionableGateKey =
+                d.gates.find((gt) => gt.status === "pending" || gt.status === "revision_requested")
+                  ?.gate_key ?? null;
+              return d.gates.map((g) => {
+                const defaultExpanded = focusedGateParam
+                  ? focusedGateParam === g.gate_key
+                  : firstActionableGateKey === g.gate_key;
+                const isExpanded =
+                  toggledGates[g.gate_key] !== undefined
+                    ? toggledGates[g.gate_key]
+                    : defaultExpanded;
               const hasBrief = Boolean(g.brief_path) || Boolean(briefByGate[g.gate_key]);
               const isSettled =
                 g.status === "approved" ||
@@ -1051,35 +1182,23 @@ export default function PipelineGatesPage() {
                     isFocused ? "border-primary ring-2 ring-primary/25" : "border-border"
                   )}
                 >
+                  {justApprovedGate === g.gate_key && (
+                    <GateSignOffSeal
+                      gateLabel={humanizeGate(g.gate_key)}
+                      className="mb-3"
+                    />
+                  )}
                   <div className="flex flex-wrap items-center justify-between gap-4">
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-semibold text-foreground">{humanizeGate(g.gate_key)}</span>
-                        <Badge
-                          variant="outline"
-                          className={
-                            g.status === "approved" || g.status === "delegated_approved"
-                              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-                              : g.status === "waived"
-                                ? "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-400"
-                                : g.status === "revision_requested"
-                                  ? "border-orange-500/40 bg-orange-500/10 text-orange-700 dark:text-orange-400"
-                                  : g.status === "rejected"
-                                    ? "border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-400"
-                                    : g.status === "pending"
-                                      ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400"
-                                      : ""
-                          }
-                        >
+                        <Status tone={GATE_STATUS_TONE[g.status] ?? "neutral"}>
                           {humanizeGateStatus(g.status)}
-                        </Badge>
+                        </Status>
                         {hasBrief && (
-                          <Badge
-                            variant="outline"
-                            className="border-fuchsia-500/40 bg-fuchsia-500/10 text-[10px] text-fuchsia-700 dark:text-fuchsia-300"
-                          >
+                          <Tag>
                             Brief Attached
-                          </Badge>
+                          </Tag>
                         )}
                       </div>
                       <p className="text-xs text-muted-foreground">
@@ -1087,27 +1206,34 @@ export default function PipelineGatesPage() {
                         <span className="font-medium text-foreground">
                           {humanizeStage(g.unlocks_stage)}
                         </span>
-                        {g.summary ? ` · ${g.summary}` : ""}
+                        {g.summary ? (
+                          <>
+                            {" · "}
+                            <AutoLinkProjectFiles slug={slug} text={g.summary} />
+                          </>
+                        ) : (
+                          ""
+                        )}
                       </p>
                       {((g.required_artifacts?.length ?? 0) > 0 || (g.missing_checks?.length ?? 0) > 0) && (
-                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[10.5px]">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-xs">
                           {(g.required_artifacts ?? []).map((art) => (
-                            <span
+                            <ProjectFileLink
                               key={art}
-                              className="rounded border border-border bg-muted/40 px-1.5 py-0.5 font-mono text-muted-foreground"
-                            >
-                              {art}
-                            </span>
+                              slug={slug}
+                              path={art}
+                              showMissingState
+                            />
                           ))}
                           {(g.missing_checks?.length ?? 0) > 0 && (
-                            <Badge variant="degraded" className="text-[10px]">
-                              {g.missing_checks!.length} missing check(s)
-                            </Badge>
+                            <Status tone="warning">
+                              {plural(g.missing_checks!.length, "missing check")}
+                            </Status>
                           )}
                         </div>
                       )}
                       {isSettled && (g.decided_by || g.reviewer_note || g.attestation_id) && (
-                        <div className="space-y-0.5 text-[11px]">
+                        <div className="space-y-0.5 text-xs">
                           {g.decided_by && (
                             <p className="text-muted-foreground">
                               Decided by: <span className="font-medium text-foreground">{g.decided_by}</span>
@@ -1115,15 +1241,18 @@ export default function PipelineGatesPage() {
                           )}
                           {g.reviewer_note && (
                             <p className="text-muted-foreground">
-                              Note: <span className="text-foreground">{g.reviewer_note}</span>
+                              Note:{" "}
+                              <span className="text-foreground">
+                                <AutoLinkProjectFiles slug={slug} text={g.reviewer_note} />
+                              </span>
                             </p>
                           )}
                           {g.attestation_id && (
                             <p className={cn(
                               "font-mono",
                               g.status === "waived"
-                                ? "text-sky-700 dark:text-sky-400"
-                                : "text-emerald-700 dark:text-emerald-400"
+                                ? "text-info"
+                                : "text-success"
                             )}>
                               Signed attestation: {g.attestation_id.slice(0, 12)}…
                             </p>
@@ -1131,7 +1260,7 @@ export default function PipelineGatesPage() {
                         </div>
                       )}
                       {!isSettled && g.attestation_id && (
-                        <p className="font-mono text-[11px] text-muted-foreground">
+                        <p className="font-mono text-xs text-muted-foreground">
                           Attestation: {g.attestation_id.slice(0, 12)}…
                         </p>
                       )}
@@ -1149,7 +1278,13 @@ export default function PipelineGatesPage() {
                       )}
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-1.5">
+                    <div
+                      className={cn(
+                        "flex flex-wrap items-center gap-1.5",
+                        isExpanded &&
+                          "sm:sticky sm:bottom-0 sm:z-20 -mx-3.5 mt-1 rounded-b-lg border-t border-border bg-card/95 px-3.5 py-2 backdrop-blur-xs"
+                      )}
+                    >
                       <Button
                         size="sm"
                         variant={isExpanded ? "secondary" : "outline"}
@@ -1204,7 +1339,7 @@ export default function PipelineGatesPage() {
                                 variant="ghost"
                                 aria-label={`Reject ${g.title}`}
                                 title={`Reject ${g.title}`}
-                                className="text-rose-600 hover:bg-rose-500/10 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300"
+                                className="text-danger hover:bg-danger-fill/10 hover:text-danger"
                                 disabled={decideM.isPending}
                                 onClick={() => decideM.mutate({ gateKey: g.gate_key, decision: "rejected" })}
                               >
@@ -1270,7 +1405,7 @@ export default function PipelineGatesPage() {
                             variant="ghost"
                             aria-label={`Reject ${g.title}`}
                             title={`Reject ${g.title}`}
-                            className="text-rose-600 hover:bg-rose-500/10 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300"
+                            className="text-danger hover:bg-danger-fill/10 hover:text-danger"
                             disabled={decideM.isPending}
                             onClick={() => decideM.mutate({ gateKey: g.gate_key, decision: "rejected" })}
                           >
@@ -1297,13 +1432,14 @@ export default function PipelineGatesPage() {
                   )}
                 </div>
               );
-            })}
+              });
+            })()}
           </div>
         </CardContent>
       </Card>
 
       {/* Tasks & Study Pivots */}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-4">
             <div className="flex items-center gap-2">
@@ -1313,21 +1449,36 @@ export default function PipelineGatesPage() {
                 content="Separates physical or accountable tasks (data collection, wet-lab, IRB, ethics, HMAC gate sign-off) owned by humans from computational work (preprocessing, modeling, drafting, deterministic audits) delegated to AI agents."
               />
             </div>
-            <AgentPromptButton
-              prompt={agentPrompts.manageTasks(slug ?? "")}
-              label="Ask Agent to Plan Tasks"
-              size="xs"
-              testId="ask-agent-manage-tasks"
-            />
+            <div className="flex items-center gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 px-2.5 text-xs"
+                onClick={() => setShowAddTaskForm((v) => !v)}
+              >
+                {showAddTaskForm ? "Cancel" : "+ Add Task"}
+              </Button>
+              <AgentPromptButton
+                prompt={agentPrompts.manageTasks(slug ?? "")}
+                label="Ask Agent to Plan Tasks"
+                size="xs"
+                testId="ask-agent-manage-tasks"
+              />
+            </div>
           </CardHeader>
           <CardContent className="space-y-4">
-            <form
-              className="flex flex-wrap gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (taskTitle.trim()) addTaskM.mutate();
-              }}
-            >
+            {showAddTaskForm && (
+              <form
+                className="flex flex-wrap gap-2 rounded-lg border border-border bg-muted/20 p-2.5"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (taskTitle.trim()) {
+                    addTaskM.mutate();
+                    setShowAddTaskForm(false);
+                  }
+                }}
+              >
               <Input
                 className="min-w-[180px] flex-1"
                 placeholder="e.g., Collect 20 EEG sessions"
@@ -1371,7 +1522,8 @@ export default function PipelineGatesPage() {
               <Button size="sm" type="submit" disabled={!taskTitle.trim() || addTaskM.isPending}>
                 Add
               </Button>
-            </form>
+              </form>
+            )}
 
             {allTasks.length > 0 && (
               <div className="space-y-2">
@@ -1390,14 +1542,14 @@ export default function PipelineGatesPage() {
                         type="button"
                         onClick={() => setTaskOwnerFilter(owner)}
                         className={cn(
-                          "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors tabular-nums",
+                          "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors tabular-nums",
                           active
                             ? "border-primary bg-primary text-primary-foreground"
                             : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
                         )}
                       >
                         <span>{owner === "my_turn" ? "My Turn" : owner}</span>
-                        <span className="opacity-75">{count}</span>
+                        <span>{count}</span>
                       </button>
                     );
                   })}
@@ -1413,7 +1565,7 @@ export default function PipelineGatesPage() {
                     aria-label="Filter tasks by status"
                     value={taskStatusFilter}
                     onChange={(e) => setTaskStatusFilter(e.target.value)}
-                    className="h-7 rounded-md border border-input bg-background px-2 text-[11px]"
+                    className="h-7 rounded-md border border-input bg-background px-2 text-xs"
                   >
                     <option value="all">All statuses</option>
                     <option value="pending">Pending</option>
@@ -1425,14 +1577,14 @@ export default function PipelineGatesPage() {
                     aria-label="Filter tasks by phase"
                     value={taskPhaseFilter}
                     onChange={(e) => setTaskPhaseFilter(e.target.value)}
-                    className="h-7 rounded-md border border-input bg-background px-2 text-[11px]"
+                    className="h-7 rounded-md border border-input bg-background px-2 text-xs"
                   >
                     <option value="all">All phases</option>
                     {["init", "lit_review", "gap_hypothesis", "study_and_protocol_design", "data_discovery", "live_data_collection", "full_analysis", "journal_match", "drafting", "peer_review", "submission_bundle"].map((ph) => (
                       <option key={ph} value={ph}>{humanizeStage(ph)}</option>
                     ))}
                   </select>
-                  <label className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-muted-foreground">
+                  <label className="inline-flex cursor-pointer items-center gap-1 text-xs text-muted-foreground">
                     <input
                       type="checkbox"
                       checked={hideDoneTasks}
@@ -1461,7 +1613,7 @@ export default function PipelineGatesPage() {
                       key={t.id}
                       className={cn(
                         "rounded-md border bg-background px-3 py-2 text-xs transition-colors",
-                        t.status === "blocked" ? "border-rose-500/40 bg-rose-500/5" : "border-border hover:bg-muted/30"
+                        t.status === "blocked" ? "border-danger-fill/40 bg-danger-fill/5" : "border-border hover:bg-muted/30"
                       )}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1479,20 +1631,17 @@ export default function PipelineGatesPage() {
                             >
                               {t.title}
                             </span>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px]">
-                              <Badge
-                                variant={t.owner === "human" ? "default" : t.owner === "joint" ? "degraded" : "outline"}
-                                className="px-1.5 py-0 text-[9.5px] capitalize"
-                              >
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs">
+                              <Tag className="capitalize">
                                 {t.owner}
-                              </Badge>
-                              <span className="rounded bg-muted px-1.5 py-0 text-muted-foreground">
+                              </Tag>
+                              <Tag>
                                 {humanizeStage(t.phase)}
-                              </span>
+                              </Tag>
                               {t.category && (
-                                <span className="rounded border border-border px-1.5 py-0 text-muted-foreground">
+                                <Tag>
                                   {t.category}
-                                </span>
+                                </Tag>
                               )}
                             </div>
                           </button>
@@ -1501,15 +1650,16 @@ export default function PipelineGatesPage() {
                           <select
                             aria-label={`Status for ${t.title}`}
                             value={t.status}
+                            disabled={toggleTaskM.isPending && toggleTaskM.variables?.id === t.id}
                             onChange={(e) => toggleTaskM.mutate({ id: t.id, status: e.target.value })}
                             className={cn(
-                              "h-7 rounded-md border px-2 text-[11px] font-medium",
+                              "h-7 rounded-md border px-2 text-xs font-medium",
                               t.status === "blocked"
-                                ? "border-rose-500/50 bg-rose-500/10 text-rose-700 dark:text-rose-300"
+                                ? "border-danger-fill/50 bg-danger-fill/10 text-danger"
                                 : t.status === "in_progress"
                                   ? "border-primary/40 bg-primary/10 text-primary"
                                   : t.status === "done"
-                                    ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                                    ? "border-success-fill/40 bg-success-fill/10 text-success"
                                     : "border-input bg-background text-foreground"
                             )}
                           >
@@ -1518,25 +1668,53 @@ export default function PipelineGatesPage() {
                             <option value="blocked">Blocked</option>
                             <option value="done">Done</option>
                           </select>
+                          {t.status !== "done" && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-7 gap-1 px-2 text-xs"
+                              aria-label={`Mark "${t.title}" done`}
+                              disabled={toggleTaskM.isPending && toggleTaskM.variables?.id === t.id}
+                              onClick={() => toggleTaskM.mutate({ id: t.id, status: "done" })}
+                            >
+                              <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                              Done
+                            </Button>
+                          )}
                           <button
                             type="button"
                             aria-label={`Delete task ${t.title}`}
                             title="Delete task"
                             disabled={deleteTaskM.isPending}
-                            onClick={() => deleteTaskM.mutate(t.id)}
-                            className="rounded p-1 text-muted-foreground transition-colors hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
+                            onClick={async () => {
+                              const ok = await askToConfirm({
+                                title: "Delete task?",
+                                body: `Remove "${t.title}" from the plan?`,
+                                confirmLabel: "Delete",
+                                danger: true,
+                              });
+                              if (ok) deleteTaskM.mutate(t.id);
+                            }}
+                            className="rounded p-1 text-muted-foreground transition-colors hover:bg-danger-fill/10 hover:text-danger"
                           >
                             <Trash2 className="h-3 w-3" aria-hidden="true" />
                           </button>
                         </div>
                       </div>
                       {isExp && hasDetails && (
-                        <div className="mt-2 space-y-1.5 border-t border-border/60 pt-2 text-[11px] text-muted-foreground">
-                          {t.description && <p className="whitespace-pre-line">{t.description}</p>}
+                        <div className="mt-2 space-y-1.5 border-t border-border/60 pt-2 text-xs text-muted-foreground">
+                          {t.description && (
+                            <p className="whitespace-pre-line">
+                              <AutoLinkProjectFiles slug={slug} text={t.description} />
+                            </p>
+                          )}
                           {(t.checklist ?? []).map((item, idx) => (
                             <div key={idx} className="flex items-center gap-1.5">
                               <span>{item.done ? "☑" : "☐"}</span>
-                              <span className={item.done ? "line-through" : ""}>{item.text || item.label}</span>
+                              <span className={item.done ? "line-through" : ""}>
+                                <AutoLinkProjectFiles slug={slug} text={item.text || item.label} />
+                              </span>
                             </div>
                           ))}
                         </div>
@@ -1558,45 +1736,63 @@ export default function PipelineGatesPage() {
                 content="Canonical impact classes: Class A (Major hypothesis/endpoint/cohort redesign — reopens G1+G2 on approval), Class B (Methodological — reopens G2 on approval), Class C (Minor wording/metadata — reopens 0 gates). Proposals never lock gates until explicitly approved."
               />
             </div>
-            <AgentPromptButton
-              prompt={agentPrompts.proposePivot(slug ?? "")}
-              label="Draft Pivot via Agent"
-              size="xs"
-              testId="ask-agent-propose-pivot"
-            />
+            <div className="flex items-center gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 px-2.5 text-xs"
+                onClick={() => setShowLogPivotForm((v) => !v)}
+              >
+                {showLogPivotForm ? "Cancel" : "+ Log Pivot"}
+              </Button>
+              <AgentPromptButton
+                prompt={agentPrompts.proposePivot(slug ?? "")}
+                label="Draft Pivot via Agent"
+                size="xs"
+                testId="ask-agent-propose-pivot"
+              />
+            </div>
           </CardHeader>
           <CardContent className="space-y-3">
-            <div className="flex flex-wrap gap-2">
-              <Input
-                className="min-w-[180px] flex-1"
-                placeholder="Pivot title (e.g., Switch to external validation cohort)"
-                value={pivotTitle}
-                onChange={(e) => setPivotTitle(e.target.value)}
-              />
-              <select
-                aria-label="Pivot impact class"
-                value={pivotImpact}
-                onChange={(e) => setPivotImpact(e.target.value)}
-                className="h-9 rounded-md border border-input bg-background px-2.5 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              >
-                <option value="Class A">Class A — Major Hypothesis/Cohort (reopens G1+G2 on approval)</option>
-                <option value="Class B">Class B — Methodological (reopens G2 on approval)</option>
-                <option value="Class C">Class C — Minor Wording/Metadata (0 gates)</option>
-              </select>
-            </div>
-            <Input
-              placeholder="Rationale / constraint change"
-              value={pivotRationale}
-              onChange={(e) => setPivotRationale(e.target.value)}
-            />
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={!pivotTitle.trim() || pivotM.isPending}
-              onClick={() => pivotM.mutate()}
-            >
-              {pivotM.isPending ? "Logging..." : "Log Pivot"}
-            </Button>
+            {showLogPivotForm && (
+              <div className="space-y-2 rounded-lg border border-border bg-muted/20 p-2.5">
+                <div className="flex flex-wrap gap-2">
+                  <Input
+                    className="min-w-[180px] flex-1"
+                    placeholder="Pivot title (e.g., Switch to external validation cohort)"
+                    value={pivotTitle}
+                    onChange={(e) => setPivotTitle(e.target.value)}
+                  />
+                  <select
+                    aria-label="Pivot impact class"
+                    value={pivotImpact}
+                    onChange={(e) => setPivotImpact(e.target.value)}
+                    className="h-9 rounded-md border border-input bg-background px-2.5 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  >
+                    <option value="Class A">Class A — Major Hypothesis/Cohort (reopens G1+G2 on approval)</option>
+                    <option value="Class B">Class B — Methodological (reopens G2 on approval)</option>
+                    <option value="Class C">Class C — Minor Wording/Metadata (0 gates)</option>
+                  </select>
+                </div>
+                <Input
+                  placeholder="Rationale / constraint change"
+                  value={pivotRationale}
+                  onChange={(e) => setPivotRationale(e.target.value)}
+                />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!pivotTitle.trim() || pivotM.isPending}
+                  onClick={() => {
+                    pivotM.mutate();
+                    setShowLogPivotForm(false);
+                  }}
+                >
+                  {pivotM.isPending ? "Logging..." : "Log Pivot"}
+                </Button>
+              </div>
+            )}
 
             <div className="space-y-2 pt-1">
               {d.revisions.length === 0 ? (
@@ -1610,13 +1806,17 @@ export default function PipelineGatesPage() {
                     className="rounded-md border border-border bg-background p-3 text-xs"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-foreground">{r.title}</span>
-                      <Badge variant="outline" className="shrink-0 text-[10px]">
+                      <span className="font-semibold text-foreground">
+                        <AutoLinkProjectFiles slug={slug} text={r.title} />
+                      </span>
+                      <Tag className="shrink-0">
                         {r.impact_class} · {r.status}
-                      </Badge>
+                      </Tag>
                     </div>
                     {r.rationale && (
-                      <p className="mt-1 leading-relaxed text-muted-foreground">{r.rationale}</p>
+                      <p className="mt-1 leading-relaxed text-muted-foreground">
+                        <AutoLinkProjectFiles slug={slug} text={r.rationale} />
+                      </p>
                     )}
                     {r.status === "proposed" && (
                       <div className="mt-2 space-y-2">
@@ -1631,7 +1831,7 @@ export default function PipelineGatesPage() {
                                   type="button"
                                   onClick={() => setPivotChoiceById((prev) => ({ ...prev, [r.id]: label }))}
                                   className={cn(
-                                    "rounded border px-2 py-0.5 text-[11px] font-medium",
+                                    "rounded border px-2 py-0.5 text-xs font-medium",
                                     chosen ? "border-primary bg-primary/10 text-primary" : "border-border bg-muted/40 text-muted-foreground"
                                   )}
                                 >
@@ -1675,79 +1875,118 @@ export default function PipelineGatesPage() {
         </Card>
       </div>
 
-      {/* Experiment Runs & Registered Figures */}
+      {/* Experiment Runs & Registered Figures (collapsible) */}
       {((runsQ.data?.runs?.length ?? 0) > 0 || (figuresQ.data?.figures?.length ?? 0) > 0) && (
-        <div className="grid gap-4 md:grid-cols-2">
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm">Experiment Analysis Runs ({runsQ.data?.runs?.length ?? 0})</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2 text-xs">
-              {(runsQ.data?.runs ?? []).slice(0, 8).map((run) => (
-                <div key={run.id} className="rounded border border-border bg-background p-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-foreground">{run.run_label}</span>
-                    <span className="font-mono text-[10px] text-muted-foreground">{run.git_commit_sha?.slice(0, 8) || "no-git"}</span>
-                  </div>
-                  <Link
-                    to={`/projects/${encodeURIComponent(slug ?? "")}/files?path=${encodeURIComponent(run.script_path)}`}
-                    className="mt-0.5 block font-mono text-[10px] text-primary hover:underline"
-                  >
-                    {run.script_path}
-                  </Link>
-                  {run.metrics && Object.keys(run.metrics).length > 0 && (
-                    <div className="mt-1 flex flex-wrap gap-1">
-                      {Object.entries(run.metrics).slice(0, 4).map(([k, v]) => (
-                        <Badge key={k} variant="secondary" className="font-mono text-[10px]">
-                          {k}={String(v)}
-                        </Badge>
-                      ))}
+        <Card>
+          <button
+            type="button"
+            aria-expanded={showRunsAndFigures}
+            onClick={() => setShowRunsAndFigures((v) => !v)}
+            className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/30"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              {showRunsAndFigures ? (
+                <ChevronDown className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+              ) : (
+                <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+              )}
+              <span className="text-sm font-semibold text-foreground">
+                Experiment Runs &amp; Registered Figures
+              </span>
+              <Tag className="tabular-nums">{plural(runsQ.data?.runs?.length ?? 0, "run")}</Tag>
+              <Tag className="tabular-nums">{plural(figuresQ.data?.figures?.length ?? 0, "figure")}</Tag>
+            </div>
+            <span className="text-xs text-muted-foreground">
+              {showRunsAndFigures ? "Collapse" : "Expand"}
+            </span>
+          </button>
+          {showRunsAndFigures && (
+            <CardContent className="grid grid-cols-1 gap-4 border-t border-border pt-4 md:grid-cols-2">
+              <div className="space-y-2 text-xs">
+                <div className="font-semibold text-foreground">
+                  Experiment Analysis Runs ({runsQ.data?.runs?.length ?? 0})
+                </div>
+                {(runsQ.data?.runs ?? []).slice(0, 8).map((run) => (
+                  <div key={run.id} className="rounded border border-border bg-background p-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-foreground">{run.run_label}</span>
+                      <span className="font-mono text-xs text-muted-foreground">{run.git_commit_sha?.slice(0, 8) || "no-git"}</span>
                     </div>
-                  )}
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm">Registered Figures ({figuresQ.data?.figures?.length ?? 0})</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2 text-xs">
-              {(figuresQ.data?.figures ?? []).slice(0, 8).map((fig, idx) => (
-                <div key={fig.id ?? `${fig.rel_path}-${idx}`} className="rounded border border-border bg-background p-2.5">
-                  <div className="flex items-center justify-between gap-2">
                     <Link
-                      to={`/projects/${encodeURIComponent(slug ?? "")}/files?path=${encodeURIComponent(fig.rel_path)}`}
-                      className="font-semibold text-primary hover:underline"
+                      to={`/projects/${encodeURIComponent(slug ?? "")}/files?path=${encodeURIComponent(run.script_path)}`}
+                      className="mt-0.5 block font-mono text-xs text-primary hover:underline"
                     >
-                      {fig.figure_label || fig.rel_path}
+                      {run.script_path}
                     </Link>
-                    <span className="font-mono text-[10px] text-muted-foreground">{fig.sha256?.slice(0, 8)}</span>
+                    {run.metrics && Object.keys(run.metrics).length > 0 && (
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {Object.entries(run.metrics).slice(0, 4).map(([k, v]) => (
+                          <Tag key={k} className="font-mono">
+                            {k}={String(v)}
+                          </Tag>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                  {fig.caption && <p className="mt-0.5 text-[11px] text-muted-foreground line-clamp-2">{fig.caption}</p>}
+                ))}
+              </div>
+              <div className="space-y-2 text-xs">
+                <div className="font-semibold text-foreground">
+                  Registered Figures ({figuresQ.data?.figures?.length ?? 0})
                 </div>
-              ))}
+                {(figuresQ.data?.figures ?? []).slice(0, 8).map((fig, idx) => (
+                  <div key={fig.id ?? `${fig.rel_path}-${idx}`} className="rounded border border-border bg-background p-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <Link
+                        to={`/projects/${encodeURIComponent(slug ?? "")}/files?path=${encodeURIComponent(fig.rel_path)}`}
+                        className="font-semibold text-primary hover:underline"
+                      >
+                        {fig.figure_label || fig.rel_path}
+                      </Link>
+                      <span className="font-mono text-xs text-muted-foreground">{fig.sha256?.slice(0, 8)}</span>
+                    </div>
+                    {fig.caption && (
+                      <p className="mt-0.5 text-xs text-muted-foreground line-clamp-2">
+                        <AutoLinkProjectFiles slug={slug} text={fig.caption} />
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
             </CardContent>
-          </Card>
-        </div>
+          )}
+        </Card>
       )}
 
-      {/* Revertible Agent Git History */}
+      {/* Revertible Agent Git History (collapsible) */}
       <Card>
-        <CardHeader className="flex-row items-center justify-between gap-3 space-y-0 pb-4">
-          <div className="flex items-center gap-2">
-            <GitCommit className="h-4 w-4 text-primary" aria-hidden="true" />
-            <CardTitle className="text-base">Revertible Agent Git History</CardTitle>
+        <div className="flex items-center justify-between gap-3 px-4 py-3">
+          <div className="flex flex-1 items-center gap-2">
+            <button
+              type="button"
+              aria-expanded={showGitHistory}
+              onClick={() => setShowGitHistory((v) => !v)}
+              className="flex items-center gap-2 text-left text-sm font-semibold text-foreground hover:text-primary"
+            >
+              {showGitHistory ? (
+                <ChevronDown className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+              ) : (
+                <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+              )}
+              <GitCommit className="h-4 w-4 text-primary" aria-hidden="true" />
+              <span>Revertible Agent Git History</span>
+            </button>
             <InfoTooltip
               title="Revertible Agent Commits"
               content="Every write made through Studio MCP is committed with its agent role and project phase tag. Click a commit to inspect changed files, or Revert to create a clean git revert without erasing audit history."
             />
           </div>
-          <Badge variant="secondary" className="tabular-nums text-[11px]">
-            {d.commits.length} commit(s)
-          </Badge>
-        </CardHeader>
-        <CardContent className="space-y-2">
+          <Tag className="tabular-nums">
+            {plural(d.commits.length, "commit")}
+          </Tag>
+        </div>
+        {showGitHistory && (
+        <CardContent className="space-y-2 border-t border-border pt-4">
           {d.commits.length === 0 ? (
             <p className="rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
               No git commits recorded yet.
@@ -1755,7 +1994,6 @@ export default function PipelineGatesPage() {
           ) : (
             d.commits.map((c) => {
               const isExpanded = expandedCommitSha === c.sha;
-              const isConfirming = confirmRevertSha === c.sha;
               const detail = commitDetails[c.sha];
               return (
                 <div
@@ -1774,62 +2012,46 @@ export default function PipelineGatesPage() {
                       ) : (
                         <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
                       )}
-                      <code className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-primary">
+                      <code className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-primary">
                         {c.short_sha}
                       </code>
-                      <span className="truncate font-medium text-foreground">{c.subject}</span>
+                      <span className="min-w-0 break-words font-medium text-foreground">{c.subject}</span>
                       <span className="text-muted-foreground">
                         ({c.agent_role} · {c.phase})
                       </span>
                     </button>
 
-                    {isConfirming ? (
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        <span className="text-[11px] text-muted-foreground">
-                          Confirm revert of <code className="font-mono text-foreground">{c.short_sha}</code>?
-                        </span>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-7 px-2 text-xs"
-                          onClick={() => setConfirmRevertSha(null)}
-                        >
-                          Cancel
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="destructive"
-                          className="h-7 px-2 text-xs"
-                          disabled={revertM.isPending}
-                          onClick={() => revertM.mutate(c.sha)}
-                        >
-                          Revert
-                        </Button>
-                      </div>
-                    ) : (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-7 shrink-0 px-2.5 text-xs"
-                        disabled={revertM.isPending}
-                        onClick={() => setConfirmRevertSha(c.sha)}
-                      >
-                        <RotateCcw className="h-3 w-3" />
-                        Revert
-                      </Button>
-                    )}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 shrink-0 px-2.5 text-xs"
+                      disabled={revertM.isPending}
+                      onClick={() => {
+                        void askToConfirm({
+                          title: `Revert ${c.short_sha}?`,
+                          body: c.subject,
+                          confirmLabel: "Revert",
+                          danger: true,
+                        }).then((confirmed) => {
+                          if (confirmed) revertM.mutate(c.sha);
+                        });
+                      }}
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      Revert
+                    </Button>
                   </div>
 
                   {isExpanded && (
                     <div className="border-t border-border/70 bg-muted/25 px-4 py-3">
                       {loadingCommitSha === c.sha ? (
-                        <p className="text-[11px] text-muted-foreground">Loading commit stat...</p>
+                        <p className="text-xs text-muted-foreground">Loading commit stat...</p>
                       ) : detail ? (
-                        <pre className="overflow-x-auto whitespace-pre-wrap font-mono text-[11px] leading-relaxed text-muted-foreground">
-                          {detail.stat}
+                        <pre className="overflow-x-auto whitespace-pre-wrap font-mono text-xs leading-relaxed text-muted-foreground">
+                          <AutoLinkProjectFiles slug={slug} text={detail.stat} />
                         </pre>
                       ) : (
-                        <p className="text-[11px] text-muted-foreground">No diff stat available.</p>
+                        <p className="text-xs text-muted-foreground">No diff stat available.</p>
                       )}
                     </div>
                   )}
@@ -1838,23 +2060,40 @@ export default function PipelineGatesPage() {
             })
           )}
         </CardContent>
+        )}
       </Card>
 
-      {/* Provenance Snapshots & Data Collection Batch QC */}
+      {/* Provenance Snapshots & Data Collection Batch QC (collapsible) */}
       <Card>
-        <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 space-y-0 pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-2">
-            <CardTitle className="text-base">Audit Telemetry</CardTitle>
+            <button
+              type="button"
+              aria-expanded={showAuditTelemetry}
+              onClick={() => setShowAuditTelemetry((v) => !v)}
+              className="flex items-center gap-2 text-left text-sm font-semibold text-foreground hover:text-primary"
+            >
+              {showAuditTelemetry ? (
+                <ChevronDown className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+              ) : (
+                <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+              )}
+              <span>Audit Telemetry</span>
+            </button>
             <InfoTooltip
               title="Provenance & Collection QC"
               content="Tamper-evident SHA-256 directory snapshots recorded on every gate approval, plus rolling quality-control records logged during live data collection."
             />
+            <Tag className="tabular-nums">{snapshots.length} snapshots</Tag>
+            <Tag className="tabular-nums">{batches.length} batches</Tag>
           </div>
-          <div className="flex items-center gap-1.5" role="tablist" aria-label="Audit telemetry sections">
+          {showAuditTelemetry && (
+          <div className="flex items-center gap-1.5" role="tablist" onKeyDown={moveAndSelect} aria-label="Audit telemetry sections">
             <button
               type="button"
               role="tab"
               aria-selected={telemetryTab === "provenance"}
+              tabIndex={telemetryTab === "provenance" ? 0 : -1}
               onClick={() => setTelemetryTab("provenance")}
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors tabular-nums",
@@ -1870,6 +2109,7 @@ export default function PipelineGatesPage() {
               type="button"
               role="tab"
               aria-selected={telemetryTab === "batches"}
+              tabIndex={telemetryTab === "batches" ? 0 : -1}
               onClick={() => setTelemetryTab("batches")}
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors tabular-nums",
@@ -1882,8 +2122,10 @@ export default function PipelineGatesPage() {
               Batch QC ({batches.length})
             </button>
           </div>
-        </CardHeader>
-        <CardContent className="space-y-2 text-xs">
+          )}
+        </div>
+        {showAuditTelemetry && (
+        <CardContent className="space-y-2 border-t border-border pt-4 text-xs">
           {telemetryTab === "provenance" ? (
             snapshots.length === 0 ? (
               <p className="rounded-lg border border-dashed border-border p-4 text-center text-muted-foreground">
@@ -1897,16 +2139,20 @@ export default function PipelineGatesPage() {
                 >
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant="outline" className="font-mono text-[10px]">
+                      <Tag className="font-mono">
                         {s.trigger}
-                      </Badge>
-                      <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+                      </Tag>
+                      <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">
                         {s.root_hash.slice(0, 16)}…
                       </code>
                     </div>
-                    {s.note && <p className="text-[11px] text-muted-foreground">{s.note}</p>}
+                    {s.note && (
+                      <p className="text-xs text-muted-foreground">
+                        <AutoLinkProjectFiles slug={slug} text={s.note} />
+                      </p>
+                    )}
                   </div>
-                  <div className="shrink-0 text-right text-[11px] text-muted-foreground tabular-nums">
+                  <div className="shrink-0 text-right text-xs text-muted-foreground tabular-nums">
                     <div>
                       {s.file_count} files · {s.dir_count} dirs
                     </div>
@@ -1928,37 +2174,42 @@ export default function PipelineGatesPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-semibold text-foreground">{b.batch_label}</span>
                   <div className="flex items-center gap-2 tabular-nums">
-                    <span className="text-[11px] text-muted-foreground">
+                    <span className="text-xs text-muted-foreground">
                       {b.record_count} records
                     </span>
-                    <Badge
-                      variant={
+                    <Status
+                      tone={
                         b.qc_status === "pass"
-                          ? "healthy"
+                          ? "success"
                           : b.qc_status === "fail"
-                            ? "failed"
-                            : "degraded"
+                            ? "danger"
+                            : "warning"
                       }
-                      className="text-[10px] uppercase"
+                      className="capitalize"
                     >
                       {b.qc_status}
-                    </Badge>
+                    </Status>
                   </div>
                 </div>
                 {b.anomalies.length > 0 && (
-                  <ul className="list-disc space-y-0.5 pl-4 text-[11px] text-amber-700 dark:text-amber-400">
+                  <ul className="list-disc space-y-0.5 pl-4 text-xs text-warning">
                     {b.anomalies.map((a, idx) => (
-                      <li key={idx}>{a}</li>
+                      <li key={idx}>
+                        <AutoLinkProjectFiles slug={slug} text={a} />
+                      </li>
                     ))}
                   </ul>
                 )}
                 {b.advice_markdown && (
-                  <p className="text-[11px] text-muted-foreground">{b.advice_markdown}</p>
+                  <p className="text-xs text-muted-foreground">
+                    <AutoLinkProjectFiles slug={slug} text={b.advice_markdown} />
+                  </p>
                 )}
               </div>
             ))
           )}
         </CardContent>
+        )}
       </Card>
     </div>
   );

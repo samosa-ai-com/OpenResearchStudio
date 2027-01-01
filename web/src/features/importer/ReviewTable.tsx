@@ -9,7 +9,7 @@ import {
   XCircle,
   Zap,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -73,10 +73,10 @@ export function ReviewTable({
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <CardTitle>Import Review</CardTitle>
-            <Badge variant="secondary">{formatLabel(detectedFormat)}</Badge>
-            <Badge variant="outline">
+            <Tag>{formatLabel(detectedFormat)}</Tag>
+            <Tag>
               {rows.length} {rows.length === 1 ? "server" : "servers"}
-            </Badge>
+            </Tag>
           </div>
           <CardDescription>
             Review discovered servers, resolve slug collisions, and choose which
@@ -116,7 +116,7 @@ export function ReviewTable({
 
       <CardContent className="space-y-4">
         {warnings.length > 0 && (
-          <div className="space-y-1 rounded-md border border-status-degraded/40 bg-status-degraded/10 px-3 py-2.5 text-xs text-foreground">
+          <div className="space-y-1 rounded-md border border-warning-fill/40 bg-warning-fill/10 px-3 py-2.5 text-xs text-foreground">
             <div className="flex items-center gap-1.5 font-medium text-status-degraded">
               <AlertTriangle className="h-3.5 w-3.5" />
               Parser Warnings
@@ -168,7 +168,7 @@ export function ReviewTable({
                   data-testid={`importer-row-${candidate.source_key}`}
                   className={cn(
                     "rounded-lg border border-border bg-card p-4 transition-colors",
-                    action === "skip" && "opacity-70"
+                    action === "skip" && "bg-muted/35"
                   )}
                 >
                   <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
@@ -181,24 +181,23 @@ export function ReviewTable({
                         <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">
                           {candidate.slug}
                         </code>
-                        <Badge variant="secondary" className="font-mono text-[11px]">
+                        <Tag className="font-mono">
                           {transportLabel(candidate.transport)}
-                        </Badge>
+                        </Tag>
                         {candidate.collision_status === "collision" ? (
-                          <Badge variant="degraded">Collision</Badge>
+                          <Status tone="warning">Name already exists</Status>
                         ) : (
-                          <Badge variant="healthy">New</Badge>
+                          <Status tone="success">New</Status>
                         )}
 
                         {isRowBusy && (
-                          <Badge
-                            variant="outline"
+                          <Tag
                             data-testid={`row-spinner-${candidate.source_key}`}
-                            className="border-primary/40 text-primary"
+                            className="text-primary"
                           >
                             <Loader2 className="h-3 w-3 animate-spin" />
                             Testing &amp; importing…
-                          </Badge>
+                          </Tag>
                         )}
 
                         {!isRowBusy && commitResult && (
@@ -222,11 +221,11 @@ export function ReviewTable({
 
                       {/* Env & Headers refs */}
                       {(envEntries.length > 0 || headerEntries.length > 0) && (
-                        <div className="flex flex-wrap gap-1.5 pt-0.5">
+                        <div className="flex flex-wrap gap-x-3 gap-y-1 pt-0.5">
                           {envEntries.map(([k, v]) => (
                             <span
                               key={`env-${k}`}
-                              className="inline-flex items-center gap-1 rounded border border-border bg-muted/40 px-2 py-0.5 font-mono text-[11px] text-muted-foreground"
+                              className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground"
                             >
                               <span className="font-medium text-foreground">
                                 {k}
@@ -238,7 +237,7 @@ export function ReviewTable({
                           {headerEntries.map(([k, v]) => (
                             <span
                               key={`hdr-${k}`}
-                              className="inline-flex items-center gap-1 rounded border border-border bg-muted/40 px-2 py-0.5 font-mono text-[11px] text-muted-foreground"
+                              className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground"
                             >
                               <span className="font-medium text-foreground">
                                 {k}
@@ -319,7 +318,7 @@ export function ReviewTable({
                   {secrets.length > 0 && (
                     <div
                       data-testid={`secrets-callout-${candidate.source_key}`}
-                      className="mt-3 rounded-md border border-status-degraded/30 bg-status-degraded/5 p-3"
+                      className="mt-3 rounded-md border border-warning-fill/30 bg-warning-fill/5 p-3"
                     >
                       <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-foreground">
                         <KeyRound className="h-3.5 w-3.5 text-status-degraded" />
@@ -340,17 +339,14 @@ export function ReviewTable({
                                 <code className="font-mono font-medium text-foreground">
                                   {sec.key}
                                 </code>
-                                <Badge
-                                  variant="outline"
-                                  className="font-mono text-[11px]"
-                                >
+                                <Tag className="font-mono">
                                   {sec.maskedPreview}
-                                </Badge>
+                                </Tag>
                                 {sec.alreadyInVault && (
-                                  <Badge variant="healthy">In Vault</Badge>
+                                  <Status tone="success">In Vault</Status>
                                 )}
                               </div>
-                              <p className="text-[11px] text-muted-foreground">
+                              <p className="text-xs text-muted-foreground">
                                 {sec.reason}
                               </p>
                             </div>
@@ -389,7 +385,7 @@ export function ReviewTable({
                                   }
                                   className="h-3.5 w-3.5 rounded border-input accent-primary"
                                 />
-                                <span>Promote to Vault</span>
+                                <span>Save to Secrets Vault</span>
                               </label>
                             </div>
                           </div>
@@ -415,20 +411,20 @@ export function ReviewTable({
                             ms):
                           </span>
                           {commitResult.test_result.stages.map((st) => (
-                            <Badge
+                            <Status
                               key={st.stage}
-                              variant={
+                              tone={
                                 st.status === "passed"
-                                  ? "healthy"
+                                  ? "success"
                                   : st.status === "failed"
-                                    ? "failed"
-                                    : "outline"
+                                    ? "danger"
+                                    : "neutral"
                               }
                               title={st.error ?? st.summary}
-                              className="font-mono text-[11px]"
+                              className="font-mono"
                             >
                               {st.stage}: {st.status} ({st.duration_ms}ms)
-                            </Badge>
+                            </Status>
                           ))}
                         </div>
                       )}
@@ -462,24 +458,24 @@ export function ReviewTable({
 function CommitStatusBadge({ result }: { result: ImportCommitResult }) {
   if (result.status === "imported") {
     return (
-      <Badge variant="healthy">
+      <Status tone="success">
         <CheckCircle2 className="h-3 w-3" />
         Imported
-      </Badge>
+      </Status>
     );
   }
   if (result.status === "failed") {
     return (
-      <Badge variant="failed">
+      <Status tone="danger">
         <XCircle className="h-3 w-3" />
         Failed
-      </Badge>
+      </Status>
     );
   }
   return (
-    <Badge variant="outline" className="text-muted-foreground">
+    <Tag>
       <RefreshCw className="h-3 w-3" />
       Skipped
-    </Badge>
+    </Tag>
   );
 }

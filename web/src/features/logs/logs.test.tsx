@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import LogsPage from "./index";
 import type { ApiSchemas } from "@/lib/api";
+import { sseStore } from "@/lib/sse";
 
 type AuditLogDTO = ApiSchemas["AuditLogDTO"];
 type AuditLogListResponse = ApiSchemas["AuditLogListResponse"];
@@ -139,15 +140,17 @@ describe("LogsPage (Screen 8)", () => {
 
     renderWithQuery(<LogsPage />);
 
+    fireEvent.click(screen.getByRole("button", { name: /export ▾/i }));
     expect(
-      screen.getByRole("button", { name: /export jsonl/i })
+      screen.getByRole("menuitem", { name: /export jsonl/i })
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /export csv/i })
+      screen.getByRole("menuitem", { name: /export csv/i })
     ).toBeInTheDocument();
     expect(screen.getByLabelText("Search audit logs")).toBeInTheDocument();
     expect(screen.getByLabelText("Filter by server")).toBeInTheDocument();
     expect(screen.getByLabelText("Filter by status")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /more filters/i }));
     expect(screen.getByLabelText("Filter by MCP method")).toBeInTheDocument();
     expect(screen.getByLabelText("Filter since date")).toBeInTheDocument();
     expect(screen.getByLabelText("Filter until date")).toBeInTheDocument();
@@ -226,6 +229,7 @@ describe("LogsPage (Screen 8)", () => {
 
     renderWithQuery(<LogsPage />);
 
+    fireEvent.click(screen.getByRole("tab", { name: "Live Activity Stream" }));
     expect(screen.getByTestId("live-sse-terminal")).toBeInTheDocument();
     expect(
       screen.getByLabelText("Filter live stream output")
@@ -317,6 +321,185 @@ describe("LogsPage (Screen 8)", () => {
           ([u, init]) => String(u) === "/api/v1/studio/diagnostics/issues" && init?.method === "POST"
         )
       ).toBe(true);
+    });
+  });
+
+  it("renders single-viewport cockpit with all 3 Full-Size expand buttons", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.startsWith("/api/v1/studio/diagnostics/summary")) {
+        return jsonResponse({
+          total_incidents: 0,
+          counts_by_severity: { critical: 0, error: 0, warning: 0, info: 0 },
+          behavioral_flags: 0,
+          counts_by_category: {},
+          top_error_codes: [],
+          recent_incidents: [],
+          diagnostics_dir: "/tmp/ors/diagnostics",
+          global_incidents_path: "/tmp/ors/diagnostics/incidents.jsonl",
+          global_events_path: "/tmp/ors/diagnostics/events.jsonl",
+          summary_markdown_path: "/tmp/ors/diagnostics/LATEST_SUMMARY.md",
+          debug_prompt: "Inspect diagnostics",
+        });
+      }
+      if (url.startsWith("/api/v1/servers")) {
+        return jsonResponse(makeServersResponse());
+      }
+      if (url.startsWith("/api/v1/audit")) {
+        return jsonResponse({ items: [makeAuditEntry()], total: 1, limit: 25, offset: 0, has_more: false });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    renderWithQuery(<LogsPage />);
+
+    expect(screen.getByTestId("logs-cockpit")).toBeInTheDocument();
+    expect(screen.getByTestId("expand-audit-log-btn")).toBeInTheDocument();
+    expect(await screen.findByTestId("expand-diagnostics-btn")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Live Activity Stream" }));
+    expect(screen.getByTestId("expand-live-terminal-btn")).toBeInTheDocument();
+  });
+
+  it("stacks AuditDetailDrawer (z-[60]) above Full-Size Audit Log modal (z-50) with LIFO Escape", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.startsWith("/api/v1/servers")) {
+        return jsonResponse(makeServersResponse());
+      }
+      if (url.startsWith("/api/v1/audit")) {
+        return jsonResponse({ items: [makeAuditEntry()], total: 1, limit: 25, offset: 0, has_more: false });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    renderWithQuery(<LogsPage />);
+
+    fireEvent.click(screen.getByTestId("expand-audit-log-btn"));
+    const modal = await screen.findByRole("dialog", { name: /audit log — full view/i });
+    expect(modal.className).toContain("z-50");
+
+    const toolBtn = await within(modal).findByText("github__create_issue");
+    fireEvent.click(toolBtn);
+
+    const drawer = await screen.findByTestId("audit-detail-drawer");
+    expect(drawer.className).toContain("z-[60]");
+
+    // First Escape closes only the drawer, keeping the Full-Size Audit modal open
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByTestId("audit-detail-drawer")).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole("dialog", { name: /audit log — full view/i })).toBeInTheDocument();
+
+    // Second Escape closes the Full-Size Audit modal
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: /audit log — full view/i })).not.toBeInTheDocument();
+    });
+  });
+
+  it("opens Diagnostics Full-Size modal showing incidents", async () => {
+    const diagSummary = {
+      total_incidents: 1,
+      counts_by_severity: { critical: 0, error: 1, warning: 0, info: 0 },
+      behavioral_flags: 0,
+      counts_by_category: { tool_error: 1 },
+      top_error_codes: [],
+      recent_incidents: [
+        {
+          id: "inc-m4",
+          ts: "2026-12-30T10:00:00Z",
+          severity: "error",
+          category: "tool_error",
+          title: "Upstream timeout on query_docs",
+          message: "Timed out after 30s.",
+          source: "detector",
+        },
+      ],
+      diagnostics_dir: "/tmp/ors/diagnostics",
+      global_incidents_path: "/tmp/ors/diagnostics/incidents.jsonl",
+      global_events_path: "/tmp/ors/diagnostics/events.jsonl",
+      summary_markdown_path: "/tmp/ors/diagnostics/LATEST_SUMMARY.md",
+      debug_prompt: "Inspect diagnostics",
+    };
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.startsWith("/api/v1/studio/diagnostics/summary")) {
+        return jsonResponse(diagSummary);
+      }
+      if (url.startsWith("/api/v1/servers")) {
+        return jsonResponse(makeServersResponse());
+      }
+      if (url.startsWith("/api/v1/audit")) {
+        return jsonResponse({ items: [], total: 0, limit: 25, offset: 0, has_more: false });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    renderWithQuery(<LogsPage />);
+
+    const expandBtn = await screen.findByTestId("expand-diagnostics-btn");
+    fireEvent.click(expandBtn);
+
+    const modal = await screen.findByRole("dialog", {
+      name: /studio forensic diagnostics & incidents/i,
+    });
+    expect(within(modal).getByText("Upstream timeout on query_docs")).toBeInTheDocument();
+  });
+
+  it("auto-scrolls Live SSE Stream fullscreen container when new SSE events arrive", async () => {
+    const stderrHandlers = new Set<(payload: unknown, eventId: string | null) => void>();
+    const origSubscribe = sseStore.subscribe.bind(sseStore);
+    vi.spyOn(sseStore, "subscribe").mockImplementation((topic, listener) => {
+      const fn = listener as (payload: unknown, eventId: string | null) => void;
+      if (topic === "server.stderr") stderrHandlers.add(fn);
+      const unsub = origSubscribe(topic, listener);
+      return () => {
+        if (topic === "server.stderr") stderrHandlers.delete(fn);
+        unsub();
+      };
+    });
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.startsWith("/api/v1/servers")) {
+        return jsonResponse(makeServersResponse());
+      }
+      if (url.startsWith("/api/v1/audit")) {
+        return jsonResponse({ items: [], total: 0, limit: 25, offset: 0, has_more: false });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    renderWithQuery(<LogsPage />);
+
+    fireEvent.click(screen.getByRole("tab", { name: "Live Activity Stream" }));
+    fireEvent.click(screen.getByTestId("expand-live-terminal-btn"));
+    const fsTerminal = await screen.findByTestId("live-sse-terminal-fullscreen");
+    Object.defineProperty(fsTerminal, "scrollHeight", {
+      configurable: true,
+      get: () => 420,
+    });
+
+    act(() => {
+      for (const fn of stderrHandlers) {
+        fn(
+          {
+            server_id: "srv-1",
+            server_slug: "github",
+            line: "worker connected",
+            seq: 1,
+            ts: "2026-12-30T12:00:00Z",
+          },
+          "evt-m4-1"
+        );
+      }
+    });
+
+    await waitFor(() => {
+      expect(within(fsTerminal).getByText("worker connected")).toBeInTheDocument();
+      expect(fsTerminal.scrollTop).toBe(420);
     });
   });
 });

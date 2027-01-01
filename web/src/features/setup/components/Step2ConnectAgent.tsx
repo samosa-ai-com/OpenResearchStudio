@@ -9,7 +9,7 @@ import {
   Terminal,
 } from "lucide-react";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
-import { Badge } from "@/components/ui/badge";
+import { Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -23,7 +23,9 @@ import { agentPrompts } from "@/features/studio/agentPrompts";
 import { ApiClientError, api, type ApiSchemas } from "@/lib/api";
 import { copyToClipboard } from "@/lib/clipboard";
 import { sseStore, type ClientConnectedEvent } from "@/lib/sse";
+import { moveAndSelect } from "@/lib/moveFocus";
 import { cn } from "@/lib/utils";
+import { STARTER_RESEARCH_PROMPT } from "./HowStudioWorksBanner";
 import type { AgentDTO } from "../types";
 
 type AgentListResponse = ApiSchemas["AgentListResponse"];
@@ -58,6 +60,7 @@ export function Step2ConnectAgent({ onBack, onNext }: Step2ConnectAgentProps) {
   const [mintedToken, setMintedToken] = useState<string | null>(null);
   const [mintedPrefix, setMintedPrefix] = useState<string | null>(null);
   const [mintError, setMintError] = useState<string | null>(null);
+  const [setupMethod, setSetupMethod] = useState<"command" | "prompt">("command");
   const [connectedEvent, setConnectedEvent] =
     useState<ClientConnectedEvent | null>(null);
 
@@ -117,7 +120,7 @@ export function Step2ConnectAgent({ onBack, onNext }: Step2ConnectAgentProps) {
 
   const selfSetupPrompt = agentPrompts.selfConfigureHarness(
     mcpUrl,
-    leadAgent?.display_name ?? "Lead Researcher",
+    "Full Researcher",
     Boolean(mintedToken),
     {
       token: mintedToken ?? undefined,
@@ -171,10 +174,8 @@ export function Step2ConnectAgent({ onBack, onNext }: Step2ConnectAgentProps) {
           <div
             data-testid="connection-pulse"
             className={cn(
-              "inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium",
-              isConnected
-                ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                : "border-status-degraded/30 bg-status-degraded/10 text-status-degraded"
+              "inline-flex items-center gap-2 text-xs font-medium",
+              isConnected ? "text-success" : "text-warning"
             )}
           >
             {isConnected ? (
@@ -185,8 +186,8 @@ export function Step2ConnectAgent({ onBack, onNext }: Step2ConnectAgentProps) {
             ) : (
               <>
                 <span className="relative flex h-2.5 w-2.5">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-status-degraded opacity-75" />
-                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-status-degraded" />
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-warning-fill opacity-75" />
+                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-warning-fill" />
                 </span>
                 <span>Waiting to connect…</span>
               </>
@@ -196,11 +197,42 @@ export function Step2ConnectAgent({ onBack, onNext }: Step2ConnectAgentProps) {
       </CardHeader>
 
       <CardContent className="space-y-5 pt-5">
+        <div className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-primary/25 bg-primary/[0.04] px-3.5 py-2.5 text-xs">
+          <div className="min-w-0 flex-1 space-y-1">
+            <p className="font-semibold text-foreground">
+              Most important step: chat with your coding agent — don&apos;t do everything manually in Studio
+            </p>
+            <p className="text-muted-foreground">
+              Once connected, your agent handles literature sweeps, scripts, figures, and drafts via MCP. Try pasting this first prompt in your agent:
+            </p>
+            <code className="block rounded border border-border/70 bg-background/80 px-2.5 py-1.5 font-mono text-[11px] text-foreground">
+              {STARTER_RESEARCH_PROMPT}
+            </code>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-7 shrink-0 gap-1 px-2 text-xs"
+            onClick={() => {
+              void copyToClipboard(STARTER_RESEARCH_PROMPT).then((ok) => {
+                pushToast(
+                  ok ? "Starter prompt copied." : "Could not copy prompt.",
+                  ok ? "default" : "destructive"
+                );
+              });
+            }}
+          >
+            <Copy className="h-3 w-3" aria-hidden="true" />
+            Copy prompt
+          </Button>
+        </div>
+
         <div className="space-y-2">
           <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Choose Your Harness
           </div>
-          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="AI coding harness">
+          <div className="flex flex-wrap gap-2" role="radiogroup" onKeyDown={moveAndSelect} aria-label="AI coding harness">
             {HARNESS_OPTIONS.map((opt) => {
               const selected = opt.id === activeHarness.id;
               return (
@@ -209,6 +241,7 @@ export function Step2ConnectAgent({ onBack, onNext }: Step2ConnectAgentProps) {
                   type="button"
                   role="radio"
                   aria-checked={selected}
+                  tabIndex={selected ? 0 : -1}
                   onClick={() => setHarness(opt.id)}
                   className={cn(
                     "rounded-md border px-3 py-1.5 text-xs font-medium transition-colors",
@@ -224,21 +257,57 @@ export function Step2ConnectAgent({ onBack, onNext }: Step2ConnectAgentProps) {
           </div>
           <p className="text-xs text-muted-foreground">
             Target config file:{" "}
-            <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+            <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">
               {activeHarness.hint}
             </code>
           </p>
         </div>
 
+        <div
+          role="tablist"
+          aria-label="Agent connection method"
+          className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5 text-xs"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={setupMethod === "command"}
+            onClick={() => setSetupMethod("command")}
+            className={cn(
+              "rounded-md px-3 py-1.5 font-medium transition-colors",
+              setupMethod === "command"
+                ? "bg-background text-foreground shadow-xs"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            Option A — One-Command Setup
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={setupMethod === "prompt"}
+            onClick={() => setSetupMethod("prompt")}
+            className={cn(
+              "rounded-md px-3 py-1.5 font-medium transition-colors",
+              setupMethod === "prompt"
+                ? "bg-background text-foreground shadow-xs"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            Option B — Paste Prompt Into Agent
+          </button>
+        </div>
+
+        {setupMethod === "command" && (
         <div className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-sm font-semibold">
               <Terminal className="h-4 w-4 text-primary" />
               Option A — One-Command Setup (Recommended)
             </div>
-            <Badge variant="secondary" className="text-[11px]">
+            <Tag>
               Auto-creates token &amp; backup
-            </Badge>
+            </Tag>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-card px-3 py-2.5">
             <code
@@ -263,11 +332,13 @@ export function Step2ConnectAgent({ onBack, onNext }: Step2ConnectAgentProps) {
           </div>
           <p className="text-xs text-muted-foreground">
             {isLoopback
-              ? "Run this in your terminal on this computer. It mints a scoped Lead Researcher token, updates your harness config safely with 0600 permissions, and checks the live MCP handshake."
+              ? "Run this in your terminal on this computer. It mints a scoped Full Researcher access-role token, updates your harness config safely with 0600 permissions, and checks the live MCP handshake."
               : "Since you are viewing from a remote address, first generate a token below (or on Connect Agent), export ORS_TOKEN in your remote shell, and run the command."}
           </p>
         </div>
+        )}
 
+        {setupMethod === "prompt" && (
         <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -312,7 +383,7 @@ export function Step2ConnectAgent({ onBack, onNext }: Step2ConnectAgentProps) {
           {mintedToken && (
             <div
               data-testid="setup-minted-token-notice"
-              className="rounded-md border border-status-degraded/40 bg-status-degraded/10 px-3 py-2 text-xs text-foreground"
+              className="rounded-md border border-warning-fill/40 bg-warning-fill/10 px-3 py-2 text-xs text-foreground"
             >
               One-time token minted (prefix{" "}
               <code className="font-mono font-semibold">{mintedPrefix}</code>).
@@ -330,9 +401,10 @@ export function Step2ConnectAgent({ onBack, onNext }: Step2ConnectAgentProps) {
             </div>
           )}
         </div>
+        )}
 
         {connectedEvent && (
-          <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-700 dark:text-emerald-300">
+          <div className="rounded-md border border-success-fill/30 bg-success-fill/10 px-4 py-3 text-xs text-success">
             Live client connected:{" "}
             <span className="font-semibold">{connectedEvent.client_name}</span>{" "}
             <span className="font-mono">({connectedEvent.client_version})</span> via{" "}

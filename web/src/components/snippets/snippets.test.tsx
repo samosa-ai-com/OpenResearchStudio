@@ -5,9 +5,11 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import SnippetsPage, { SnippetDrawer } from "./index";
+import { AskViewport } from "@/components/ui/ask";
 import * as clipboardLib from "@/lib/clipboard";
 import type { ApiSchemas } from "@/lib/api";
 
@@ -424,6 +426,9 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
     installSnippetsFetchMock();
     renderWithQuery(<SnippetsPage />);
 
+    const manualToggle = await screen.findByTestId("toggle-manual-snippets-btn");
+    expect(manualToggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(manualToggle);
     await screen.findByRole("tab", { name: "Cursor" });
     expect(screen.getByRole("tab", { name: "Claude Code CLI" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Claude Desktop" })).toBeInTheDocument();
@@ -440,6 +445,7 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
     installSnippetsFetchMock();
     renderWithQuery(<SnippetsPage />);
 
+    fireEvent.click(await screen.findByTestId("toggle-manual-snippets-btn"));
     await screen.findByRole("tab", { name: "Cursor" });
 
     const lanPresetBtn = screen
@@ -451,8 +457,9 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
       expect(codePre.textContent).toContain("http://192.168.1.24:8790/mcp");
     });
 
+    fireEvent.click(screen.getByTestId("toggle-advanced-snippet-options"));
     const explicitBtn = screen.getByRole("button", {
-      name: /Explicit/i,
+      name: /^Explicit \(/i,
     });
     fireEvent.click(explicitBtn);
 
@@ -471,6 +478,8 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
       .mockResolvedValue({ ok: true, method: "clipboard" });
 
     renderWithQuery(<SnippetsPage />);
+    fireEvent.click(await screen.findByTestId("toggle-manual-snippets-btn"));
+    fireEvent.click(screen.getByTestId("toggle-advanced-snippet-options"));
     await screen.findByLabelText("Client bearer token");
 
     const secretToken = "ors_abc12345_supersecrettokenvalue";
@@ -509,6 +518,7 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
     installSnippetsFetchMock();
     renderWithQuery(<SnippetsPage />);
 
+    fireEvent.click(await screen.findByTestId("toggle-manual-snippets-btn"));
     const desktopTab = await screen.findByRole("tab", {
       name: "Claude Desktop",
     });
@@ -550,11 +560,12 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
       />
     );
 
+    fireEvent.click(await screen.findByTestId("toggle-manual-snippets-btn"));
     const curlTab = await screen.findByRole("tab", { name: "curl Verify" });
     fireEvent.click(curlTab);
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Verify Handshake" })
+      screen.getAllByRole("button", { name: "Verify Handshake" })[1]
     );
 
     await screen.findByText("Handshake Passed");
@@ -570,6 +581,7 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
     installSnippetsFetchMock();
     renderWithQuery(<SnippetsPage />);
 
+    fireEvent.click(await screen.findByTestId("toggle-manual-snippets-btn"));
     const cliTab = await screen.findByRole("tab", { name: "Claude Code CLI" });
     fireEvent.click(cliTab);
     expect(
@@ -631,6 +643,8 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
 
     // Default self-setup prompt stays token-free even after entering a token
     const secretToken = "ors_remote_secret_123456";
+    fireEvent.click(screen.getByTestId("toggle-manual-snippets-btn"));
+    fireEvent.click(screen.getByTestId("toggle-advanced-snippet-options"));
     fireEvent.change(screen.getByLabelText("Client bearer token"), {
       target: { value: secretToken },
     });
@@ -688,16 +702,27 @@ describe("SnippetsPage & SnippetDrawer (Screen 7)", () => {
       ],
     });
 
-    renderWithQuery(<SnippetsPage />);
+    renderWithQuery(
+      <>
+        <SnippetsPage />
+        <AskViewport />
+      </>
+    );
 
     const panel = await screen.findByTestId("connected-agents-panel");
+    fireEvent.click(
+      within(panel).getByRole("button", {
+        name: "Expand configured agent connections",
+      })
+    );
     expect(await screen.findByText("ors_test1234")).toBeInTheDocument();
     expect(panel.textContent).toContain("Tailscale");
     expect(panel.textContent).toContain("Remote IP on Local profile");
     expect(panel.textContent).toContain("13 calls");
 
     fireEvent.click(screen.getByRole("button", { name: "Revoke token laptop" }));
-    fireEvent.click(screen.getByRole("button", { name: "Confirm Revoke" }));
+    const question = await screen.findByRole("alertdialog", { name: 'Revoke token "laptop"?' });
+    fireEvent.click(within(question).getByRole("button", { name: "Revoke" }));
 
     await waitFor(() => {
       const revokeCall = fetchSpy.mock.calls.find(
