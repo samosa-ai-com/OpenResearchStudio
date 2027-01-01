@@ -418,6 +418,55 @@
   background-color: color-mix(in srgb, var(--primary) 13%, transparent);
 }
 
+/* Scoped pdfjs-dist v6 selectable text layer (avoids global pdf_viewer.css resets) */
+.ors-pdf-text-layer {
+  color-scheme: only light;
+  position: absolute;
+  text-align: initial;
+  inset: 0;
+  overflow: clip;
+  opacity: 1;
+  line-height: 1;
+  letter-spacing: normal;
+  word-spacing: normal;
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  z-index: 1;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor, 1) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+
+.ors-pdf-text-layer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.ors-pdf-text-layer > :not(.markedContent),
+.ors-pdf-text-layer .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1;
+  --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+
+.ors-pdf-text-layer .markedContent {
+  display: contents;
+}
+
+.ors-pdf-text-layer ::selection {
+  background: color-mix(in srgb, var(--primary) 32%, transparent);
+}
+
 .ors-markdown hr {
   border: 0;
   border-top: 1px solid var(--border);

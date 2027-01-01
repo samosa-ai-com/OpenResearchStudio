@@ -34,6 +34,7 @@ import { moveFocus } from "@/lib/moveFocus";
 import { useDialog } from "@/lib/useDialog";
 import { cn } from "@/lib/utils";
 import { formatBytes } from "../studioApi";
+import { ContextMenu, type ContextMenuItem } from "@/components/ui/ContextMenu";
 import { FileNodeIcon, FolderNodeIcon } from "./FileIcon";
 import {
   flattenVisibleNodes,
@@ -149,6 +150,7 @@ export function FileTreeSidebar({
   const [moveDestDir, setMoveDestDir] = useState("");
   const [dragOverPath, setDragOverPath] = useState<string | null>(null);
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
+  const [emptyMenu, setEmptyMenu] = useState<{ x: number; y: number } | null>(null);
   const [focusedPath, setFocusedPath] = useState<string>("");
   const contextMenuRef = useDialog({
     open: Boolean(contextMenu),
@@ -860,6 +862,13 @@ export function FileTreeSidebar({
         onClick={(e) => {
           if (e.target === e.currentTarget) onSelectFolder("");
         }}
+        onContextMenu={(e) => {
+          if (e.target === e.currentTarget) {
+            e.preventDefault();
+            setContextMenu(null);
+            setEmptyMenu({ x: e.clientX, y: e.clientY });
+          }
+        }}
         className={cn(
           "ors-scroll min-h-0 flex-1 overflow-y-auto py-1 focus-visible:outline-none",
           dragOverPath === "__root__" && "bg-primary/5"
@@ -890,6 +899,37 @@ export function FileTreeSidebar({
           nodes.map((node) => renderNode(node))
         )}
       </div>
+
+      {/* Portal Context Menu for empty explorer space */}
+      <ContextMenu
+        open={Boolean(emptyMenu)}
+        x={emptyMenu?.x ?? 0}
+        y={emptyMenu?.y ?? 0}
+        ariaLabel="Workspace actions"
+        onClose={() => setEmptyMenu(null)}
+        items={
+          [
+            {
+              id: "root-new-file",
+              label: "New File…",
+              icon: <FilePlus2 className="h-3.5 w-3.5 text-muted-foreground" />,
+              onSelect: () => startNewFile(activeFolder || ""),
+            },
+            {
+              id: "root-new-folder",
+              label: "New Folder…",
+              icon: <FolderPlus className="h-3.5 w-3.5 text-muted-foreground" />,
+              onSelect: () => startNewFolder(activeFolder || ""),
+            },
+            {
+              id: "root-upload",
+              label: "Upload Files…",
+              icon: <Upload className="h-3.5 w-3.5 text-muted-foreground" />,
+              onSelect: () => triggerUpload(activeFolder || ""),
+            },
+          ] satisfies ContextMenuItem[]
+        }
+      />
 
       {/* Portal Context Menu */}
       {contextMenu &&

@@ -96,11 +96,13 @@ export interface CommentItem {
   artifact_sha256: string;
   live_sha256: string;
   stale_anchor: boolean;
+  file_missing?: boolean;
   author_role: string;
   body: string;
   severity: string;
   status: string;
   created_at: string;
+  updated_at?: string;
   replies: Array<{ id: string; author_role: string; body: string; created_at: string }>;
 }
 

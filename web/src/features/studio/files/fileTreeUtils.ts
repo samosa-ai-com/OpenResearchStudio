@@ -484,6 +484,10 @@ export interface MarkdownRenderOptions {
   existingFiles?: ReadonlySet<string>;
   existingDirs?: ReadonlySet<string>;
   uniqueBasenames?: ReadonlyMap<string, string>;
+  /** Attach 1-based `data-line-start` / `data-line-end` attributes for comment anchoring. */
+  includeLineAttrs?: boolean;
+  /** Internal recursion offset (1-based line number of line 0 in `md`). */
+  _lineOffset?: number;
 }
 
 function encodeBase64Utf8(raw: string): string {
@@ -791,6 +795,13 @@ function splitTableRow(line: string): string[] {
 export function renderMarkdownHtml(md: string, opts?: MarkdownRenderOptions): string {
   const lines = md.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
   const out: string[] = [];
+  const lineOffset = opts?._lineOffset ?? 1;
+  const lineAttr = (startIdx: number, endIdx: number): string => {
+    if (!opts?.includeLineAttrs) return "";
+    const s = lineOffset + startIdx;
+    const e = lineOffset + Math.max(startIdx, endIdx);
+    return ` data-line-start="${s}" data-line-end="${e}"`;
+  };
   let i = 0;
 
   while (i < lines.length) {
@@ -798,6 +809,7 @@ export function renderMarkdownHtml(md: string, opts?: MarkdownRenderOptions): st
 
     // Fenced code block (including Mermaid diagrams)
     if (/^```/.test(line.trim())) {
+      const startIdx = i;
       const lang = line.trim().slice(3).trim();
       const rawLines: string[] = [];
       i += 1;
@@ -805,26 +817,28 @@ export function renderMarkdownHtml(md: string, opts?: MarkdownRenderOptions): st
         rawLines.push(lines[i]);
         i += 1;
       }
+      const endIdx = Math.min(i, lines.length - 1);
       i += 1;
       const rawContent = rawLines.join("\n");
       if (lang.toLowerCase() === "mermaid") {
         const b64 = encodeBase64Utf8(rawContent);
         out.push(
-          `<div class="ors-mermaid" data-mermaid-b64="${b64}" data-mermaid-raw="${escapeHtml(rawContent)}"><pre class="ors-mermaid-fallback"><code>${escapeHtml(rawContent)}</code></pre></div>`
+          `<div class="ors-mermaid"${lineAttr(startIdx, endIdx)} data-mermaid-b64="${b64}" data-mermaid-raw="${escapeHtml(rawContent)}"><pre class="ors-mermaid-fallback"><code>${escapeHtml(rawContent)}</code></pre></div>`
         );
       } else {
         const cls = lang ? ` class="language-${escapeHtml(lang)}"` : "";
-        out.push(`<pre><code${cls}>${escapeHtml(rawContent)}</code></pre>`);
+        out.push(`<pre${lineAttr(startIdx, endIdx)}><code${cls}>${escapeHtml(rawContent)}</code></pre>`);
       }
       continue;
     }
 
     // Display math block ($$ ... $$ single-line or multi-line)
     if (/^\s*\$\$/.test(line)) {
+      const startIdx = i;
       const trimmed = line.trim();
       const singleLineMatch = /^\$\$(.+?)\$\$\s*$/.exec(trimmed);
       if (singleLineMatch) {
-        out.push(`<div class="ors-math-display">${renderKatexSafe(singleLineMatch[1], true)}</div>`);
+        out.push(`<div class="ors-math-display"${lineAttr(startIdx, startIdx)}>${renderKatexSafe(singleLineMatch[1], true)}</div>`);
         i += 1;
         continue;
       }
@@ -836,12 +850,13 @@ export function renderMarkdownHtml(md: string, opts?: MarkdownRenderOptions): st
         mathLines.push(lines[i]);
         i += 1;
       }
+      const endIdx = Math.min(i, lines.length - 1);
       if (i < lines.length) {
         const endText = lines[i].trim().replace(/\$\$\s*$/, "").trim();
         if (endText) mathLines.push(endText);
         i += 1;
       }
-      out.push(`<div class="ors-math-display">${renderKatexSafe(mathLines.join("\n"), true)}</div>`);
+      out.push(`<div class="ors-math-display"${lineAttr(startIdx, endIdx)}>${renderKatexSafe(mathLines.join("\n"), true)}</div>`);
       continue;
     }
 
@@ -852,7 +867,7 @@ export function renderMarkdownHtml(md: string, opts?: MarkdownRenderOptions): st
 
     // Horizontal rule
     if (/^(\*{3,}|-{3,}|_{3,})\s*$/.test(line.trim())) {
-      out.push("<hr />");
+      out.push(`<hr${lineAttr(i, i)} />`);
       i += 1;
       continue;
     }
@@ -861,30 +876,36 @@ export function renderMarkdownHtml(md: string, opts?: MarkdownRenderOptions): st
     const hm = /^(#{1,6})\s+(.*)$/.exec(line);
     if (hm) {
       const level = hm[1].length;
-      out.push(`<h${level}>${renderInline(hm[2], opts)}</h${level}>`);
+      out.push(`<h${level}${lineAttr(i, i)}>${renderInline(hm[2], opts)}</h${level}>`);
       i += 1;
       continue;
     }
 
     // Blockquote / GitHub-style Callout
     if (/^>\s?/.test(line)) {
+      const startIdx = i;
       const buf: string[] = [];
       while (i < lines.length && /^>\s?/.test(lines[i])) {
         buf.push(lines[i].replace(/^>\s?/, ""));
         i += 1;
       }
+      const endIdx = Math.max(startIdx, i - 1);
       const calloutMatch = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*(.*)$/i.exec(
         (buf[0] ?? "").trim()
       );
       if (calloutMatch) {
         const kind = calloutMatch[1].toLowerCase();
         const label = calloutMatch[1].toUpperCase();
-        const rest = [calloutMatch[2].trim(), ...buf.slice(1)].filter((l, idx) => idx > 0 || l);
+        const firstExtra = calloutMatch[2].trim();
+        const restLines = firstExtra ? [firstExtra, ...buf.slice(1)] : buf.slice(1);
+        const childOffset = lineOffset + startIdx + (firstExtra ? 0 : 1);
         out.push(
-          `<div class="ors-callout ors-callout-${kind}"><div class="ors-callout-title">${label}</div><div class="ors-callout-body">${renderMarkdownHtml(rest.join("\n"), opts)}</div></div>`
+          `<div class="ors-callout ors-callout-${kind}"${lineAttr(startIdx, endIdx)}><div class="ors-callout-title">${label}</div><div class="ors-callout-body">${renderMarkdownHtml(restLines.join("\n"), { ...opts, _lineOffset: childOffset })}</div></div>`
         );
       } else {
-        out.push(`<blockquote>${renderMarkdownHtml(buf.join("\n"), opts)}</blockquote>`);
+        out.push(
+          `<blockquote${lineAttr(startIdx, endIdx)}>${renderMarkdownHtml(buf.join("\n"), { ...opts, _lineOffset: lineOffset + startIdx })}</blockquote>`
+        );
       }
       continue;
     }
@@ -895,23 +916,26 @@ export function renderMarkdownHtml(md: string, opts?: MarkdownRenderOptions): st
       i + 1 < lines.length &&
       /^\s*\|?[\s:-]+\|[\s|:-]+\|?\s*$/.test(lines[i + 1])
     ) {
+      const startIdx = i;
       const headers = splitTableRow(line);
       i += 2;
-      const bodyRows: string[][] = [];
+      const bodyRows: Array<{ cells: string[]; lineIdx: number }> = [];
       while (i < lines.length && lines[i].includes("|") && lines[i].trim() !== "") {
-        bodyRows.push(splitTableRow(lines[i]));
+        bodyRows.push({ cells: splitTableRow(lines[i]), lineIdx: i });
         i += 1;
       }
-      const thead = `<thead><tr>${headers.map((h) => `<th>${renderInline(h, opts)}</th>`).join("")}</tr></thead>`;
+      const endIdx = Math.max(startIdx, i - 1);
+      const thead = `<thead><tr${lineAttr(startIdx, startIdx)}>${headers.map((h) => `<th>${renderInline(h, opts)}</th>`).join("")}</tr></thead>`;
       const tbody = `<tbody>${bodyRows
-        .map((r) => `<tr>${headers.map((_, ci) => `<td>${renderInline(r[ci] ?? "", opts)}</td>`).join("")}</tr>`)
+        .map((r) => `<tr${lineAttr(r.lineIdx, r.lineIdx)}>${headers.map((_, ci) => `<td>${renderInline(r.cells[ci] ?? "", opts)}</td>`).join("")}</tr>`)
         .join("")}</tbody>`;
-      out.push(`<div class="ors-table-wrap"><table>${thead}${tbody}</table></div>`);
+      out.push(`<div class="ors-table-wrap"${lineAttr(startIdx, endIdx)}><table>${thead}${tbody}</table></div>`);
       continue;
     }
 
     // Unordered / task list
     if (/^\s*[-*+]\s+/.test(line)) {
+      const startIdx = i;
       const items: string[] = [];
       while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) {
         const text = lines[i].replace(/^\s*[-*+]\s+/, "");
@@ -919,29 +943,33 @@ export function renderMarkdownHtml(md: string, opts?: MarkdownRenderOptions): st
         if (task) {
           const checked = task[1].toLowerCase() === "x";
           items.push(
-            `<li class="ors-task"><input type="checkbox" disabled ${checked ? "checked" : ""} /><span>${renderInline(task[2], opts)}</span></li>`
+            `<li class="ors-task"${lineAttr(i, i)}><input type="checkbox" disabled ${checked ? "checked" : ""} /><span>${renderInline(task[2], opts)}</span></li>`
           );
         } else {
-          items.push(`<li>${renderInline(text, opts)}</li>`);
+          items.push(`<li${lineAttr(i, i)}>${renderInline(text, opts)}</li>`);
         }
         i += 1;
       }
-      out.push(`<ul>${items.join("")}</ul>`);
+      const endIdx = Math.max(startIdx, i - 1);
+      out.push(`<ul${lineAttr(startIdx, endIdx)}>${items.join("")}</ul>`);
       continue;
     }
 
     // Ordered list
     if (/^\s*\d+\.\s+/.test(line)) {
+      const startIdx = i;
       const items: string[] = [];
       while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
-        items.push(`<li>${renderInline(lines[i].replace(/^\s*\d+\.\s+/, ""), opts)}</li>`);
+        items.push(`<li${lineAttr(i, i)}>${renderInline(lines[i].replace(/^\s*\d+\.\s+/, ""), opts)}</li>`);
         i += 1;
       }
-      out.push(`<ol>${items.join("")}</ol>`);
+      const endIdx = Math.max(startIdx, i - 1);
+      out.push(`<ol${lineAttr(startIdx, endIdx)}>${items.join("")}</ol>`);
       continue;
     }
 
     // Paragraph
+    const startIdx = i;
     const pbuf: string[] = [];
     while (
       i < lines.length &&
@@ -951,7 +979,8 @@ export function renderMarkdownHtml(md: string, opts?: MarkdownRenderOptions): st
       pbuf.push(renderInline(lines[i], opts));
       i += 1;
     }
-    out.push(`<p>${pbuf.join("<br />")}</p>`);
+    const endIdx = Math.max(startIdx, i - 1);
+    out.push(`<p${lineAttr(startIdx, endIdx)}>${pbuf.join("<br />")}</p>`);
   }
 
   return out.join("\n");

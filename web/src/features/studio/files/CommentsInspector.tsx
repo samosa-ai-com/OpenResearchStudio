@@ -3,31 +3,37 @@ import {
   AlertTriangle,
   Check,
   MessageSquarePlus,
+  Pencil,
   RotateCcw,
+  Trash2,
   X,
 } from "lucide-react";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
-import { Status, Tag } from "@/components/ui/status";
+import { askToConfirm } from "@/components/ui/ask";
 import { Button } from "@/components/ui/button";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { Input } from "@/components/ui/input";
-import { formatShortcut, isPrimaryModEvent } from "@/lib/shortcuts";
+import { Status, Tag } from "@/components/ui/status";
+import { isPrimaryModEvent, formatShortcut } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 import { agentPrompts } from "../agentPrompts";
 import { AutoLinkProjectFiles } from "../AutoLinkProjectFiles";
 import type { CommentItem } from "../studioApi";
+import { formatRelativeTime } from "../useLiveStudioStatus";
+import { formatAnchorLabel, type PendingAnchor } from "./commentAnchors";
 import { getBaseName } from "./fileTreeUtils";
 
 interface CommentsInspectorProps {
   slug: string;
   selectedPath: string;
   allComments: CommentItem[];
-  pendingPin: { x_pct: number; y_pct: number } | null;
-  pendingLineAnchor: number | null;
+  pendingAnchor: PendingAnchor | null;
   activeCommentId: string | null;
   submitting: boolean;
   onClearAnchors: () => void;
   onSubmitComment: (payload: { body: string; severity: string }) => Promise<void>;
+  onEditComment: (id: string, payload: { body: string; severity: string }) => Promise<void>;
+  onDeleteComment: (id: string) => Promise<void>;
   onReply: (id: string, body: string) => Promise<void>;
   onToggleStatus: (id: string, nextStatus: "open" | "resolved") => Promise<void>;
   onJumpToComment: (comment: CommentItem) => void;
@@ -40,12 +46,13 @@ export function CommentsInspector({
   slug,
   selectedPath,
   allComments,
-  pendingPin,
-  pendingLineAnchor,
+  pendingAnchor,
   activeCommentId,
   submitting,
   onClearAnchors,
   onSubmitComment,
+  onEditComment,
+  onDeleteComment,
   onReply,
   onToggleStatus,
   onJumpToComment,
@@ -55,16 +62,34 @@ export function CommentsInspector({
   const [body, setBody] = useState("");
   const [severity, setSeverity] = useState("note");
   const [replyMap, setReplyMap] = useState<Record<string, string>>({});
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editBody, setEditBody] = useState("");
+  const [editSeverity, setEditSeverity] = useState("note");
+  const [savingEdit, setSavingEdit] = useState(false);
+  const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   useEffect(() => {
     if (activeCommentId && cardRefs.current[activeCommentId]) {
-      cardRefs.current[activeCommentId]?.scrollIntoView({
-        behavior: "smooth",
-        block: "nearest",
-      });
+      const el = cardRefs.current[activeCommentId];
+      if (el && typeof el.scrollIntoView === "function") {
+        el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
     }
   }, [activeCommentId]);
+
+  useEffect(() => {
+    if (pendingAnchor) {
+      composerRef.current?.focus();
+    }
+  }, [pendingAnchor]);
+
+  useEffect(() => {
+    const el = composerRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(140, Math.max(52, el.scrollHeight))}px`;
+  }, [body]);
 
   const fileComments = allComments.filter((c) => c.artifact_path === selectedPath);
   const imagePinNumber = new Map<string, number>();
@@ -84,6 +109,10 @@ export function CommentsInspector({
     setBody("");
   };
 
+  const pendingLabel = formatAnchorLabel(pendingAnchor);
+  const pendingQuote =
+    pendingAnchor && "quote" in pendingAnchor ? pendingAnchor.quote : undefined;
+
   return (
     <aside
       className="flex h-full w-[320px] shrink-0 flex-col border-l border-border in-data-narrow:w-full in-data-narrow:border-l-0 bg-card/70"
@@ -102,7 +131,7 @@ export function CommentsInspector({
           <InfoTooltip
             title="Where a comment belongs"
             side="left"
-            content="Each comment remembers the version of the file it was written on. When the file changes, the comment is marked, so you can check that it still fits before you resolve it."
+            content="Each comment remembers the file version, line range, PDF page, or image spot it was written on. Select text in Edit, Markdown Preview, or PDF view to quote and anchor automatically."
           />
         </div>
         <AgentPromptButton
@@ -164,25 +193,13 @@ export function CommentsInspector({
       {/* Pin Composer */}
       <div className="shrink-0 space-y-2 border-b border-border bg-muted/20 p-3">
         <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <div className="flex items-center gap-1.5">
-            {pendingPin ? (
+          <div className="flex min-w-0 items-center gap-1.5">
+            {pendingAnchor && pendingLabel ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-primary/12 px-2 py-0.5 text-xs font-medium text-primary tabular-nums">
-                Pin: {pendingPin.x_pct}%, {pendingPin.y_pct}%
+                {pendingLabel}
                 <button
                   type="button"
-                  aria-label="Clear pin"
-                  onClick={onClearAnchors}
-                  className="hover:text-foreground"
-                >
-                  <X className="h-2.5 w-2.5" />
-                </button>
-              </span>
-            ) : pendingLineAnchor ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-primary/12 px-2 py-0.5 text-xs font-medium text-primary tabular-nums">
-                Line {pendingLineAnchor}
-                <button
-                  type="button"
-                  aria-label="Clear line anchor"
+                  aria-label="Clear anchor"
                   onClick={onClearAnchors}
                   className="hover:text-foreground"
                 >
@@ -190,9 +207,7 @@ export function CommentsInspector({
                 </button>
               </span>
             ) : (
-              <span className="text-xs text-muted-foreground">
-                New comment
-              </span>
+              <span className="text-xs text-muted-foreground">Whole-file comment</span>
             )}
           </div>
           <select
@@ -207,7 +222,18 @@ export function CommentsInspector({
           </select>
         </div>
 
-        <Input
+        {pendingQuote && (
+          <blockquote
+            data-testid="pending-comment-quote"
+            className="line-clamp-3 rounded-r border-l-2 border-primary/50 bg-background/80 px-2 py-1 text-[11px] italic text-muted-foreground"
+          >
+            &ldquo;{pendingQuote}&rdquo;
+          </blockquote>
+        )}
+
+        <textarea
+          ref={composerRef}
+          rows={2}
           value={body}
           onChange={(e) => setBody(e.target.value)}
           onKeyDown={(e) => {
@@ -217,7 +243,7 @@ export function CommentsInspector({
             }
           }}
           placeholder={`Write a comment (${formatShortcut("Enter")} to add)`}
-          className="h-8 text-xs"
+          className="ors-scroll w-full resize-none rounded-md border border-input bg-background px-2.5 py-1.5 text-xs text-foreground placeholder:text-muted-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring"
           data-testid="comment-body-input"
         />
         <Button
@@ -227,7 +253,7 @@ export function CommentsInspector({
           onClick={() => void handleSubmit()}
           data-testid="comment-submit-btn"
         >
-          {submitting ? "Pinning..." : "Pin Comment"}
+          {submitting ? "Adding..." : pendingLabel ? `Add Comment (${pendingLabel})` : "Add Comment"}
         </Button>
       </div>
 
@@ -236,19 +262,26 @@ export function CommentsInspector({
         {visible.length === 0 ? (
           <p className="rounded-md border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
             {scope === "file"
-              ? "No comments on this file yet. Pin a note above, click a line number, or click an image."
+              ? "No comments on this file yet. Select text to quote, click a line number, right-click, or add a whole-file note above."
               : "No matching comments across this project."}
           </p>
         ) : (
           visible.map((c) => {
             const pinNo = imagePinNumber.get(c.id);
             const isActive = activeCommentId === c.id;
+            const isEditing = editingId === c.id;
+            const anchorLabel = formatAnchorLabel(c.anchor);
+            const quoteText =
+              typeof c.anchor?.quote === "string" && c.anchor.quote.trim()
+                ? c.anchor.quote.trim()
+                : undefined;
             return (
               <div
                 key={c.id}
                 ref={(el) => {
                   cardRefs.current[c.id] = el;
                 }}
+                data-comment-id={c.id}
                 className={cn(
                   "space-y-2 rounded-md border bg-background p-2.5 text-xs transition-colors",
                   isActive ? "border-primary/60 ring-1 ring-primary/30" : "border-border"
@@ -270,70 +303,108 @@ export function CommentsInspector({
                         {pinNo}
                       </span>
                     )}
-                    <Tag>
-                      {c.author_role}
-                    </Tag>
+                    <Tag>{c.author_role}</Tag>
                     {c.severity && c.severity !== "note" && (
                       <Status
-                        tone={c.severity === "blocker" ? "danger" : "warning"} className="capitalize"
+                        tone={c.severity === "blocker" ? "danger" : "warning"}
+                        className="capitalize"
                       >
                         {c.severity}
                       </Status>
                     )}
                   </div>
 
-                  {c.status !== "resolved" ? (
-                    <button
-                      type="button"
-                      aria-label="Resolve comment"
-                      title="Mark comment resolved"
-                      onClick={() => void onToggleStatus(c.id, "resolved")}
-                      className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-success hover:bg-success-fill/10"
-                    >
-                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  ) : (
-                    <div className="flex shrink-0 items-center gap-1">
-                      <Status tone="success">
-                        resolved
-                      </Status>
+                  <div className="flex shrink-0 items-center gap-0.5">
+                    {!isEditing && (
                       <button
                         type="button"
-                        aria-label="Reopen comment"
-                        title="Reopen comment"
-                        onClick={() => void onToggleStatus(c.id, "open")}
-                        className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                        aria-label="Edit comment"
+                        title="Edit comment"
+                        onClick={() => {
+                          setEditingId(c.id);
+                          setEditBody(c.body);
+                          setEditSeverity(c.severity || "note");
+                        }}
+                        className="inline-flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
                       >
-                        <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                        <Pencil className="h-3 w-3" aria-hidden="true" />
                       </button>
-                    </div>
-                  )}
+                    )}
+                    {c.status !== "resolved" ? (
+                      <button
+                        type="button"
+                        aria-label="Resolve comment"
+                        title="Mark comment resolved"
+                        onClick={() => void onToggleStatus(c.id, "resolved")}
+                        className="inline-flex h-5 w-5 items-center justify-center rounded text-success hover:bg-success-fill/10"
+                      >
+                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    ) : (
+                      <>
+                        <Status tone="success">resolved</Status>
+                        <button
+                          type="button"
+                          aria-label="Reopen comment"
+                          title="Reopen comment"
+                          onClick={() => void onToggleStatus(c.id, "open")}
+                          className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                        >
+                          <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      aria-label="Delete comment"
+                      title="Delete comment"
+                      onClick={async () => {
+                        const ok = await askToConfirm({
+                          title: "Delete comment?",
+                          body:
+                            c.replies.length > 0
+                              ? `This will permanently delete this comment and its ${c.replies.length} repl${c.replies.length === 1 ? "y" : "ies"}.`
+                              : "This will permanently delete this comment.",
+                          confirmLabel: "Delete",
+                          danger: true,
+                        });
+                        if (ok) {
+                          if (editingId === c.id) setEditingId(null);
+                          await onDeleteComment(c.id);
+                        }
+                      }}
+                      className="inline-flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                    >
+                      <Trash2 className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
 
-                {(scope === "all" || typeof c.anchor?.x_pct === "number" || typeof c.anchor?.line_start === "number") && (
+                {(scope === "all" || anchorLabel) && (
                   <button
                     type="button"
                     onClick={() => onJumpToComment(c)}
                     className="flex flex-wrap items-center gap-1.5 text-left font-mono text-xs text-primary hover:underline"
                   >
                     {scope === "all" && (
-                      <span className="truncate max-w-[180px]" title={c.artifact_path}>
+                      <span className="max-w-[180px] truncate" title={c.artifact_path}>
                         {getBaseName(c.artifact_path)}
                       </span>
                     )}
-                    {typeof c.anchor?.x_pct === "number" && (
-                      <span className="tabular-nums text-muted-foreground">
-                        ({c.anchor.x_pct}%, {c.anchor.y_pct}%)
-                      </span>
+                    {anchorLabel && (
+                      <span className="tabular-nums text-muted-foreground">{anchorLabel}</span>
                     )}
-                    {typeof c.anchor?.line_start === "number" &&
-                      typeof c.anchor?.x_pct !== "number" && (
-                        <span className="tabular-nums text-muted-foreground">
-                          line {c.anchor.line_start}
-                        </span>
-                      )}
                   </button>
                 )}
+
+                <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                  {c.created_at && <span>{formatRelativeTime(c.created_at)}</span>}
+                  {c.file_missing && (
+                    <span className="inline-flex items-center gap-1 rounded bg-destructive/10 px-1.5 py-0.5 text-[10px] font-medium text-destructive">
+                      File missing
+                    </span>
+                  )}
+                </div>
 
                 {c.stale_anchor && c.status !== "resolved" && (
                   <div className="flex items-center gap-1 text-xs text-warning">
@@ -348,9 +419,68 @@ export function CommentsInspector({
                   </div>
                 )}
 
-                <p className="leading-relaxed text-foreground [overflow-wrap:anywhere]">
-                  <AutoLinkProjectFiles slug={slug} text={c.body} />
-                </p>
+                {quoteText && (
+                  <blockquote className="rounded-r border-l-2 border-primary/45 bg-muted/40 px-2 py-1 text-[11px] italic text-muted-foreground [overflow-wrap:anywhere]">
+                    &ldquo;{quoteText}&rdquo;
+                  </blockquote>
+                )}
+
+                {isEditing ? (
+                  <div className="space-y-1.5">
+                    <textarea
+                      rows={3}
+                      aria-label="Edit comment body"
+                      value={editBody}
+                      onChange={(e) => setEditBody(e.target.value)}
+                      className="w-full resize-y rounded border border-input bg-background px-2 py-1 text-xs text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    />
+                    <div className="flex items-center justify-between gap-1.5">
+                      <select
+                        aria-label="Edit comment severity"
+                        value={editSeverity}
+                        onChange={(e) => setEditSeverity(e.target.value)}
+                        className="h-6 rounded border border-input bg-background px-1.5 text-xs text-foreground"
+                      >
+                        <option value="note">note</option>
+                        <option value="suggestion">suggestion</option>
+                        <option value="blocker">blocker</option>
+                      </select>
+                      <div className="flex items-center gap-1">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-6 px-2 text-xs"
+                          onClick={() => setEditingId(null)}
+                        >
+                          Cancel
+                        </Button>
+                        <Button
+                          size="sm"
+                          className="h-6 px-2 text-xs"
+                          disabled={!editBody.trim() || savingEdit}
+                          onClick={async () => {
+                            setSavingEdit(true);
+                            try {
+                              await onEditComment(c.id, {
+                                body: editBody.trim(),
+                                severity: editSeverity,
+                              });
+                              setEditingId(null);
+                            } finally {
+                              setSavingEdit(false);
+                            }
+                          }}
+                        >
+                          {savingEdit ? "Saving..." : "Save"}
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="leading-relaxed text-foreground [overflow-wrap:anywhere]">
+                    <AutoLinkProjectFiles slug={slug} text={c.body} />
+                  </p>
+                )}
 
                 {c.replies.map((r) => (
                   <div

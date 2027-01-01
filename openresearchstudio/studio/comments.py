@@ -172,13 +172,17 @@ async def reply_to_comment(
     project_id: str | None = None,
 ) -> dict[str, Any]:
     if project_id:
-        cur = await conn.execute("SELECT id FROM comments WHERE id = ? AND project_id = ?", (comment_id, project_id))
+        cur = await conn.execute(
+            "SELECT id, project_id FROM comments WHERE id = ? AND project_id = ?",
+            (comment_id, project_id),
+        )
     else:
-        cur = await conn.execute("SELECT id FROM comments WHERE id = ?", (comment_id,))
-    if await cur.fetchone() is None:
-        await cur.close()
-        raise KeyError(f"Comment not found: {comment_id!r}")
+        cur = await conn.execute("SELECT id, project_id FROM comments WHERE id = ?", (comment_id,))
+    row = await cur.fetchone()
     await cur.close()
+    if row is None:
+        raise KeyError(f"Comment not found: {comment_id!r}")
+    resolved_project_id = str(row["project_id"])
     reply_id = str(uuid.uuid4())
     now = _utc_now_iso()
     await conn.execute(
@@ -187,7 +191,14 @@ async def reply_to_comment(
     )
     await conn.execute("UPDATE comments SET updated_at = ? WHERE id = ?", (now, comment_id))
     await conn.commit()
-    return {"id": reply_id, "comment_id": comment_id, "author_role": author_role, "body": body, "created_at": now}
+    return {
+        "id": reply_id,
+        "comment_id": comment_id,
+        "project_id": resolved_project_id,
+        "author_role": author_role,
+        "body": body,
+        "created_at": now,
+    }
 
 
 async def mark_deleted_file_comments_stale(
@@ -235,6 +246,15 @@ async def update_comment_body(
     body: str,
     severity: str | None = None,
 ) -> dict[str, Any]:
+    clean_body = body.strip()
+    if not clean_body:
+        raise ValueError("Comment body cannot be empty.")
+    cur_pid = await conn.execute("SELECT project_id FROM comments WHERE id = ?", (comment_id,))
+    pid_row = await cur_pid.fetchone()
+    await cur_pid.close()
+    if pid_row is None:
+        raise KeyError(f"Comment not found: {comment_id!r}")
+    resolved_project_id = str(pid_row["project_id"])
     now = _utc_now_iso()
     out_severity: str | None = severity
     if severity is not None:
@@ -246,29 +266,41 @@ async def update_comment_body(
         out_severity = clean_sev
         cur = await conn.execute(
             "UPDATE comments SET body = ?, severity = ?, updated_at = ? WHERE id = ?",
-            (body, clean_sev, now, comment_id),
+            (clean_body, clean_sev, now, comment_id),
         )
     else:
         cur = await conn.execute(
             "UPDATE comments SET body = ?, updated_at = ? WHERE id = ?",
-            (body, now, comment_id),
+            (clean_body, now, comment_id),
         )
     rc = cur.rowcount
     await cur.close()
     await conn.commit()
     if rc == 0:
         raise KeyError(f"Comment not found: {comment_id!r}")
-    return {"id": comment_id, "body": body, "severity": out_severity, "updated_at": now}
+    return {
+        "id": comment_id,
+        "project_id": resolved_project_id,
+        "body": clean_body,
+        "severity": out_severity,
+        "updated_at": now,
+    }
 
 
 async def delete_comment(conn: aiosqlite.Connection, *, comment_id: str) -> dict[str, Any]:
+    cur_pid = await conn.execute("SELECT project_id FROM comments WHERE id = ?", (comment_id,))
+    pid_row = await cur_pid.fetchone()
+    await cur_pid.close()
+    if pid_row is None:
+        raise KeyError(f"Comment not found: {comment_id!r}")
+    resolved_project_id = str(pid_row["project_id"])
     cur = await conn.execute("DELETE FROM comments WHERE id = ?", (comment_id,))
     rc = cur.rowcount
     await cur.close()
     await conn.commit()
     if rc == 0:
         raise KeyError(f"Comment not found: {comment_id!r}")
-    return {"deleted": comment_id}
+    return {"deleted": comment_id, "project_id": resolved_project_id}
 
 
 async def set_comment_status(
@@ -280,6 +312,18 @@ async def set_comment_status(
 ) -> dict[str, Any]:
     if status not in {"open", "resolved"}:
         raise ValueError("status must be 'open' or 'resolved'")
+    if project_id:
+        cur_pid = await conn.execute(
+            "SELECT project_id FROM comments WHERE id = ? AND project_id = ?",
+            (comment_id, project_id),
+        )
+    else:
+        cur_pid = await conn.execute("SELECT project_id FROM comments WHERE id = ?", (comment_id,))
+    pid_row = await cur_pid.fetchone()
+    await cur_pid.close()
+    if pid_row is None:
+        raise KeyError(f"Comment not found: {comment_id!r}")
+    resolved_project_id = str(pid_row["project_id"])
     now = _utc_now_iso()
     if project_id:
         cur = await conn.execute(
@@ -296,4 +340,9 @@ async def set_comment_status(
     await conn.commit()
     if rc == 0:
         raise KeyError(f"Comment not found: {comment_id!r}")
-    return {"id": comment_id, "status": status, "updated_at": now}
+    return {
+        "id": comment_id,
+        "project_id": resolved_project_id,
+        "status": status,
+        "updated_at": now,
+    }

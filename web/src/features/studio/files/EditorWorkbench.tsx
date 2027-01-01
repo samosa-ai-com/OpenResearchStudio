@@ -1,6 +1,15 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+} from "react";
 import {
   Check,
+  ChevronDown,
   ChevronRight,
   Copy,
   Download,
@@ -8,32 +17,42 @@ import {
   Eye,
   EyeOff,
   FileArchive,
+  FolderOpen,
   Lock,
   Maximize2,
   MessageSquare,
+  MessageSquarePlus,
+  PanelLeft,
   Pin,
   RotateCcw,
   Save,
   Search,
+  Sparkles,
   Upload,
   WrapText,
   X,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import { Tag } from "@/components/ui/status";
 import { askToConfirm } from "@/components/ui/ask";
 import { Button } from "@/components/ui/button";
+import { ContextMenu, type ContextMenuItem } from "@/components/ui/ContextMenu";
 import { FullscreenModal } from "@/components/ui/FullscreenModal";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tag } from "@/components/ui/status";
 import { plural } from "@/lib/labels";
-import { isPrimaryModEvent } from "@/lib/shortcuts";
+import { formatShortcut, isPrimaryModEvent } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
+import { agentPrompts } from "../agentPrompts";
 import { formatBytes, type CommentItem } from "../studioApi";
-import { FileNodeIcon } from "./FileIcon";
+import {
+  formatAnchorLabel,
+  selectionToLineRange,
+  trimQuote,
+  type PendingAnchor,
+} from "./commentAnchors";
 import { CsvQuickChart, hasVisualJsonShape, JsonQuickVisualizer } from "./DataQuickVisualizer";
-import { HtmlBriefViewer } from "./HtmlBriefViewer";
-import { RichMarkdownViewer } from "./RichMarkdownViewer";
+import { FileNodeIcon } from "./FileIcon";
 import {
   classifyFile,
   fileKindLabel,
@@ -41,6 +60,12 @@ import {
   getExt,
   parseCsv,
 } from "./fileTreeUtils";
+import { HtmlBriefViewer } from "./HtmlBriefViewer";
+import { RichMarkdownViewer } from "./RichMarkdownViewer";
+
+const PdfDocumentViewer = lazy(() =>
+  import("./PdfDocumentViewer").then((m) => ({ default: m.PdfDocumentViewer }))
+);
 
 export interface ZipEntryInfo {
   name: string;
@@ -73,20 +98,27 @@ interface EditorWorkbenchProps {
   saving: boolean;
   typingLockActive: boolean;
   comments: CommentItem[];
-  pendingPin: { x_pct: number; y_pct: number } | null;
-  pendingLineAnchor: number | null;
+  pendingAnchor: PendingAnchor | null;
   highlightedLine?: number | null;
+  jumpToPage?: { page: number; seq: number } | null;
   activeCommentId: string | null;
   commentsOpen: boolean;
+  sidebarOpen?: boolean;
+  narrow?: boolean;
   rawUrl: string;
   downloadUrl: string;
   onSelectTab: (path: string) => void;
   onCloseTab: (path: string) => void;
+  onCloseOtherTabs?: (path: string) => void;
+  onCloseTabsToRight?: (path: string) => void;
+  onCloseAllTabs?: () => void;
+  onRevealInExplorer?: (path: string) => void;
+  onOpenQuickOpen?: () => void;
+  onToggleSidebar?: () => void;
   onEditorChange: (value: string) => void;
   onSave: () => void;
   onDiscard: () => void;
-  onImagePinClick: (pin: { x_pct: number; y_pct: number }) => void;
-  onLineAnchorClick: (line: number) => void;
+  onAnchorSelect: (anchor: PendingAnchor) => void;
   onFocusComment: (commentId: string) => void;
   onCopyText: (text: string, label: string) => void;
   onToggleComments: () => void;
@@ -113,20 +145,27 @@ export function EditorWorkbench({
   saving,
   typingLockActive,
   comments,
-  pendingPin,
-  pendingLineAnchor,
+  pendingAnchor,
   highlightedLine = null,
+  jumpToPage = null,
   activeCommentId,
   commentsOpen,
+  sidebarOpen = true,
+  narrow = false,
   rawUrl,
   downloadUrl,
   onSelectTab,
   onCloseTab,
+  onCloseOtherTabs,
+  onCloseTabsToRight,
+  onCloseAllTabs,
+  onRevealInExplorer,
+  onOpenQuickOpen,
+  onToggleSidebar,
   onEditorChange,
   onSave,
   onDiscard,
-  onImagePinClick,
-  onLineAnchorClick,
+  onAnchorSelect,
   onFocusComment,
   onCopyText,
   onToggleComments,
@@ -134,6 +173,7 @@ export function EditorWorkbench({
 }: EditorWorkbenchProps) {
   const [emptyDragOver, setEmptyDragOver] = useState(false);
   const emptyUploadRef = useRef<HTMLInputElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const [fullscreenOpen, setFullscreenOpen] = useState(false);
   const [mdMode, setMdMode] = useState<MdViewMode>("preview");
   const [htmlMode, setHtmlMode] = useState<HtmlViewMode>("preview");
@@ -148,6 +188,30 @@ export function EditorWorkbench({
   const [imageZoom, setImageZoom] = useState<number | "fit">("fit");
   const [imageBackdrop, setImageBackdrop] = useState<ImageBackdrop>("light");
   const [showPins, setShowPins] = useState(true);
+  const [textSelAnchor, setTextSelAnchor] = useState<PendingAnchor | null>(null);
+
+  // Context menu states
+  const [tabMenu, setTabMenu] = useState<{ x: number; y: number; path: string } | null>(null);
+  const [editorMenu, setEditorMenu] = useState<{
+    x: number;
+    y: number;
+    selAnchor: PendingAnchor | null;
+    cursorLine: number;
+    selectedText: string;
+  } | null>(null);
+  const [imageMenu, setImageMenu] = useState<{
+    x: number;
+    y: number;
+    x_pct: number;
+    y_pct: number;
+  } | null>(null);
+  const [csvRowMenu, setCsvRowMenu] = useState<{
+    x: number;
+    y: number;
+    rowNum: number;
+    rowText: string;
+  } | null>(null);
+  const [agentMenuPos, setAgentMenuPos] = useState<{ x: number; y: number } | null>(null);
 
   const ext = getExt(selectedPath);
   const kind = classifyFile(selectedPath, ext);
@@ -161,6 +225,7 @@ export function EditorWorkbench({
   useEffect(() => {
     setTableFilter("");
     setImageZoom("fit");
+    setTextSelAnchor(null);
     if (kind === "json" && editorText && jsonAutoKey !== selectedPath) {
       setJsonMode(hasVisualJsonShape(editorText, selectedPath) ? "visual" : "formatted");
       setJsonAutoKey(selectedPath);
@@ -209,13 +274,20 @@ export function EditorWorkbench({
 
   const handleImageClick = (e: MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
-    const x_pct = Math.round(((e.clientX - rect.left) / rect.width) * 1000) / 10;
-    const y_pct = Math.round(((e.clientY - rect.top) / rect.height) * 1000) / 10;
-    onImagePinClick({ x_pct, y_pct });
+    const x_pct = Math.round(((e.clientX - rect.left) / Math.max(rect.width, 1)) * 1000) / 10;
+    const y_pct = Math.round(((e.clientY - rect.top) / Math.max(rect.height, 1)) * 1000) / 10;
+    onAnchorSelect({ kind: "pin", x_pct, y_pct });
   };
 
   const breadcrumbs = selectedPath ? selectedPath.split("/") : [];
   const fullFsPath = rootPath && selectedPath ? `${rootPath}/${selectedPath}` : selectedPath;
+
+  const pendingLineAnchor =
+    pendingAnchor?.kind === "text" ? pendingAnchor.line_start : null;
+  const pendingLineEnd =
+    pendingAnchor?.kind === "text" ? pendingAnchor.line_end ?? pendingAnchor.line_start : null;
+  const pendingPin =
+    pendingAnchor?.kind === "pin" ? pendingAnchor : null;
 
   // Switch view mode once per ?line=N deep-link so line numbers become visible.
   useEffect(() => {
@@ -276,6 +348,22 @@ export function EditorWorkbench({
     isTextEditable,
   ]);
 
+  const updateTextareaSelection = () => {
+    const el = textareaRef.current;
+    if (!el) return;
+    if (el.selectionEnd > el.selectionStart) {
+      const range = selectionToLineRange(editorText, el.selectionStart, el.selectionEnd);
+      setTextSelAnchor({
+        kind: "text",
+        line_start: range.line_start,
+        line_end: range.line_end,
+        quote: range.quote,
+      });
+    } else {
+      setTextSelAnchor(null);
+    }
+  };
+
   const renderLineNumberedEditor = (extraClass?: string) => (
     <div
       ref={editorContainerRef}
@@ -287,7 +375,11 @@ export function EditorWorkbench({
       >
         {lines.map((_, idx) => {
           const lineNum = idx + 1;
-          const active = pendingLineAnchor === lineNum;
+          const active =
+            pendingLineAnchor !== null &&
+            pendingLineEnd !== null &&
+            lineNum >= pendingLineAnchor &&
+            lineNum <= pendingLineEnd;
           const highlighted = highlightedLine === lineNum;
           return (
             <button
@@ -296,7 +388,13 @@ export function EditorWorkbench({
               data-line-number={lineNum}
               data-line-highlighted={highlighted ? "true" : undefined}
               title={`Anchor comment to line ${lineNum}`}
-              onClick={() => onLineAnchorClick(lineNum)}
+              onClick={() =>
+                onAnchorSelect({
+                  kind: "text",
+                  line_start: lineNum,
+                  quote: trimQuote(lines[idx]),
+                })
+              }
               className={cn(
                 "block w-full rounded-sm px-1 text-right tabular-nums transition-colors hover:bg-primary/15 hover:text-primary",
                 active && "bg-primary/20 font-semibold text-primary",
@@ -310,8 +408,35 @@ export function EditorWorkbench({
         })}
       </div>
       <textarea
+        ref={textareaRef}
         value={editorText}
         onChange={(e) => onEditorChange(e.target.value)}
+        onSelect={updateTextareaSelection}
+        onMouseUp={updateTextareaSelection}
+        onKeyUp={updateTextareaSelection}
+        onContextMenu={(e) => {
+          const el = e.currentTarget;
+          const range = selectionToLineRange(editorText, el.selectionStart, el.selectionEnd);
+          const hasSelection = el.selectionEnd > el.selectionStart;
+          const selectedText = hasSelection
+            ? editorText.slice(el.selectionStart, el.selectionEnd)
+            : "";
+          e.preventDefault();
+          setEditorMenu({
+            x: e.clientX,
+            y: e.clientY,
+            selAnchor: hasSelection
+              ? {
+                  kind: "text",
+                  line_start: range.line_start,
+                  line_end: range.line_end,
+                  quote: range.quote,
+                }
+              : null,
+            cursorLine: range.line_start,
+            selectedText,
+          });
+        }}
         spellCheck={kind === "markdown" || kind === "text" || kind === "latex"}
         wrap={wordWrap ? "soft" : "off"}
         className={cn(
@@ -336,7 +461,7 @@ export function EditorWorkbench({
               type="button"
               onClick={() => setMdMode(m)}
               className={cn(
-                "rounded px-2 py-0.5 text-xs font-medium capitalize transition-colors",
+                "rounded px-1.5 py-0.5 text-xs font-medium capitalize transition-colors",
                 mdMode === m
                   ? "bg-background text-foreground shadow-2xs"
                   : "text-muted-foreground hover:text-foreground"
@@ -356,7 +481,7 @@ export function EditorWorkbench({
               type="button"
               onClick={() => setHtmlMode(m)}
               className={cn(
-                "rounded px-2 py-0.5 text-xs font-medium capitalize transition-colors",
+                "rounded px-1.5 py-0.5 text-xs font-medium capitalize transition-colors",
                 htmlMode === m
                   ? "bg-background text-foreground shadow-2xs"
                   : "text-muted-foreground hover:text-foreground"
@@ -376,7 +501,7 @@ export function EditorWorkbench({
               type="button"
               onClick={() => setTableMode(m)}
               className={cn(
-                "rounded px-2 py-0.5 text-xs font-medium capitalize transition-colors",
+                "rounded px-1.5 py-0.5 text-xs font-medium capitalize transition-colors",
                 tableMode === m
                   ? "bg-background text-foreground shadow-2xs"
                   : "text-muted-foreground hover:text-foreground"
@@ -396,7 +521,7 @@ export function EditorWorkbench({
               type="button"
               onClick={() => setJsonMode(m)}
               className={cn(
-                "rounded px-2 py-0.5 text-xs font-medium capitalize transition-colors",
+                "rounded px-1.5 py-0.5 text-xs font-medium capitalize transition-colors",
                 jsonMode === m
                   ? "bg-background text-foreground shadow-2xs"
                   : "text-muted-foreground hover:text-foreground"
@@ -491,7 +616,9 @@ export function EditorWorkbench({
                 onClick={() => setShowPins((p) => !p)}
                 className={cn(
                   "inline-flex h-6 items-center gap-1 rounded border border-border px-2 text-xs",
-                  showPins ? "bg-primary/10 text-primary" : "bg-background text-muted-foreground hover:bg-muted"
+                  showPins
+                    ? "bg-primary/10 text-primary"
+                    : "bg-background text-muted-foreground hover:bg-muted"
                 )}
               >
                 {showPins ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
@@ -509,6 +636,15 @@ export function EditorWorkbench({
           >
             <div
               onClick={handleImageClick}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                const rect = e.currentTarget.getBoundingClientRect();
+                const x_pct =
+                  Math.round(((e.clientX - rect.left) / Math.max(rect.width, 1)) * 1000) / 10;
+                const y_pct =
+                  Math.round(((e.clientY - rect.top) / Math.max(rect.height, 1)) * 1000) / 10;
+                setImageMenu({ x: e.clientX, y: e.clientY, x_pct, y_pct });
+              }}
               data-testid="image-pin-surface"
               style={
                 imageZoom === "fit"
@@ -575,33 +711,26 @@ export function EditorWorkbench({
 
     if (isPdf) {
       return (
-        <div className="flex min-h-0 flex-1 flex-col">
-          <div className="flex items-center justify-between border-b border-border bg-muted/25 px-3 py-1.5 text-xs">
-            <span className="text-muted-foreground">PDF Document Preview</span>
-            <div className="flex items-center gap-2">
-              <a
-                href={rawUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-primary hover:underline"
-              >
-                <ExternalLink className="h-3 w-3" /> Open in Tab
-              </a>
-              <a
-                href={downloadUrl}
-                download
-                className="inline-flex items-center gap-1 text-primary hover:underline"
-              >
-                <Download className="h-3 w-3" /> Download PDF
-              </a>
+        <Suspense
+          fallback={
+            <div className="flex flex-1 items-center justify-center p-8 text-xs text-muted-foreground">
+              Loading PDF viewer…
             </div>
-          </div>
-          <iframe
+          }
+        >
+          <PdfDocumentViewer
+            rawUrl={rawUrl}
+            downloadUrl={downloadUrl}
             title={selectedPath}
-            src={rawUrl}
-            className="min-h-0 w-full flex-1 border-0 bg-muted/20"
+            comments={comments}
+            pendingAnchor={pendingAnchor}
+            activeCommentId={activeCommentId}
+            jumpToPage={jumpToPage}
+            onAnchorSelect={onAnchorSelect}
+            onFocusComment={onFocusComment}
+            onCopyText={onCopyText}
           />
-        </div>
+        </Suspense>
       );
     }
 
@@ -741,11 +870,13 @@ export function EditorWorkbench({
 
     if (kind === "markdown" && mdMode === "preview") {
       return (
-        <div className="ors-scroll min-h-0 flex-1 overflow-auto bg-background px-8 py-7 in-data-narrow:px-4 in-data-narrow:py-5">
+        <div className="ors-scroll min-h-0 flex-1 overflow-auto bg-background px-7 py-5 in-data-narrow:px-4 in-data-narrow:py-4">
           <RichMarkdownViewer
             content={editorText}
             projectSlug={projectSlug}
             filePath={selectedPath}
+            onAnchorComment={onAnchorSelect}
+            onCopyText={onCopyText}
           />
         </div>
       );
@@ -755,11 +886,13 @@ export function EditorWorkbench({
       return (
         <div className="grid min-h-0 flex-1 grid-cols-2 divide-x divide-border overflow-hidden in-data-narrow:grid-cols-1 in-data-narrow:grid-rows-2 in-data-narrow:divide-x-0 in-data-narrow:divide-y">
           {renderLineNumberedEditor()}
-          <div className="ors-scroll min-h-0 overflow-auto bg-background px-6 py-5">
+          <div className="ors-scroll min-h-0 overflow-auto bg-background px-6 py-4">
             <RichMarkdownViewer
               content={editorText}
               projectSlug={projectSlug}
               filePath={selectedPath}
+              onAnchorComment={onAnchorSelect}
+              onCopyText={onCopyText}
             />
           </div>
         </div>
@@ -771,7 +904,8 @@ export function EditorWorkbench({
         <HtmlBriefViewer
           html={editorText}
           title={getBaseName(selectedPath)}
-          showExpandButton={!isFullscreen}
+          showExpandButton={false}
+          minHeightClass={isFullscreen ? "h-full" : undefined}
         />
       );
     }
@@ -783,7 +917,8 @@ export function EditorWorkbench({
           <HtmlBriefViewer
             html={editorText}
             title={getBaseName(selectedPath)}
-            showExpandButton={!isFullscreen}
+            showExpandButton={false}
+            minHeightClass={isFullscreen ? "h-full" : undefined}
           />
         </div>
       );
@@ -830,7 +965,19 @@ export function EditorWorkbench({
               </thead>
               <tbody>
                 {filteredCsvRows.map((row, ri) => (
-                  <tr key={ri} className="hover:bg-muted/40">
+                  <tr
+                    key={ri}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setCsvRowMenu({
+                        x: e.clientX,
+                        y: e.clientY,
+                        rowNum: ri + 1,
+                        rowText: row.join(", "),
+                      });
+                    }}
+                    className="hover:bg-muted/40"
+                  >
                     <td className="border-b border-r border-border bg-muted/20 px-2 py-1 text-right text-xs tabular-nums text-muted-foreground">
                       {ri + 1}
                     </td>
@@ -869,124 +1016,309 @@ export function EditorWorkbench({
     return renderLineNumberedEditor();
   };
 
+  // Right-click menu items for editor tabs
+  const tabMenuItems: ContextMenuItem[] = [];
+  if (tabMenu) {
+    const idx = openTabs.indexOf(tabMenu.path);
+    const hasRight = idx >= 0 && idx < openTabs.length - 1;
+    const hasOthers = openTabs.length > 1;
+    tabMenuItems.push(
+      {
+        id: "tab-close",
+        label: "Close",
+        onSelect: () => onCloseTab(tabMenu.path),
+      },
+      {
+        id: "tab-close-others",
+        label: "Close Others",
+        disabled: !hasOthers || !onCloseOtherTabs,
+        onSelect: () => onCloseOtherTabs?.(tabMenu.path),
+      },
+      {
+        id: "tab-close-right",
+        label: "Close to the Right",
+        disabled: !hasRight || !onCloseTabsToRight,
+        onSelect: () => onCloseTabsToRight?.(tabMenu.path),
+      },
+      {
+        id: "tab-close-all",
+        label: "Close All",
+        disabled: openTabs.length === 0 || !onCloseAllTabs,
+        danger: true,
+        onSelect: () => onCloseAllTabs?.(),
+      },
+      { type: "separator", id: "tab-sep-1" },
+      {
+        id: "tab-copy-rel",
+        label: "Copy Relative Path",
+        icon: <Copy className="h-3.5 w-3.5 text-muted-foreground" />,
+        onSelect: () => onCopyText(tabMenu.path, "Relative path"),
+      },
+      {
+        id: "tab-copy-full",
+        label: "Copy Full Path",
+        icon: <Copy className="h-3.5 w-3.5 text-muted-foreground" />,
+        onSelect: () =>
+          onCopyText(rootPath ? `${rootPath}/${tabMenu.path}` : tabMenu.path, "Full path"),
+      },
+      {
+        id: "tab-reveal",
+        label: "Reveal in Explorer",
+        icon: <FolderOpen className="h-3.5 w-3.5 text-muted-foreground" />,
+        disabled: !onRevealInExplorer,
+        onSelect: () => onRevealInExplorer?.(tabMenu.path),
+      }
+    );
+  }
+
+  // Right-click menu items for Edit / Split textarea
+  const editorMenuItems: ContextMenuItem[] = [];
+  if (editorMenu) {
+    if (editorMenu.selAnchor) {
+      const lbl = formatAnchorLabel(editorMenu.selAnchor);
+      editorMenuItems.push({
+        id: "ed-comment-sel",
+        label: lbl ? `Comment on selection (${lbl})` : "Comment on selection",
+        icon: <MessageSquarePlus className="h-3.5 w-3.5 text-primary" />,
+        onSelect: () => onAnchorSelect(editorMenu.selAnchor!),
+      });
+    }
+    editorMenuItems.push({
+      id: "ed-comment-line",
+      label: `Comment on line ${editorMenu.cursorLine}`,
+      icon: <MessageSquarePlus className="h-3.5 w-3.5 text-muted-foreground" />,
+      onSelect: () =>
+        onAnchorSelect({
+          kind: "text",
+          line_start: editorMenu.cursorLine,
+          quote: trimQuote(lines[editorMenu.cursorLine - 1]),
+        }),
+    });
+    if (editorMenu.selectedText) {
+      editorMenuItems.push({ type: "separator", id: "ed-sep-1" });
+      editorMenuItems.push({
+        id: "ed-copy-sel",
+        label: "Copy",
+        icon: <Copy className="h-3.5 w-3.5 text-muted-foreground" />,
+        onSelect: () => onCopyText(editorMenu.selectedText, "Selection"),
+      });
+    }
+    editorMenuItems.push(
+      { type: "separator", id: "ed-sep-2" },
+      {
+        id: "ed-wrap",
+        label: wordWrap ? "Disable Word Wrap" : "Enable Word Wrap",
+        icon: <WrapText className="h-3.5 w-3.5 text-muted-foreground" />,
+        onSelect: () => setWordWrap((w) => !w),
+      }
+    );
+  }
+
+  const imageMenuItems: ContextMenuItem[] = imageMenu
+    ? [
+        {
+          id: "img-pin",
+          label: `Pin comment here (${imageMenu.x_pct}%, ${imageMenu.y_pct}%)`,
+          icon: <Pin className="h-3.5 w-3.5 text-primary" />,
+          onSelect: () =>
+            onAnchorSelect({ kind: "pin", x_pct: imageMenu.x_pct, y_pct: imageMenu.y_pct }),
+        },
+        {
+          id: "img-toggle-pins",
+          label: showPins ? "Hide Comment Pins" : "Show Comment Pins",
+          icon: showPins ? (
+            <EyeOff className="h-3.5 w-3.5 text-muted-foreground" />
+          ) : (
+            <Eye className="h-3.5 w-3.5 text-muted-foreground" />
+          ),
+          onSelect: () => setShowPins((p) => !p),
+        },
+        {
+          id: "img-reset-zoom",
+          label: "Reset Zoom (Fit)",
+          onSelect: () => setImageZoom("fit"),
+        },
+      ]
+    : [];
+
+  const csvMenuItems: ContextMenuItem[] = csvRowMenu
+    ? [
+        {
+          id: "csv-comment-row",
+          label: `Comment on row ${csvRowMenu.rowNum}`,
+          icon: <MessageSquarePlus className="h-3.5 w-3.5 text-primary" />,
+          onSelect: () =>
+            onAnchorSelect({
+              kind: "table",
+              row: csvRowMenu.rowNum,
+              quote: trimQuote(csvRowMenu.rowText),
+            }),
+        },
+        {
+          id: "csv-copy-row",
+          label: "Copy row",
+          icon: <Copy className="h-3.5 w-3.5 text-muted-foreground" />,
+          onSelect: () => onCopyText(csvRowMenu.rowText, `Row ${csvRowMenu.rowNum}`),
+        },
+      ]
+    : [];
+
+  const agentMenuItems: ContextMenuItem[] = [
+    {
+      id: "agent-visual-brief",
+      label: "Copy Visual Brief Prompt",
+      icon: <Sparkles className="h-3.5 w-3.5 text-primary" />,
+      onSelect: () =>
+        onCopyText(agentPrompts.explainVisually(projectSlug ?? ""), "Visual Brief prompt"),
+    },
+    {
+      id: "agent-review-comments",
+      label: "Copy Review Open Comments Prompt",
+      icon: <MessageSquare className="h-3.5 w-3.5 text-muted-foreground" />,
+      onSelect: () =>
+        onCopyText(
+          agentPrompts.reviewComments(projectSlug ?? ""),
+          "Review Open Comments prompt"
+        ),
+    },
+  ];
+
+  const isSourceVisible =
+    isTextEditable &&
+    ((kind === "markdown" && mdMode !== "preview") ||
+      (kind === "html" && htmlMode !== "preview") ||
+      (kind === "csv" && tableMode === "raw") ||
+      (kind === "json" && jsonMode === "raw") ||
+      (kind !== "markdown" && kind !== "html" && kind !== "csv" && kind !== "json"));
+
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
-      {/* Open Tabs Strip */}
-      <div
-        className={cn(
-          "ors-scroll flex h-9 shrink-0 items-center overflow-x-auto border-b border-border bg-muted/35",
-          openTabs.length < 2 && "in-data-narrow:hidden"
-        )}
-      >
-        {openTabs.length === 0 ? (
-          <div className="px-3 text-xs text-muted-foreground">No files open</div>
-        ) : (
-          openTabs.map((tabPath) => {
-            const active = tabPath === selectedPath;
-            const tabDirty = dirtyPaths.has(tabPath);
-            return (
-              <div
-                key={tabPath}
-                onAuxClick={(e) => {
-                  if (e.button === 1) {
-                    e.preventDefault();
-                    onCloseTab(tabPath);
-                  }
-                }}
-                className={cn(
-                  "group relative flex h-full shrink-0 items-center gap-1.5 border-r border-border px-3 text-xs transition-colors",
-                  active
-                    ? "bg-background font-medium text-foreground"
-                    : "text-muted-foreground hover:bg-background/60 hover:text-foreground"
-                )}
-              >
-                {active && (
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute top-0 left-0 right-0 h-[2px] bg-primary"
-                  />
-                )}
-                <button
-                  type="button"
-                  onClick={() => onSelectTab(tabPath)}
-                  title={tabPath}
-                  className="flex items-center gap-1.5 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <FileNodeIcon kind={classifyFile(tabPath)} />
-                  <span className="max-w-[160px] truncate">{getBaseName(tabPath)}</span>
-                </button>
-                {tabDirty && (
-                  <span
-                    title="Unsaved changes"
-                    className="h-1.5 w-1.5 rounded-full bg-warning-fill"
-                    aria-label="Unsaved changes"
-                  />
-                )}
-                <button
-                  type="button"
-                  aria-label={`Close ${getBaseName(tabPath)}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onCloseTab(tabPath);
-                  }}
-                  className="ml-0.5 rounded p-0.5 opacity-60 transition-opacity hover:bg-muted hover:opacity-100"
-                >
-                  <X className="h-3 w-3" aria-hidden="true" />
-                </button>
-              </div>
-            );
-          })
-        )}
-      </div>
-
-      {/* Breadcrumb & Mode Toolbar */}
-      <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-border bg-card/50 px-3 in-data-narrow:overflow-x-auto">
-        <div className="flex min-w-0 items-center gap-1 overflow-hidden text-xs in-data-narrow:hidden">
-          {breadcrumbs.length === 0 ? (
-            <span className="text-muted-foreground">Select a file from the explorer</span>
-          ) : (
-            breadcrumbs.map((seg, i) => (
-              <span key={`${seg}-${i}`} className="flex min-w-0 items-center gap-1">
-                {i > 0 && (
-                  <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
-                )}
-                <span
-                  className={cn(
-                    "truncate",
-                    i === breadcrumbs.length - 1
-                      ? "font-mono font-medium text-foreground"
-                      : "text-muted-foreground"
-                  )}
-                >
-                  {seg}
-                </span>
-              </span>
-            ))
+      {/* Single Compressed 36px Workbench Bar (Tabs + File Controls + Agent Menu) */}
+      <div className="flex h-9 shrink-0 items-center justify-between gap-1 border-b border-border bg-muted/35">
+        {/* Left: Explorer toggle + horizontally scrollable open tabs */}
+        <div className="flex h-full min-w-0 flex-1 items-center overflow-hidden">
+          {!narrow && onToggleSidebar && (
+            <button
+              type="button"
+              title={sidebarOpen ? "Collapse explorer" : "Expand explorer"}
+              aria-label={sidebarOpen ? "Collapse explorer" : "Expand explorer"}
+              onClick={onToggleSidebar}
+              className={cn(
+                "flex h-full w-8 shrink-0 items-center justify-center border-r border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+                sidebarOpen && "text-foreground"
+              )}
+            >
+              <PanelLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
           )}
+
+          <div
+            className={cn(
+              "ors-scroll flex h-full min-w-0 flex-1 items-center overflow-x-auto",
+              openTabs.length < 2 && "in-data-narrow:hidden"
+            )}
+          >
+            {openTabs.length === 0 ? (
+              <div className="whitespace-nowrap px-3 text-xs text-muted-foreground">
+                No files open
+              </div>
+            ) : (
+              openTabs.map((tabPath) => {
+                const active = tabPath === selectedPath;
+                const tabDirty = dirtyPaths.has(tabPath);
+                return (
+                  <div
+                    key={tabPath}
+                    onAuxClick={(e) => {
+                      if (e.button === 1) {
+                        e.preventDefault();
+                        onCloseTab(tabPath);
+                      }
+                    }}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setTabMenu({ x: e.clientX, y: e.clientY, path: tabPath });
+                    }}
+                    className={cn(
+                      "group relative flex h-full shrink-0 items-center gap-1.5 border-r border-border px-2.5 text-xs transition-colors",
+                      active
+                        ? "bg-background font-medium text-foreground"
+                        : "text-muted-foreground hover:bg-background/60 hover:text-foreground"
+                    )}
+                  >
+                    {active && (
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute top-0 right-0 left-0 h-[2px] bg-primary"
+                      />
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onSelectTab(tabPath)}
+                      title={tabPath}
+                      className="flex items-center gap-1.5 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <FileNodeIcon kind={classifyFile(tabPath)} />
+                      <span className="max-w-[150px] truncate">{getBaseName(tabPath)}</span>
+                    </button>
+                    {tabDirty && (
+                      <span
+                        title="Unsaved changes"
+                        className="h-1.5 w-1.5 rounded-full bg-warning-fill"
+                        aria-label="Unsaved changes"
+                      />
+                    )}
+                    <button
+                      type="button"
+                      aria-label={`Close ${getBaseName(tabPath)}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onCloseTab(tabPath);
+                      }}
+                      className="ml-0.5 rounded p-0.5 opacity-60 transition-opacity hover:bg-muted hover:opacity-100"
+                    >
+                      <X className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                  </div>
+                );
+              })
+            )}
+          </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        {/* Right: Compact scrollable file controls strip */}
+        <div className="ors-scroll flex h-full min-w-0 max-w-[65%] shrink items-center gap-1 overflow-x-auto border-l border-border bg-card/60 px-2">
+          {!narrow && onOpenQuickOpen && (
+            <button
+              type="button"
+              title={`Quick open file (${formatShortcut("P")})`}
+              aria-label="Quick open file"
+              onClick={onOpenQuickOpen}
+              className="inline-flex h-6 shrink-0 items-center gap-1 rounded border border-border bg-background px-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <Search className="h-3 w-3" aria-hidden="true" />
+              <kbd className="hidden font-mono text-[10px] xl:inline">{formatShortcut("P")}</kbd>
+            </button>
+          )}
+
           {renderModeSwitcher()}
 
-          {isTextEditable &&
-            ((kind === "markdown" && mdMode !== "preview") ||
-              (kind === "html" && htmlMode !== "preview") ||
-              (kind === "csv" && tableMode === "raw") ||
-              (kind === "json" && jsonMode === "raw") ||
-              (kind !== "markdown" && kind !== "html" && kind !== "csv" && kind !== "json")) && (
-              <button
-                type="button"
-                title={wordWrap ? "Disable word wrap" : "Enable word wrap"}
-                aria-label="Toggle word wrap"
-                onClick={() => setWordWrap((w) => !w)}
-                className={cn(
-                  "rounded border border-border p-1 transition-colors",
-                  wordWrap ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted"
-                )}
-              >
-                <WrapText className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            )}
+          {isSourceVisible && (
+            <button
+              type="button"
+              title={wordWrap ? "Disable word wrap" : "Enable word wrap"}
+              aria-label="Toggle word wrap"
+              onClick={() => setWordWrap((w) => !w)}
+              className={cn(
+                "rounded border border-border p-1 transition-colors",
+                wordWrap
+                  ? "bg-primary/10 text-primary"
+                  : "text-muted-foreground hover:bg-muted"
+              )}
+            >
+              <WrapText className="h-3 w-3" aria-hidden="true" />
+            </button>
+          )}
 
           {selectedPath && (
             <>
@@ -997,7 +1329,7 @@ export function EditorWorkbench({
                 onClick={() => onCopyText(fullFsPath, "File path")}
                 className="rounded border border-border p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
               >
-                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                <Copy className="h-3 w-3" aria-hidden="true" />
               </button>
               <a
                 href={downloadUrl}
@@ -1006,7 +1338,7 @@ export function EditorWorkbench({
                 aria-label="Download file"
                 className="inline-flex rounded border border-border p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
               >
-                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                <Download className="h-3 w-3" aria-hidden="true" />
               </a>
               <a
                 href={`vscode://file/${fullFsPath}`}
@@ -1014,7 +1346,7 @@ export function EditorWorkbench({
                 aria-label="Open in VS Code"
                 className="inline-flex rounded border border-border p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
               >
-                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                <ExternalLink className="h-3 w-3" aria-hidden="true" />
               </a>
             </>
           )}
@@ -1033,17 +1365,16 @@ export function EditorWorkbench({
                 });
                 if (ok) onDiscard();
               }}
-              className="inline-flex h-6 items-center gap-1 rounded border border-border px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="inline-flex h-6 items-center gap-1 rounded border border-border px-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <RotateCcw className="h-3 w-3" aria-hidden="true" />
-              Discard
             </button>
           )}
 
           {isTextEditable && (
             <Button
               size="sm"
-              className="h-6 gap-1 px-2.5 text-xs"
+              className="h-6 gap-1 px-2 text-xs"
               disabled={!isDirty || saving}
               onClick={onSave}
             >
@@ -1060,7 +1391,25 @@ export function EditorWorkbench({
               onClick={() => setFullscreenOpen(true)}
               className="rounded border border-border p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
             >
-              <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <Maximize2 className="h-3 w-3" aria-hidden="true" />
+            </button>
+          )}
+
+          {!narrow && (
+            <button
+              type="button"
+              data-testid="workbench-agent-menu-btn"
+              title="Agent prompts for this workspace"
+              aria-label="Agent prompts"
+              onClick={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                setAgentMenuPos({ x: rect.left, y: rect.bottom + 4 });
+              }}
+              className="inline-flex h-6 shrink-0 items-center gap-1 rounded border border-border bg-background px-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <Sparkles className="h-3 w-3 text-primary" aria-hidden="true" />
+              <span className="hidden lg:inline">Agent</span>
+              <ChevronDown className="h-2.5 w-2.5" aria-hidden="true" />
             </button>
           )}
 
@@ -1070,7 +1419,7 @@ export function EditorWorkbench({
             aria-label={commentsOpen ? "Hide comments rail" : "Show comments rail"}
             onClick={onToggleComments}
             className={cn(
-              "inline-flex h-6 items-center gap-1 rounded border border-border px-2 text-xs transition-colors in-data-narrow:hidden",
+              "inline-flex h-6 items-center gap-1 rounded border border-border px-1.5 text-xs transition-colors in-data-narrow:hidden",
               commentsOpen
                 ? "bg-primary/10 text-primary"
                 : "text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -1144,8 +1493,15 @@ export function EditorWorkbench({
           </div>
         ) : fullscreenOpen ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center text-xs text-muted-foreground">
-            <p className="font-medium text-foreground">Viewing {getBaseName(selectedPath)} in fullscreen</p>
-            <Button type="button" size="sm" variant="outline" onClick={() => setFullscreenOpen(false)}>
+            <p className="font-medium text-foreground">
+              Viewing {getBaseName(selectedPath)} in fullscreen
+            </p>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setFullscreenOpen(false)}
+            >
               Return to Workbench
             </Button>
           </div>
@@ -1168,14 +1524,14 @@ export function EditorWorkbench({
                 variant="outline"
                 className="h-7 px-2 text-xs"
                 onClick={async () => {
-                const ok = await askToConfirm({
-                  title: "Discard unsaved changes?",
-                  body: `Your edits to ${getBaseName(selectedPath)} will be lost.`,
-                  confirmLabel: "Discard",
-                  danger: true,
-                });
-                if (ok) onDiscard();
-              }}
+                  const ok = await askToConfirm({
+                    title: "Discard unsaved changes?",
+                    body: `Your edits to ${getBaseName(selectedPath)} will be lost.`,
+                    confirmLabel: "Discard",
+                    danger: true,
+                  });
+                  if (ok) onDiscard();
+                }}
               >
                 <RotateCcw className="h-3 w-3" aria-hidden="true" />
                 Discard
@@ -1199,43 +1555,74 @@ export function EditorWorkbench({
         {selectedPath && renderActiveFileCanvas(true)}
       </FullscreenModal>
 
-      {/* Slim Bottom Status Bar */}
+      {/* Slim Bottom Status Bar (with relocated clickable breadcrumb & selection-comment button) */}
       <footer className="flex min-h-[26px] shrink-0 items-center justify-between gap-3 border-t border-border bg-muted/35 px-3 text-xs text-muted-foreground">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3">
-          <span className="whitespace-nowrap font-medium text-foreground/85">{fileKindLabel(kind)}</span>
+        <div className="flex min-w-0 shrink-0 items-center gap-x-2.5">
+          <span className="whitespace-nowrap font-medium text-foreground/85">
+            {fileKindLabel(kind)}
+          </span>
           {fileData && (
             <span className="whitespace-nowrap tabular-nums">{formatBytes(fileData.size)}</span>
           )}
           {isTextEditable && (
-            <span className="whitespace-nowrap tabular-nums">
+            <span className="hidden whitespace-nowrap tabular-nums sm:inline">
               {lines.length} ln · {wordCount} words
             </span>
           )}
-          {fileData?.truncated && (
-            <Tag className="text-warning">
-              Truncated preview
-            </Tag>
-          )}
-          {isSymlink && (
-            <Tag>
-              symlink
-            </Tag>
-          )}
+          {fileData?.truncated && <Tag className="text-warning">Truncated</Tag>}
+          {isSymlink && <Tag>symlink</Tag>}
         </div>
 
-        <div className="flex shrink-0 items-center gap-3">
+        {/* Relocated file breadcrumb (click to copy relative path) */}
+        {breadcrumbs.length > 0 && (
+          <button
+            type="button"
+            title={`${fullFsPath} — click to copy relative path`}
+            onClick={() => onCopyText(selectedPath, "Relative path")}
+            className="hidden min-w-0 items-center gap-0.5 truncate font-mono text-[11px] text-muted-foreground hover:text-foreground md:flex"
+          >
+            {breadcrumbs.map((seg, i) => (
+              <span key={`${seg}-${i}`} className="flex min-w-0 items-center gap-0.5">
+                {i > 0 && (
+                  <ChevronRight className="h-2.5 w-2.5 shrink-0 opacity-60" aria-hidden="true" />
+                )}
+                <span
+                  className={cn(
+                    "truncate",
+                    i === breadcrumbs.length - 1 && "font-medium text-foreground/90"
+                  )}
+                >
+                  {seg}
+                </span>
+              </span>
+            ))}
+          </button>
+        )}
+
+        <div className="flex shrink-0 items-center gap-2.5">
+          {textSelAnchor && (
+            <button
+              type="button"
+              onClick={() => {
+                onAnchorSelect(textSelAnchor);
+                setTextSelAnchor(null);
+              }}
+              className="inline-flex h-5 items-center gap-1 rounded bg-primary/12 px-1.5 text-[11px] font-medium text-primary hover:bg-primary/20"
+            >
+              <MessageSquarePlus className="h-2.5 w-2.5" aria-hidden="true" />
+              Comment ({formatAnchorLabel(textSelAnchor)})
+            </button>
+          )}
           {typingLockActive && (
             <span className="inline-flex items-center gap-1 font-medium text-warning">
               <Lock className="h-3 w-3" aria-hidden="true" />
-              8s lock active
+              8s lock
             </span>
           )}
           {isTextEditable && (
             <span className="inline-flex items-center gap-1">
               {isDirty ? (
-                <span className="font-medium text-warning">
-                  Unsaved
-                </span>
+                <span className="font-medium text-warning">Unsaved</span>
               ) : (
                 <>
                   <Check className="h-3 w-3 text-success" aria-hidden="true" />
@@ -1246,6 +1633,48 @@ export function EditorWorkbench({
           )}
         </div>
       </footer>
+
+      {/* Shared Right-Click Context Menus */}
+      <ContextMenu
+        open={Boolean(tabMenu)}
+        x={tabMenu?.x ?? 0}
+        y={tabMenu?.y ?? 0}
+        ariaLabel={tabMenu ? `Tab actions for ${getBaseName(tabMenu.path)}` : "Tab actions"}
+        items={tabMenuItems}
+        onClose={() => setTabMenu(null)}
+      />
+      <ContextMenu
+        open={Boolean(editorMenu)}
+        x={editorMenu?.x ?? 0}
+        y={editorMenu?.y ?? 0}
+        ariaLabel="Editor actions"
+        items={editorMenuItems}
+        onClose={() => setEditorMenu(null)}
+      />
+      <ContextMenu
+        open={Boolean(imageMenu)}
+        x={imageMenu?.x ?? 0}
+        y={imageMenu?.y ?? 0}
+        ariaLabel="Image actions"
+        items={imageMenuItems}
+        onClose={() => setImageMenu(null)}
+      />
+      <ContextMenu
+        open={Boolean(csvRowMenu)}
+        x={csvRowMenu?.x ?? 0}
+        y={csvRowMenu?.y ?? 0}
+        ariaLabel="Table row actions"
+        items={csvMenuItems}
+        onClose={() => setCsvRowMenu(null)}
+      />
+      <ContextMenu
+        open={Boolean(agentMenuPos)}
+        x={agentMenuPos?.x ?? 0}
+        y={agentMenuPos?.y ?? 0}
+        ariaLabel="Agent workspace prompts"
+        items={agentMenuItems}
+        onClose={() => setAgentMenuPos(null)}
+      />
     </section>
   );
 }

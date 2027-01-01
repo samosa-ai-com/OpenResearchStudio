@@ -743,10 +743,21 @@ async def api_add_comment(project_ref: str, body: CommentIn, request: Request) -
 
 @router.post("/comments/{comment_id}/reply", status_code=201)
 async def api_reply_comment(comment_id: str, body: ReplyIn, request: Request) -> dict[str, Any]:
+    conn = request.app.state.db_conn
     try:
-        return {"reply": await reply_to_comment(request.app.state.db_conn, comment_id=comment_id, body=body.body, author_role="human")}
+        reply = await reply_to_comment(conn, comment_id=comment_id, body=body.body, author_role="human")
     except KeyError as exc:
         raise ApiError(404, "NOT_FOUND", str(exc))
+    project_id = reply.get("project_id")
+    if project_id:
+        await sync_project_contracts(conn, project_id=project_id, data_dir=request.app.state.studio_ctx.data_dir)
+    _publish_studio_changed(
+        request,
+        kind="comment_updated",
+        project_id=project_id,
+        detail={"comment_id": comment_id},
+    )
+    return {"reply": reply}
 
 
 @router.patch("/comments/{comment_id}")
@@ -758,7 +769,15 @@ async def api_patch_comment(comment_id: str, body: CommentStatusIn, request: Req
             res.update(await update_comment_body(conn, comment_id=comment_id, body=body.body, severity=body.severity))
         if body.status is not None:
             res.update(await set_comment_status(conn, comment_id=comment_id, status=body.status))
-        _publish_studio_changed(request, kind="comment_updated", detail={"comment_id": comment_id})
+        project_id = res.get("project_id")
+        if project_id:
+            await sync_project_contracts(conn, project_id=project_id, data_dir=request.app.state.studio_ctx.data_dir)
+        _publish_studio_changed(
+            request,
+            kind="comment_updated",
+            project_id=project_id,
+            detail={"comment_id": comment_id},
+        )
         return res
     except KeyError as exc:
         raise ApiError(404, "NOT_FOUND", str(exc))
@@ -768,11 +787,20 @@ async def api_patch_comment(comment_id: str, body: CommentStatusIn, request: Req
 
 @router.delete("/comments/{comment_id}")
 async def api_delete_comment(comment_id: str, request: Request) -> dict[str, Any]:
+    conn = request.app.state.db_conn
     try:
-        res = await delete_comment(request.app.state.db_conn, comment_id=comment_id)
+        res = await delete_comment(conn, comment_id=comment_id)
     except KeyError as exc:
         raise ApiError(404, "NOT_FOUND", str(exc))
-    _publish_studio_changed(request, kind="comment_deleted", detail={"comment_id": comment_id})
+    project_id = res.get("project_id")
+    if project_id:
+        await sync_project_contracts(conn, project_id=project_id, data_dir=request.app.state.studio_ctx.data_dir)
+    _publish_studio_changed(
+        request,
+        kind="comment_deleted",
+        project_id=project_id,
+        detail={"comment_id": comment_id},
+    )
     return res
 
 
