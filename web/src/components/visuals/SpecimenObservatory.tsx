@@ -58,7 +58,7 @@ export function SpecimenObservatory({
     const engine = new InkParticleEngine({
       canvas,
       specimens,
-      points: 1800,
+      points: 2600,
       holdSeconds: 6.5,
       morphSeconds: 1.4,
       isDark,
@@ -137,7 +137,7 @@ export function SpecimenObservatory({
       aria-label="Scientific specimen observatory"
       data-testid="specimen-observatory"
       className={cn(
-        "overflow-hidden rounded-xl border border-border bg-card/90 shadow-xs backdrop-blur-xs",
+        "flex flex-col overflow-hidden rounded-xl border border-border bg-card/90 shadow-xs backdrop-blur-xs",
         className
       )}
     >
@@ -185,12 +185,12 @@ export function SpecimenObservatory({
         </div>
       </div>
 
-      <div className="relative">
+      <div className="relative flex min-h-0 flex-1 flex-col">
         <canvas
           ref={canvasRef}
           onClick={handleNext}
           title="Click to morph to next scientific specimen"
-          className="block h-[176px] w-full cursor-pointer bg-gradient-to-b from-transparent via-primary/[0.025] to-primary/[0.05]"
+          className="block min-h-[176px] w-full flex-1 cursor-pointer bg-gradient-to-b from-transparent via-primary/[0.025] to-primary/[0.05]"
         />
         <div className="pointer-events-none flex items-end justify-between gap-2 border-t border-border/60 bg-background/60 px-3 py-1.5 backdrop-blur-xs">
           <div className="min-w-0">

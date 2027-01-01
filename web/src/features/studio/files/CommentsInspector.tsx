@@ -139,8 +139,11 @@ export function CommentsInspector({
           />
         </div>
         <AgentPromptButton
-          prompt={agentPrompts.addComment(slug, selectedPath || undefined)}
-          label="Add via Agent"
+          prompt={agentPrompts.reviewComments(
+            slug,
+            scope === "file" && selectedPath ? selectedPath : undefined
+          )}
+          label="Ask Agent to Review"
           size="xs"
           variant="ghost"
         />

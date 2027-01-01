@@ -38,7 +38,7 @@ void main() {
     vec3 n2 = Mb * nb;
     p = mix(p, p2, e);
     float burst = sin(e * 3.14159265);
-    p += burst * 0.24 * vec3(
+    p += burst * 0.14 * vec3(
       sin(q.y * 41. + p.y * 3.2),
       cos(q.y * 57. + p.x * 3.2),
       sin(q.y * 89. + p.z * 2.4)
@@ -158,6 +158,7 @@ export class InkParticleEngine {
   private toIdx = 0;
   private morphT = 0;
   private clock = 0;
+  private morphAnnounced = false;
   private holdElapsed = 0;
   private mx = 0;
   private my = 0;
@@ -174,7 +175,7 @@ export class InkParticleEngine {
   constructor(options: InkParticleEngineOptions) {
     this.canvas = options.canvas;
     this.specimens = options.specimens;
-    this.count = options.points ?? 1800;
+    this.count = options.points ?? 2600;
     this.holdSeconds = options.holdSeconds ?? 6.5;
     this.morphSeconds = options.morphSeconds ?? 1.45;
     this.isDark = Boolean(options.isDark);
@@ -364,12 +365,16 @@ export class InkParticleEngine {
 
     if (this.morphT > 0) {
       this.morphT += dt / this.morphSeconds;
+      if (!this.morphAnnounced && this.morphT >= 0.55) {
+        this.morphAnnounced = true;
+        this.onIndexChange?.(this.toIdx);
+      }
       if (this.morphT >= 1) {
         this.fromIdx = this.toIdx;
         this.morphT = 0;
+        this.morphAnnounced = false;
         this.holdElapsed = 0;
         this.uploadPair(this.fromIdx, this.fromIdx);
-        this.onIndexChange?.(this.fromIdx);
       }
     } else if (this.specimens.length > 1) {
       this.holdElapsed += dt;
@@ -388,7 +393,7 @@ export class InkParticleEngine {
     if (safeIdx === this.toIdx && this.morphT > 0) return;
     if (safeIdx === this.fromIdx && this.morphT === 0) return;
 
-    if (this.reducedMotion) {
+    if (this.reducedMotion || (!this.gl && !this.ctx2d)) {
       this.fromIdx = safeIdx;
       this.toIdx = safeIdx;
       this.morphT = 0;
@@ -401,9 +406,9 @@ export class InkParticleEngine {
 
     this.toIdx = safeIdx;
     this.morphT = 0.002;
+    this.morphAnnounced = false;
     this.holdElapsed = 0;
     this.uploadPair(this.fromIdx, this.toIdx);
-    this.onIndexChange?.(safeIdx);
     this.ensureLoop();
   }
 
@@ -529,7 +534,7 @@ export class InkParticleEngine {
           vb[1],
           vb[2]
         );
-        const burst = Math.sin(e * Math.PI) * 0.22;
+        const burst = Math.sin(e * Math.PI) * 0.14;
         px = ax + (bx - ax) * e + burst * Math.sin(q1 * 41 + ay * 3);
         py = ay + (by - ay) * e + burst * Math.cos(q1 * 57 + ax * 3);
         pz = az + (bz - az) * e;

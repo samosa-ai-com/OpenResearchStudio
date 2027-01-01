@@ -42,10 +42,15 @@ export const agentPrompts = {
     ].join("\n");
   },
 
-  reviewComments(projectSlug: string): string {
+  reviewComments(projectSlug: string, filePath?: string): string {
+    const fileFocus = filePath
+      ? ` on \`${filePath}\` (and any closely related threads)`
+      : "";
     return [
-      `Review and help resolve open anchored comments in project \`${projectSlug}\`.`,
-      `1. Search Second Brain context with \`studio__memory_search\`, then call \`studio__list_comments\` (project: \`${projectSlug}\`) to fetch open and stale-anchor threads and inspect each relevant thread with \`studio__get_comment_thread\`.`,
+      `Review and help resolve my open anchored comments${fileFocus} in project \`${projectSlug}\`.`,
+      filePath
+        ? `1. Search Second Brain context with \`studio__memory_search\`, then call \`studio__list_comments\` (project: \`${projectSlug}\`) focusing first on open and stale-anchor threads for \`${filePath}\`, and inspect each thread with \`studio__get_comment_thread\`.`
+        : `1. Search Second Brain context with \`studio__memory_search\`, then call \`studio__list_comments\` (project: \`${projectSlug}\`) to fetch open and stale-anchor threads and inspect each relevant thread with \`studio__get_comment_thread\`.`,
       "2. Read the referenced files using `studio__read_artifact` so you verify current line numbers, citations, and hashes (flag any `stale_anchor` threads carefully). When comments affect multiple independent sections, delegate parallel read-only checks to sub-agents if supported.",
       "3. Ask me before editing any substantive scientific claim, statistical method, or manuscript section if multiple valid fixes exist.",
       "4. Apply agreed edits via `studio__write_project_file` (respecting human typing locks), reply with a concise summary using `studio__reply_to_comment`, resolve only confirmed threads with `studio__resolve_comment`, and record durable reviewer preferences or recurring fixes via `studio__memory_record` (`preferences` or `lessons_learned`).",

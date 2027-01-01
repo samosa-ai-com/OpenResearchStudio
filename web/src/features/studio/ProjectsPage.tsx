@@ -1510,7 +1510,7 @@ export default function ProjectsPage() {
       <div
         data-testid={isRailMode ? "home-rail-layout" : undefined}
         className={cn(
-          isRailMode && "grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_320px]"
+          isRailMode && "grid grid-cols-1 items-stretch gap-4 xl:grid-cols-[minmax(0,1fr)_320px]"
         )}
       >
         <div className={cn("min-w-0", effectiveDashboard.compact_header ? "space-y-3" : "space-y-4")}>
@@ -2152,7 +2152,7 @@ export default function ProjectsPage() {
       )}
         </div>
         {isRailMode && (
-          <aside className="min-w-0 space-y-3 xl:sticky xl:top-16" aria-label="Dashboard widgets">
+          <aside className="flex min-w-0 flex-col gap-3" aria-label="Dashboard widgets">
             <LiveStatusBanner
               variant="rail"
               showWaiting={effectiveDashboard.show_waiting}
@@ -2163,6 +2163,7 @@ export default function ProjectsPage() {
               activeDomainPacks={enabledPackIds}
               hoveredDomainPack={hoveredDomainPack}
               isRunning={isAgentRunning}
+              className="flex-1 max-h-[340px]"
             />
           </aside>
         )}
