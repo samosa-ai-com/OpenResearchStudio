@@ -429,8 +429,13 @@ describe("Dashboard & AppShell (T-M4-02)", () => {
     );
     expect(searchInput).toBeInTheDocument();
 
+    // Empty query shows concise quick actions & projects; typing reveals matching servers/tools/agents
+    fireEvent.change(searchInput, { target: { value: "local" } });
     await waitFor(() => {
       expect(within(dialog).getByText("Local Filesystem")).toBeInTheDocument();
+    });
+    fireEvent.change(searchInput, { target: { value: "cursor" } });
+    await waitFor(() => {
       expect(within(dialog).getByText("Cursor IDE")).toBeInTheDocument();
     });
 

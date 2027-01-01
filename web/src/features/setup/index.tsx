@@ -136,13 +136,26 @@ export default function SetupPage() {
             </p>
           </div>
 
-          <Link
-            to="/"
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            Back to Projects
-          </Link>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-8 text-xs text-muted-foreground hover:text-foreground"
+              disabled={finishing}
+              data-testid="setup-skip-btn"
+              onClick={() => void completeAndExit(true)}
+            >
+              Skip for now
+            </Button>
+            <Link
+              to="/"
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              Back to Projects
+            </Link>
+          </div>
         </header>
 
         <nav aria-label="Setup steps" className="grid grid-cols-1 gap-2 sm:grid-cols-4">

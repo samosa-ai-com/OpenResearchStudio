@@ -5,6 +5,7 @@ import {
   AlertCircle,
   Archive,
   ArchiveRestore,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Columns3,
@@ -18,6 +19,7 @@ import {
   LayoutGrid,
   List,
   MessageSquare,
+  MoreHorizontal,
   Pencil,
   Pin,
   Plus,
@@ -201,6 +203,21 @@ export default function ProjectsPage() {
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deleteFilesToo, setDeleteFilesToo] = useState(false);
+  const [showCreateMoreOptions, setShowCreateMoreOptions] = useState(false);
+  const [openCardMenuId, setOpenCardMenuId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!openCardMenuId) return;
+    const onDocClick = () => setOpenCardMenuId(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpenCardMenuId(null);
+    };
+    window.addEventListener("click", onDocClick);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("click", onDocClick);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [openCardMenuId]);
   const [dismissedGetStarted, setDismissedGetStarted] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem("ors.get_started.dismissed") === "true";
@@ -1311,7 +1328,7 @@ export default function ProjectsPage() {
             />
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div className="space-y-1.5">
                 <label htmlFor="project-name-input" className="block text-xs font-medium text-foreground">
                   Project Name
@@ -1366,92 +1383,109 @@ export default function ProjectsPage() {
                   </button>
                 )}
               </div>
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-1.5">
-                  <label htmlFor="deliverable-type-select" className="block text-xs font-medium text-foreground">
-                    Deliverable Type
+            </div>
+            <button
+              type="button"
+              aria-expanded={showCreateMoreOptions}
+              onClick={() => setShowCreateMoreOptions((v) => !v)}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+            >
+              {showCreateMoreOptions ? (
+                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              <span>{showCreateMoreOptions ? "Hide more options" : "More options (brief, deliverable, secondary subjects, autonomy)"}</span>
+            </button>
+            {showCreateMoreOptions && (
+              <div className="space-y-4 rounded-lg border border-border bg-muted/20 p-3.5">
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-1.5">
+                    <label htmlFor="deliverable-type-select" className="block text-xs font-medium text-foreground">
+                      Deliverable Type
+                    </label>
+                    <InfoTooltip
+                      title="Deliverable Type"
+                      content="Research Paper is active in v1 with full journal matching, reporting checklists, and submission auditors. Thesis, Grant Proposal, and IRB Protocol schemas are pre-wired and ready for future packs."
+                    />
+                  </div>
+                  <select
+                    id="deliverable-type-select"
+                    value={deliverable}
+                    onChange={(e) => setDeliverable(e.target.value)}
+                    className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  >
+                    <option value="paper">Research Paper (v1 active)</option>
+                    <option value="thesis">Thesis (schema-ready)</option>
+                    <option value="grant">Grant Proposal (schema-ready)</option>
+                    <option value="irb_protocol">IRB Protocol (schema-ready)</option>
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="project-desc-input" className="block text-xs font-medium text-foreground">
+                    Short Brief
                   </label>
-                  <InfoTooltip
-                    title="Deliverable Type"
-                    content="Research Paper is active in v1 with full journal matching, reporting checklists, and submission auditors. Thesis, Grant Proposal, and IRB Protocol schemas are pre-wired and ready for future packs."
+                  <Input
+                    id="project-desc-input"
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="Objective, modality, target cohort, or constraints..."
+                    data-testid="project-desc-input"
                   />
                 </div>
-                <select
-                  id="deliverable-type-select"
-                  value={deliverable}
-                  onChange={(e) => setDeliverable(e.target.value)}
-                  className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                >
-                  <option value="paper">Research Paper (v1 active)</option>
-                  <option value="thesis">Thesis (schema-ready)</option>
-                  <option value="grant">Grant Proposal (schema-ready)</option>
-                  <option value="irb_protocol">IRB Protocol (schema-ready)</option>
-                </select>
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs font-medium text-foreground">
+                      Secondary Subjects (optional, interdisciplinary)
+                    </span>
+                    <InfoTooltip
+                      title="Multi-Subject Blending"
+                      content="Leave blank when using Auto-detect to automatically blend secondary fields detected from your title and brief, or pick specific packs to blend skills, journals, and checklists together."
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {secondaryPackCandidates.map((dp) => {
+                      const selected = secondaryPacks.includes(dp.id);
+                      return (
+                        <button
+                          key={dp.id}
+                          type="button"
+                          data-testid={`create-secondary-pack-${dp.id}`}
+                          aria-pressed={selected}
+                          onClick={() => toggleCreateSecondaryPack(dp.id)}
+                          className={cn(
+                            "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                            selected
+                              ? "border-primary bg-primary/15 text-primary"
+                              : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
+                          )}
+                        >
+                          {selected ? "✓ " : "+ "}
+                          {dp.short_label || dp.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="autonomy-mode-select" className="block text-xs font-medium text-foreground">
+                    Gate Autonomy Policy
+                  </label>
+                  <select
+                    id="autonomy-mode-select"
+                    value={autonomyMode}
+                    onChange={(e) => setAutonomyMode(e.target.value as "supervised" | "autopilot_to_submission")}
+                    className="h-9 w-full rounded-md border border-input bg-background px-3 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  >
+                    <option value="supervised">Supervised — Human signs every gate G1–G5 (Default)</option>
+                    <option value="autopilot_to_submission">Autopilot to Gate 5 — Auto-verify G1–G4 sequentially; pause at G5</option>
+                  </select>
+                  <p className="text-xs text-muted-foreground">
+                    Gate 5 (Pre-Submission Sign-Off), PHI blocks, retracted citations, locked preregistration, and human tasks are always non-delegable.
+                  </p>
+                </div>
               </div>
-            </div>
-            <div className="space-y-1.5">
-              <label htmlFor="project-desc-input" className="block text-xs font-medium text-foreground">
-                Short Brief
-              </label>
-              <Input
-                id="project-desc-input"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Objective, modality, target cohort, or constraints..."
-                data-testid="project-desc-input"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-medium text-foreground">
-                  Secondary Subjects (optional, interdisciplinary)
-                </span>
-                <InfoTooltip
-                  title="Multi-Subject Blending"
-                  content="Leave blank when using Auto-detect to automatically blend secondary fields detected from your title and brief, or pick specific packs to blend skills, journals, and checklists together."
-                />
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {secondaryPackCandidates.map((dp) => {
-                  const selected = secondaryPacks.includes(dp.id);
-                  return (
-                    <button
-                      key={dp.id}
-                      type="button"
-                      data-testid={`create-secondary-pack-${dp.id}`}
-                      aria-pressed={selected}
-                      onClick={() => toggleCreateSecondaryPack(dp.id)}
-                      className={cn(
-                        "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                        selected
-                          ? "border-primary bg-primary/15 text-primary"
-                          : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
-                      )}
-                    >
-                      {selected ? "✓ " : "+ "}
-                      {dp.short_label || dp.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-            <div className="space-y-1.5">
-              <label htmlFor="autonomy-mode-select" className="block text-xs font-medium text-foreground">
-                Gate Autonomy Policy
-              </label>
-              <select
-                id="autonomy-mode-select"
-                value={autonomyMode}
-                onChange={(e) => setAutonomyMode(e.target.value as "supervised" | "autopilot_to_submission")}
-                className="h-9 w-full rounded-md border border-input bg-background px-3 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              >
-                <option value="supervised">Supervised — Human signs every gate G1–G5 (Default)</option>
-                <option value="autopilot_to_submission">Autopilot to Gate 5 — Auto-verify G1–G4 sequentially; pause at G5</option>
-              </select>
-              <p className="text-xs text-muted-foreground">
-                Gate 5 (Pre-Submission Sign-Off), PHI blocks, retracted citations, locked preregistration, and human tasks are always non-delegable.
-              </p>
-            </div>
+            )}
             <div className="flex items-center justify-end gap-2 pt-1">
               <Button variant="outline" onClick={() => setShowCreate(false)}>
                 Cancel
@@ -1646,56 +1680,86 @@ export default function ProjectsPage() {
                           >
                             <Pin className={cn("h-3.5 w-3.5", p.pinned && "fill-primary/25")} aria-hidden="true" />
                           </button>
-                          <button
-                            type="button"
-                            aria-label={`Edit ${p.name}`}
-                        title="Edit project details"
-                        onClick={() => {
-                          if (isEditing) {
-                            setEditingId(null);
-                          } else {
-                            setConfirmDeleteId(null);
-                            setEditingId(p.id);
-                            setEditName(p.name);
-                            setEditDesc(p.description ?? "");
-                          }
-                        }}
-                        className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={isArchived ? `Restore ${p.name}` : `Archive ${p.name}`}
-                        title={isArchived ? "Restore project" : "Archive project"}
-                        disabled={updateM.isPending}
-                        onClick={() =>
-                          updateM.mutate({
-                            slug: p.slug,
-                            payload: { workflow_status: isArchived ? "active" : "archived" },
-                          })
-                        }
-                        className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        {isArchived ? (
-                          <ArchiveRestore className="h-3.5 w-3.5" aria-hidden="true" />
-                        ) : (
-                          <Archive className="h-3.5 w-3.5" aria-hidden="true" />
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Delete ${p.name}`}
-                        title="Delete project"
-                        onClick={() => {
-                          setEditingId(null);
-                          setDeleteFilesToo(false);
-                          setConfirmDeleteId(isConfirmDelete ? null : p.id);
-                        }}
-                        className="rounded p-1 text-muted-foreground transition-colors hover:bg-danger-fill/10 hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
+                          <div className="relative">
+                            <button
+                              type="button"
+                              aria-label={`More actions for ${p.name}`}
+                              aria-haspopup="menu"
+                              aria-expanded={openCardMenuId === p.id}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setOpenCardMenuId((cur) => (cur === p.id ? null : p.id));
+                              }}
+                              className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                              <MoreHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                            {openCardMenuId === p.id && (
+                              <div
+                                role="menu"
+                                aria-label={`Actions for ${p.name}`}
+                                onClick={(e) => e.stopPropagation()}
+                                className="absolute right-0 top-7 z-30 w-36 rounded-md border border-border bg-popover p-1 shadow-lg text-xs"
+                              >
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  aria-label={`Edit ${p.name}`}
+                                  onClick={() => {
+                                    setOpenCardMenuId(null);
+                                    if (isEditing) {
+                                      setEditingId(null);
+                                    } else {
+                                      setConfirmDeleteId(null);
+                                      setEditingId(p.id);
+                                      setEditName(p.name);
+                                      setEditDesc(p.description ?? "");
+                                    }
+                                  }}
+                                  className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-popover-foreground hover:bg-accent"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  aria-label={isArchived ? `Restore ${p.name}` : `Archive ${p.name}`}
+                                  disabled={updateM.isPending}
+                                  onClick={() => {
+                                    setOpenCardMenuId(null);
+                                    updateM.mutate({
+                                      slug: p.slug,
+                                      payload: { workflow_status: isArchived ? "active" : "archived" },
+                                    });
+                                  }}
+                                  className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-popover-foreground hover:bg-accent"
+                                >
+                                  {isArchived ? (
+                                    <ArchiveRestore className="h-3.5 w-3.5" aria-hidden="true" />
+                                  ) : (
+                                    <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+                                  )}
+                                  {isArchived ? "Restore" : "Archive"}
+                                </button>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  aria-label={`Delete ${p.name}`}
+                                  onClick={() => {
+                                    setOpenCardMenuId(null);
+                                    setEditingId(null);
+                                    setDeleteFilesToo(false);
+                                    setConfirmDeleteId(isConfirmDelete ? null : p.id);
+                                  }}
+                                  className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-danger hover:bg-danger-fill/10"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                  Delete
+                                </button>
+                              </div>
+                            )}
+                          </div>
                     </div>
                   </div>
                   {!isEditing && p.description && (
@@ -1955,18 +2019,24 @@ export default function ProjectsPage() {
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border/70 pt-3 text-xs text-muted-foreground tabular-nums">
-                    <span>
-                      Human:{" "}
-                      <strong className="font-medium text-foreground">{p.pending_human_tasks}</strong>
-                    </span>
-                    <span>
-                      Joint:{" "}
-                      <strong className="font-medium text-foreground">{p.pending_joint_tasks ?? 0}</strong>
-                    </span>
-                    <span>
-                      AI:{" "}
-                      <strong className="font-medium text-foreground">{p.pending_ai_tasks}</strong>
-                    </span>
+                    {p.pending_human_tasks > 0 && (
+                      <span>
+                        Human:{" "}
+                        <strong className="font-medium text-foreground">{p.pending_human_tasks}</strong>
+                      </span>
+                    )}
+                    {(p.pending_joint_tasks ?? 0) > 0 && (
+                      <span>
+                        Joint:{" "}
+                        <strong className="font-medium text-foreground">{p.pending_joint_tasks ?? 0}</strong>
+                      </span>
+                    )}
+                    {p.pending_ai_tasks > 0 && (
+                      <span>
+                        AI:{" "}
+                        <strong className="font-medium text-foreground">{p.pending_ai_tasks}</strong>
+                      </span>
+                    )}
                     {(p.blocked_tasks_count ?? 0) > 0 && (
                       <span className="text-danger">
                         Blocked: <strong>{p.blocked_tasks_count}</strong>
@@ -1978,17 +2048,39 @@ export default function ProjectsPage() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {QUICK_ACTIONS.map(({ key, label, title, Icon }) => (
-                      <Link
-                        key={key}
-                        to={`/projects/${encodeURIComponent(p.slug)}/${key}`}
-                        title={title}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-muted/40 px-2.5 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        <Icon className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
-                        <span>{label}</span>
-                      </Link>
-                    ))}
+                    {(() => {
+                      const primaryKey = p.pending_gate
+                        ? "pipeline"
+                        : p.current_phase === "submission_bundle"
+                          ? "submission"
+                          : p.current_phase === "lit_review"
+                            ? "literature"
+                            : p.current_phase === "data_discovery"
+                              ? "data"
+                              : "files";
+                      return QUICK_ACTIONS.map(({ key, label, title, Icon }) => {
+                        const isPrimary = key === primaryKey;
+                        return (
+                          <Link
+                            key={key}
+                            to={`/projects/${encodeURIComponent(p.slug)}/${key}`}
+                            title={title}
+                            className={cn(
+                              "inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                              isPrimary
+                                ? "border-primary/40 bg-primary/10 text-primary hover:bg-primary/15"
+                                : "border-border bg-muted/40 text-foreground hover:border-primary/40 hover:bg-accent hover:text-accent-foreground"
+                            )}
+                          >
+                            <Icon
+                              className={cn("h-3.5 w-3.5", isPrimary ? "text-primary" : "text-muted-foreground")}
+                              aria-hidden="true"
+                            />
+                            <span>{label}</span>
+                          </Link>
+                        );
+                      });
+                    })()}
                   </div>
                 </CardContent>
               </Card>

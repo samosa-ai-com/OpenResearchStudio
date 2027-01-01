@@ -59,6 +59,7 @@ export function Step2ConnectAgent({ onBack, onNext }: Step2ConnectAgentProps) {
   const [mintedToken, setMintedToken] = useState<string | null>(null);
   const [mintedPrefix, setMintedPrefix] = useState<string | null>(null);
   const [mintError, setMintError] = useState<string | null>(null);
+  const [setupMethod, setSetupMethod] = useState<"command" | "prompt">("command");
   const [connectedEvent, setConnectedEvent] =
     useState<ClientConnectedEvent | null>(null);
 
@@ -230,6 +231,42 @@ export function Step2ConnectAgent({ onBack, onNext }: Step2ConnectAgentProps) {
           </p>
         </div>
 
+        <div
+          role="tablist"
+          aria-label="Agent connection method"
+          className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5 text-xs"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={setupMethod === "command"}
+            onClick={() => setSetupMethod("command")}
+            className={cn(
+              "rounded-md px-3 py-1.5 font-medium transition-colors",
+              setupMethod === "command"
+                ? "bg-background text-foreground shadow-xs"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            Option A — One-Command Setup
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={setupMethod === "prompt"}
+            onClick={() => setSetupMethod("prompt")}
+            className={cn(
+              "rounded-md px-3 py-1.5 font-medium transition-colors",
+              setupMethod === "prompt"
+                ? "bg-background text-foreground shadow-xs"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            Option B — Paste Prompt Into Agent
+          </button>
+        </div>
+
+        {setupMethod === "command" && (
         <div className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-sm font-semibold">
@@ -267,7 +304,9 @@ export function Step2ConnectAgent({ onBack, onNext }: Step2ConnectAgentProps) {
               : "Since you are viewing from a remote address, first generate a token below (or on Connect Agent), export ORS_TOKEN in your remote shell, and run the command."}
           </p>
         </div>
+        )}
 
+        {setupMethod === "prompt" && (
         <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -330,6 +369,7 @@ export function Step2ConnectAgent({ onBack, onNext }: Step2ConnectAgentProps) {
             </div>
           )}
         </div>
+        )}
 
         {connectedEvent && (
           <div className="rounded-md border border-success-fill/30 bg-success-fill/10 px-4 py-3 text-xs text-success">

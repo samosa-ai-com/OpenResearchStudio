@@ -340,7 +340,7 @@ export function Step4NetworkAndTools({
               </button>
             </div>
 
-            {!tlsEnabled && (
+            {mode === "lan" && !tlsEnabled && (
               <div className="rounded-md border border-warning-fill/30 bg-warning-fill/10 px-3.5 py-2.5 text-xs text-foreground">
                 <span className="font-medium">Honest TLS status:</span> Serving plain{" "}
                 <span className="font-mono">http://</span>. Use Tailscale or a reverse

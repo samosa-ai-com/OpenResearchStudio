@@ -176,9 +176,9 @@ export function FirstRunPrivacyDialog({ enabled }: FirstRunPrivacyDialogProps) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="first-run-privacy-title"
-        className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-border bg-card p-6 shadow-2xl focus:outline-none"
+        className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-border bg-card p-5 shadow-2xl focus:outline-none"
       >
-        <div className="flex items-start gap-3 border-b border-border pb-4">
+        <div className="flex items-start gap-3 border-b border-border pb-3">
           <BrandLogo variant="idle" size={32} />
           <div className="space-y-1">
             <h2
@@ -202,8 +202,8 @@ export function FirstRunPrivacyDialog({ enabled }: FirstRunPrivacyDialogProps) {
           </div>
         </div>
 
-        <div className="mt-4 space-y-4">
-          <div className="rounded-xl border border-amber-500/30 bg-amber-500/[0.06] p-3.5">
+        <div className="mt-3 space-y-3">
+          <div className="rounded-xl border border-amber-500/30 bg-amber-500/[0.06] p-3">
             <div className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-foreground">
               <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-amber-500" aria-hidden="true" />
               <span>Before You Begin — Key Research Responsibilities</span>

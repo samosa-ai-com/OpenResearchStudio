@@ -5,6 +5,7 @@ import {
   Activity,
   BookOpen,
   Brain,
+  ChevronDown,
   ChevronRight,
   Compass,
   Database,
@@ -251,6 +252,11 @@ export function AppShell() {
     return () => wide.removeEventListener("change", close);
   }, [mobileNavOpen]);
 
+  const [expandedNavGroups, setExpandedNavGroups] = useState<Record<string, boolean>>({
+    Research: true,
+    Connect: true,
+    System: false,
+  });
   const activeProjectSlug = extractProjectSlug(location.pathname);
   const isWorkbenchRoute = /^\/projects\/[^/]+\/files\/?$/.test(location.pathname);
   const isCockpitRoute = /^\/logs\/?$|^\/data\/?$|^\/projects\/[^/]+\/data\/?$/.test(location.pathname);
@@ -568,14 +574,47 @@ export function AppShell() {
           collapsed ? "space-y-3 px-2" : "space-y-5 px-3"
         )}
       >
-        {NAV_GROUPS.map((group) => (
+        {NAV_GROUPS.map((group) => {
+          const hasActiveItem = group.items.some((item) =>
+            item.end
+              ? location.pathname === item.to
+              : location.pathname === item.to ||
+                location.pathname.startsWith(`${item.to}/`) ||
+                Boolean(item.matchPrefixes?.some((p) => location.pathname.startsWith(p)))
+          );
+          const isGroupOpen =
+            collapsed ||
+            group.heading === "Research" ||
+            hasActiveItem ||
+            Boolean(expandedNavGroups[group.heading]);
+          return (
           <div key={group.heading} className="space-y-1">
-            {!collapsed && (
-              <div className="px-2.5 pb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                {group.heading}
-              </div>
-            )}
-            {group.items.map(({ to, label, icon: Icon, end, matchPrefixes }) => {
+            {!collapsed &&
+              (group.heading === "Research" ? (
+                <div className="px-2.5 pb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  {group.heading}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  aria-expanded={isGroupOpen}
+                  onClick={() =>
+                    setExpandedNavGroups((prev) => ({
+                      ...prev,
+                      [group.heading]: !isGroupOpen,
+                    }))
+                  }
+                  className="flex w-full items-center justify-between rounded px-2.5 pb-1 pt-0.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span>{group.heading}</span>
+                  {isGroupOpen ? (
+                    <ChevronDown className="h-3 w-3 opacity-70" aria-hidden="true" />
+                  ) : (
+                    <ChevronRight className="h-3 w-3 opacity-70" aria-hidden="true" />
+                  )}
+                </button>
+              ))}
+            {isGroupOpen && group.items.map(({ to, label, icon: Icon, end, matchPrefixes }) => {
               const prefixMatch = Boolean(
                 matchPrefixes?.some((prefix) =>
                   location.pathname.startsWith(prefix)
@@ -624,7 +663,8 @@ export function AppShell() {
               );
             })}
           </div>
-        ))}
+          );
+        })}
       </nav>
 
       {liveStatus?.active_project && projectState && (
@@ -887,7 +927,7 @@ export function AppShell() {
             >
               <nav
                 aria-label="Project breadcrumb"
-                className="flex min-w-0 items-center gap-1.5 text-xs"
+                className="flex min-w-0 items-center gap-1.5 text-xs lg:hidden"
               >
                 <Link
                   to="/"

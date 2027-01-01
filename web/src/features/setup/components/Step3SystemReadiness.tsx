@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Copy,
   RefreshCw,
   Wrench,
@@ -67,6 +69,7 @@ export function Step3SystemReadiness({
   const [data, setData] = useState<StudioDoctorResponseDTO | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [showPassingChecks, setShowPassingChecks] = useState(false);
 
   const loadDoctor = useCallback(async () => {
     setLoading(true);
@@ -204,11 +207,35 @@ export function Step3SystemReadiness({
               </div>
             </div>
 
+            {(() => {
+              const allCoreOk = coreChecks.length > 0 && coreChecks.every((c) => c.status === "ok");
+              const expanded = !allCoreOk || showPassingChecks;
+              return (
             <div className="space-y-2.5 border-t border-border/60 pt-4">
-              <div className="flex items-center justify-between">
-                <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Core Runtime Checks
-                </h4>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                {allCoreOk ? (
+                  <button
+                    type="button"
+                    aria-expanded={expanded}
+                    onClick={() => setShowPassingChecks((v) => !v)}
+                    className="inline-flex items-center gap-2 rounded-md border border-success-fill/35 bg-success-fill/10 px-3 py-1.5 text-xs font-medium text-success transition-colors hover:bg-success-fill/15"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>All {coreChecks.length} core runtime checks passed</span>
+                    {expanded ? (
+                      <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    <span className="text-[11px] opacity-80">
+                      {expanded ? "Hide details" : "Show details"}
+                    </span>
+                  </button>
+                ) : (
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Core Runtime Checks
+                  </h4>
+                )}
                 {data && (
                   <Tag className="font-mono">
                     v{data.version} · {data.platform}
@@ -216,6 +243,7 @@ export function Step3SystemReadiness({
                 )}
               </div>
 
+              {expanded && (
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {coreChecks.map((check) => {
                   const Icon =
@@ -248,7 +276,10 @@ export function Step3SystemReadiness({
                   );
                 })}
               </div>
+              )}
             </div>
+              );
+            })()}
           </>
         )}
 

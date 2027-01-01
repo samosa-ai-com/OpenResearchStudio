@@ -30,7 +30,7 @@ function getPillSummary(data: LiveStudioStatusResponse | undefined): {
   secondary?: string;
 } {
   if (!data) {
-    return { tone: "idle", label: "No agent working" };
+    return { tone: "idle", label: "Ready" };
   }
   if (data.state === "running" && data.in_flight.length > 0) {
     const first = data.in_flight[0];
@@ -59,7 +59,7 @@ function getPillSummary(data: LiveStudioStatusResponse | undefined): {
   if (total > 0) {
     return { tone: "attention", label: `${total} waiting for you` };
   }
-  return { tone: "idle", label: "No agent working" };
+  return { tone: "idle", label: "Ready" };
 }
 
 export function LiveStatusWidget({ enabled }: { enabled: boolean }) {

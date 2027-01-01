@@ -23,7 +23,12 @@ function readSavedTabSlugs(): string[] {
 }
 
 function getActionBadgeCount(p: ProjectSummary): number {
-  return (p.pending_gate ? 1 : 0) + (p.pending_human_tasks ?? 0) + (p.open_comments_count ?? 0);
+  return (
+    (p.pending_gate ? 1 : 0) +
+    (p.pending_pivots_count ?? 0) +
+    (p.pending_human_tasks ?? 0) +
+    (p.open_comments_count ?? 0)
+  );
 }
 
 function getPhaseDotClass(p: ProjectSummary): string {

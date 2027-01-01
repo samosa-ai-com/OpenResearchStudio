@@ -43,19 +43,43 @@ export function WaitingBreakdown({
       : []),
   ];
   if (links.length === 0) return null;
+  const urgentLinks = links.filter((l) => l.urgent);
+  const infoLinks = links.filter((l) => !l.urgent);
   return (
-    <ul className={cn("flex flex-wrap gap-x-4 gap-y-1.5 text-xs tabular-nums", className)}>
-      {links.map(({ key, label, href, urgent }) => (
-        <li key={key}>
-          <Link
-            to={href}
-            onClick={onNavigate}
-            className={cn(factLinkClass, urgent ? "text-foreground" : "text-muted-foreground")}
-          >
-            {label}
-          </Link>
-        </li>
-      ))}
-    </ul>
+    <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs tabular-nums", className)}>
+      {urgentLinks.length > 0 && (
+        <ul className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {urgentLinks.map(({ key, label, href }) => (
+            <li key={key}>
+              <Link
+                to={href}
+                onClick={onNavigate}
+                className={cn(factLinkClass, "font-medium text-warning")}
+              >
+                {label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      {urgentLinks.length > 0 && infoLinks.length > 0 && (
+        <span aria-hidden="true" className="h-3 w-px bg-border" />
+      )}
+      {infoLinks.length > 0 && (
+        <ul className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {infoLinks.map(({ key, label, href }) => (
+            <li key={key}>
+              <Link
+                to={href}
+                onClick={onNavigate}
+                className={cn(factLinkClass, "text-muted-foreground hover:text-foreground")}
+              >
+                {label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

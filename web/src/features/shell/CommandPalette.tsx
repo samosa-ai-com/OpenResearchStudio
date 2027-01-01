@@ -70,6 +70,11 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
   const activeSlug = projectMatch?.params?.slug ?? null;
   const queryClient = useQueryClient();
   const [restartingId, setRestartingId] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  useEffect(() => {
+    if (!open) setSearch("");
+  }, [open]);
+  const hasQuery = search.trim().length > 0;
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -219,6 +224,8 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
             <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
             <Command.Input
               data-autofocus
+              value={search}
+              onValueChange={setSearch}
               placeholder="Jump to project, studio page, server, tool, or device..."
               className="h-11 w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
             />
@@ -277,7 +284,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
                     <span className="shrink-0 text-xs text-muted-foreground">Current</span>
                   </Command.Item>
                 ))}
-                {projects.map((p) => (
+                {(hasQuery ? projects : projects.slice(0, 5)).map((p) => (
                   <Command.Item
                     key={p.id}
                     value={`project ${p.name} ${p.slug} ${p.current_phase} ${p.description}`}
@@ -300,7 +307,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
             )}
 
             <Command.Group heading="Actions" className={headingClass}>
-              {studioActions.map(({ label, path, keywords, Icon }) => (
+              {(hasQuery ? studioActions : studioActions.slice(0, 6)).map(({ label, path, keywords, Icon }) => (
                 <Command.Item
                   key={path}
                   value={`action ${label} ${keywords}`}
@@ -316,7 +323,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
               ))}
             </Command.Group>
 
-            {servers.length > 0 && (
+            {hasQuery && servers.length > 0 && (
               <Command.Group heading="Upstream Servers" className={headingClass}>
                 {servers.map((server) => (
                   <Command.Item
@@ -369,7 +376,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
               </Command.Group>
             )}
 
-            {tools.length > 0 && (
+            {hasQuery && tools.length > 0 && (
               <Command.Group heading="Tools" className={headingClass}>
                 {tools.slice(0, 30).map((tool) => (
                   <Command.Item
@@ -394,7 +401,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
               </Command.Group>
             )}
 
-            {machines.length > 0 && (
+            {hasQuery && machines.length > 0 && (
               <Command.Group heading="Client Devices" className={headingClass}>
                 {machines.map((machine) => (
                   <Command.Item
@@ -418,7 +425,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
               </Command.Group>
             )}
 
-            {agents.length > 0 && (
+            {hasQuery && agents.length > 0 && (
               <Command.Group heading="Agents" className={headingClass}>
                 {agents.map((agent) => (
                   <Command.Item
