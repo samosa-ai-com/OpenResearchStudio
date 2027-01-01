@@ -634,7 +634,7 @@ export default function DataOrganizerPage() {
         </div>
       )}
 
-      {/* Row 3: Slim Inline Upload & Import Bar */}
+      {/* Row 3: Prominent Upload & Drop Zone */}
       <div
         onDragOver={(e) => {
           if (draggingDatasetId) return;
@@ -648,19 +648,29 @@ export default function DataOrganizerPage() {
         }}
         data-testid="dataset-dropzone"
         className={cn(
-          "flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border-2 border-dashed px-3.5 py-2 text-xs transition-colors",
+          "shrink-0 rounded-xl border-2 border-dashed px-4 py-3.5 transition-colors",
           dragOver
-            ? "border-primary bg-primary/5"
-            : "border-border bg-card hover:border-muted-foreground/40"
+            ? "border-primary bg-primary/10 ring-2 ring-primary/15"
+            : "border-border bg-muted/20 hover:border-primary/45 hover:bg-primary/[0.02]"
         )}
       >
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border bg-muted/40 text-primary">
-            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-3.5">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-primary">
+              <Upload className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-foreground">
+                {uploadM.isPending
+                  ? "Uploading & scanning dataset..."
+                  : "Drop datasets or documents here to upload"}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                CSV, TSV, ZIP, EDF, or media · Auto SHA-256 hash &amp; PHI header scan
+              </p>
+            </div>
           </div>
-          <span className="font-medium text-foreground">
-            {uploadM.isPending ? "Uploading & scanning..." : "Drop CSV, TSV, ZIP, EDF, or media"}
-          </span>
+
           <input
             ref={fileInputRef}
             type="file"
@@ -673,38 +683,45 @@ export default function DataOrganizerPage() {
               e.target.value = "";
             }}
           />
-          <Button
-            type="button"
-            size="sm"
-            className="h-7 gap-1 px-2.5 text-xs"
-            disabled={uploadM.isPending}
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <HardDriveUpload className="h-3.5 w-3.5" />
-            Upload from Device
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="h-7 gap-1 px-2.5 text-xs"
-            onClick={() => setFsModalOpen(true)}
-            aria-label="Browse Workstation Files & Folders"
-            data-testid="browse-workstation-btn"
-          >
-            <FolderSearch className="h-3.5 w-3.5" />
-            Browse Workstation
-          </Button>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Button
+              type="button"
+              className="h-10 gap-2 px-4 text-sm font-medium shadow-xs"
+              disabled={uploadM.isPending}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <HardDriveUpload className="h-4 w-4" aria-hidden="true" />
+              Upload from Device
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-10 gap-2 px-4 text-sm font-medium"
+              onClick={() => setFsModalOpen(true)}
+              aria-label="Browse Workstation Files & Folders"
+              data-testid="browse-workstation-btn"
+            >
+              <FolderSearch className="h-4 w-4" aria-hidden="true" />
+              Browse Workstation
+            </Button>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2.5 text-xs">
           <div
             role="radiogroup"
             onKeyDown={moveAndSelect}
             aria-label="Default upload privacy tier"
-            className="inline-flex items-center gap-1"
+            className="flex flex-wrap items-center gap-1.5"
           >
-            <span className="mr-0.5 text-muted-foreground">Tier:</span>
+            <span className="inline-flex items-center gap-1 text-muted-foreground">
+              Privacy tier:
+              <InfoTooltip
+                title="Privacy Tiers"
+                content="public: cloud + local allowed · deidentified: leak-scanned, safe for ZDR · restricted-phi: hard MCP egress block."
+              />
+            </span>
             {PRIVACY_TIERS.map((t) => {
               const active = tier === t.value;
               return (
@@ -717,7 +734,7 @@ export default function DataOrganizerPage() {
                   title={t.tooltip}
                   onClick={() => setTier(t.value)}
                   className={cn(
-                    "inline-flex h-6 items-center rounded-full border px-2 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    "inline-flex h-7 items-center rounded-full border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     active
                       ? TIER_STYLES[t.value]
                       : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -729,14 +746,12 @@ export default function DataOrganizerPage() {
             })}
           </div>
 
-          <span className="hidden h-4 w-px bg-border sm:inline-block" aria-hidden="true" />
-
           {isProjectScoped ? (
             <span
               data-testid="scoped-project-badge"
-              className="inline-flex h-6 items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2.5 text-[11px] font-medium text-primary"
+              className="inline-flex h-7 items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 text-xs font-medium text-primary"
             >
-              <Link2 className="h-3 w-3" aria-hidden="true" />
+              <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
               Auto-attach: {activeProj?.name ?? slug}
             </span>
           ) : (
@@ -745,7 +760,7 @@ export default function DataOrganizerPage() {
               aria-label="Attach upload to project"
               value={uploadTargetProject}
               onChange={(e) => setUploadTargetProject(e.target.value)}
-              className="h-7 max-w-[200px] rounded-md border border-input bg-background px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              className="h-8 max-w-[240px] rounded-md border border-input bg-background px-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             >
               <option value="">Attach to: Shared catalog</option>
               {projects.map((p) => (
