@@ -76,12 +76,45 @@ describe("FirstRunPrivacyDialog & Privacy Settings & Coming Soon AIR cards", () 
     vi.restoreAllMocks();
   });
 
-  it("shows first-run dialog with telemetry checked by default and submits unchecked when opted out", async () => {
+  it("requires Terms & Disclaimer acceptance, allows reading legal docs inline, and submits opted-out telemetry", async () => {
     let postedBody: unknown = null;
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = typeof input === "string" ? input : input.toString();
       if (url === "/api/v1/studio/telemetry/status") {
         return jsonResponse(makeTelemetryStatus({ terms_accepted: false }));
+      }
+      if (url === "/api/v1/studio/legal") {
+        return jsonResponse({
+          policy_version: 1,
+          effective_date: "2027-01-01",
+          effective_date_display: "1 January 2027",
+          publisher: "Samosa AI Private Limited",
+          registered_office: "Gola Gokaran Nath, Kheri - 262802, Uttar Pradesh, India",
+          contact_email: "contact@samosa-ai.com",
+          website: "https://samosa-ai.com",
+          license: "AGPL-3.0-or-later",
+          terms_accepted: false,
+          accepted_version: 0,
+          accepted_at: null,
+          documents: [
+            {
+              id: "terms",
+              title: "Terms of Service",
+              short_title: "Terms",
+              summary: "Eligibility and liability cap.",
+              last_updated: "2027-01-01",
+              content: "## Terms of Service\n\nTotal aggregate liability is capped at USD $100.",
+            },
+            {
+              id: "disclaimer",
+              title: "Research Integrity & AI Disclaimer",
+              short_title: "Research Disclaimer",
+              summary: "AI hallucinations and IRB/HIPAA notice.",
+              last_updated: "2027-01-01",
+              content: "## Disclaimer\n\nNot a Business Associate Agreement (BAA).",
+            },
+          ],
+        });
       }
       if (url === "/api/v1/studio/telemetry/consent" && init?.method === "POST") {
         postedBody = JSON.parse(String(init.body));
@@ -93,14 +126,30 @@ describe("FirstRunPrivacyDialog & Privacy Settings & Coming Soon AIR cards", () 
     renderWithQuery(<FirstRunPrivacyDialog enabled />);
     expect(await screen.findByTestId("first-run-privacy-dialog")).toBeInTheDocument();
 
-    const checkbox = screen.getByRole("checkbox");
-    expect(checkbox).toBeChecked();
+    const termsCheckbox = screen.getByTestId("first-run-terms-checkbox");
+    const telemetryCheckbox = screen.getByTestId("first-run-telemetry-checkbox");
+    const acceptBtn = screen.getByTestId("first-run-accept-btn");
+
+    expect(termsCheckbox).not.toBeChecked();
+    expect(telemetryCheckbox).toBeChecked();
+    expect(acceptBtn).toBeDisabled();
     expect(screen.getByText(/Zero research data/i)).toBeInTheDocument();
 
-    fireEvent.click(checkbox);
-    expect(checkbox).not.toBeChecked();
+    // Expand an inline legal document before accepting
+    const disclaimerToggle = await screen.findByTestId("first-run-legal-doc-disclaimer");
+    fireEvent.click(disclaimerToggle);
+    expect(await screen.findByTestId("first-run-legal-content-disclaimer")).toHaveTextContent(
+      /Business Associate Agreement/i
+    );
 
-    fireEvent.click(screen.getByTestId("first-run-accept-btn"));
+    // Check required Terms box and uncheck optional telemetry
+    fireEvent.click(termsCheckbox);
+    expect(acceptBtn).toBeEnabled();
+
+    fireEvent.click(telemetryCheckbox);
+    expect(telemetryCheckbox).not.toBeChecked();
+
+    fireEvent.click(acceptBtn);
     await waitFor(() => {
       expect(postedBody).toEqual({
         terms_accepted: true,
