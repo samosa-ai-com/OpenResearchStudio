@@ -15,6 +15,7 @@ beforeEach(() => {
 const SAMPLE_NODES: KnowledgeGraphNode[] = [
   { id: "file:notes/brief.md", kind: "file", label: "brief.md", subtitle: "notes/brief.md", group: "notes", meta: { path: "notes/brief.md", open_comments: 2 } },
   { id: "gate:gate_1", kind: "gate", label: "Gate 1: Direction", subtitle: "pending", group: "gates", href: "/projects/demo/pipeline?gate=gate_1" },
+  { id: "file:orphan.md", kind: "file", label: "orphan.md", subtitle: "orphan.md", group: "root", meta: { path: "orphan.md" } },
 ];
 
 const SAMPLE_EDGES: KnowledgeGraphEdge[] = [
@@ -22,9 +23,9 @@ const SAMPLE_EDGES: KnowledgeGraphEdge[] = [
 ];
 
 describe("KnowledgeGraphCanvas", () => {
-  it("renders inspector, filter toggles, and triggers activate callback", () => {
+  it("renders inspector, filter toggles, orphan toggle, display popover, and drag/release cleanly", () => {
     const onActivate = vi.fn();
-    render(
+    const { container, unmount } = render(
       <KnowledgeGraphCanvas
         nodes={SAMPLE_NODES}
         edges={SAMPLE_EDGES}
@@ -39,9 +40,36 @@ describe("KnowledgeGraphCanvas", () => {
     fireEvent.click(screen.getByTestId("knowledge-graph-open-node"));
     expect(onActivate).toHaveBeenCalledWith(expect.objectContaining({ id: "file:notes/brief.md" }));
 
+    // Toggle Orphans pill
+    const orphansBtn = screen.getByTestId("knowledge-graph-toggle-orphans");
+    expect(orphansBtn).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(orphansBtn);
+    expect(orphansBtn).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByText("2n · 1e")).toBeInTheDocument();
+
+    // Open Display & Forces popover and toggle Directional arrows
+    fireEvent.click(screen.getByTestId("knowledge-graph-settings-btn"));
+    const pop = screen.getByTestId("knowledge-graph-settings-popover");
+    expect(pop).toBeInTheDocument();
+    const arrowsCheckbox = screen.getByLabelText(/Directional arrows/i);
+    fireEvent.click(arrowsCheckbox);
+    expect(arrowsCheckbox).toBeChecked();
+
+    // Kind filter toggle
     const fileFilter = screen.getByTestId("knowledge-graph-filter-file");
     fireEvent.click(fileFilter);
     expect(fileFilter).toHaveAttribute("aria-pressed", "false");
+
+    // Pointer drag & release should never throw
+    const canvas = container.querySelector("canvas");
+    expect(canvas).not.toBeNull();
+    if (canvas) {
+      fireEvent.pointerDown(canvas, { clientX: 200, clientY: 200, pointerId: 1 });
+      fireEvent.pointerMove(canvas, { clientX: 260, clientY: 240, pointerId: 1 });
+      fireEvent.pointerUp(canvas, { clientX: 260, clientY: 240, pointerId: 1 });
+    }
+
+    unmount();
   });
 });
 
