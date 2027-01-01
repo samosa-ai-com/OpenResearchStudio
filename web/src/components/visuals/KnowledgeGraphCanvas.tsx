@@ -679,7 +679,7 @@ export function KnowledgeGraphCanvas({
       ctx.stroke();
       ctx.globalAlpha = 1;
 
-      // 3. Obsidian haloed typography (hide dimmed ghost labels for pure spotlight clarity)
+      // 3. Obsidian haloed typography (hide dimmed ghost labels & prevent resting zoom clutter)
       const showLabel =
         !dimmed &&
         (isFocus ||
@@ -688,8 +688,7 @@ export function KnowledgeGraphCanvas({
           isNbr ||
           n.kind === "project" ||
           (n.kind === "gate" && !focusId) ||
-          (simById.size <= 30 && n.degree >= 1 && cam.zoom >= 1.1) ||
-          cam.zoom >= 1.35);
+          cam.zoom >= 1.9);
 
       if (showLabel) {
         const fontSize = Math.max(
@@ -853,7 +852,7 @@ export function KnowledgeGraphCanvas({
     }
     const spanX = Math.max(180, maxX - minX);
     const spanY = Math.max(160, maxY - minY);
-    const zoom = Math.max(0.32, Math.min(1.65, Math.min((w - 56) / spanX, (h - 56) / spanY)));
+    const zoom = Math.max(0.32, Math.min(1.18, Math.min((w - 84) / spanX, (h - 84) / spanY)));
     camRef.current = { x: (minX + maxX) / 2, y: (minY + maxY) / 2, zoom };
     camTargetRef.current = null;
   }, [visibleNodes]);
