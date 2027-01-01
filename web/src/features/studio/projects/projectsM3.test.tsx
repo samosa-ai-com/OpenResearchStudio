@@ -263,9 +263,10 @@ describe("ProjectsPage M3 scaling, pinning & 5 layouts", () => {
 
     renderWithQuery(<ProjectsPage />);
 
-    // Default cards layout uses full top banner + host bar
+    // Default cards layout uses Side Rail + host budget card
     const banner = await screen.findByTestId("live-status-banner");
-    expect(banner).toHaveAttribute("data-variant", "full");
+    expect(banner).toHaveAttribute("data-variant", "rail");
+    expect(screen.getByTestId("home-rail-layout")).toBeInTheDocument();
     expect(await screen.findByTestId("host-resources-bar")).toBeInTheDocument();
 
     // Switching to Compact Table changes whole page to slim bar
@@ -274,16 +275,15 @@ describe("ProjectsPage M3 scaling, pinning & 5 layouts", () => {
       expect(screen.getByTestId("live-status-banner")).toHaveAttribute("data-variant", "slim");
     });
 
-    // Switching to Focus Grid switches whole page to side rail
-    fireEvent.click(screen.getByTestId("layout-btn-grid"));
-    await waitFor(() => {
-      expect(screen.getByTestId("home-rail-layout")).toBeInTheDocument();
-      expect(screen.getByTestId("live-status-banner")).toHaveAttribute("data-variant", "rail");
-    });
-
-    // Customize popover -> Projects Only hides banner & host bar and persists custom_override
+    // Customize popover -> Top Strip switches to full top banner
     fireEvent.click(screen.getByTestId("customize-home-btn"));
     expect(await screen.findByTestId("customize-home-popover")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("widget-placement-top"));
+    await waitFor(() => {
+      expect(screen.getByTestId("live-status-banner")).toHaveAttribute("data-variant", "full");
+    });
+
+    // Projects Only hides banner & host bar and persists custom_override
     fireEvent.click(screen.getByTestId("preset-projects-only-btn"));
 
     await waitFor(() => {
@@ -298,8 +298,12 @@ describe("ProjectsPage M3 scaling, pinning & 5 layouts", () => {
       })
     ).toBe(true);
 
-    // Reset to layout defaults restores grid's rail layout
+    // Reset to layout defaults restores table's slim bar, then switching to cards restores rail
     fireEvent.click(screen.getByTestId("reset-home-dashboard-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("live-status-banner")).toHaveAttribute("data-variant", "slim");
+    });
+    fireEvent.click(screen.getByTestId("layout-btn-cards"));
     await waitFor(() => {
       expect(screen.getByTestId("home-rail-layout")).toBeInTheDocument();
       expect(screen.getByTestId("live-status-banner")).toHaveAttribute("data-variant", "rail");

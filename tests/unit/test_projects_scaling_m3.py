@@ -158,12 +158,12 @@ def test_home_dashboard_preference_validation_and_persistence(tmp_path: Path) ->
     )
     app = create_gateway_app(config=cfg)
     with TestClient(app) as client:
-        # Defaults match classic overview
+        # Defaults match Classic Overview with Side Rail
         resp = client.get("/api/v1/studio/preferences")
         assert resp.status_code == 200
         defaults = resp.json()["preferences"]["home_dashboard"]
         assert defaults == {
-            "widgets_placement": "top",
+            "widgets_placement": "rail",
             "show_waiting": True,
             "show_activity": True,
             "show_host_budget": True,
@@ -171,9 +171,9 @@ def test_home_dashboard_preference_validation_and_persistence(tmp_path: Path) ->
             "custom_override": False,
         }
 
-        # Valid partial/full update persists
+        # Valid update persists (change placement away from default "rail")
         payload = {
-            "widgets_placement": "rail",
+            "widgets_placement": "top",
             "show_waiting": True,
             "show_activity": False,
             "show_host_budget": True,

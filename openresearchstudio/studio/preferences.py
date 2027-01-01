@@ -35,7 +35,7 @@ VALID_PROJECTS_LAYOUTS: frozenset[str] = frozenset({"cards", "table", "split", "
 VALID_HOME_WIDGETS_PLACEMENTS: frozenset[str] = frozenset({"top", "slim", "rail", "hidden"})
 
 DEFAULT_HOME_DASHBOARD: dict[str, Any] = {
-    "widgets_placement": "top",
+    "widgets_placement": "rail",
     "show_waiting": True,
     "show_activity": True,
     "show_host_budget": True,

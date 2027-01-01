@@ -58,7 +58,7 @@ export const HOME_DASHBOARD_PRESETS: Record<
   Omit<HomeDashboardConfig, "custom_override">
 > = {
   cards: {
-    widgets_placement: "top",
+    widgets_placement: "rail",
     show_waiting: true,
     show_activity: true,
     show_host_budget: true,

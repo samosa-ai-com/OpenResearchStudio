@@ -81,7 +81,7 @@ const LAYOUT_BUTTONS: ReadonlyArray<{
   label: string;
   Icon: typeof LayoutGrid;
 }> = [
-  { id: "cards", label: "Classic Overview (Top Strip + Cards)", Icon: LayoutGrid },
+  { id: "cards", label: "Classic Overview (Side Rail + Cards)", Icon: LayoutGrid },
   { id: "table", label: "Compact Table (Slim Bar + Table)", Icon: List },
   { id: "split", label: "Split Workbench (Slim Bar + Split)", Icon: Columns3 },
   { id: "board", label: "Phase Board (Minimal Bar + Kanban)", Icon: Kanban },
@@ -1562,7 +1562,13 @@ export default function ProjectsPage() {
           ) : layout === "grid" ? (
             <FocusGridView {...sharedLayoutProps} />
           ) : (
-            <div data-testid="projects-layout-cards" className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            <div
+              data-testid="projects-layout-cards"
+              className={cn(
+                "grid grid-cols-1",
+                isRailMode ? "gap-4 min-[1360px]:grid-cols-2" : "gap-5 lg:grid-cols-2"
+              )}
+            >
               {pageItems.map((p) => {
                 const activeStageIdx = getLifecycleIndex(p.current_phase);
                 const detectedStageIdx = p.phase_drift?.out_of_sync
