@@ -1564,7 +1564,7 @@ export default function ProjectsPage() {
           isRailMode && "grid grid-cols-1 items-stretch gap-4 xl:grid-cols-[minmax(0,1fr)_320px]"
         )}
       >
-        <div className={cn("min-w-0", effectiveDashboard.compact_header ? "space-y-3" : "space-y-4")}>
+        <div className={cn("@container min-w-0", effectiveDashboard.compact_header ? "space-y-3" : "space-y-4")}>
           {projectsToolbar}
 
       {projectsQ.isPending ? (
@@ -1667,8 +1667,8 @@ export default function ProjectsPage() {
             <div
               data-testid="projects-layout-cards"
               className={cn(
-                "grid grid-cols-1",
-                isRailMode ? "gap-4 md:grid-cols-2 lg:grid-cols-1 min-[1360px]:grid-cols-2" : "gap-5 md:grid-cols-2"
+                "grid grid-cols-1 @[680px]:grid-cols-2",
+                isRailMode ? "gap-4" : "gap-5"
               )}
             >
               {pageItems.map((p) => {
