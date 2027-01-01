@@ -75,3 +75,19 @@ def test_head_has_no_body(client: TestClient) -> None:
     response = client.head("/assets/app.js", headers={"Accept-Encoding": "gzip"})
     assert response.status_code == 200
     assert response.content == b""
+
+
+def test_missing_asset_returns_404_with_no_store(client: TestClient) -> None:
+    response = client.get("/assets/old-chunk.js")
+    assert response.status_code == 404
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json()["error"]["code"] == "NOT_FOUND"
+
+
+def test_mjs_asset_served_as_javascript(client: TestClient, tmp_path: Path) -> None:
+    (tmp_path / "assets" / "worker.mjs").write_bytes(SCRIPT.encode())
+    response = client.get("/assets/worker.mjs", headers={"Accept-Encoding": "gzip"})
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/javascript")
+    assert response.headers["content-encoding"] == "gzip"
+    assert response.text == SCRIPT

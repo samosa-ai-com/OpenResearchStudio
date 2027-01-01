@@ -22,6 +22,7 @@ _COMPRESSIBLE_MEDIA_TYPES: dict[str, str] = {
     ".js": "text/javascript",
     ".json": "application/json",
     ".map": "application/json",
+    ".mjs": "text/javascript",
     ".svg": "image/svg+xml",
     ".txt": "text/plain",
 }
@@ -98,6 +99,7 @@ def _not_found_response(path: str) -> JSONResponse:
             }
         },
         status_code=404,
+        headers={"Cache-Control": "no-store"},
     )
 
 

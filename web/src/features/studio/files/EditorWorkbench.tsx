@@ -1,5 +1,4 @@
 import {
-  lazy,
   Suspense,
   useCallback,
   useEffect,
@@ -41,8 +40,10 @@ import { askToConfirm } from "@/components/ui/ask";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, type ContextMenuItem } from "@/components/ui/ContextMenu";
 import { FullscreenModal } from "@/components/ui/FullscreenModal";
+import { AppErrorBoundary } from "@/components/ui/RouteErrorBoundary";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tag } from "@/components/ui/status";
+import { lazyWithRetry } from "@/lib/chunkRecovery";
 import { plural } from "@/lib/labels";
 import { formatShortcut, isPrimaryModEvent } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
@@ -66,7 +67,7 @@ import {
 import { HtmlBriefViewer } from "./HtmlBriefViewer";
 import { RichMarkdownViewer } from "./RichMarkdownViewer";
 
-const PdfDocumentViewer = lazy(() =>
+const PdfDocumentViewer = lazyWithRetry(() =>
   import("./PdfDocumentViewer").then((m) => ({ default: m.PdfDocumentViewer }))
 );
 
@@ -881,26 +882,28 @@ export function EditorWorkbench({
 
     if (isPdf) {
       return (
-        <Suspense
-          fallback={
-            <div className="flex flex-1 items-center justify-center p-8 text-xs text-muted-foreground">
-              Loading PDF viewer…
-            </div>
-          }
-        >
-          <PdfDocumentViewer
-            rawUrl={rawUrl}
-            downloadUrl={downloadUrl}
-            title={selectedPath}
-            comments={comments}
-            pendingAnchor={pendingAnchor}
-            activeCommentId={activeCommentId}
-            jumpToPage={jumpToPage}
-            onAnchorSelect={onAnchorSelect}
-            onFocusComment={onFocusComment}
-            onCopyText={onCopyText}
-          />
-        </Suspense>
+        <AppErrorBoundary compact>
+          <Suspense
+            fallback={
+              <div className="flex flex-1 items-center justify-center p-8 text-xs text-muted-foreground">
+                Loading PDF viewer…
+              </div>
+            }
+          >
+            <PdfDocumentViewer
+              rawUrl={rawUrl}
+              downloadUrl={downloadUrl}
+              title={selectedPath}
+              comments={comments}
+              pendingAnchor={pendingAnchor}
+              activeCommentId={activeCommentId}
+              jumpToPage={jumpToPage}
+              onAnchorSelect={onAnchorSelect}
+              onFocusComment={onFocusComment}
+              onCopyText={onCopyText}
+            />
+          </Suspense>
+        </AppErrorBoundary>
       );
     }
 
