@@ -42,6 +42,7 @@ import { useDialog } from "@/lib/useDialog";
 import { moveAndSelect } from "@/lib/moveFocus";
 import { cn } from "@/lib/utils";
 import { agentPrompts } from "./agentPrompts";
+import { ProjectFileLink } from "./AutoLinkProjectFiles";
 import { LocalFsBrowserModal } from "./LocalFsBrowserModal";
 import {
   formatBytes,
@@ -1366,7 +1367,12 @@ export default function DataOrganizerPage() {
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-semibold text-foreground">
-                          Feasibility Report — <span className="font-mono">{pilot.file}</span>
+                          Feasibility Report —{" "}
+                          {slug ? (
+                            <ProjectFileLink slug={slug} path={pilot.file} forceExists />
+                          ) : (
+                            <span className="font-mono">{pilot.file}</span>
+                          )}
                         </span>
                         <div className="flex items-center gap-1.5 tabular-nums">
                           <span className="font-semibold text-foreground">

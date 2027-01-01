@@ -140,6 +140,7 @@ export default function FilesCommentsPage() {
 
   const [pendingPin, setPendingPin] = useState<{ x_pct: number; y_pct: number } | null>(null);
   const [pendingLineAnchor, setPendingLineAnchor] = useState<number | null>(null);
+  const [highlightedLine, setHighlightedLine] = useState<number | null>(null);
   const [activeCommentId, setActiveCommentId] = useState<string | null>(null);
   const [typingLockActive, setTypingLockActive] = useState(false);
 
@@ -171,6 +172,7 @@ export default function FilesCommentsPage() {
     setSavedBuffers({});
     setPendingPin(null);
     setPendingLineAnchor(null);
+    setHighlightedLine(null);
     setActiveCommentId(null);
     setTypingLockActive(false);
     setSearchQuery("");
@@ -287,9 +289,12 @@ export default function FilesCommentsPage() {
     });
   }, [fileQ.data, selectedPath]);
 
-  // Deep-link ?dir=... and ?path=... sync and smart initial file selection
+  // Deep-link ?dir=..., ?path=..., and ?line=N sync and smart initial file selection
   const queryDir = normalizeRelDir(searchParams.get("dir") ?? "");
   const queryPath = searchParams.get("path") ?? "";
+  const queryLineRaw = searchParams.get("line") ?? "";
+  const queryLine =
+    /^\d+$/.test(queryLineRaw) && Number(queryLineRaw) > 0 ? Number(queryLineRaw) : null;
   useEffect(() => {
     if (!slug) return;
 
@@ -299,6 +304,7 @@ export default function FilesCommentsPage() {
       setExpanded((prev) => expandWithAncestors(prev, queryDir));
       if (!queryPath) {
         setSelectedPath("");
+        setHighlightedLine(null);
       }
       return;
     }
@@ -310,11 +316,13 @@ export default function FilesCommentsPage() {
         appliedQueryPathRef.current = `${slug}:${queryPath}`;
         setActiveFolder(normPath);
         setSelectedPath("");
+        setHighlightedLine(null);
         setExpanded((prev) => expandWithAncestors(prev, normPath));
         setSearchParams(
           (prev) => {
             const next = new URLSearchParams(prev);
             next.delete("path");
+            next.delete("line");
             next.set("dir", normPath);
             return next;
           },
@@ -324,6 +332,7 @@ export default function FilesCommentsPage() {
       }
       appliedQueryPathRef.current = `${slug}:${queryPath}`;
       setSelectedPath(queryPath);
+      setHighlightedLine(queryLine);
       setPane("file");
       setOpenTabs((tabs) => (tabs.includes(queryPath) ? tabs : [...tabs, queryPath]));
       const parent = getParentDir(queryPath);
@@ -332,6 +341,9 @@ export default function FilesCommentsPage() {
         setExpanded((prev) => expandWithAncestors(prev, parent));
       }
       return;
+    }
+    if (queryPath && selectedPath === queryPath) {
+      setHighlightedLine(queryLine);
     }
     if (files.length === 0) return;
     if (!selectedPath && !queryPath && !queryDir) {
@@ -359,7 +371,7 @@ export default function FilesCommentsPage() {
       });
       autoExpandedSlugRef.current = slug;
     }
-  }, [slug, files, filesQ.isPending, knownFolderPaths, selectedPath, queryPath, queryDir, setSearchParams]);
+  }, [slug, files, filesQ.isPending, knownFolderPaths, selectedPath, queryPath, queryDir, queryLine, setSearchParams]);
 
   const commentStatsByPath = useMemo(() => {
     const map: Record<string, CommentStats> = {};
@@ -418,11 +430,13 @@ export default function FilesCommentsPage() {
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       next.delete("dir");
+      next.delete("line");
       next.set("path", relPath);
       return next;
     }, { replace: true });
     setPendingPin(null);
     setPendingLineAnchor(null);
+    setHighlightedLine(null);
     setActiveCommentId(null);
     setOpenTabs((tabs) => (tabs.includes(relPath) ? tabs : [...tabs, relPath]));
     if (parent) {
@@ -888,6 +902,7 @@ export default function FilesCommentsPage() {
             comments={fileComments}
             pendingPin={pendingPin}
             pendingLineAnchor={pendingLineAnchor}
+            highlightedLine={highlightedLine}
             activeCommentId={activeCommentId}
             commentsOpen={commentsOpen && !narrow}
             rawUrl={rawUrl}

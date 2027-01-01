@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -18,6 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { plural } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 import { agentPrompts } from "./agentPrompts";
+import { ProjectFileLink } from "./AutoLinkProjectFiles";
 import { CsvQuickChart, JsonQuickVisualizer } from "./files/DataQuickVisualizer";
 import { parseCsv } from "./files/fileTreeUtils";
 import { HtmlBriefViewer } from "./files/HtmlBriefViewer";
@@ -210,7 +211,18 @@ export function GateReviewPacket({
           <KpiTile label="Git Commits" value={String(Number(snap.commits_count ?? 0))} />
           <KpiTile label="QC Batches" value={String(Number(snap.batches_count ?? 0))} />
           <KpiTile
-            label={metricEntries[0]?.[0] ?? "metrics.json"}
+            label={
+              metricEntries[0]?.[0] ?? (
+                <ProjectFileLink
+                  slug={slug}
+                  path="results/metrics.json"
+                  label="metrics.json"
+                  forceExists={Boolean(metrics)}
+                  showMissingState
+                  className="normal-case"
+                />
+              )
+            }
             value={metricEntries[0] ? String(Number(metricEntries[0][1]).toFixed(3)) : metrics ? "Present" : "Missing"}
           />
         </div>
@@ -223,7 +235,16 @@ export function GateReviewPacket({
           <KpiTile label="Standard" value={String(snap.reporting_standard || "Not set")} />
           <KpiTile label="Templates Queued" value={String(Number(snap.open_templates_count ?? 0))} />
           <KpiTile
-            label="journal_selection.yaml"
+            label={
+              <ProjectFileLink
+                slug={slug}
+                path="protocol/journal_selection.yaml"
+                label="journal_selection.yaml"
+                forceExists={Boolean(snap.journal_selection_exists)}
+                showMissingState
+                className="normal-case"
+              />
+            }
             value={snap.journal_selection_exists ? "Ready" : "Missing"}
             tone={snap.journal_selection_exists ? "emerald" : "amber"}
           />
@@ -630,7 +651,7 @@ function KpiTile({
   value,
   tone = "default",
 }: {
-  label: string;
+  label: ReactNode;
   value: string;
   tone?: "default" | "emerald" | "amber";
 }) {

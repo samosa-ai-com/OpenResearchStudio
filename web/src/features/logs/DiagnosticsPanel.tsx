@@ -22,6 +22,7 @@ import { api } from "@/lib/api";
 import { useSseEvent } from "@/lib/sse";
 import { downloadFileFromApi, formatTimestamp } from "./utils";
 import { plural } from "@/lib/labels";
+import { AutoLinkProjectFiles } from "@/features/studio/AutoLinkProjectFiles";
 
 interface DiagnosticIncident {
   id: string;
@@ -387,7 +388,9 @@ export function DiagnosticsPanel() {
                   </button>
                   {isOpen && (
                     <div className="space-y-1.5 border-t border-border/60 bg-muted/20 px-9 py-2.5 text-xs">
-                      <p className="text-foreground">{inc.message}</p>
+                      <p className="text-foreground">
+                        <AutoLinkProjectFiles slug={inc.project_slug} text={inc.message} />
+                      </p>
                       <div className="flex flex-wrap gap-3 font-mono text-muted-foreground">
                         {inc.error_code && <span>Code: {inc.error_code}</span>}
                         {inc.actor && <span>Actor: {inc.actor}</span>}
@@ -399,12 +402,20 @@ export function DiagnosticsPanel() {
                       {inc.suggested_fix && (
                         <div className="flex items-start gap-1.5 text-warning">
                           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                          <span>{inc.suggested_fix}</span>
+                          <span>
+                            <AutoLinkProjectFiles
+                              slug={inc.project_slug}
+                              text={inc.suggested_fix}
+                            />
+                          </span>
                         </div>
                       )}
                       {inc.redacted_args && (
                         <pre className="max-h-28 overflow-auto rounded border border-border bg-background p-2 font-mono text-xs text-muted-foreground">
-                          {inc.redacted_args}
+                          <AutoLinkProjectFiles
+                            slug={inc.project_slug}
+                            text={inc.redacted_args}
+                          />
                         </pre>
                       )}
                     </div>

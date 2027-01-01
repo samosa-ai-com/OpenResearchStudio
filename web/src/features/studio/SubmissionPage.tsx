@@ -28,6 +28,7 @@ import { safeExternalHref } from "@/lib/urls";
 import { pushToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { agentPrompts } from "./agentPrompts";
+import { AutoLinkProjectFiles, ProjectFileLink } from "./AutoLinkProjectFiles";
 import { formatBytes, studioApi, type DomainPackInfo, type ProjectSummary } from "./studioApi";
 
 interface JournalSpec {
@@ -676,7 +677,7 @@ export default function SubmissionPage() {
           </div>
           {!buildFeedback.ok && buildFeedback.log_excerpt && (
             <pre className="max-h-48 overflow-auto rounded bg-background/80 p-2 font-mono text-xs text-danger whitespace-pre-wrap">
-              {buildFeedback.log_excerpt}
+              <AutoLinkProjectFiles slug={slug} text={buildFeedback.log_excerpt} />
             </pre>
           )}
         </div>
@@ -687,7 +688,9 @@ export default function SubmissionPage() {
           role="alert"
           className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning-fill/40 bg-warning-fill/10 px-4 py-2.5 text-xs text-foreground"
         >
-          <span>{bundleGateErr}</span>
+          <span>
+            <AutoLinkProjectFiles slug={slug} text={bundleGateErr} />
+          </span>
           <div className="flex items-center gap-3">
             <Link
               to={`/projects/${encodeURIComponent(slug ?? "")}/pipeline`}
@@ -819,7 +822,7 @@ export default function SubmissionPage() {
                           {(f.file || f.line !== undefined) && (
                             f.file ? (
                               <Link
-                                to={`/projects/${encodeURIComponent(slug ?? "")}/files?path=${encodeURIComponent(f.file)}`}
+                                to={`/projects/${encodeURIComponent(slug ?? "")}/files?path=${encodeURIComponent(f.file)}${f.line !== undefined && f.line > 0 ? `&line=${encodeURIComponent(String(f.line))}` : ""}`}
                                 className="font-mono text-xs text-primary underline hover:no-underline tabular-nums"
                               >
                                 {f.file}
@@ -841,13 +844,26 @@ export default function SubmissionPage() {
                         {(f.excerpt || f.source || f.label) && (
                           <div className="mt-1 font-mono text-xs text-muted-foreground">
                             {f.label ? `${f.label} · ` : ""}
-                            {f.source ? `source: ${f.source} · ` : ""}
-                            {f.excerpt ? `excerpt: ${f.excerpt}` : ""}
+                            {f.source ? (
+                              <>
+                                source:{" "}
+                                <AutoLinkProjectFiles slug={slug} text={f.source} />
+                                {" · "}
+                              </>
+                            ) : null}
+                            {f.excerpt ? (
+                              <>
+                                excerpt:{" "}
+                                <AutoLinkProjectFiles slug={slug} text={f.excerpt} />
+                              </>
+                            ) : null}
                             {f.offset !== undefined ? ` @${f.offset}` : ""}
                           </div>
                         )}
                         {(f.detail || f.message) && (
-                          <p className="mt-1 text-muted-foreground">{f.detail || f.message}</p>
+                          <p className="mt-1 text-muted-foreground">
+                            <AutoLinkProjectFiles slug={slug} text={f.detail || f.message} />
+                          </p>
                         )}
                         {f.finding_hash && expandedAuditEntry.name !== "phi_scanner" && (
                           <div className="mt-1.5">
@@ -895,14 +911,23 @@ export default function SubmissionPage() {
                           </Tag>
                           {wf.kind && <span className="font-mono">{wf.kind}</span>}
                           {(wf.file || wf.line !== undefined) && (
-                            <span className="font-mono tabular-nums">
-                              {wf.file ?? ""}
-                              {wf.line !== undefined ? `:${wf.line}` : ""}
-                            </span>
+                            wf.file ? (
+                              <ProjectFileLink
+                                slug={slug}
+                                path={wf.file}
+                                line={wf.line}
+                                label={`${wf.file}${wf.line !== undefined ? `:${wf.line}` : ""}`}
+                                className="tabular-nums"
+                              />
+                            ) : (
+                              <span className="font-mono tabular-nums">:{wf.line}</span>
+                            )
                           )}
                         </div>
                         {(wf.detail || wf.message) && (
-                          <p className="mt-1">{wf.detail || wf.message}</p>
+                          <p className="mt-1">
+                            <AutoLinkProjectFiles slug={slug} text={wf.detail || wf.message} />
+                          </p>
                         )}
                       </div>
                     ))}
@@ -994,7 +1019,9 @@ export default function SubmissionPage() {
           </div>
           {verifyResult && (
             <div className="rounded border border-border bg-muted/30 p-2 font-mono text-xs">
-              Bundle verify ({String(verifyResult.bundle)}):{" "}
+              Bundle verify (
+              <AutoLinkProjectFiles slug={slug} text={String(verifyResult.bundle)} />
+              ):{" "}
               <strong className={verifyResult.ok ? "text-success" : "text-danger"}>
                 {verifyResult.ok ? "VERIFIED" : "FAILED"}
               </strong>{" "}
@@ -1188,7 +1215,12 @@ export default function SubmissionPage() {
                   >
                     <div className="min-w-0 flex-1">
                       <div className="truncate font-mono text-xs font-medium text-foreground" title={b.filename}>
-                        {b.filename}
+                        <ProjectFileLink
+                          slug={slug}
+                          path={b.rel_path}
+                          label={b.filename}
+                          forceExists
+                        />
                       </div>
                       <div className="text-xs text-muted-foreground tabular-nums">
                         {formatBytes(b.size_bytes)} · {formatShortTimestamp(b.modified_at)}
@@ -1556,7 +1588,7 @@ export default function SubmissionPage() {
                                     </div>
                                     {rep.summary && (
                                       <p className="text-xs leading-relaxed text-muted-foreground">
-                                        {rep.summary}
+                                        <AutoLinkProjectFiles slug={slug} text={rep.summary} />
                                       </p>
                                     )}
                                     {rep.findings && rep.findings.length > 0 && (
@@ -1582,18 +1614,25 @@ export default function SubmissionPage() {
                                               )}
                                               {f.section && (
                                                 <span className="font-mono text-xs text-muted-foreground">
-                                                  {f.section}
+                                                  <AutoLinkProjectFiles slug={slug} text={f.section} />
                                                 </span>
                                               )}
                                             </div>
                                             {(f.finding || f.issue || f.detail) && (
                                               <p className="mt-1 text-foreground">
-                                                {f.finding || f.issue || f.detail}
+                                                <AutoLinkProjectFiles
+                                                  slug={slug}
+                                                  text={f.finding || f.issue || f.detail}
+                                                />
                                               </p>
                                             )}
                                             {f.recommendation && (
                                               <p className="mt-0.5 text-muted-foreground">
-                                                Recommendation: {f.recommendation}
+                                                Recommendation:{" "}
+                                                <AutoLinkProjectFiles
+                                                  slug={slug}
+                                                  text={f.recommendation}
+                                                />
                                               </p>
                                             )}
                                           </div>

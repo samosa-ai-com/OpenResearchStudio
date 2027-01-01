@@ -24,6 +24,7 @@ import { plural } from "@/lib/labels";
 import { pushToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { agentPrompts } from "./agentPrompts";
+import { ProjectFileLink } from "./AutoLinkProjectFiles";
 import { LocalFsBrowserModal } from "./LocalFsBrowserModal";
 import { studioApi, type ProjectSummary } from "./studioApi";
 
@@ -854,7 +855,10 @@ export function AuthorVoicePanel() {
               )}
               {diffScan.diff_snippets.slice(0, 3).map((sn, i) => (
                 <div key={i} className="space-y-0.5 rounded border border-border bg-background p-2 font-mono text-xs">
-                  <div className="text-xs text-muted-foreground">{sn.project} / {sn.file}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {sn.project} /{" "}
+                    <ProjectFileLink slug={sn.project} path={sn.file} showMissingState={false} />
+                  </div>
                   <div className="truncate text-danger">− {sn.before}</div>
                   <div className="truncate text-success">+ {sn.after}</div>
                 </div>

@@ -399,6 +399,25 @@
   text-underline-offset: 2px;
 }
 
+.ors-markdown a.ors-md-file-link {
+  text-decoration-color: color-mix(in srgb, var(--primary) 45%, transparent);
+}
+
+.ors-markdown a.ors-md-file-link:hover {
+  text-decoration-color: var(--primary);
+}
+
+.ors-markdown a.ors-md-file-link code {
+  color: var(--primary);
+  border-color: color-mix(in srgb, var(--primary) 35%, transparent);
+  background-color: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+
+.ors-markdown a.ors-md-file-link:hover code {
+  border-color: color-mix(in srgb, var(--primary) 65%, transparent);
+  background-color: color-mix(in srgb, var(--primary) 13%, transparent);
+}
+
 .ors-markdown hr {
   border: 0;
   border-top: 1px solid var(--border);

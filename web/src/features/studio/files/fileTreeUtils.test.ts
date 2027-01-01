@@ -92,4 +92,54 @@ describe("fileTreeUtils", () => {
     expect(html).toContain("<table>");
     expect(html).toContain("<strong>2</strong>");
   });
+
+  it("links relative Markdown references and auto-links only existing code/prose paths", () => {
+    const existingFiles = new Set([
+      "protocol/journal_selection.yaml",
+      "figures/roc.png",
+      "results/metrics.json",
+    ]);
+    const existingDirs = new Set(["protocol", "figures", "results"]);
+    const uniqueBasenames = new Map([
+      ["journal_selection.yaml", "protocol/journal_selection.yaml"],
+      ["metrics.json", "results/metrics.json"],
+    ]);
+
+    const html = renderMarkdownHtml(
+      [
+        "See [Journal](protocol/journal_selection.yaml) and [ROC](../figures/roc.png).",
+        "Also [`journal_selection.yaml`](protocol/journal_selection.yaml) with no nested links.",
+        "Code refs: `results/metrics.json:12` and `missing/file.txt` and `results`.",
+        "Prose ref: updated protocol/journal_selection.yaml using the results data.",
+        "Blocked: [bad](javascript:alert(1)) and [escape](../../etc/passwd) and [pmid](PMID:12345678).",
+      ].join("\n\n"),
+      {
+        projectSlug: "demo",
+        filePath: "briefs/gate4.md",
+        existingFiles,
+        existingDirs,
+        uniqueBasenames,
+      }
+    );
+
+    expect(html).toContain(
+      'href="/projects/demo/files?path=protocol%2Fjournal_selection.yaml" data-ors-internal-link="true"'
+    );
+    expect(html).toContain(
+      'href="/projects/demo/files?path=figures%2Froc.png" data-ors-internal-link="true"'
+    );
+    expect(html).toContain(
+      'href="/projects/demo/files?path=results%2Fmetrics.json&amp;line=12" data-ors-internal-link="true"'
+    );
+    // Non-existent code path and bare directory word stay unlinked
+    expect(html).toContain("<code>missing/file.txt</code>");
+    expect(html).toContain("<code>results</code>");
+    expect(html).not.toContain('href="/projects/demo/files?dir=results"');
+    // No nested anchors inside [(`code`)](link)
+    expect(html).not.toMatch(/<a[^>]*>[^<]*<a\s/);
+    // Unsafe schemes and traversal remain unlinked
+    expect(html).not.toContain('href="javascript:');
+    expect(html).not.toContain("etc/passwd\"");
+    expect(html).not.toContain("line=12345678");
+  });
 });

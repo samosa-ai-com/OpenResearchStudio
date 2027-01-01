@@ -1,6 +1,23 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type MutableRefObject } from "react";
+import { useInRouterContext, useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
+import { useProjectFileIndex } from "../useProjectFileIndex";
 import { renderMarkdownHtml } from "./fileTreeUtils";
+
+function RouterNavigateBridge({
+  navRef,
+}: {
+  navRef: MutableRefObject<((to: string) => void) | null>;
+}) {
+  const navigate = useNavigate();
+  useEffect(() => {
+    navRef.current = (to: string) => navigate(to);
+    return () => {
+      navRef.current = null;
+    };
+  }, [navigate, navRef]);
+  return null;
+}
 
 function decodeBase64Utf8(b64: string): string {
   try {
@@ -29,11 +46,21 @@ export function RichMarkdownViewer({
   className,
 }: RichMarkdownViewerProps) {
   const containerRef = useRef<HTMLElement | null>(null);
+  const navRef = useRef<((to: string) => void) | null>(null);
+  const inRouter = useInRouterContext();
   const [themeTick, setThemeTick] = useState(0);
+  const fileIndex = useProjectFileIndex(projectSlug);
 
   const html = useMemo(
-    () => renderMarkdownHtml(content, { projectSlug, filePath }),
-    [content, projectSlug, filePath]
+    () =>
+      renderMarkdownHtml(content, {
+        projectSlug,
+        filePath,
+        existingFiles: fileIndex.ready ? fileIndex.files : undefined,
+        existingDirs: fileIndex.ready ? fileIndex.dirs : undefined,
+        uniqueBasenames: fileIndex.ready ? fileIndex.uniqueBasenames : undefined,
+      }),
+    [content, projectSlug, filePath, fileIndex]
   );
 
   // Re-render Mermaid diagrams cleanly when light/dark class toggles on <html>
@@ -107,11 +134,28 @@ export function RichMarkdownViewer({
     };
   }, [html, themeTick]);
 
+  const handleClick = (e: MouseEvent<HTMLElement>) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+      return;
+    }
+    const anchor = (e.target as HTMLElement | null)?.closest("a[data-ors-internal-link]");
+    if (!anchor) return;
+    const href = anchor.getAttribute("href");
+    if (href && href.startsWith("/projects/") && !href.startsWith("//") && navRef.current) {
+      e.preventDefault();
+      navRef.current(href);
+    }
+  };
+
   return (
-    <article
-      ref={containerRef}
-      className={cn("ors-markdown", className)}
-      dangerouslySetInnerHTML={{ __html: html }}
-    />
+    <>
+      {inRouter && <RouterNavigateBridge navRef={navRef} />}
+      <article
+        ref={containerRef}
+        className={cn("ors-markdown", className)}
+        onClick={handleClick}
+        dangerouslySetInnerHTML={{ __html: html }}
+      />
+    </>
   );
 }

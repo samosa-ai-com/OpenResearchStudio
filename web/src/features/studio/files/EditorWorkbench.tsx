@@ -75,6 +75,7 @@ interface EditorWorkbenchProps {
   comments: CommentItem[];
   pendingPin: { x_pct: number; y_pct: number } | null;
   pendingLineAnchor: number | null;
+  highlightedLine?: number | null;
   activeCommentId: string | null;
   commentsOpen: boolean;
   rawUrl: string;
@@ -114,6 +115,7 @@ export function EditorWorkbench({
   comments,
   pendingPin,
   pendingLineAnchor,
+  highlightedLine = null,
   activeCommentId,
   commentsOpen,
   rawUrl,
@@ -140,6 +142,9 @@ export function EditorWorkbench({
   const [jsonAutoKey, setJsonAutoKey] = useState<string>("");
   const [wordWrap, setWordWrap] = useState(true);
   const [tableFilter, setTableFilter] = useState("");
+  const editorContainerRef = useRef<HTMLDivElement | null>(null);
+  const appliedHighlightModeKeyRef = useRef<string>("");
+  const appliedHighlightScrollKeyRef = useRef<string>("");
   const [imageZoom, setImageZoom] = useState<number | "fit">("fit");
   const [imageBackdrop, setImageBackdrop] = useState<ImageBackdrop>("light");
   const [showPins, setShowPins] = useState(true);
@@ -212,8 +217,70 @@ export function EditorWorkbench({
   const breadcrumbs = selectedPath ? selectedPath.split("/") : [];
   const fullFsPath = rootPath && selectedPath ? `${rootPath}/${selectedPath}` : selectedPath;
 
+  // Switch view mode once per ?line=N deep-link so line numbers become visible.
+  useEffect(() => {
+    if (!highlightedLine || highlightedLine <= 0 || !editorText) {
+      if (!highlightedLine) {
+        appliedHighlightModeKeyRef.current = "";
+        appliedHighlightScrollKeyRef.current = "";
+      }
+      return;
+    }
+    const key = `${selectedPath}:${highlightedLine}`;
+    if (appliedHighlightModeKeyRef.current === key) return;
+    appliedHighlightModeKeyRef.current = key;
+    if (kind === "markdown" && mdMode === "preview") {
+      setMdMode("split");
+    } else if (kind === "json" && jsonMode !== "raw") {
+      setJsonMode("raw");
+    } else if (kind === "csv" && tableMode !== "raw") {
+      setTableMode("raw");
+    } else if (kind === "html" && htmlMode === "preview") {
+      setHtmlMode("split");
+    }
+  }, [highlightedLine, selectedPath, editorText, kind, mdMode, jsonMode, tableMode, htmlMode]);
+
+  // Scroll separately once the line-numbered gutter is actually mounted.
+  useEffect(() => {
+    if (!highlightedLine || highlightedLine <= 0 || !editorText) return;
+    const key = `${selectedPath}:${highlightedLine}`;
+    if (appliedHighlightScrollKeyRef.current === key) return;
+    const editorVisible =
+      (kind === "markdown" && mdMode !== "preview") ||
+      (kind === "json" && jsonMode === "raw") ||
+      (kind === "csv" && tableMode === "raw") ||
+      (kind === "html" && htmlMode !== "preview") ||
+      (kind !== "markdown" && kind !== "json" && kind !== "csv" && kind !== "html" && isTextEditable);
+    if (!editorVisible) return;
+    const timer = window.setTimeout(() => {
+      const target = editorContainerRef.current?.querySelector<HTMLElement>(
+        `[data-line-number="${highlightedLine}"]`
+      );
+      if (target) {
+        appliedHighlightScrollKeyRef.current = key;
+        if (typeof target.scrollIntoView === "function") {
+          target.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+      }
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [
+    highlightedLine,
+    selectedPath,
+    editorText,
+    kind,
+    mdMode,
+    jsonMode,
+    tableMode,
+    htmlMode,
+    isTextEditable,
+  ]);
+
   const renderLineNumberedEditor = (extraClass?: string) => (
-    <div className={cn("ors-scroll flex min-h-0 flex-1 overflow-auto bg-background", extraClass)}>
+    <div
+      ref={editorContainerRef}
+      className={cn("ors-scroll flex min-h-0 flex-1 overflow-auto bg-background", extraClass)}
+    >
       <div
         aria-label="Line numbers"
         className="sticky left-0 shrink-0 select-none border-r border-border bg-muted/30 py-3 pl-2 pr-2.5 text-right font-mono text-xs leading-[1.6] text-muted-foreground"
@@ -221,15 +288,20 @@ export function EditorWorkbench({
         {lines.map((_, idx) => {
           const lineNum = idx + 1;
           const active = pendingLineAnchor === lineNum;
+          const highlighted = highlightedLine === lineNum;
           return (
             <button
               key={lineNum}
               type="button"
+              data-line-number={lineNum}
+              data-line-highlighted={highlighted ? "true" : undefined}
               title={`Anchor comment to line ${lineNum}`}
               onClick={() => onLineAnchorClick(lineNum)}
               className={cn(
                 "block w-full rounded-sm px-1 text-right tabular-nums transition-colors hover:bg-primary/15 hover:text-primary",
-                active && "bg-primary/20 font-semibold text-primary"
+                active && "bg-primary/20 font-semibold text-primary",
+                highlighted &&
+                  "bg-warning-fill/25 font-semibold text-warning ring-1 ring-warning-fill/50"
               )}
             >
               {lineNum}

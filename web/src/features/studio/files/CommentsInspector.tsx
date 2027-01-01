@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { formatShortcut, isPrimaryModEvent } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 import { agentPrompts } from "../agentPrompts";
+import { AutoLinkProjectFiles } from "../AutoLinkProjectFiles";
 import type { CommentItem } from "../studioApi";
 import { getBaseName } from "./fileTreeUtils";
 
@@ -347,7 +348,9 @@ export function CommentsInspector({
                   </div>
                 )}
 
-                <p className="leading-relaxed text-foreground [overflow-wrap:anywhere]">{c.body}</p>
+                <p className="leading-relaxed text-foreground [overflow-wrap:anywhere]">
+                  <AutoLinkProjectFiles slug={slug} text={c.body} />
+                </p>
 
                 {c.replies.map((r) => (
                   <div
@@ -355,7 +358,7 @@ export function CommentsInspector({
                     className="rounded bg-muted/55 px-2 py-1.5 text-xs leading-snug text-muted-foreground [overflow-wrap:anywhere]"
                   >
                     <span className="font-medium text-foreground">{r.author_role}:</span>{" "}
-                    {r.body}
+                    <AutoLinkProjectFiles slug={slug} text={r.body} />
                   </div>
                 ))}
 

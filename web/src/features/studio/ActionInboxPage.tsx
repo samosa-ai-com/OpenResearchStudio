@@ -30,6 +30,7 @@ import { pushToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { humanizeGate, humanizeGateStatus, humanizeStage, plural } from "@/lib/labels";
 import { agentPrompts } from "./agentPrompts";
+import { AutoLinkProjectFiles } from "./AutoLinkProjectFiles";
 import { LocalFsBrowserModal } from "./LocalFsBrowserModal";
 import { studioApi, TIER_STYLES, type ProjectSummary } from "./studioApi";
 import { formatRelativeTime } from "./useLiveStudioStatus";
@@ -391,14 +392,16 @@ function OpenRequestCard({
         {req.reason && (
           <div className="rounded-md border border-warning-fill/30 bg-warning-fill/10 px-3 py-2 text-warning">
             <strong className="font-semibold">Why the agent paused: </strong>
-            {req.reason}
+            <AutoLinkProjectFiles slug={req.project_slug} text={req.reason} />
           </div>
         )}
 
         {req.instructions && (
           <div className="space-y-1">
             <div className="font-semibold text-foreground">Instructions</div>
-            <p className="whitespace-pre-line text-muted-foreground">{req.instructions}</p>
+            <p className="whitespace-pre-line text-muted-foreground">
+              <AutoLinkProjectFiles slug={req.project_slug} text={req.instructions} />
+            </p>
           </div>
         )}
 
@@ -406,7 +409,19 @@ function OpenRequestCard({
           <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
             {req.expected_artifact && (
               <span>
-                Expected: <code className="rounded bg-muted px-1 py-0.5 font-mono text-foreground">{req.expected_artifact}</code>
+                Expected:{" "}
+                <code className="rounded bg-muted px-1 py-0.5 font-mono text-foreground">
+                  {req.project_slug &&
+                  req.kind !== "gate_autonomy_grant" &&
+                  req.kind !== "credential_or_secret" ? (
+                    <AutoLinkProjectFiles
+                      slug={req.project_slug}
+                      text={req.expected_artifact}
+                    />
+                  ) : (
+                    req.expected_artifact
+                  )}
+                </code>
               </span>
             )}
             {req.destination_hint && (
@@ -804,7 +819,11 @@ function PivotDecisionCard({
         <CardTitle className="text-sm">{pivot.title}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3 text-xs">
-        {pivot.rationale && <p className="text-muted-foreground">{pivot.rationale}</p>}
+        {pivot.rationale && (
+          <p className="text-muted-foreground">
+            <AutoLinkProjectFiles slug={pivot.project_slug} text={pivot.rationale} />
+          </p>
+        )}
         {Array.isArray(pivot.options) && pivot.options.length > 0 && (
           <div className="space-y-1.5">
             <div className="text-xs font-medium text-foreground">Select option:</div>
@@ -1123,7 +1142,9 @@ export default function ActionInboxPage() {
                         {tk.status === "blocked" && (
                           <Status tone="danger">Blocked</Status>
                         )}
-                        <span className="font-medium text-foreground">{tk.title}</span>
+                        <span className="font-medium text-foreground">
+                          <AutoLinkProjectFiles slug={tk.project_slug} text={tk.title} />
+                        </span>
                       </div>
                       <div className="text-xs text-muted-foreground">
                         <Link
@@ -1134,7 +1155,11 @@ export default function ActionInboxPage() {
                         </Link>
                         {" · "}
                         <span>{humanizeStage(tk.phase)}</span>
-                        {tk.description && <span className="ml-1">— {tk.description}</span>}
+                        {tk.description && (
+                          <span className="ml-1">
+                            — <AutoLinkProjectFiles slug={tk.project_slug} text={tk.description} />
+                          </span>
+                        )}
                       </div>
                     </div>
                     <select
@@ -1264,7 +1289,9 @@ export default function ActionInboxPage() {
                           >
                             {pd.project_name}
                           </Link>
-                          <p className="mt-0.5 text-xs text-muted-foreground">{pd.summary}</p>
+                          <p className="mt-0.5 text-xs text-muted-foreground">
+                            <AutoLinkProjectFiles slug={pd.project_slug} text={pd.summary} />
+                          </p>
                         </div>
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <Link
@@ -1360,7 +1387,9 @@ export default function ActionInboxPage() {
                               {cm.severity}
                             </Status>
                           </div>
-                          <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{cm.body}</p>
+                          <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
+                            <AutoLinkProjectFiles slug={cm.project_slug} text={cm.body} />
+                          </p>
                         </div>
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <Link
@@ -1506,7 +1535,11 @@ export default function ActionInboxPage() {
                               <span className="text-muted-foreground">· {al.project_name}</span>
                             )}
                           </div>
-                          {al.summary && <p className="text-muted-foreground">{al.summary}</p>}
+                          {al.summary && (
+                            <p className="text-muted-foreground">
+                              <AutoLinkProjectFiles slug={al.project_slug} text={al.summary} />
+                            </p>
+                          )}
                           {al.acknowledged_at && (
                             <p className="text-xs text-muted-foreground">
                               Acknowledged {formatRelativeTime(al.acknowledged_at)}
@@ -1569,7 +1602,9 @@ export default function ActionInboxPage() {
                             )}
                           </div>
                           {req.response_text && (
-                            <p className="text-muted-foreground">{req.response_text}</p>
+                            <p className="text-muted-foreground">
+                              <AutoLinkProjectFiles slug={req.project_slug} text={req.response_text} />
+                            </p>
                           )}
                           {req.response_artifact && (
                             <div className="font-mono text-xs text-foreground">

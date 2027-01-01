@@ -1,4 +1,11 @@
 import katex from "katex";
+import {
+  buildProjectFileHref,
+  parsePathAndLine,
+  resolveProjectRef,
+  tokenizeProjectFileRefs,
+  type ProjectFileIndex,
+} from "../projectFileLinks";
 
 export interface FileEntry {
   path: string;
@@ -474,6 +481,9 @@ function escapeHtml(raw: string): string {
 export interface MarkdownRenderOptions {
   projectSlug?: string;
   filePath?: string;
+  existingFiles?: ReadonlySet<string>;
+  existingDirs?: ReadonlySet<string>;
+  uniqueBasenames?: ReadonlyMap<string, string>;
 }
 
 function encodeBase64Utf8(raw: string): string {
@@ -527,6 +537,119 @@ function renderKatexSafe(expr: string, displayMode: boolean): string {
   }
 }
 
+function resolveMarkdownProjectLink(
+  opts: MarkdownRenderOptions,
+  rawTarget: string
+): { path: string; kind: "file" | "dir"; line?: number; href: string } | null {
+  const slug = opts.projectSlug;
+  if (!slug) return null;
+  const trimmed = rawTarget.trim();
+  if (!trimmed) return null;
+  if (
+    /^(?:[a-z][a-z0-9+.-]*:\/\/|(?:mailto|javascript|data|vbscript|tel|urn|file|about|blob):)/i.test(
+      trimmed
+    )
+  ) {
+    return null;
+  }
+  if (trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.includes("\\")) {
+    return null;
+  }
+
+  let line: number | undefined;
+  let withoutLine = trimmed;
+  const hashMatch = /#L(\d+)(?:-L?\d+)?$/i.exec(withoutLine);
+  if (hashMatch) {
+    const parsedLine = Number(hashMatch[1]);
+    if (parsedLine > 0) line = parsedLine;
+    withoutLine = withoutLine.slice(0, hashMatch.index);
+  } else {
+    const hashIdx = withoutLine.indexOf("#");
+    if (hashIdx >= 0) withoutLine = withoutLine.slice(0, hashIdx);
+    const qIdx = withoutLine.indexOf("?");
+    if (qIdx >= 0) withoutLine = withoutLine.slice(0, qIdx);
+    const colonMatch = /:(\d+)(?:-\d+|:\d+)?$/.exec(withoutLine);
+    if (colonMatch) {
+      const candidateBase = withoutLine.slice(0, colonMatch.index);
+      const looksLikeScheme =
+        !candidateBase.includes("/") &&
+        !candidateBase.includes(".") &&
+        /^[a-z][a-z0-9+.-]*$/i.test(candidateBase) &&
+        !opts.existingFiles?.has(candidateBase) &&
+        !opts.uniqueBasenames?.has(candidateBase);
+      if (looksLikeScheme) return null;
+      const parsedLine = Number(colonMatch[1]);
+      if (parsedLine > 0) line = parsedLine;
+      withoutLine = candidateBase;
+    }
+  }
+
+  if (!withoutLine) return null;
+  const isDirHint = withoutLine.endsWith("/");
+  const relCandidate = resolveRelativeProjectPath(opts.filePath ?? "", withoutLine);
+  const rootCandidate = resolveRelativeProjectPath("", withoutLine);
+  const hasIndex = Boolean(opts.existingFiles?.size || opts.existingDirs?.size);
+
+  if (hasIndex) {
+    for (const cand of [relCandidate, rootCandidate]) {
+      if (!cand) continue;
+      if (opts.existingFiles?.has(cand)) {
+        return {
+          path: cand,
+          kind: "file",
+          line,
+          href: buildProjectFileHref(slug, "file", cand, line),
+        };
+      }
+      if (opts.existingDirs?.has(cand)) {
+        return {
+          path: cand,
+          kind: "dir",
+          href: buildProjectFileHref(slug, "dir", cand),
+        };
+      }
+    }
+    if (relCandidate && !withoutLine.includes("/") && !isDirHint) {
+      const mapped = opts.uniqueBasenames?.get(withoutLine);
+      if (mapped) {
+        return {
+          path: mapped,
+          kind: "file",
+          line,
+          href: buildProjectFileHref(slug, "file", mapped, line),
+        };
+      }
+    }
+  }
+
+  if (!relCandidate) return null;
+  const fallbackKind: "file" | "dir" = isDirHint ? "dir" : "file";
+  return {
+    path: relCandidate,
+    kind: fallbackKind,
+    line: fallbackKind === "file" ? line : undefined,
+    href: buildProjectFileHref(slug, fallbackKind, relCandidate, line),
+  };
+}
+
+function buildOptionalFileIndex(opts?: MarkdownRenderOptions): ProjectFileIndex | null {
+  if (!opts?.projectSlug) return null;
+  const files = opts.existingFiles;
+  const dirs = opts.existingDirs;
+  if (!files?.size && !dirs?.size) return null;
+  return {
+    files: files ?? new Set<string>(),
+    dirs: dirs ?? new Set<string>(),
+    uniqueBasenames: opts.uniqueBasenames ?? new Map<string, string>(),
+    ready: true,
+  };
+}
+
+function formatLinkAnchorTitle(path: string, kind: "file" | "dir", line?: number): string {
+  if (kind === "dir") return `Open folder ${path} in Files`;
+  return `Open ${path}${line ? ` (line ${line})` : ""} in Files`;
+}
+
 function renderInline(raw: string, opts?: MarkdownRenderOptions): string {
   const tokens: string[] = [];
   const stash = (html: string) => {
@@ -534,9 +657,38 @@ function renderInline(raw: string, opts?: MarkdownRenderOptions): string {
     tokens.push(html);
     return `\u0000TOK${idx}\u0000`;
   };
+  const fileIndex = buildOptionalFileIndex(opts);
+
+  const restoreForLinkLabel = (labelRaw: string): string => {
+    const escaped = escapeHtml(labelRaw);
+    // eslint-disable-next-line no-control-regex
+    return escaped.replace(/\u0000TOK(\d+)\u0000/g, (_m, idxStr: string) => {
+      const tok = tokens[Number(idxStr)] ?? "";
+      // Prevent nested <a> inside <a> when a link label wraps an auto-linked inline code span.
+      const unwrapped = /^<a\s[^>]*data-ors-internal-link="true"[^>]*>([\s\S]*)<\/a>$/.exec(tok);
+      return unwrapped ? unwrapped[1] : tok;
+    });
+  };
 
   // 1. Protect inline code spans before escaping / math / emphasis
-  let working = raw.replace(/`([^`]+)`/g, (_m, code: string) => stash(`<code>${escapeHtml(code)}</code>`));
+  let working = raw.replace(/`([^`]+)`/g, (_m, code: string) => {
+    if (fileIndex && opts?.projectSlug) {
+      const parsed = parsePathAndLine(code);
+      if (parsed) {
+        const resolved = resolveProjectRef(opts.projectSlug, code, fileIndex, {
+          allowUniqueBasename: true,
+          requireSlashForDir: true,
+        });
+        if (resolved && resolved.exists) {
+          const title = formatLinkAnchorTitle(resolved.path, resolved.kind, resolved.line);
+          return stash(
+            `<a href="${escapeHtml(resolved.href)}" data-ors-internal-link="true" class="ors-md-file-link" title="${escapeHtml(title)}"><code>${escapeHtml(code)}</code></a>`
+          );
+        }
+      }
+    }
+    return stash(`<code>${escapeHtml(code)}</code>`);
+  });
 
   // 2. Protect escaped literal dollar signs (\$)
   working = working.replace(/\\\$/g, () => stash("$"));
@@ -567,11 +719,56 @@ function renderInline(raw: string, opts?: MarkdownRenderOptions): string {
     return stash(safeAlt ? `[image: ${safeAlt}]` : "[image]");
   });
 
-  let s = escapeHtml(working);
-  // Safe http/https links only
-  s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_m, label: string, url: string) => {
-    return `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+  // 4b. Markdown links [label](url) — external http(s) or safe relative project paths
+  working = working.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (fullMatch, label: string, url: string) => {
+    if (/^https?:\/\//i.test(url)) {
+      return stash(
+        `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${restoreForLinkLabel(label)}</a>`
+      );
+    }
+    if (opts?.projectSlug) {
+      const resolved = resolveMarkdownProjectLink(opts, url);
+      if (resolved) {
+        const title = formatLinkAnchorTitle(resolved.path, resolved.kind, resolved.line);
+        return stash(
+          `<a href="${escapeHtml(resolved.href)}" data-ors-internal-link="true" class="ors-md-file-link" title="${escapeHtml(title)}">${restoreForLinkLabel(label)}</a>`
+        );
+      }
+    }
+    return fullMatch;
   });
+
+  // 5. Auto-link bare existing project paths in plain text segments before emphasis mangles underscores
+  if (fileIndex && opts?.projectSlug) {
+    // eslint-disable-next-line no-control-regex
+    const chunks = working.split(/(\u0000TOK\d+\u0000)/);
+    working = chunks
+      .map((chunk) => {
+        if (!chunk) return chunk;
+        // eslint-disable-next-line no-control-regex
+        if (/^\u0000TOK\d+\u0000$/.test(chunk)) return chunk;
+        const segs = tokenizeProjectFileRefs(chunk, opts.projectSlug!, fileIndex, {
+          allowUniqueBasename: true,
+        });
+        if (segs.length === 1 && segs[0].type === "text") return chunk;
+        return segs
+          .map((seg) => {
+            if (seg.type === "text") return seg.value;
+            const title = formatLinkAnchorTitle(
+              seg.resolved.path,
+              seg.resolved.kind,
+              seg.resolved.line
+            );
+            return stash(
+              `<a href="${escapeHtml(seg.resolved.href)}" data-ors-internal-link="true" class="ors-md-file-link" title="${escapeHtml(title)}">${escapeHtml(seg.raw)}</a>`
+            );
+          })
+          .join("");
+      })
+      .join("");
+  }
+
+  let s = escapeHtml(working);
   s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   s = s.replace(/__([^_]+)__/g, "<strong>$1</strong>");
   s = s.replace(/~~([^~]+)~~/g, "<del>$1</del>");

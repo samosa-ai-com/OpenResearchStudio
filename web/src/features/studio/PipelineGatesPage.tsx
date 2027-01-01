@@ -28,6 +28,7 @@ import { humanizeAutonomyMode, humanizeGate, humanizeGateStatus, humanizeStage, 
 import { moveAndSelect } from "@/lib/moveFocus";
 import { cn } from "@/lib/utils";
 import { agentPrompts } from "./agentPrompts";
+import { AutoLinkProjectFiles, ProjectFileLink } from "./AutoLinkProjectFiles";
 import { GateReviewPacket } from "./GateReviewPacket";
 import { studioApi, type DomainPackInfo, type PhaseDriftSummary, type ProjectSummary } from "./studioApi";
 
@@ -598,13 +599,13 @@ export default function PipelineGatesPage() {
               </span>
             </div>
             <p className="leading-relaxed text-warning">
-              {phaseDrift.summary}
+              <AutoLinkProjectFiles slug={slug} text={phaseDrift.summary} />
             </p>
             {phaseDrift.evidence.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                 {phaseDrift.evidence.map((ev) => (
                   <Tag key={ev} className="font-mono text-warning">
-                    {ev}
+                    <AutoLinkProjectFiles slug={slug} text={ev} />
                   </Tag>
                 ))}
               </div>
@@ -1073,17 +1074,24 @@ export default function PipelineGatesPage() {
                         <span className="font-medium text-foreground">
                           {humanizeStage(g.unlocks_stage)}
                         </span>
-                        {g.summary ? ` · ${g.summary}` : ""}
+                        {g.summary ? (
+                          <>
+                            {" · "}
+                            <AutoLinkProjectFiles slug={slug} text={g.summary} />
+                          </>
+                        ) : (
+                          ""
+                        )}
                       </p>
                       {((g.required_artifacts?.length ?? 0) > 0 || (g.missing_checks?.length ?? 0) > 0) && (
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-xs">
                           {(g.required_artifacts ?? []).map((art) => (
-                            <span
+                            <ProjectFileLink
                               key={art}
-                              className="font-mono text-muted-foreground"
-                            >
-                              {art}
-                            </span>
+                              slug={slug}
+                              path={art}
+                              showMissingState
+                            />
                           ))}
                           {(g.missing_checks?.length ?? 0) > 0 && (
                             <Status tone="warning">
@@ -1101,7 +1109,10 @@ export default function PipelineGatesPage() {
                           )}
                           {g.reviewer_note && (
                             <p className="text-muted-foreground">
-                              Note: <span className="text-foreground">{g.reviewer_note}</span>
+                              Note:{" "}
+                              <span className="text-foreground">
+                                <AutoLinkProjectFiles slug={slug} text={g.reviewer_note} />
+                              </span>
                             </p>
                           )}
                           {g.attestation_id && (
@@ -1529,11 +1540,17 @@ export default function PipelineGatesPage() {
                       </div>
                       {isExp && hasDetails && (
                         <div className="mt-2 space-y-1.5 border-t border-border/60 pt-2 text-xs text-muted-foreground">
-                          {t.description && <p className="whitespace-pre-line">{t.description}</p>}
+                          {t.description && (
+                            <p className="whitespace-pre-line">
+                              <AutoLinkProjectFiles slug={slug} text={t.description} />
+                            </p>
+                          )}
                           {(t.checklist ?? []).map((item, idx) => (
                             <div key={idx} className="flex items-center gap-1.5">
                               <span>{item.done ? "☑" : "☐"}</span>
-                              <span className={item.done ? "line-through" : ""}>{item.text || item.label}</span>
+                              <span className={item.done ? "line-through" : ""}>
+                                <AutoLinkProjectFiles slug={slug} text={item.text || item.label} />
+                              </span>
                             </div>
                           ))}
                         </div>
@@ -1607,13 +1624,17 @@ export default function PipelineGatesPage() {
                     className="rounded-md border border-border bg-background p-3 text-xs"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-foreground">{r.title}</span>
+                      <span className="font-semibold text-foreground">
+                        <AutoLinkProjectFiles slug={slug} text={r.title} />
+                      </span>
                       <Tag className="shrink-0">
                         {r.impact_class} · {r.status}
                       </Tag>
                     </div>
                     {r.rationale && (
-                      <p className="mt-1 leading-relaxed text-muted-foreground">{r.rationale}</p>
+                      <p className="mt-1 leading-relaxed text-muted-foreground">
+                        <AutoLinkProjectFiles slug={slug} text={r.rationale} />
+                      </p>
                     )}
                     {r.status === "proposed" && (
                       <div className="mt-2 space-y-2">
@@ -1721,7 +1742,11 @@ export default function PipelineGatesPage() {
                     </Link>
                     <span className="font-mono text-xs text-muted-foreground">{fig.sha256?.slice(0, 8)}</span>
                   </div>
-                  {fig.caption && <p className="mt-0.5 text-xs text-muted-foreground line-clamp-2">{fig.caption}</p>}
+                  {fig.caption && (
+                    <p className="mt-0.5 text-xs text-muted-foreground line-clamp-2">
+                      <AutoLinkProjectFiles slug={slug} text={fig.caption} />
+                    </p>
+                  )}
                 </div>
               ))}
             </CardContent>
@@ -1806,7 +1831,7 @@ export default function PipelineGatesPage() {
                         <p className="text-xs text-muted-foreground">Loading commit stat...</p>
                       ) : detail ? (
                         <pre className="overflow-x-auto whitespace-pre-wrap font-mono text-xs leading-relaxed text-muted-foreground">
-                          {detail.stat}
+                          <AutoLinkProjectFiles slug={slug} text={detail.stat} />
                         </pre>
                       ) : (
                         <p className="text-xs text-muted-foreground">No diff stat available.</p>
@@ -1886,7 +1911,11 @@ export default function PipelineGatesPage() {
                         {s.root_hash.slice(0, 16)}…
                       </code>
                     </div>
-                    {s.note && <p className="text-xs text-muted-foreground">{s.note}</p>}
+                    {s.note && (
+                      <p className="text-xs text-muted-foreground">
+                        <AutoLinkProjectFiles slug={slug} text={s.note} />
+                      </p>
+                    )}
                   </div>
                   <div className="shrink-0 text-right text-xs text-muted-foreground tabular-nums">
                     <div>
@@ -1930,12 +1959,16 @@ export default function PipelineGatesPage() {
                 {b.anomalies.length > 0 && (
                   <ul className="list-disc space-y-0.5 pl-4 text-xs text-warning">
                     {b.anomalies.map((a, idx) => (
-                      <li key={idx}>{a}</li>
+                      <li key={idx}>
+                        <AutoLinkProjectFiles slug={slug} text={a} />
+                      </li>
                     ))}
                   </ul>
                 )}
                 {b.advice_markdown && (
-                  <p className="text-xs text-muted-foreground">{b.advice_markdown}</p>
+                  <p className="text-xs text-muted-foreground">
+                    <AutoLinkProjectFiles slug={slug} text={b.advice_markdown} />
+                  </p>
                 )}
               </div>
             ))
