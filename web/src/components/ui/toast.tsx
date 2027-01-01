@@ -57,7 +57,7 @@ export function ToastViewport() {
     // Always there, because screen readers only announce changes to a region they already know.
     <div
       aria-live="polite"
-      className="pointer-events-none fixed bottom-4 right-4 z-[70] flex flex-col gap-2"
+      className="pointer-events-none fixed right-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-3 z-[70] flex flex-col gap-2 sm:left-auto sm:right-4 md:bottom-4"
     >
       {toasts.map((t) => (
         <div

@@ -776,7 +776,7 @@ export function EditorWorkbench({
                   <ZoomIn className="h-3 w-3" aria-hidden="true" />
                 </button>
               </div>
-              <span className="text-muted-foreground">Click image to pin a comment</span>
+              <span className="hidden text-muted-foreground sm:inline">Click image to pin a comment</span>
             </div>
 
             <div className="flex items-center gap-2">
@@ -1663,9 +1663,9 @@ export function EditorWorkbench({
               Linked external
             </Tag>
           )}
-          {renderModeSwitcher()}
+          {!graphMode && renderModeSwitcher()}
 
-          {canEditFile && isDirty && (
+          {!graphMode && canEditFile && isDirty && (
             <button
               type="button"
               title="Discard unsaved changes"
@@ -1685,10 +1685,10 @@ export function EditorWorkbench({
             </button>
           )}
 
-          {canEditFile && (
+          {!graphMode && canEditFile && (
             <Button
               size="sm"
-              className="h-6 gap-1 px-2 text-xs"
+              className={cn("h-6 gap-1 px-2 text-xs", !isDirty && "hidden sm:inline-flex")}
               disabled={!isDirty || saving}
               onClick={onSave}
             >

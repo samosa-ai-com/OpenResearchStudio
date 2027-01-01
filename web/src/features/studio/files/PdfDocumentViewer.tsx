@@ -297,7 +297,12 @@ export function PdfDocumentViewer({
     doc: PdfDocumentProxy;
     numPages: number;
   } | null>(null);
-  const [scale, setScale] = useState<number>(1.2);
+  const [scale, setScale] = useState<number>(() => {
+    if (typeof window === "undefined") return 1.2;
+    if (window.innerWidth < 640) return 0.52;
+    if (window.innerWidth < 900) return 0.9;
+    return 1.2;
+  });
   const [currentPage, setCurrentPage] = useState(1);
   const [pinMode, setPinMode] = useState(false);
   const [highlightedPage, setHighlightedPage] = useState<number | null>(null);

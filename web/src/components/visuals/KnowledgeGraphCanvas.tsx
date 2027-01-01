@@ -1388,14 +1388,16 @@ export function KnowledgeGraphCanvas({
             </div>
           )}
 
-          <div className="pointer-events-none absolute bottom-2 left-2.5 rounded-full border border-border/70 bg-background/80 px-2.5 py-0.5 text-[10.5px] text-muted-foreground backdrop-blur-xs">
-            Drag any node to stretch elastically · Release to rebound · Scroll to zoom · Double-click to open
-          </div>
-          {feedbackSurface && (
-            <div className="absolute right-2.5 bottom-2 z-10">
-              <QuickFeedbackBar surface={feedbackSurface} label="Graph helpful?" className="bg-background/85 backdrop-blur-xs" />
+          <div className="pointer-events-none absolute right-2.5 bottom-2 left-2.5 z-10 flex flex-wrap items-center justify-end gap-2 sm:justify-between">
+            <div className="hidden rounded-full border border-border/70 bg-background/80 px-2.5 py-0.5 text-[10.5px] text-muted-foreground backdrop-blur-xs sm:inline-block">
+              Drag any node to stretch elastically · Release to rebound · Scroll to zoom · Double-click to open
             </div>
-          )}
+            {feedbackSurface && (
+              <div className="pointer-events-auto">
+                <QuickFeedbackBar surface={feedbackSurface} label="Graph helpful?" className="bg-background/90 backdrop-blur-xs" />
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Right-side Node Inspector */}
