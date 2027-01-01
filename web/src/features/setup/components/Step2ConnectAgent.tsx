@@ -119,7 +119,7 @@ export function Step2ConnectAgent({ onBack, onNext }: Step2ConnectAgentProps) {
 
   const selfSetupPrompt = agentPrompts.selfConfigureHarness(
     mcpUrl,
-    leadAgent?.display_name ?? "Lead Researcher",
+    "Full Researcher",
     Boolean(mintedToken),
     {
       token: mintedToken ?? undefined,
@@ -300,7 +300,7 @@ export function Step2ConnectAgent({ onBack, onNext }: Step2ConnectAgentProps) {
           </div>
           <p className="text-xs text-muted-foreground">
             {isLoopback
-              ? "Run this in your terminal on this computer. It mints a scoped Lead Researcher token, updates your harness config safely with 0600 permissions, and checks the live MCP handshake."
+              ? "Run this in your terminal on this computer. It mints a scoped Full Researcher access-role token, updates your harness config safely with 0600 permissions, and checks the live MCP handshake."
               : "Since you are viewing from a remote address, first generate a token below (or on Connect Agent), export ORS_TOKEN in your remote shell, and run the command."}
           </p>
         </div>

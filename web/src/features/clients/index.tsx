@@ -19,6 +19,12 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { formatErrorMessage } from "@/lib/errorFormatting";
+import {
+  getRoleDisplayName,
+  getRoleSubtitle,
+  isPrimaryRole,
+  isRestrictedRole,
+} from "@/lib/roles";
 import { studioApi } from "@/features/studio/studioApi";
 import { moveAndSelect } from "@/lib/moveFocus";
 import { cn } from "@/lib/utils";
@@ -52,13 +58,13 @@ const SCOPED_ROLE_SLUGS = new Set(["reviewer", "advisory-qa", "data-curator"]);
 
 const ROLE_DESCRIPTIONS: Record<string, string> = {
   "lead-researcher":
-    "Primary all-in-one role with full access to research workflows, datasets, skills, and Studio settings.",
+    "Default all-in-one access role: read, write, run experiments, manage literature, and configure Studio (still can never approve gates or bypass PHI rules).",
   reviewer:
-    "Read-focused peer-review role for auditing manuscripts, checking numbers, and adding comments.",
+    "Read-only + submit_review_report: connect a second model/window for honest, isolated peer review that literally cannot modify your files.",
   "advisory-qa":
-    "Read-only helper for answering questions over project context, papers, and memory.",
+    "Pure read-only: inspect project context, papers, and memory to answer questions with zero write access.",
   "data-curator":
-    "Focused role for dataset registration, schema inspection, and PHI/QC checks.",
+    "Dataset discovery, local linking, PHI scanning & batch QC only — cannot edit manuscripts, advance phases, or touch submissions.",
 };
 
 function SafeLink({
@@ -392,7 +398,7 @@ export default function ClientsPage() {
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             <strong>Client Devices</strong> are security profiles for each computer (Kill Switch, IP allowlist, PHI clearance).{" "}
-            <strong>Roles</strong> are reusable permission templates — not active connections.
+            <strong>Access Roles</strong> are reusable permission profiles — <em>not</em> built-in AI personas. Connect your own AI client (Claude Code, Codex, Cursor, Antigravity) using one role token.
           </p>
         </div>
       </div>
@@ -402,9 +408,8 @@ export default function ClientsPage() {
         <div className="flex items-center gap-2.5">
           <Info className="h-4 w-4 shrink-0 text-primary" />
           <span>
-            Most users only connect <strong>Lead Researcher</strong> once in{" "}
-            <strong>Connect Agent</strong>. Use scoped roles below only when you
-            want separate read-only or dataset-only tokens.
+            Most researchers only connect <strong>Full Researcher</strong> once in{" "}
+            <strong>Connect Agent</strong>. The other 3 are optional restricted roles for local PHI curation, blind peer review, or read-only Q&amp;A.
           </span>
         </div>
         <SafeLink
@@ -675,19 +680,17 @@ export default function ClientsPage() {
                 </Card>
               ) : (
                 <>
-                  {/* Agent / role selector pills */}
-                  <p className="text-xs text-muted-foreground">
-                    Most users only connect with <strong>Lead Researcher</strong>; the other 3 are optional restricted presets.
-                  </p>
-                  <div
-                    className="flex flex-wrap gap-2"
-                    role="tablist" onKeyDown={moveAndSelect}
-                    aria-label="Roles on client device"
-                  >
-                    {machineAgents.map((agent) => {
+                  {/* Primary vs Optional Restricted Access Roles */}
+                  {(() => {
+                    const primaryRoles = machineAgents.filter(
+                      (a) => isPrimaryRole(a.slug) || !isRestrictedRole(a.slug)
+                    );
+                    const restrictedRoles = machineAgents.filter((a) => isRestrictedRole(a.slug));
+                    const renderRolePill = (agent: AgentDTO) => {
                       const active = agent.id === selectedAgent?.id;
-                      const isPrimary = agent.slug === "lead-researcher";
+                      const primary = isPrimaryRole(agent.slug);
                       const tokenCount = agent.active_token_count ?? 0;
+                      const label = getRoleDisplayName(agent.slug, agent.display_name);
                       return (
                         <button
                           key={agent.id}
@@ -696,6 +699,7 @@ export default function ClientsPage() {
                           aria-selected={active}
                           tabIndex={active || (!selectedAgent && agent === machineAgents[0]) ? 0 : -1}
                           onClick={() => setSelectedAgentId(agent.id)}
+                          title={getRoleSubtitle(agent.slug) ?? undefined}
                           className={cn(
                             "flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs transition-colors",
                             active
@@ -705,7 +709,7 @@ export default function ClientsPage() {
                         >
                           <span
                             className={cn(
-                              "h-2 w-2 rounded-full",
+                              "h-2 w-2 shrink-0 rounded-full",
                               agent.enabled
                                 ? tokenCount > 0
                                   ? "bg-success-fill"
@@ -713,17 +717,42 @@ export default function ClientsPage() {
                                 : "bg-danger-fill"
                             )}
                           />
-                          <span>{agent.display_name}</span>
-                          {isPrimary && (
-                            <Tag>Primary</Tag>
-                          )}
+                          <span>{label}</span>
+                          {primary && <Tag>Default</Tag>}
                           <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
                             {tokenCount > 0 ? `${tokenCount} active` : "unused"}
                           </span>
                         </button>
                       );
-                    })}
-                  </div>
+                    };
+                    return (
+                      <div className="space-y-3" role="tablist" onKeyDown={moveAndSelect} aria-label="Roles on client device">
+                        <div className="space-y-1.5">
+                          <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                            Primary Access Role
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            {primaryRoles.map(renderRolePill)}
+                          </div>
+                        </div>
+                        {restrictedRoles.length > 0 && (
+                          <div className="space-y-1.5">
+                            <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                              <span className="font-semibold uppercase tracking-wider">
+                                Optional Restricted Roles
+                              </span>
+                              <span>
+                                — only needed for a separate local-PHI model, blind peer reviewer, or read-only Q&amp;A token
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                              {restrictedRoles.map(renderRolePill)}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {selectedAgent && (
                     <Card>
@@ -732,19 +761,19 @@ export default function ClientsPage() {
                           <div className="space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
                               <CardTitle className="text-lg">
-                                {selectedAgent.display_name}
+                                {getRoleDisplayName(selectedAgent.slug, selectedAgent.display_name)}
                               </CardTitle>
                               <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
                                 {selectedAgent.slug}
                               </code>
                               {selectedAgent.slug === "lead-researcher" && (
                                 <Tag>
-                                  Primary (All-in-One)
+                                  Default (All-in-One)
                                 </Tag>
                               )}
                               {SCOPED_ROLE_SLUGS.has(selectedAgent.slug) && (
                                 <Tag>
-                                  Optional Scoped Role
+                                  Optional Restricted Role
                                 </Tag>
                               )}
                               {!selectedAgent.enabled && (

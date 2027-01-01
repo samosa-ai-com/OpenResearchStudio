@@ -1060,7 +1060,7 @@ export function ServerFormDrawer({
                             className="rounded border-input"
                           />
                           <span>
-                            Auto-grant access to Lead Researcher &amp; Data Curator (Local Workstation)
+                            Auto-grant access to Full Researcher &amp; Data &amp; PHI Curator (Local Workstation)
                           </span>
                         </label>
                       )}

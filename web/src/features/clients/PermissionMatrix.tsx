@@ -559,7 +559,7 @@ export function PermissionMatrix({
                 <Tag>Read-only preset</Tag>
                 <InfoTooltip
                   title="Role-Scoped Built-in Tools"
-                  content="Every built-in studio__* tool is governed by the role's deny-by-default allowlist. Lead Researcher can run both research and Studio config tools; scoped roles remain least-privilege."
+                  content="Every built-in studio__* tool is governed by the access role's deny-by-default allowlist. Full Researcher can run both research and Studio config tools; optional restricted roles stay least-privilege."
                   side="top"
                 />
                 {roleToolsQuery.data && (

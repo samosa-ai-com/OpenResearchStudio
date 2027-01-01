@@ -20,6 +20,7 @@ import { QueryErrorState } from "@/components/ui/QueryErrorState";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { pushToast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
+import { getRoleDisplayName } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import type { StartupMode, UpstreamTransport } from "./utils";
 
@@ -252,7 +253,7 @@ export function RecommendedMcpGallery({
             </button>
             <InfoTooltip
               title="One-Click Research & Data Connectors"
-              content="Essential zero-key MCPs use on-demand startup so they do not slow boot. Clicking Install registers the server AND automatically grants least-privilege access to Lead Researcher and Data Curator (never Reviewer)."
+              content="Essential zero-key MCPs use on-demand startup so they do not slow boot. Clicking Install registers the server AND automatically grants least-privilege access to Full Researcher and Data & PHI Curator (never Blind Peer Reviewer)."
             />
           </div>
 
@@ -414,17 +415,7 @@ export function RecommendedMcpGallery({
                         Granted to:{" "}
                         <span className="text-foreground">
                           {preset.recommended_roles
-                            .map((r) =>
-                              r === "lead-researcher"
-                                ? "Lead Researcher"
-                                : r === "data-curator"
-                                  ? "Data Curator"
-                                  : r === "reviewer"
-                                    ? "Independent Reviewer"
-                                    : r === "advisory-qa"
-                                      ? "Advisory Q&A"
-                                      : r
-                            )
+                            .map((r) => getRoleDisplayName(r))
                             .join(", ")}
                         </span>
                       </div>
