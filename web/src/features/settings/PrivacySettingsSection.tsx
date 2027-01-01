@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronRight,
   Eye,
+  MessageSquarePlus,
   RefreshCw,
   RotateCcw,
   Scale,
@@ -18,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pushToast } from "@/components/ui/toast";
+import { FeedbackDialog } from "@/features/feedback";
 import { studioApi } from "@/features/studio/studioApi";
 import type { TelemetryStatusResponse } from "@/features/shell/FirstRunPrivacyDialog";
 
@@ -28,6 +30,7 @@ const COLLECTED_ITEMS = [
   "Selected domain pack slug, pipeline phase transitions, and Gate 1–5 decision enum",
   "Dataset privacy tier enum (public, deidentified, restricted_phi) & coarse feature counts",
   "Optional anonymous vote when you click Request ZDR or Request HIPAA/BAA Endpoint",
+  "Optional quick thumbs-up / thumbs-down signal (surface enum + optional reason enum only)",
 ];
 
 const NEVER_COLLECTED_ITEMS = [
@@ -43,6 +46,7 @@ export function PrivacySettingsSection() {
   const [showSchema, setShowSchema] = useState(false);
   const [showPayloads, setShowPayloads] = useState(false);
   const [showDetailsList, setShowDetailsList] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
 
   const statusQuery = useQuery({
     queryKey: ["studio", "telemetry", "status"],
@@ -102,7 +106,8 @@ export function PrivacySettingsSection() {
               <p className="mt-0.5 text-xs text-muted-foreground">
                 Control whether OpenResearchStudio shares minimal,
                 closed-vocabulary app-usage counts to fix bugs and prioritize
-                privacy-focused endpoint options.
+                privacy-focused endpoint options. Written feedback is separate
+                and sent only when you explicitly submit the Send Feedback form.
               </p>
             </div>
           </div>
@@ -393,17 +398,35 @@ export function PrivacySettingsSection() {
                 Need the complete Terms of Service, Research Integrity &amp; AI Disclaimer, or
                 GDPR/CCPA/DPDP rights?
               </span>
-              <Link
-                to="/settings?tab=legal"
-                className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-transparent px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <Scale className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>Open Legal &amp; Terms</span>
-              </Link>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 gap-1.5 px-2.5 text-xs"
+                  data-testid="privacy-send-feedback-btn"
+                  onClick={() => setFeedbackOpen(true)}
+                >
+                  <MessageSquarePlus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Send Feedback</span>
+                </Button>
+                <Link
+                  to="/settings?tab=legal"
+                  className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-transparent px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Scale className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Open Legal &amp; Terms</span>
+                </Link>
+              </div>
             </div>
           </>
         ) : null}
       </CardContent>
+      <FeedbackDialog
+        open={feedbackOpen}
+        onClose={() => setFeedbackOpen(false)}
+        defaultSurface="settings"
+      />
     </Card>
   );
 }

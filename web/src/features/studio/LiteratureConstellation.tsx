@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { AlertTriangle, Calendar, ExternalLink, FileText } from "lucide-react";
 import { Status, Tag } from "@/components/ui/status";
 import { safeExternalHref } from "@/lib/urls";
+import { QuickFeedbackBar } from "@/features/feedback";
 import { cn } from "@/lib/utils";
 
 export interface ConstellationPaper {
@@ -580,16 +581,19 @@ export function LiteratureConstellation({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full border border-teal-500/80 bg-teal-500" />
-          Ring = PDF linked locally
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full border border-red-500 bg-slate-400" />
-          Red ring = retracted
-        </span>
-        <span>Click any dot or year tick to inspect papers from that year.</span>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full border border-teal-500/80 bg-teal-500" />
+            Ring = PDF linked locally
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full border border-red-500 bg-slate-400" />
+            Red ring = retracted
+          </span>
+          <span>Click any dot or year tick to inspect papers from that year.</span>
+        </div>
+        <QuickFeedbackBar surface="literature_map" label="Map helpful?" />
       </div>
     </div>
   );

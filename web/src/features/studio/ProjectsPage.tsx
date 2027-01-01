@@ -45,6 +45,8 @@ import {
   DEFAULT_ENABLED_FIELD_IDS,
   DomainPacksPicker,
 } from "./DomainPacksPicker";
+import { QuickFeedbackBar } from "@/features/feedback";
+import { HowStudioWorksBanner } from "@/features/setup/components/HowStudioWorksBanner";
 import { SpecimenObservatory } from "@/components/visuals/SpecimenObservatory";
 import { LiveStatusBanner } from "./LiveStatusBanner";
 import { useLiveStudioStatus } from "./useLiveStudioStatus";
@@ -1137,6 +1139,10 @@ export default function ProjectsPage() {
 
       {effectiveDashboard.widgets_placement === "hidden" && showHostWidget && fullHostBar}
 
+      {(!effectiveDashboard.compact_header || projects.length === 0) && (
+        <HowStudioWorksBanner variant="compact" hasProjects={projects.length > 0} />
+      )}
+
       {needsFieldsOnboarding && projects.length > 0 && !dismissedGetStarted ? (
         <div
           data-testid="fields-onboarding-card"
@@ -2119,6 +2125,7 @@ export default function ProjectsPage() {
                   ))}
                 </select>
               </div>
+              <QuickFeedbackBar surface="projects_home" label="Helpful?" />
               <div className="flex items-center gap-1.5 tabular-nums">
                 <Button
                   type="button"

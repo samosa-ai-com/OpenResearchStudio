@@ -55,6 +55,15 @@ That is one of its biggest advantages:
 
 ## How It Works
 
+> **Important mental model:** Do **not** try to do everything manually inside the web browser. **Open your coding assistant** (Claude Code, Codex CLI, Cursor, Antigravity, OpenCode, Gemini CLI, or Claude Desktop) and **chat with it** — your agent executes the research inside Studio via MCP while you inspect, comment, and approve Gates 1–5 in the browser.
+
+| What You Ask Your Coding Agent (via MCP) | What You Do in the Studio Web UI |
+| --- | --- |
+| Create projects, draft protocols, search literature & build gap maps | Inspect files, PDFs, figures, and Obsidian-style Knowledge Graphs |
+| Run analysis scripts, register hashed figures, update citations | Pin anchored inline comments on text/plots & ask your agent to review |
+| Run 6 deterministic auditors & prepare submission bundles | Handle human-only Action Inbox tasks (logins, DUAs, paywalled PDFs) |
+| Save cross-project learnings to Second-Brain memory | Review evidence and sign **Gates 1–5** with HMAC approval |
+
 ```mermaid
 flowchart LR
   A["1. Copy Setup Prompt<br/>into Your Coding Agent"] --> B["2. Agent Installs & Connects<br/>ors doctor + ors setup-agent"]
@@ -64,8 +73,14 @@ flowchart LR
 
 1. **Copy the install prompt below** and paste it into your AI coding assistant.
 2. **Let your agent handle setup** — it installs OpenResearchStudio into an isolated `uv` environment, runs `ors doctor`, starts the local server, and wires up MCP via `ors setup-agent`.
-3. **Open Studio in your browser** at `http://127.0.0.1:8790`, choose your active scientific fields (12 domain packs, 1,311 audited skills), and create or inspect a project.
-4. **Research together** — talk to your agent in your IDE/terminal to execute work, while using Studio to inspect results, pin comments on figures/text, fulfill human-only handoffs (logins, DUAs, paywalled PDFs, secrets), and approve Gates 1–5.
+3. **Open Studio in your browser** at `http://127.0.0.1:8790`, choose your active scientific fields (12 domain packs, 1,311 audited skills), and check **Setup Wizard**.
+4. **Paste your first research prompt into your coding agent** *(not into the browser)*:
+
+```text
+Create a new research project in OpenResearchStudio for [my topic]. Ask me the initial configuration questions (domain, data privacy tier, rigor/autonomy mode), then run Phase 0.
+```
+
+5. **Review & sign gates in Studio** — watch live updates stream in, pin comments on any file or plot, complete human-only Action Inbox handoffs, and approve Gates 1–5 when you are satisfied.
 
 ---
 

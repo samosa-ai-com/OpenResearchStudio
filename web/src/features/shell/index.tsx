@@ -18,6 +18,7 @@ import {
   LogOut,
   Maximize2,
   Menu,
+  MessageSquarePlus,
   Minimize2,
   Moon,
   PanelLeftClose,
@@ -53,6 +54,7 @@ import {
 } from "@/features/studio/useLiveStudioStatus";
 import { ActivityPulseLine } from "./ActivityPulseLine";
 import { CommandPalette } from "./CommandPalette";
+import { FeedbackDialog, surfaceFromPathname } from "@/features/feedback";
 import { FirstRunPrivacyDialog } from "./FirstRunPrivacyDialog";
 import { LiveStatusWidget } from "./LiveStatusWidget";
 import { LoginGate } from "./LoginGate";
@@ -258,6 +260,7 @@ export function AppShell() {
     Connect: true,
     System: false,
   });
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const activeProjectSlug = extractProjectSlug(location.pathname);
   const isWorkbenchRoute = /^\/projects\/[^/]+\/files\/?$/.test(location.pathname);
   const isCockpitRoute = /^\/logs\/?$|^\/data\/?$|^\/projects\/[^/]+\/data\/?$/.test(location.pathname);
@@ -704,7 +707,7 @@ export function AppShell() {
       <div
         className={cn(
           "border-t border-border py-3 text-xs text-muted-foreground",
-          collapsed ? "flex justify-center px-2" : "space-y-1 px-4"
+          collapsed ? "flex flex-col items-center gap-1.5 px-2" : "space-y-1 px-4"
         )}
       >
         <Link
@@ -718,6 +721,18 @@ export function AppShell() {
             {collapsed ? null : <span>{gatewayHealth.label}</span>}
           </Status>
         </Link>
+        {collapsed && (
+          <button
+            type="button"
+            title="Send Feedback"
+            aria-label="Send Feedback"
+            data-testid="sidebar-feedback-btn"
+            onClick={() => setFeedbackOpen(true)}
+            className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        )}
         {!collapsed && (
           <>
             {liveUpdatesLost && (
@@ -741,6 +756,18 @@ export function AppShell() {
               >
                 Legal &amp; Terms
               </Link>
+              <span aria-hidden="true">·</span>
+              <button
+                type="button"
+                data-testid="sidebar-feedback-btn"
+                onClick={() => {
+                  setMobileNavOpen(false);
+                  setFeedbackOpen(true);
+                }}
+                className="hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-xs"
+              >
+                Feedback
+              </button>
               {appVersion && (
                 <>
                   <span aria-hidden="true">·</span>
@@ -1070,6 +1097,11 @@ export function AppShell() {
         enabled={isAuthenticated}
       />
       <FirstRunPrivacyDialog enabled={isAuthenticated} />
+      <FeedbackDialog
+        open={feedbackOpen}
+        onClose={() => setFeedbackOpen(false)}
+        defaultSurface={surfaceFromPathname(location.pathname)}
+      />
     </div>
   );
 }

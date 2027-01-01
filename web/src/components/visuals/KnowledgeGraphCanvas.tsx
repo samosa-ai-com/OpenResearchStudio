@@ -13,6 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tag } from "@/components/ui/status";
+import { QuickFeedbackBar, type UiFeedbackSurface } from "@/features/feedback";
 import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
@@ -54,6 +55,7 @@ export interface KnowledgeGraphCanvasProps {
   onActivateNode?: (node: KnowledgeGraphNode) => void;
   className?: string;
   testId?: string;
+  feedbackSurface?: UiFeedbackSurface;
 }
 
 interface SimNode extends KnowledgeGraphNode {
@@ -324,6 +326,7 @@ export function KnowledgeGraphCanvas({
   onActivateNode,
   className,
   testId = "knowledge-graph",
+  feedbackSurface,
 }: KnowledgeGraphCanvasProps) {
   const { theme } = useTheme();
   const isDark = theme === "dark";
@@ -1388,6 +1391,11 @@ export function KnowledgeGraphCanvas({
           <div className="pointer-events-none absolute bottom-2 left-2.5 rounded-full border border-border/70 bg-background/80 px-2.5 py-0.5 text-[10.5px] text-muted-foreground backdrop-blur-xs">
             Drag any node to stretch elastically · Release to rebound · Scroll to zoom · Double-click to open
           </div>
+          {feedbackSurface && (
+            <div className="absolute right-2.5 bottom-2 z-10">
+              <QuickFeedbackBar surface={feedbackSurface} label="Graph helpful?" className="bg-background/85 backdrop-blur-xs" />
+            </div>
+          )}
         </div>
 
         {/* Right-side Node Inspector */}

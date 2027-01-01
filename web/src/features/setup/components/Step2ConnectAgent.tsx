@@ -25,6 +25,7 @@ import { copyToClipboard } from "@/lib/clipboard";
 import { sseStore, type ClientConnectedEvent } from "@/lib/sse";
 import { moveAndSelect } from "@/lib/moveFocus";
 import { cn } from "@/lib/utils";
+import { STARTER_RESEARCH_PROMPT } from "./HowStudioWorksBanner";
 import type { AgentDTO } from "../types";
 
 type AgentListResponse = ApiSchemas["AgentListResponse"];
@@ -196,6 +197,37 @@ export function Step2ConnectAgent({ onBack, onNext }: Step2ConnectAgentProps) {
       </CardHeader>
 
       <CardContent className="space-y-5 pt-5">
+        <div className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-primary/25 bg-primary/[0.04] px-3.5 py-2.5 text-xs">
+          <div className="min-w-0 flex-1 space-y-1">
+            <p className="font-semibold text-foreground">
+              Most important step: chat with your coding agent — don&apos;t do everything manually in Studio
+            </p>
+            <p className="text-muted-foreground">
+              Once connected, your agent handles literature sweeps, scripts, figures, and drafts via MCP. Try pasting this first prompt in your agent:
+            </p>
+            <code className="block rounded border border-border/70 bg-background/80 px-2.5 py-1.5 font-mono text-[11px] text-foreground">
+              {STARTER_RESEARCH_PROMPT}
+            </code>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-7 shrink-0 gap-1 px-2 text-xs"
+            onClick={() => {
+              void copyToClipboard(STARTER_RESEARCH_PROMPT).then((ok) => {
+                pushToast(
+                  ok ? "Starter prompt copied." : "Could not copy prompt.",
+                  ok ? "default" : "destructive"
+                );
+              });
+            }}
+          >
+            <Copy className="h-3 w-3" aria-hidden="true" />
+            Copy prompt
+          </Button>
+        </div>
+
         <div className="space-y-2">
           <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Choose Your Harness

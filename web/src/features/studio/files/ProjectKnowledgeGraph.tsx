@@ -79,6 +79,7 @@ export function ProjectKnowledgeGraph({
       activeLabel={data.project.name}
       emptyMessage="No files or linked entities match the current filter."
       className="h-full rounded-none border-0"
+      feedbackSurface="knowledge_graph"
       activateLabel={(node) => {
         if (node.kind === "file") return "Open in Editor";
         if (node.kind === "gate") return "Open Gate";

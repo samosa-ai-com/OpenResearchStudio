@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, Check } from "lucide-react";
 import { BrandLogo } from "@/components/brand/BrandLogo";
+import { QuickFeedbackBar } from "@/features/feedback";
 import { FirstRunPrivacyDialog } from "@/features/shell/FirstRunPrivacyDialog";
 import { LoginGate } from "@/features/shell/LoginGate";
 import { studioApi } from "@/features/studio/studioApi";
@@ -12,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pushToast } from "@/components/ui/toast";
+import { HowStudioWorksBanner } from "./components/HowStudioWorksBanner";
 import { Step1ResearchFields } from "./components/Step1ResearchFields";
 import { Step2ConnectAgent } from "./components/Step2ConnectAgent";
 import { Step3SystemReadiness } from "./components/Step3SystemReadiness";
@@ -158,6 +160,8 @@ export default function SetupPage() {
           </div>
         </header>
 
+        <HowStudioWorksBanner variant="full" defaultExpanded={isFirstRun} />
+
         <nav aria-label="Setup steps" className="grid grid-cols-1 gap-2 sm:grid-cols-4">
           {STEPS.map((item) => {
             const isActive = step === item.step;
@@ -272,6 +276,9 @@ export default function SetupPage() {
             )}
           </>
         )}
+        <div className="flex justify-end pt-1">
+          <QuickFeedbackBar surface="setup_wizard" label="Was setup clear?" />
+        </div>
       </div>
       <FirstRunPrivacyDialog
         enabled={!loading && Boolean(authStatus?.authenticated)}
