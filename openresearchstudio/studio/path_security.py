@@ -97,7 +97,7 @@ def resolve_within_root(root: Path, rel_path: str, *, allow_root: bool = False) 
         if allow_root:
             return resolved_root
         raise PathAccessError("Relative path must not be empty.")
-    if raw.startswith("/") or "\x00" in raw:
+    if raw.startswith("/") or re.match(r"^[A-Za-z]:", raw) or "\x00" in raw:
         raise PathAccessError(f"Absolute or null-byte path rejected: {rel_path!r}")
     parts = PurePosixPath(raw).parts
     if ".." in parts:

@@ -654,10 +654,22 @@ async def fetch_oa_pdf(
 
     async with get_db_write_lock(conn):
         try:
-            await conn.execute(
-                "UPDATE papers SET sha256 = ?, local_file_path = ?, file_ext = '.pdf', size_bytes = ?, is_oa = 1 WHERE id = ?",
-                (sha, str(blob_path), len(content), paper_id),
+            cur_dup = await conn.execute(
+                "SELECT id FROM papers WHERE sha256 = ? AND id != ? LIMIT 1",
+                (sha, paper_id),
             )
+            dup_row = await cur_dup.fetchone()
+            await cur_dup.close()
+            if dup_row is not None:
+                await conn.execute(
+                    "UPDATE papers SET local_file_path = ?, file_ext = '.pdf', size_bytes = ?, is_oa = 1 WHERE id = ?",
+                    (str(blob_path), len(content), paper_id),
+                )
+            else:
+                await conn.execute(
+                    "UPDATE papers SET sha256 = ?, local_file_path = ?, file_ext = '.pdf', size_bytes = ?, is_oa = 1 WHERE id = ?",
+                    (sha, str(blob_path), len(content), paper_id),
+                )
             await conn.execute(
                 "UPDATE project_papers SET symlink_path = ? WHERE project_id = ? AND paper_id = ?",
                 (rel_symlink, project_id, paper_id),

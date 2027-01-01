@@ -480,7 +480,6 @@ describe("SettingsPage (Screen 9)", () => {
               effective_bind_host: "0.0.0.0",
               effective_bind_port: 8790,
               effective_scheme: "http",
-              effective_lan_mode: true,
               bind_host_source: "cli",
               bind_port_source: "default",
               detected_lan_ips: ["100.64.0.12"],
@@ -488,14 +487,14 @@ describe("SettingsPage (Screen 9)", () => {
               detected_mdns_host: "studio-host.local",
               candidate_urls: [
                 { label: "Localhost (127.0.0.1)", url: "http://127.0.0.1:8790", kind: "loopback" },
-                { label: "Tailscale IP (100.64.0.12)", url: "http://100.64.0.12:8790", kind: "tailscale" },
+                { label: "Tailscale IP (100.64.0.12)", url: "http://100.64.0.12:8790", kind: "lan_ip" },
               ],
               restart_required: true,
               password_set: true,
               version: "0.23.0",
               data_dir: "/tmp/ors",
               in_container: false,
-            },
+            } as unknown as SettingsResponseDTO["network_info"],
           })
         );
       }
@@ -510,7 +509,6 @@ describe("SettingsPage (Screen 9)", () => {
               effective_bind_host: "0.0.0.0",
               effective_bind_port: 8790,
               effective_scheme: "http",
-              effective_lan_mode: true,
               bind_host_source: "cli",
               bind_port_source: "default",
               detected_lan_ips: ["100.64.0.12"],
@@ -522,7 +520,7 @@ describe("SettingsPage (Screen 9)", () => {
               version: "0.23.0",
               data_dir: "/tmp/ors",
               in_container: false,
-            },
+            } as unknown as SettingsResponseDTO["network_info"],
           })
         );
       }
@@ -567,7 +565,6 @@ describe("SettingsPage (Screen 9)", () => {
               effective_bind_host: "0.0.0.0",
               effective_bind_port: 8790,
               effective_scheme: "http",
-              effective_lan_mode: true,
               bind_host_source: "cli",
               bind_port_source: "cli",
               detected_lan_ips: ["100.64.0.12"],
@@ -575,14 +572,14 @@ describe("SettingsPage (Screen 9)", () => {
               detected_mdns_host: "studio-host.local",
               candidate_urls: [
                 { label: "Localhost", url: "http://127.0.0.1:8790", kind: "loopback" },
-                { label: "Tailscale", url: "http://100.64.0.12:8790", kind: "tailscale" },
+                { label: "Tailscale", url: "http://100.64.0.12:8790", kind: "lan_ip" },
               ],
               restart_required: true,
               password_set: false,
               version: "0.23.0",
               data_dir: "/tmp/ors",
               in_container: false,
-            },
+            } as unknown as SettingsResponseDTO["network_info"],
           })
         );
       }

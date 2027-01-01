@@ -172,6 +172,7 @@ export function CatalogList({
                     tabIndex={0}
                     onClick={() => onSelect({ kind: "tool", item: tool })}
                     onKeyDown={(e) => {
+                      if (e.target !== e.currentTarget) return;
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
                         onSelect({ kind: "tool", item: tool });
@@ -298,6 +299,7 @@ export function CatalogList({
                     tabIndex={0}
                     onClick={() => onSelect({ kind: "resource", item: res })}
                     onKeyDown={(e) => {
+                      if (e.target !== e.currentTarget) return;
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
                         onSelect({ kind: "resource", item: res });
@@ -398,6 +400,7 @@ export function CatalogList({
                   tabIndex={0}
                   onClick={() => onSelect({ kind: "prompt", item: prompt })}
                   onKeyDown={(e) => {
+                    if (e.target !== e.currentTarget) return;
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
                       onSelect({ kind: "prompt", item: prompt });

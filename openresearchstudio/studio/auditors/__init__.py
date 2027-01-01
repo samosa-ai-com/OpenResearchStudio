@@ -170,6 +170,7 @@ async def run_all_auditors(
     # (and src/, protocol/ whenever reproducibility code is included in the bundle).
     if scan_for_export:
         combined_findings: list[dict[str, Any]] = []
+        combined_unscanned: list[dict[str, Any]] = []
         files_scanned = 0
         truncated = False
         export_folders = ["manuscript", "figures", "reviews", "submission", "results"]
@@ -184,18 +185,23 @@ async def run_all_auditors(
             truncated = truncated or bool(sr.get("truncated_scan"))
             for f in sr.get("findings") or []:
                 combined_findings.append({**f, "file": f"{folder}/{f.get('file', '')}"})
+            for uf in sr.get("unscanned_files") or []:
+                combined_unscanned.append({**uf, "file": f"{folder}/{uf.get('file', '')}"})
         high_cnt = sum(1 for f in combined_findings if f.get("severity") == "high")
         phi_res: dict[str, Any] = {
             "auditor": "phi_scanner",
             "passed": high_cnt == 0,
             "files_scanned": files_scanned,
             "truncated_scan": truncated,
+            "unscanned_count": len(combined_unscanned),
+            "unscanned_files": combined_unscanned,
             "high_severity_count": high_cnt,
             "findings": combined_findings,
         }
     else:
         if resolved_targets is not None:
             combined_findings = []
+            combined_unscanned = []
             files_scanned = 0
             truncated = False
             for tp in resolved_targets:
@@ -205,17 +211,22 @@ async def run_all_auditors(
                 rel_tp = tp.resolve().relative_to(root.resolve()).as_posix()
                 for f in sr.get("findings") or []:
                     combined_findings.append({**f, "file": rel_tp})
+                for uf in sr.get("unscanned_files") or []:
+                    combined_unscanned.append({**uf, "file": rel_tp})
             high_cnt = sum(1 for f in combined_findings if f.get("severity") == "high")
             phi_res = {
                 "auditor": "phi_scanner",
                 "passed": high_cnt == 0,
                 "files_scanned": files_scanned,
                 "truncated_scan": truncated,
+                "unscanned_count": len(combined_unscanned),
+                "unscanned_files": combined_unscanned,
                 "high_severity_count": high_cnt,
                 "findings": combined_findings,
             }
         elif include_results and (root / "results").exists():
             combined_findings = []
+            combined_unscanned = []
             files_scanned = 0
             truncated = False
             for folder in ("manuscript", "results"):
@@ -227,12 +238,16 @@ async def run_all_auditors(
                 truncated = truncated or bool(sr.get("truncated_scan"))
                 for f in sr.get("findings") or []:
                     combined_findings.append({**f, "file": f"{folder}/{f.get('file', '')}"})
+                for uf in sr.get("unscanned_files") or []:
+                    combined_unscanned.append({**uf, "file": f"{folder}/{uf.get('file', '')}"})
             high_cnt = sum(1 for f in combined_findings if f.get("severity") == "high")
             phi_res = {
                 "auditor": "phi_scanner",
                 "passed": high_cnt == 0,
                 "files_scanned": files_scanned,
                 "truncated_scan": truncated,
+                "unscanned_count": len(combined_unscanned),
+                "unscanned_files": combined_unscanned,
                 "high_severity_count": high_cnt,
                 "findings": combined_findings,
             }
@@ -279,6 +294,8 @@ async def run_all_auditors(
                 "dicom_patientname",
                 "dicom_patientid",
                 "dicom_patientbirthdate",
+                "dicom_patientaddress",
+                "nifti_patient_header",
                 "secret_openai_key",
                 "secret_github_pat",
                 "secret_aws_key",

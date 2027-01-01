@@ -123,7 +123,7 @@ def audit_citations(
     findings: list[dict[str, Any]] = []
 
     bib_files = (
-        sorted(p for p in ms_dir.rglob("*.bib") if p.is_file() and "template" not in p.relative_to(ms_dir).parts)
+        sorted(p for p in ms_dir.rglob("*.bib") if _is_safe_regular_file(p, ms_dir) and "template" not in p.relative_to(ms_dir).parts)
         if ms_dir.exists()
         else []
     )
@@ -132,12 +132,12 @@ def audit_citations(
         md_files = sorted(p for p in target_paths if p.is_file() and p.suffix.lower() == ".md")
     else:
         tex_files = (
-            sorted(p for p in ms_dir.rglob("*.tex") if p.is_file() and "template" not in p.relative_to(ms_dir).parts)
+            sorted(p for p in ms_dir.rglob("*.tex") if _is_safe_regular_file(p, ms_dir) and "template" not in p.relative_to(ms_dir).parts)
             if ms_dir.exists()
             else []
         )
         md_files = (
-            sorted(p for p in ms_dir.rglob("*.md") if p.is_file() and "template" not in p.relative_to(ms_dir).parts)
+            sorted(p for p in ms_dir.rglob("*.md") if _is_safe_regular_file(p, ms_dir) and "template" not in p.relative_to(ms_dir).parts)
             if ms_dir.exists()
             else []
         )

@@ -252,7 +252,7 @@ def scan_columns(
         cleaned = col.strip()
         if not cleaned or cleaned.lower() in ignored_l:
             continue
-        if re.search(r"(?:accel|gyro|imu|sensor|mag)", cleaned, re.I):
+        if re.search(r"(?<![a-z0-9])(?:accel|gyro|imu|sensor|mag(?:netometer)?)(?![a-z0-9])", cleaned, re.I):
             continue
         for label, pattern, severity in PHI_COLUMN_PATTERNS:
             if pattern.search(cleaned):
@@ -556,7 +556,9 @@ def _scan_xlsx_file(
     fp: Path,
     *,
     ignored_columns: set[str] | None = None,
+    file_label: str | None = None,
 ) -> tuple[list[dict[str, Any]], bool, str | None]:
+    label = file_label or fp.name
     findings: list[dict[str, Any]] = []
     truncated = False
     try:
@@ -564,30 +566,43 @@ def _scan_xlsx_file(
             names = set(zf.namelist())
             shared: list[str] = []
             if "xl/sharedStrings.xml" in names:
-                raw_shared = zf.read("xl/sharedStrings.xml")
+                with zf.open("xl/sharedStrings.xml", "r") as sh_fp:
+                    raw_shared = sh_fp.read(_XLSX_MAX_SHARED_XML_BYTES + 1)
                 if len(raw_shared) > _XLSX_MAX_SHARED_XML_BYTES:
                     truncated = True
-                    raw_shared = raw_shared[:_XLSX_MAX_SHARED_XML_BYTES]
-                root = ET.fromstring(raw_shared)
-                for si in root.iter():
-                    if _tag_local(si.tag) == "t" and si.text:
-                        shared.append(si.text)
+                    # Extract text nodes safely via regex fallback when XML is truncated mid-tag.
+                    shared = re.findall(r"<[^>]*:?t(?:\s[^>]*)?>([^<]+)</[^>]*:?t>", raw_shared[:_XLSX_MAX_SHARED_XML_BYTES].decode("utf-8", errors="ignore"))
+                else:
+                    root = ET.fromstring(raw_shared)
+                    for si in root.iter():
+                        if _tag_local(si.tag) == "t" and si.text:
+                            shared.append(si.text)
                 if len(shared) > _XLSX_MAX_SHARED_STRINGS:
                     truncated = True
                 if shared:
-                    for hit in scan_text("\n".join(shared[:_XLSX_MAX_SHARED_STRINGS]), file_label=fp.name):
-                        findings.append({**hit, "file": fp.name})
+                    for hit in scan_text("\n".join(shared[:_XLSX_MAX_SHARED_STRINGS]), file_label=label):
+                        findings.append({**hit, "file": label})
 
             sheet_names = sorted(
                 n for n in names if n.startswith("xl/worksheets/sheet") and n.endswith(".xml")
             )
             all_header_cells: list[str] = []
             for sheet_name in sheet_names:
-                raw_sheet = zf.read(sheet_name)
+                with zf.open(sheet_name, "r") as sh_fp:
+                    raw_sheet = sh_fp.read(_XLSX_MAX_SHEET_XML_BYTES + 1)
                 if len(raw_sheet) > _XLSX_MAX_SHEET_XML_BYTES:
                     truncated = True
-                    raw_sheet = raw_sheet[:_XLSX_MAX_SHEET_XML_BYTES]
-                sroot = ET.fromstring(raw_sheet)
+                    # Scan only the first row snippet if the sheet XML exceeds the byte cap.
+                    snippet = raw_sheet[:_XLSX_MAX_SHEET_XML_BYTES].decode("utf-8", errors="ignore")
+                    row_m = re.search(r"<[^>]*:?row(?:\s[^>]*)?>.*?</[^>]*:?row>", snippet, re.S)
+                    if not row_m:
+                        continue
+                    try:
+                        sroot = ET.fromstring(f"<sheetData>{row_m.group(0)}</sheetData>")
+                    except ET.ParseError:
+                        continue
+                else:
+                    sroot = ET.fromstring(raw_sheet)
                 for row in sroot.iter():
                     if _tag_local(row.tag) == "row":
                         for c in row:
@@ -607,9 +622,9 @@ def _scan_xlsx_file(
                                     break
                         break
             for hit in scan_columns(
-                all_header_cells, ignored_columns=ignored_columns, file_label=fp.name
+                all_header_cells, ignored_columns=ignored_columns, file_label=label
             ):
-                findings.append({**hit, "file": fp.name})
+                findings.append({**hit, "file": label})
         return findings, truncated, None
     except Exception as exc:
         return [], truncated, f"xlsx_read_error_{type(exc).__name__}"
@@ -644,7 +659,8 @@ def _scan_json_file(
     findings: list[dict[str, Any]] = []
     truncated = False
     try:
-        raw_bytes = fp.read_bytes()
+        with fp.open("rb") as jfh:
+            raw_bytes = jfh.read(max_text_bytes + 1) if max_text_bytes is not None else jfh.read()
         if max_text_bytes is not None and len(raw_bytes) > max_text_bytes:
             raw = raw_bytes[:max_text_bytes].decode("utf-8", errors="ignore")
             truncated = True
@@ -710,27 +726,36 @@ def _scan_docx_file(
     *,
     allow_author_emails: bool = True,
     check_secrets_and_paths: bool = False,
-) -> tuple[list[dict[str, Any]], str | None]:
+    file_label: str | None = None,
+) -> tuple[list[dict[str, Any]], bool, str | None]:
+    label = file_label or fp.name
     findings: list[dict[str, Any]] = []
+    truncated = False
     try:
         with zipfile.ZipFile(fp, "r") as zf:
             if "word/document.xml" not in zf.namelist():
-                return findings, None
-            root = ET.fromstring(zf.read("word/document.xml")[:2_000_000])
-            text = " ".join(el.text for el in root.iter() if _tag_local(el.tag) == "t" and el.text)
+                return findings, False, None
+            with zf.open("word/document.xml", "r") as doc_fp:
+                raw_doc = doc_fp.read(2_000_001)
+            if len(raw_doc) > 2_000_000:
+                truncated = True
+                text = " ".join(re.findall(r"<[^>]*:?t(?:\s[^>]*)?>([^<]+)</[^>]*:?t>", raw_doc[:2_000_000].decode("utf-8", errors="ignore")))
+            else:
+                root = ET.fromstring(raw_doc)
+                text = " ".join(el.text for el in root.iter() if _tag_local(el.tag) == "t" and el.text)
             allow_emails = allow_author_emails and (
                 "correspond" in text.lower() or "author" in text.lower()
             )
             for hit in scan_text(
                 text,
                 allow_emails=allow_emails,
-                file_label=fp.name,
+                file_label=label,
                 check_secrets_and_paths=check_secrets_and_paths,
             ):
-                findings.append({**hit, "file": fp.name})
-        return findings, None
+                findings.append({**hit, "file": label})
+        return findings, truncated, None
     except Exception as exc:
-        return [], f"docx_read_error_{type(exc).__name__}"
+        return [], truncated, f"docx_read_error_{type(exc).__name__}"
 
 
 def _scan_pdf_file(
@@ -738,18 +763,21 @@ def _scan_pdf_file(
     *,
     allow_author_emails: bool = True,
     check_secrets_and_paths: bool = False,
-) -> tuple[list[dict[str, Any]], str | None]:
+    file_label: str | None = None,
+) -> tuple[list[dict[str, Any]], bool, str | None]:
     """Scan up to the first 50 pages of a PDF via ``pdftotext``.
 
-    Returns ``(findings, unscanned_reason)``; when ``unscanned_reason`` is not
+    Returns ``(findings, truncated, unscanned_reason)``; when ``unscanned_reason`` is not
     ``None``, the PDF was NOT successfully read and callers must NOT treat it as clean.
     """
+    label = file_label or fp.name
     if not shutil.which("pdftotext"):
-        return [], "pdftotext_not_installed"
+        return [], False, "pdftotext_not_installed"
     findings: list[dict[str, Any]] = []
+    truncated = False
     try:
         proc = subprocess.run(
-            ["pdftotext", "-l", "50", str(fp), "-"],
+            ["pdftotext", "-l", "50", "--", str(fp), "-"],
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -758,14 +786,16 @@ def _scan_pdf_file(
             check=False,
         )
     except subprocess.TimeoutExpired:
-        return [], "pdftotext_timeout"
+        return [], False, "pdftotext_timeout"
     except Exception as exc:
-        return [], f"pdftotext_error_{type(exc).__name__}"
+        return [], False, f"pdftotext_error_{type(exc).__name__}"
 
     if proc.returncode != 0:
-        return [], f"pdftotext_failed_rc_{proc.returncode}"
+        return [], False, f"pdftotext_failed_rc_{proc.returncode}"
 
     stdout = proc.stdout or ""
+    if stdout.count("\f") >= 50:
+        truncated = True
     non_ws_len = len("".join(stdout.split()))
     try:
         file_size = fp.stat().st_size
@@ -777,32 +807,34 @@ def _scan_pdf_file(
             {
                 "kind": "phi_pdf_no_text_layer",
                 "severity": "medium",
-                "file": fp.name,
+                "file": label,
                 "category": "unscanned_file",
                 "detail": (
                     "PDF appears to have no extractable text layer (likely scanned/image-only); "
                     "review manually or run OCR before sharing with cloud agents."
                 ),
                 "finding_hash": compute_finding_hash(
-                    "phi_pdf_no_text_layer", fp.name, _file_content_token(fp)
+                    "phi_pdf_no_text_layer", label, _file_content_token(fp)
                 ),
             }
         )
-        return findings, None
+        return findings, truncated, None
 
     if stdout:
+        if len(stdout) > 200_000:
+            truncated = True
         text = stdout[:200_000]
         allow_emails = allow_author_emails and (
-            "correspond" in text.lower() or "author" in text.lower() or "@" in text[:2500]
+            "correspond" in text.lower() or "author" in text.lower()
         )
         for hit in scan_text(
             text,
             allow_emails=allow_emails,
-            file_label=fp.name,
+            file_label=label,
             check_secrets_and_paths=check_secrets_and_paths,
         ):
-            findings.append({**hit, "file": fp.name})
-    return findings, None
+            findings.append({**hit, "file": label})
+    return findings, truncated, None
 
 
 def _is_author_email_allowed(fp: Path, raw: str, allow_author_emails: bool) -> bool:
@@ -884,11 +916,14 @@ def scan_path(
         suffix = fp.suffix.lower()
 
         if suffix == ".pdf":
-            pdf_hits, unscanned_reason = _scan_pdf_file(
+            pdf_hits, pdf_trunc, unscanned_reason = _scan_pdf_file(
                 fp,
                 allow_author_emails=allow_author_emails,
                 check_secrets_and_paths=check_secrets_and_paths,
+                file_label=rel_label,
             )
+            if pdf_trunc:
+                truncated_scan = True
             if unscanned_reason is not None:
                 unscanned_files.append({"file": rel_label, "reason": unscanned_reason})
                 raw_findings.append(
@@ -948,7 +983,11 @@ def scan_path(
                 files_scanned += 1
                 raw_findings.extend({**hit, "file": rel_label} for hit in nii_hits)
         elif suffix == ".xlsx":
-            xlsx_hits, xlsx_trunc, err = _scan_xlsx_file(fp, ignored_columns=ignored_columns)
+            xlsx_hits, xlsx_trunc, err = _scan_xlsx_file(
+                fp,
+                ignored_columns=ignored_columns,
+                file_label=rel_label,
+            )
             if err is not None:
                 unscanned_files.append({"file": rel_label, "reason": err})
             else:
@@ -957,15 +996,18 @@ def scan_path(
                     truncated_scan = True
                 raw_findings.extend({**hit, "file": rel_label} for hit in xlsx_hits)
         elif suffix == ".docx":
-            docx_hits, err = _scan_docx_file(
+            docx_hits, docx_trunc, err = _scan_docx_file(
                 fp,
                 allow_author_emails=allow_author_emails,
                 check_secrets_and_paths=check_secrets_and_paths,
+                file_label=rel_label,
             )
             if err is not None:
                 unscanned_files.append({"file": rel_label, "reason": err})
             else:
                 files_scanned += 1
+                if docx_trunc:
+                    truncated_scan = True
                 raw_findings.extend({**hit, "file": rel_label} for hit in docx_hits)
         elif suffix in _JSON_SUFFIXES:
             json_hits, json_trunc, err = _scan_json_file(
@@ -998,7 +1040,8 @@ def scan_path(
             unscanned_files.append({"file": rel_label, "reason": "binary_container_unscanned"})
         elif suffix in _TEXT_SUFFIXES:
             try:
-                raw_bytes = fp.read_bytes()
+                with fp.open("rb") as tfh:
+                    raw_bytes = tfh.read(max_text_bytes + 1) if max_text_bytes is not None else tfh.read()
                 if max_text_bytes is not None and len(raw_bytes) > max_text_bytes:
                     raw = raw_bytes[:max_text_bytes].decode("utf-8", errors="ignore")
                     truncated_scan = True

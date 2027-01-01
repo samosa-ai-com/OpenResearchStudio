@@ -505,7 +505,7 @@ describe("Dashboard & AppShell (T-M4-02)", () => {
         );
       }
       if (url.startsWith("/api/v1/gateway/overview")) {
-        return Promise.resolve(jsonResponse(makeOverview()));
+        return Promise.resolve(jsonResponse(BASE_OVERVIEW));
       }
       if (url.startsWith("/api/v1/servers")) {
         return Promise.resolve(jsonResponse({ items: [], total: 0 }));

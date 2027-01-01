@@ -138,3 +138,16 @@ def test_scanned_pdf_no_text_layer_and_unscanned_binary_container(tmp_path: Path
     assert h5_res["files_scanned"] == 0
     assert h5_res["unscanned_count"] == 1
     assert h5_res["unscanned_files"] == [{"file": "signals.h5", "reason": "binary_container_unscanned"}]
+
+
+def test_phi_column_mag_allowlist_is_token_bounded() -> None:
+    """'mag' allowlist must not skip columns like patient_name_image or ssn_damaged."""
+    from openresearchstudio.studio.auditors.phi_scanner import scan_columns
+
+    hits = scan_columns(["patient_name_image", "dob_image", "mag_email", "ssn_damaged", "mag_x", "imu_z"])
+    flagged_cols = {h["column"] for h in hits}
+    assert "patient_name_image" in flagged_cols
+    assert "dob_image" in flagged_cols
+    assert "ssn_damaged" in flagged_cols
+    assert "mag_x" not in flagged_cols
+    assert "imu_z" not in flagged_cols

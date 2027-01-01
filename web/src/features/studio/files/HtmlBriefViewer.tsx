@@ -15,14 +15,18 @@ export const BRIEF_CSP =
 export function buildSandboxedBriefHtml(rawHtml: string): string {
   const cspMeta = `<meta http-equiv="Content-Security-Policy" content="${BRIEF_CSP}" />`;
   const trimmed = rawHtml ?? "";
-  if (/<head[\s>]/i.test(trimmed)) {
-    return trimmed.replace(/<head(\s[^>]*)?>/i, (match) => `${match}\n${cspMeta}`);
+  // Strip HTML comments before locating <head>/<html> so a literal comment like
+  // <!-- <head> --> cannot swallow the injected CSP meta tag.
+  const uncommented = trimmed.replace(/<!--[\s\S]*?-->/g, (m) => " ".repeat(m.length));
+  const headMatch = /<head(\s[^>]*)?>/i.exec(uncommented);
+  if (headMatch) {
+    const insertAt = headMatch.index + headMatch[0].length;
+    return `${trimmed.slice(0, insertAt)}\n${cspMeta}${trimmed.slice(insertAt)}`;
   }
-  if (/<html[\s>]/i.test(trimmed)) {
-    return trimmed.replace(
-      /<html(\s[^>]*)?>/i,
-      (match) => `${match}\n<head><meta charset="utf-8" />${cspMeta}</head>`
-    );
+  const htmlMatch = /<html(\s[^>]*)?>/i.exec(uncommented);
+  if (htmlMatch) {
+    const insertAt = htmlMatch.index + htmlMatch[0].length;
+    return `${trimmed.slice(0, insertAt)}\n<head><meta charset="utf-8" />${cspMeta}</head>${trimmed.slice(insertAt)}`;
   }
   return `<!doctype html>
 <html lang="en">

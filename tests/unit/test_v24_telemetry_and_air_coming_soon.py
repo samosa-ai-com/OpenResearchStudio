@@ -408,6 +408,13 @@ def test_build_release_wheel_injects_and_restores_blank_config(tmp_path: Path) -
                 zf.writestr(f"openresearchstudio/_data/domain_packs/p{i}/pack.yaml", "id: p")
             zf.writestr("openresearchstudio/_data/skill_index/catalog.json", "{}")
             zf.writestr("openresearchstudio/telemetry/schema-1/vocab.v2.json", "{}")
+            for legal_name in (
+                "terms.md",
+                "disclaimer.md",
+                "privacy-data-retention.md",
+                "notices.md",
+            ):
+                zf.writestr(f"openresearchstudio/legal/{legal_name}", "# legal")
             for i in range(1250):
                 zf.writestr(f"openresearchstudio/_data/bundled_skills/s{i}/SKILL.md", "# s")
 
@@ -802,3 +809,18 @@ async def test_ui_feedback_closed_vocab_and_explicit_feedback_endpoint(
             assert r3.status_code == 200
             assert r3.json()["sent"] is False
             assert r3.json()["reason"] == "rate_limited"
+
+            # 4) After opting out, explicit feedback omits install_id even if one remains stored.
+            mode["status"] = 200
+            r_opt_out = await ac.post(
+                "/api/v1/studio/telemetry/consent",
+                json={"terms_accepted": True, "telemetry_enabled": False, "surface": "settings"},
+            )
+            assert r_opt_out.status_code == 200
+            r4 = await ac.post(
+                "/api/v1/studio/telemetry/feedback",
+                json={"category": "ux", "message": "Feedback sent while opted out."},
+            )
+            assert r4.status_code == 200 and r4.json()["sent"] is True
+            assert captured[-1][0] == "Bearer openresearchstudio_01_testkey"
+            assert "install_id" not in captured[-1][1]

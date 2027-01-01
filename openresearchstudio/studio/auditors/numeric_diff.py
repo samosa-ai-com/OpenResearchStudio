@@ -43,12 +43,19 @@ def _lookup_source_value(results_dir: Path, rel_file: str, field_path: str) -> D
         return None
     suffix = target.suffix.lower()
     if suffix == ".json":
-        data: Any = json.loads(target.read_text(encoding="utf-8"))
+        try:
+            data: Any = json.loads(target.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return None
         for part in field_path.split("."):
             if isinstance(data, dict) and part in data:
                 data = data[part]
             elif isinstance(data, list) and part.isdigit():
-                data = data[int(part)]
+                idx = int(part)
+                if 0 <= idx < len(data):
+                    data = data[idx]
+                else:
+                    return None
             else:
                 return None
         return _to_decimal(data)
@@ -102,18 +109,18 @@ def audit_numeric_diff(
     if target_paths is not None:
         ms_files = sorted(p for p in target_paths if p.is_file() and p.suffix.lower() in {".md", ".tex"})
     else:
+        from openresearchstudio.studio.auditors.citation_verifier import _is_safe_regular_file
+
         ms_files = (
             sorted(
                 p
                 for p in ms_dir.rglob("*")
-                if p.is_file() and p.suffix.lower() in {".md", ".tex"} and "template" not in p.relative_to(ms_dir).parts
+                if _is_safe_regular_file(p, ms_dir) and p.suffix.lower() in {".md", ".tex"} and "template" not in p.relative_to(ms_dir).parts
             )
             if ms_dir.exists()
             else []
         )
         if include_results and res_dir.exists():
-            from openresearchstudio.studio.auditors.citation_verifier import _is_safe_regular_file
-
             ms_files.extend(
                 p
                 for p in sorted(res_dir.rglob("*"))
@@ -290,7 +297,7 @@ def audit_numeric_diff(
                     }
                 )
 
-        if manifest_parse_error or (raw_manifest.strip() and manifest_checked == 0):
+        if manifest_parse_error:
             findings.append(
                 {
                     "kind": "unparsed_numeric_manifest",

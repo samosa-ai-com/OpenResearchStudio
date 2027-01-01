@@ -21,7 +21,6 @@ function readStorageTimestamp(storage: Storage | null): number | null {
         const parsed = Number(raw);
         if (Number.isFinite(parsed) && parsed > 0) return parsed;
       }
-      return null;
     } catch {
       // Storage blocked or unavailable; fall through to in-memory guard.
     }
@@ -59,7 +58,8 @@ export function isChunkLoadError(error: unknown): boolean {
   let current: unknown = error;
   for (let depth = 0; depth < 3 && current != null; depth += 1) {
     if (typeof current === "string") {
-      if (CHUNK_ERROR_PATTERNS.some((re) => re.test(current))) return true;
+      const text = current;
+      if (CHUNK_ERROR_PATTERNS.some((re) => re.test(text))) return true;
       return false;
     }
     if (typeof current === "object") {

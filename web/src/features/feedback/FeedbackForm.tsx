@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import {
   CheckCircle2,
   ExternalLink,
@@ -65,6 +65,7 @@ export function FeedbackForm({
   className,
   onSubmittingChange,
 }: FeedbackFormProps) {
+  const messageInputId = useId();
   const [category, setCategory] = useState<FeedbackCategory>(defaultCategory);
   const [sentiment, setSentiment] = useState<FeedbackSentiment>(defaultSentiment);
   const [message, setMessage] = useState("");
@@ -213,7 +214,7 @@ export function FeedbackForm({
 
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
-              <label htmlFor="feedback-message" className="text-xs font-medium text-foreground">
+              <label htmlFor={messageInputId} className="text-xs font-medium text-foreground">
                 Message
               </label>
               <span
@@ -226,7 +227,7 @@ export function FeedbackForm({
               </span>
             </div>
             <textarea
-              id="feedback-message"
+              id={messageInputId}
               data-testid="feedback-message-input"
               rows={4}
               maxLength={2000}

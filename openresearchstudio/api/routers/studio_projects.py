@@ -606,10 +606,14 @@ async def api_read_file(project_ref: str, path: str, request: Request) -> dict[s
             data["read_only"] = True
             return data
         return safe_read_project_file(root, path)
-    except (KeyError, FileNotFoundError) as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
-    except (PathAccessError, PhiLinkBlockedError, PermissionError) as exc:
-        raise ApiError(403, "PATH_DENIED", str(exc))
+    except KeyError as exc:
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
+    except FileNotFoundError as exc:
+        raise ApiError(404, "NOT_FOUND", f"File not found: {path}") from exc
+    except PhiLinkBlockedError as exc:
+        raise ApiError(403, "PATH_DENIED", str(exc)) from exc
+    except (PathAccessError, PermissionError) as exc:
+        raise ApiError(403, "PATH_DENIED", "Access to this path is not allowed.") from exc
 
 
 @router.get("/projects/{project_ref}/file-raw")
@@ -654,17 +658,24 @@ async def api_read_file_raw(
                 raise exc
     except KeyError as exc:
         raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
-    except (PathAccessError, PhiLinkBlockedError, PermissionError) as exc:
-        raise ApiError(403, "PATH_DENIED", str(exc))
+    except PhiLinkBlockedError as exc:
+        raise ApiError(403, "PATH_DENIED", str(exc)) from exc
+    except (PathAccessError, PermissionError) as exc:
+        raise ApiError(403, "PATH_DENIED", "Access to this path is not allowed.") from exc
     if not target.exists() or not target.is_file():
         raise ApiError(404, "NOT_FOUND", f"File not found: {path}")
+    safe_headers = {
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "sandbox",
+    }
     if download:
         return FileResponse(
             target,
             filename=target.name,
             content_disposition_type="attachment",
+            headers={"X-Content-Type-Options": "nosniff"},
         )
-    return FileResponse(target)
+    return FileResponse(target, headers=safe_headers)
 
 
 @router.post("/projects/{project_ref}/folders", status_code=201)

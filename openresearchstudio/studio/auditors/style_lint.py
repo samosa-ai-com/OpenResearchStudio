@@ -52,11 +52,13 @@ def audit_style(
             if p.is_file() and p.suffix.lower() in {".tex", ".md"} and "checklist" not in p.name.lower()
         ]
     else:
+        from openresearchstudio.studio.auditors.citation_verifier import _is_safe_regular_file
+
         candidates = (
             [
                 p
                 for p in sorted(ms_dir.rglob("*"))
-                if p.is_file()
+                if _is_safe_regular_file(p, ms_dir)
                 and p.suffix.lower() in {".tex", ".md"}
                 and "checklist" not in p.name.lower()
                 and "template" not in p.relative_to(ms_dir).parts
@@ -65,8 +67,6 @@ def audit_style(
             else []
         )
         if include_results and res_dir.exists():
-            from openresearchstudio.studio.auditors.citation_verifier import _is_safe_regular_file
-
             candidates.extend(
                 p
                 for p in sorted(res_dir.rglob("*"))

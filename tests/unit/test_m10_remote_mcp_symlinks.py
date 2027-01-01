@@ -470,6 +470,19 @@ async def test_pillar3_diagnostics_summary_presets_and_add_upstream(tmp_path: Pa
 
 @pytest.mark.asyncio
 async def test_pillar4_workspace_links_security_phi_toctou_and_integration(tmp_path: Path) -> None:
+    probe_src = tmp_path / ".symlink_probe_src"
+    probe_dst = tmp_path / ".symlink_probe_dst"
+    probe_src.write_text("ok", encoding="utf-8")
+    try:
+        os.symlink(probe_src, probe_dst)
+    except OSError as exc:
+        if getattr(exc, "winerror", None) == 1314:
+            pytest.skip("Windows runner lacks SeCreateSymbolicLinkPrivilege")
+        raise
+    else:
+        probe_dst.unlink(missing_ok=True)
+        probe_src.unlink(missing_ok=True)
+
     gw_dir = tmp_path / "data"
     gw_dir.mkdir(parents=True, exist_ok=True)
     cfg = EnvConfig(

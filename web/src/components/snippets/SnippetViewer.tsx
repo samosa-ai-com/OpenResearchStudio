@@ -777,7 +777,7 @@ export function SnippetViewer({
                   prompt={selfSetupPromptWithToken}
                   label="Copy Prompt + Token (1-Paste)"
                   testId="copy-self-setup-prompt-with-token"
-                  variant="default"
+                  variant="secondary"
                 />
                 <AgentPromptButton
                   prompt={selfSetupPrompt}
@@ -791,7 +791,7 @@ export function SnippetViewer({
                 prompt={selfSetupPrompt}
                 label="Copy Agent Self-Setup Prompt"
                 testId="copy-self-setup-prompt"
-                variant="default"
+                variant="secondary"
               />
             )}
             <Button

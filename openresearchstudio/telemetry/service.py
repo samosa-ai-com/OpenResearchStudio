@@ -648,17 +648,27 @@ class TelemetryService:
 
         install_id: str | None = None
         install_token: str | None = None
-        conn = await self._require_conn()
-        if conn is not None:
-            with suppress(Exception):
-                state = await self._ensure_state_row(conn)
-                if (
-                    state.get("install_id")
-                    and state.get("install_token")
-                    and state.get("token_dead_version") != self._app_version
-                ):
-                    install_id = str(state["install_id"])
-                    install_token = str(state["install_token"])
+        if not self.env_disabled:
+            conn = await self._require_conn()
+            if conn is not None:
+                with suppress(Exception):
+                    prefs = await get_studio_preferences(conn)
+                    if bool(prefs.get("telemetry_enabled")):
+                        cur = await conn.execute(
+                            "SELECT install_id, install_token, token_dead_version FROM telemetry_state WHERE id = 1"
+                        )
+                        try:
+                            row = await cur.fetchone()
+                        finally:
+                            await cur.close()
+                        if (
+                            row is not None
+                            and row["install_id"]
+                            and row["install_token"]
+                            and row["token_dead_version"] != self._app_version
+                        ):
+                            install_id = str(row["install_id"])
+                            install_token = str(row["install_token"])
 
         client = self._get_client()
 

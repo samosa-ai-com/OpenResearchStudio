@@ -204,7 +204,7 @@ export function EditorWorkbench({
   const jsonScrollRef = useRef<HTMLDivElement | null>(null);
   const scrollPositionsRef = useRef<Map<string, number>>(new Map());
   const scrollReadyKeysRef = useRef<Set<string>>(new Set());
-  const prevOpenTabsRef = useRef<{ slug: string; tabs: string[] }>({
+  const prevOpenTabsRef = useRef<{ slug: string | undefined; tabs: string[] }>({
     slug: projectSlug,
     tabs: openTabs,
   });

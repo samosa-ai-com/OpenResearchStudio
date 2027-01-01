@@ -478,26 +478,34 @@ async def test_aliases_batch_save_backfill_edit_diagnostics_auditors_and_admin_d
             )
             sym_name = f"demo-manifest-{ds_res['id'][:8]}"
             sym_path = root / "data" / sym_name
-            if not sym_path.exists() and not sym_path.is_symlink():
-                sym_path.symlink_to(manifest_csv)
-            sym_rel = f"data/{sym_name}"
-            evil_target = Path(tmp) / "secret_outside.txt"
-            evil_target.write_text("top secret\n", encoding="utf-8")
-            (root / "data" / "evil_link.txt").symlink_to(evil_target)
+            can_symlink = True
+            try:
+                if not sym_path.exists() and not sym_path.is_symlink():
+                    sym_path.symlink_to(manifest_csv)
+                sym_rel = f"data/{sym_name}"
+                evil_target = Path(tmp) / "secret_outside.txt"
+                evil_target.write_text("top secret\n", encoding="utf-8")
+                (root / "data" / "evil_link.txt").symlink_to(evil_target)
+            except OSError as exc:
+                if getattr(exc, "winerror", None) == 1314:
+                    can_symlink = False
+                else:
+                    raise
 
-            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1:18793") as ac:
-                ok_resp = await ac.get(f"/api/v1/studio/projects/{proj['slug']}/file", params={"path": sym_rel})
-                assert ok_resp.status_code == 200
-                body = ok_resp.json()
-                assert body["is_linked_external"] is True
-                assert body["read_only"] is True
-                assert "subject_id,split" in body["content"]
+            if can_symlink:
+                async with AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1:18793") as ac:
+                    ok_resp = await ac.get(f"/api/v1/studio/projects/{proj['slug']}/file", params={"path": sym_rel})
+                    assert ok_resp.status_code == 200
+                    body = ok_resp.json()
+                    assert body["is_linked_external"] is True
+                    assert body["read_only"] is True
+                    assert "subject_id,split" in body["content"]
 
-                bad_resp = await ac.get(
-                    f"/api/v1/studio/projects/{proj['slug']}/file",
-                    params={"path": "data/evil_link.txt"},
-                )
-                assert bad_resp.status_code == 403
+                    bad_resp = await ac.get(
+                        f"/api/v1/studio/projects/{proj['slug']}/file",
+                        params={"path": "data/evil_link.txt"},
+                    )
+                    assert bad_resp.status_code == 403
 
 
 @pytest.mark.asyncio
@@ -555,13 +563,21 @@ async def test_review_regressions_security_locks_citations_and_auditors() -> Non
             # H1: include_results=True must skip symlinks inside results/ pointing outside project
             outside_secret = Path(tmp) / "outside_report.md"
             outside_secret.write_text("Citing [@ghost2025].\n", encoding="utf-8")
-            (root / "results" / "escaped_link.md").symlink_to(outside_secret)
+            can_symlink = True
+            try:
+                (root / "results" / "escaped_link.md").symlink_to(outside_secret)
+            except OSError as exc:
+                if getattr(exc, "winerror", None) == 1314:
+                    can_symlink = False
+                else:
+                    raise
             (root / "results" / "local_report.md").write_text("# Local\n\nBody text.\n", encoding="utf-8")
-            aud_sym = await call(
-                "studio__run_deterministic_auditors",
-                {"project_id": pid, "include_results": True},
-            )
-            assert aud_sym["auditors"]["citation_verifier"]["cited_count"] == 0
+            if can_symlink:
+                aud_sym = await call(
+                    "studio__run_deterministic_auditors",
+                    {"project_id": pid, "include_results": True},
+                )
+                assert aud_sym["auditors"]["citation_verifier"]["cited_count"] == 0
 
             # M8: all-missing target_paths fails explicitly
             aud_missing = await call(

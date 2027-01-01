@@ -232,7 +232,7 @@ export function LiteratureConstellation({
         <svg
           viewBox={`0 0 ${layout.W} ${layout.H}`}
           className="h-auto min-w-[580px] w-full text-foreground"
-          role="img"
+          role="group"
           aria-label="Literature constellation map by publication year and purpose"
         >
           {/* Active year vertical guide band */}

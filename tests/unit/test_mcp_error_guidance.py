@@ -516,7 +516,14 @@ async def test_review_regressions_phi_leaks_fail_closed_redaction_and_edge_cases
         _suggest_similar_project_files,
         detect_caller_profile,
     )
+    from openresearchstudio.studio.path_security import PathAccessError, resolve_within_root
     from openresearchstudio.vault.redactor import SecretRedactor
+
+    # Cross-platform absolute Windows drive-letter path must be rejected on every OS.
+
+    with tempfile.TemporaryDirectory() as tmp_win:
+        with pytest.raises(PathAccessError):
+            resolve_within_root(Path(tmp_win), "C:/foo/bar.md")
 
     # C2: symlinks inside notes/ pointing to ../data/ must NOT leak on cloud clearance
     with tempfile.TemporaryDirectory() as tmp:
@@ -526,14 +533,22 @@ async def test_review_regressions_phi_leaks_fail_closed_redaction_and_edge_cases
         (root / "notes" / "brief.md").write_text("# Brief\n", encoding="utf-8")
         phi_file = root / "data" / "patient_ssn_secret.csv"
         phi_file.write_text("ssn\n123-45-6789\n", encoding="utf-8")
-        (root / "notes" / "link_to_phi.csv").symlink_to(phi_file)
+        can_symlink = True
+        try:
+            (root / "notes" / "link_to_phi.csv").symlink_to(phi_file)
+        except OSError as exc:
+            if getattr(exc, "winerror", None) == 1314:
+                can_symlink = False
+            else:
+                raise
 
-        entries = _sample_directory_entries(root / "notes", root, clearance="cloud")
-        assert "notes/brief.md" in entries
-        assert not any("patient_ssn_secret" in e or e.startswith("data/") for e in entries)
+        if can_symlink:
+            entries = _sample_directory_entries(root / "notes", root, clearance="cloud")
+            assert "notes/brief.md" in entries
+            assert not any("patient_ssn_secret" in e or e.startswith("data/") for e in entries)
 
-        matches = _suggest_similar_project_files(root, "patient_ssn_secret.csv", clearance="cloud")
-        assert not any("patient_ssn_secret" in m or "link_to_phi" in m for m in matches)
+            matches = _suggest_similar_project_files(root, "patient_ssn_secret.csv", clearance="cloud")
+            assert not any("patient_ssn_secret" in m or "link_to_phi" in m for m in matches)
 
     # H1: active HTTP request with request.client is None and no principal must fail CLOSED
     fake_req = type("Req", (), {"client": None, "headers": {}, "url": type("U", (), {"path": "/mcp"})()})()

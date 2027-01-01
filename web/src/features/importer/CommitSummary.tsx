@@ -7,7 +7,6 @@ import {
   Zap,
 } from "lucide-react";
 import { Status, Tag } from "@/components/ui/status";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { ImportCommitResponse } from "./types";
 
@@ -42,11 +41,12 @@ export function CommitSummary({ response }: CommitSummaryProps) {
           </CardTitle>
         </div>
 
-        <Link to="/servers">
-          <Button type="button" size="sm" variant="outline">
-            Go to MCP Servers
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Button>
+        <Link
+          to="/servers"
+          className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-transparent px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          Go to MCP Servers
+          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
         </Link>
       </CardHeader>
 

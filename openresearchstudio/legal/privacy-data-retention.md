@@ -17,7 +17,7 @@ When you run OpenResearchStudio, all workspace data is stored locally in your OS
 
 - SQLite application database (`state.db`), including project metadata, gates, comments, memories, preferences, and audit logs.
 - Project workspace directories, git history, uploaded datasets, downloaded PDFs, generated figures, and manuscripts.
-- Local telemetry queue (if enabled in an official release), inspectable directly inside **Settings → Privacy**.
+- Local telemetry queue (if enabled in an official release), inspectable directly inside **Settings → Privacy & Telemetry**.
 
 Samosa AI Private Limited cannot access, read, recover, or back up files stored on your machine.
 
@@ -60,14 +60,14 @@ Every event is validated locally and server-side against [`openresearchstudio/te
 - `app_error` — coarse component (`api`, `db`, `mcp`, `startup`, `studio`, `upstream`) and category (`auth`, `io`, `migration`, `network`, `permission`, `timeout`, `unexpected`, `validation`).
 - `setup_step` — onboarding step enum and outcome (`shown`, `completed`, `skipped`).
 - `mcp_session_active` — coding-harness family enum (e.g., `claude_code`, `codex`, `cursor`, `antigravity`) and `local` vs. `remote` transport.
-- `project_created` — domain pack slug (from the 12 built-in packs or `other`), privacy tier enum, and rigor mode enum.
-- `phase_transition`, `gate_decision`, `dataset_registered`, `auditor_run`, `comment_created`, `submission_exported`, `setting_changed` — strictly enum categories and coarse counters.
-- `endpoint_interest_requested` — sent only when you click **Request ZDR** or **Request HIPAA/BAA Endpoint** in **Settings → Model Endpoints & AIR**, recording only the requested tier enum and coarse primary domain pack slug.
+- `project_created` — domain pack slug (from the 12 built-in packs or `other`), autonomy mode enum, and platform.
+- `phase_advanced`, `gate_decided`, `dataset_registered`, `feature_used`, `setting_changed` — strictly enum categories and coarse counters.
+- `endpoint_interest_requested` — sent only when you click **Request ZDR** or **Request HIPAA/BAA Endpoint** in **Settings → Model Endpoints**, recording only the requested tier enum and coarse primary domain pack slug.
 - `ui_feedback` — sent only when you click a quick thumbs-up or thumbs-down control, recording only the UI `surface` enum, `sentiment` (`up` or `down`), and optional closed-vocabulary `reason` (`bug`, `clear`, `confusing`, `helpful`, `missing_feature`, `slow`).
 
 ### Explicit User-Initiated Feedback (`POST /v1/feedback`)
 
-When you explicitly open **Send Feedback** (sidebar footer or **Settings → Privacy**) and click **Submit Feedback**, your browser sends that single form directly to `POST /v1/feedback` — never through the background `/v1/events` stream. It contains only:
+When you explicitly open **Send Feedback** (sidebar footer, **Settings → Send Feedback**, or **Settings → Privacy & Telemetry**) and click **Submit Feedback**, Studio's local backend forwards that single form to `POST /v1/feedback` — never through the background `/v1/events` stream. It contains only:
 
 - Your typed feedback message (3–2,000 characters — please do not paste PHI, secrets, or unpublished research data).
 - The selected category (`bug`, `feature_request`, `ux`, `praise`, `other`), optional sentiment (`up`, `down`, `neutral`), current UI surface slug, OS family, and app version.
@@ -90,7 +90,7 @@ Install registration assigns a **random install ID** (not derived from hardware 
 Telemetry is **on by default** in official prebuilt releases to help improve reliability and guide privacy-proxy priorities, and you have complete control to turn it off at any time:
 
 - **First-run dialog:** Uncheck *"Help improve OpenResearchStudio"* before clicking **Accept & Continue**. Zero outbound network requests are made.
-- **Settings → Privacy:** Toggle telemetry off at any time (immediately purges any unsent queue), inspect the exact recent JSON payloads, or click **Reset Install ID & History** to generate a fresh random ID.
+- **Settings → Privacy & Telemetry:** Toggle telemetry off at any time (immediately purges any unsent queue), inspect the exact recent JSON payloads, or click **Reset Anonymous Install ID** to generate a fresh random ID.
 - **Environment variables:** Set `DO_NOT_TRACK=1` or `ORS_TELEMETRY=0` before launching OpenResearchStudio to hard-disable telemetry across the process.
 
 ---
@@ -100,7 +100,7 @@ Telemetry is **on by default** in official prebuilt releases to help improve rel
 - **Local workspace data:** Retained on your machine until you delete individual projects/files, run `ors` uninstall steps, or remove your `ORS_DATA_DIR` directory.
 - **Anonymous telemetry events:** Retained by Samosa AI Private Limited in aggregated, non-PII form for product reliability, compatibility, and roadmap analysis.
 - **Consent records:** Anonymous consent state events (`policy_version`, `surface`, `terms`, `usage_data`) are retained to document compliance with user preferences.
-- **Deletion requests:** Because telemetry uses a random install ID with no email or name attached, you can immediately disconnect your local device in **Settings → Privacy → Reset Install ID & History** or contact `contact@samosa-ai.com` with your preview ID if you wish to request erasure of a specific record.
+- **Deletion requests:** Because telemetry uses a random install ID with no email or name attached, you can immediately disconnect your local device in **Settings → Privacy & Telemetry → Reset Anonymous Install ID** or contact `contact@samosa-ai.com` with your preview ID if you wish to request erasure of a specific record.
 
 ---
 
@@ -109,7 +109,7 @@ Telemetry is **on by default** in official prebuilt releases to help improve rel
 Depending on where you live, you may have statutory rights over personal data, including under the **EU/UK GDPR**, the **California Consumer Privacy Act / California Privacy Rights Act (CCPA/CPRA)**, and India's **Digital Personal Data Protection Act (DPDP)**:
 
 - **We do NOT sell personal information**, and we do **NOT** share personal information for cross-context behavioral advertising.
-- To the extent any limited data processed by Samosa AI Private Limited (such as direct support emails sent to us) constitutes personal data, you may request **access, correction, deletion, restriction, portability, or objection**, and you may **withdraw consent** (for telemetry, directly inside **Settings → Privacy** at any time without penalty).
+- To the extent any limited data processed by Samosa AI Private Limited (such as direct support emails sent to us) constitutes personal data, you may request **access, correction, deletion, restriction, portability, or objection**, and you may **withdraw consent** (for telemetry, directly inside **Settings → Privacy & Telemetry** at any time without penalty).
 - We will not discriminate against you for exercising your privacy rights.
 - You also have the right to lodge a complaint with your local data protection authority.
 

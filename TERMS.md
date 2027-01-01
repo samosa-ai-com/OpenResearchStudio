@@ -84,7 +84,7 @@ Our collection and handling of limited telemetry data in official prebuilt relea
 
 - **Zero research data is ever collected** (no project names, papers, manuscripts, datasets, file paths, prompts, API keys, IP addresses, or PHI).
 - Official prebuilt releases enable minimal, strictly closed-vocabulary usage and crash counts by default to fix bugs, improve harness compatibility, and gauge demand for optional privacy-focused endpoints.
-- You may disable telemetry at any time — on first launch, in **Settings → Privacy**, or by setting `DO_NOT_TRACK=1` or `ORS_TELEMETRY=0`. Source checkouts and self-compiled builds send zero telemetry.
+- You may disable telemetry at any time — on first launch, in **Settings → Privacy & Telemetry**, or by setting `DO_NOT_TRACK=1` or `ORS_TELEMETRY=0`. Source checkouts and self-compiled builds send zero telemetry.
 
 ---
 

@@ -167,7 +167,7 @@ async def build_project_knowledge_graph(
     # 2. Workspace files (capped at _MAX_FILE_NODES)
     file_entries: list[dict[str, Any]] = []
     if root.exists():
-        raw_files = list_project_files(root, include_dirs=False, limit=400)
+        raw_files = list_project_files(root, include_dirs=False, limit=1200)
         # Prioritize non-literature PDFs & key folders so briefs/protocol/manuscript/notes always appear
         def _file_priority(entry: dict[str, Any]) -> tuple[int, str]:
             rel = _normalize_rel_path(str(entry.get("path") or ""))
@@ -185,12 +185,15 @@ async def build_project_knowledge_graph(
         file_entries = sorted(raw_files, key=_file_priority)[:_MAX_FILE_NODES]
 
     known_files: set[str] = set()
+    symlink_files: set[str] = set()
     lower_file_map: dict[str, str] = {}
     for entry in file_entries:
         rel = _normalize_rel_path(str(entry.get("path") or ""))
         if not rel:
             continue
         known_files.add(rel)
+        if entry.get("is_symlink"):
+            symlink_files.add(rel)
         lower_file_map[rel.lower()] = rel
         top_group = rel.split("/", 1)[0] if "/" in rel else "root"
         name = Path(rel).name
@@ -204,7 +207,7 @@ async def build_project_knowledge_graph(
             meta={
                 "path": rel,
                 "folder": top_group,
-                "size_bytes": int(entry.get("size_bytes") or 0),
+                "size_bytes": int(entry.get("size") or entry.get("size_bytes") or 0),
                 "open_comments": open_comments_by_path.get(rel, 0),
             },
         )
@@ -467,14 +470,19 @@ async def build_project_knowledge_graph(
 
     # F. File text scan: markdown links, inline project paths, LaTeX refs, citation keys
     scanned = 0
+    root_resolved = root.resolve() if root.exists() else root
     for rel in sorted(known_files):
         if scanned >= _MAX_SCAN_FILES:
             break
+        if rel in symlink_files or rel.startswith("data/"):
+            continue
         suffix = Path(rel).suffix.lower()
         if suffix not in _TEXT_EXTS:
             continue
         abs_path = root / rel
         try:
+            if abs_path.is_symlink() or not abs_path.resolve().is_relative_to(root_resolved):
+                continue
             st = abs_path.stat()
             if st.st_size == 0 or st.st_size > _MAX_SCAN_BYTES:
                 continue

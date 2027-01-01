@@ -95,10 +95,17 @@ async def _search_files(
             elif (
                 slug == active_project_slug
                 and scans_queued < _MAX_CONTENT_SCANS_PER_PROJECT
+                and not entry.get("is_symlink")
+                and not rel_path.startswith("data/")
                 and Path(rel_path).suffix.lower() in _TEXT_CONTENT_EXTS
             ):
-                scans_queued += 1
-                content_candidates.append((proj, rel_path, root / rel_path))
+                try:
+                    cand = (root / rel_path).resolve()
+                    if cand.is_relative_to(root.resolve()) and not (root / rel_path).is_symlink():
+                        scans_queued += 1
+                        content_candidates.append((proj, rel_path, cand))
+                except OSError:
+                    continue
 
     # If active project had fewer than 5 filename matches, search small UTF-8 text files for snippets.
     if len(results) < 5 and content_candidates:
@@ -248,6 +255,7 @@ async def global_studio_search(
         FROM memory_entries m
         LEFT JOIN projects pr ON pr.id = m.project_id
         WHERE m.status != 'archived'
+          AND (m.project_id IS NULL OR COALESCE(pr.workflow_status, 'active') != 'archived')
           AND (
               m.title LIKE ? ESCAPE '\\'
               OR m.lesson LIKE ? ESCAPE '\\'
@@ -349,6 +357,7 @@ async def global_studio_search(
             FROM human_requests hr
             LEFT JOIN projects pr ON pr.id = hr.project_id
             WHERE hr.status = 'open'
+              AND (hr.project_id IS NULL OR COALESCE(pr.workflow_status, 'active') != 'archived')
               AND (
                   hr.title LIKE ? ESCAPE '\\'
                   OR COALESCE(hr.reason, '') LIKE ? ESCAPE '\\'

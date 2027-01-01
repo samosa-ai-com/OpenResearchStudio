@@ -14,7 +14,7 @@ export function surfaceFromPathname(pathname: string): string {
   if (pathname.includes("/files")) return "files_viewer";
   if (pathname.includes("/literature")) return "literature_map";
   if (pathname.includes("/pipeline")) return "pipeline_gates";
-  if (pathname.includes("/memory") || pathname.startsWith("/skills")) return "second_brain";
+  if (pathname.includes("/memory") || pathname.startsWith("/hub") || pathname.startsWith("/skills")) return "second_brain";
   if (pathname.includes("/submission")) return "submission_bundle";
   if (pathname.startsWith("/settings")) return "settings";
   if (pathname === "/" || pathname.startsWith("/projects")) return "projects_home";
@@ -75,8 +75,11 @@ export function FeedbackDialog({
           <button
             type="button"
             aria-label="Close feedback dialog"
-            onClick={onClose}
-            className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            disabled={submitting}
+            onClick={() => {
+              if (!submitting) onClose();
+            }}
+            className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>

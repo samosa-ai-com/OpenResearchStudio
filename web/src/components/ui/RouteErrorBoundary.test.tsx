@@ -5,13 +5,13 @@ import { describe, expect, it, vi } from "vitest";
 import { AppErrorBoundary, RouteErrorBoundary, SectionErrorBoundary } from "./RouteErrorBoundary";
 import { renderMarkdownHtml } from "@/features/studio/files/fileTreeUtils";
 
-function ThrowChunkError() {
+function ThrowChunkError(): never {
   throw new TypeError(
     "error loading dynamically imported module: http://example.test:8790/assets/servers-OLDHASH.js"
   );
 }
 
-function ThrowGenericError() {
+function ThrowGenericError(): never {
   throw new Error("boom");
 }
 

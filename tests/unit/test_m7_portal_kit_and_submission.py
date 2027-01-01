@@ -232,8 +232,15 @@ def test_portal_kit_security_and_latex_edge_cases(tmp_path: Path) -> None:
         secret = tmp_path / "host_secret.txt"
         secret.write_text("SUPER_SECRET_TOKEN_DO_NOT_LEAK", encoding="utf-8")
         (root / "submission").mkdir(parents=True, exist_ok=True)
-        (root / "submission" / "cover_letter.txt").symlink_to(secret)
-        (root / "CITATION.cff").symlink_to(secret)
+        can_symlink = True
+        try:
+            (root / "submission" / "cover_letter.txt").symlink_to(secret)
+            (root / "CITATION.cff").symlink_to(secret)
+        except OSError as exc:
+            if getattr(exc, "winerror", None) == 1314:
+                can_symlink = False
+            else:
+                raise
 
         # \titlerunning before \title, \keywords with \sep, author credentials with commas, AI-Use Disclosure only
         (root / "manuscript").mkdir(parents=True, exist_ok=True)
@@ -248,8 +255,9 @@ def test_portal_kit_security_and_latex_edge_cases(tmp_path: Path) -> None:
         )
 
         kit = client.get(f"/api/v1/studio/projects/{slug}/submission/portal-kit").json()
-        assert "SUPER_SECRET_TOKEN_DO_NOT_LEAK" not in str(kit)
-        assert kit["fields"]["cover_letter"]["found"] is False
+        if can_symlink:
+            assert "SUPER_SECRET_TOKEN_DO_NOT_LEAK" not in str(kit)
+            assert kit["fields"]["cover_letter"]["found"] is False
         assert kit["fields"]["title"]["plain"] == "Full Title After Running"
         assert kit["fields"]["running_title"]["plain"] == "Short Running"
         assert kit["fields"]["keywords"]["items"] == ["sleep", "EEG", "ML"]

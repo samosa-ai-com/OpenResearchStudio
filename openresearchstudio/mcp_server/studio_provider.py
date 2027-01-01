@@ -4609,13 +4609,14 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
                     already_downloaded.append(pid_item)
                     continue
                 try:
-                    info = await fetch_oa_pdf(
-                        conn,
-                        data_dir=ctx.data_dir,
-                        project_id=proj["id"],
-                        project_root=root,
-                        paper_id=pid_item,
-                    )
+                    async with get_project_lock(proj["id"]):
+                        info = await fetch_oa_pdf(
+                            conn,
+                            data_dir=ctx.data_dir,
+                            project_id=proj["id"],
+                            project_root=root,
+                            paper_id=pid_item,
+                        )
                     fetched.append(info)
                 except Exception as exc:
                     failed.append({"paper_id": pid_item, "error": str(exc)[:300]})
@@ -4683,10 +4684,15 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
                 await cur_sym.close()
                 if srow and srow["symlink_path"]:
                     sym_rel = str(srow["symlink_path"]).replace("\\", "/").lstrip("/")
-                    sym_p = root / sym_rel
-                    if sym_p.is_symlink() or sym_p.is_file():
-                        with suppress(OSError):
-                            sym_p.unlink()
+                    if sym_rel and ".." not in sym_rel.split("/"):
+                        sym_p = root / sym_rel
+                        try:
+                            if sym_p.parent.resolve().is_relative_to(root.resolve()) and (
+                                sym_p.is_symlink() or sym_p.is_file()
+                            ):
+                                sym_p.unlink()
+                        except OSError:
+                            pass
                 async with get_db_write_lock(conn):
                     try:
                         cur_del = await conn.execute(

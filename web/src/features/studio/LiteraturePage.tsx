@@ -170,24 +170,24 @@ export default function LiteraturePage() {
   useEffect(() => {
     const id = window.setTimeout(() => {
       const next = savedSearch.trim();
-      setDebouncedSavedSearch((prev) => {
-        if (prev !== next) setPapersPage(1);
-        return next;
-      });
+      if (next !== debouncedSavedSearch) {
+        setDebouncedSavedSearch(next);
+        setPapersPage(1);
+      }
     }, 250);
     return () => window.clearTimeout(id);
-  }, [savedSearch]);
+  }, [savedSearch, debouncedSavedSearch]);
 
   useEffect(() => {
     const id = window.setTimeout(() => {
       const next = paywallSearch.trim();
-      setDebouncedPaywallSearch((prev) => {
-        if (prev !== next) setPaywallPage(1);
-        return next;
-      });
+      if (next !== debouncedPaywallSearch) {
+        setDebouncedPaywallSearch(next);
+        setPaywallPage(1);
+      }
     }, 250);
     return () => window.clearTimeout(id);
-  }, [paywallSearch]);
+  }, [paywallSearch, debouncedPaywallSearch]);
 
   useEffect(() => {
     setPapersPage(1);

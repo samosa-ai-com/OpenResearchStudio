@@ -173,7 +173,13 @@ def _safe_unlink_md(data_dir: Path, path_str: str | None) -> bool:
         return False
     try:
         memory_root = (data_dir / "memory").resolve()
-        candidate = Path(path_str).resolve()
+        raw_path = Path(path_str)
+        if raw_path.is_symlink():
+            if raw_path.parent.resolve().is_relative_to(memory_root):
+                raw_path.unlink(missing_ok=True)
+                return True
+            return False
+        candidate = raw_path.resolve()
         if candidate.is_relative_to(memory_root) and candidate.is_file():
             candidate.unlink(missing_ok=True)
             return True
@@ -187,8 +193,13 @@ def _safe_unlink_legacy_md(data_dir: Path, old_path_str: str | None, new_path: P
         return
     try:
         memory_root = (data_dir / "memory").resolve()
-        old_path = Path(old_path_str).resolve()
+        raw_old = Path(old_path_str)
         new_resolved = new_path.resolve()
+        if raw_old.is_symlink():
+            if raw_old.parent.resolve().is_relative_to(memory_root) and new_resolved.exists():
+                raw_old.unlink(missing_ok=True)
+            return
+        old_path = raw_old.resolve()
         if old_path != new_resolved and old_path.is_relative_to(memory_root) and new_resolved.exists():
             old_path.unlink(missing_ok=True)
     except OSError:
@@ -971,26 +982,23 @@ async def migrate_memory_storage(
                 updated_at=updated_at,
             )
             target_existed_before = target_path.exists()
-            atomic_write_text(target_path, md_body)
-
             async with get_db_write_lock(conn):
                 try:
                     u_cur = await conn.execute(
                         """
                         UPDATE memory_entries
                         SET scope = ?, project_id = ?, markdown_path = ?
-                        WHERE id = ?
+                        WHERE id = ? AND COALESCE(markdown_path, '') = ?
                         """,
-                        (new_scope, new_pid, str(target_path), entry_id),
+                        (new_scope, new_pid, str(target_path), entry_id, orig_md or ""),
                     )
                     updated_rows = u_cur.rowcount or 0
                     await u_cur.close()
                     if updated_rows == 0:
                         await conn.rollback()
-                        if not target_existed_before:
-                            target_path.unlink(missing_ok=True)
                         skipped_count += 1
                         continue
+                    atomic_write_text(target_path, md_body)
                     await conn.commit()
                 except Exception:
                     with suppress(Exception):

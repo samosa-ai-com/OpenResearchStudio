@@ -53,7 +53,7 @@ from openresearchstudio.export_import import (
     export_config,
     import_config,
 )
-from openresearchstudio.http.security import SecurityPolicy
+from openresearchstudio.http.security import SecurityPolicy, is_loopback_host
 
 logger = structlog.get_logger("openresearchstudio.api.backup")
 router = APIRouter(prefix="/backup", tags=["backup"])
@@ -192,8 +192,19 @@ async def import_backup(
     if not body.dry_run:
         sec_ref = get_security_policy_ref(request)
         if sec_ref is not None:
-            updated_settings = await AppSettingsRepository(conn).get()
-            sec_ref.policy = SecurityPolicy.from_settings(updated_settings)
+            env_config = get_env_config(request)
+            if env_config.no_auth:
+                sec_ref.policy = SecurityPolicy(
+                    allowed_hosts=frozenset({"*"}),
+                    allowed_origins=(),
+                )
+            else:
+                updated_settings = await AppSettingsRepository(conn).get()
+                live_bind_host = str(getattr(request.app.state, "bind_host", "127.0.0.1"))
+                sec_ref.policy = SecurityPolicy.from_settings(
+                    updated_settings,
+                    lan_mode_override=not is_loopback_host(live_bind_host),
+                )
 
     return BackupImportResponse(
         dry_run=result.dry_run,
@@ -433,7 +444,12 @@ async def restore_sqlite_backup(
         try:
             await run_migrations(temp_db)
         except MigrationError as exc:
-            raise ApiError(400, "INVALID_BACKUP", f"Incompatible database schema: {exc}") from exc
+            logger.warning("backup.restore_migration_failed", error=repr(exc))
+            raise ApiError(
+                400,
+                "INVALID_BACKUP",
+                "Incompatible database schema in the uploaded backup.",
+            ) from exc
 
         bak_path = backups_dir / f"pre-restore-{_timestamp_slug()}-{secrets.token_hex(3)}.db.bak"
         await asyncio.to_thread(create_sqlite_backup, env_config.db_path, bak_path)
@@ -464,8 +480,18 @@ async def restore_sqlite_backup(
         )
         sec_ref = get_security_policy_ref(request)
         if sec_ref is not None:
-            updated_settings = await AppSettingsRepository(conn).get()
-            sec_ref.policy = SecurityPolicy.from_settings(updated_settings)
+            if env_config.no_auth:
+                sec_ref.policy = SecurityPolicy(
+                    allowed_hosts=frozenset({"*"}),
+                    allowed_origins=(),
+                )
+            else:
+                updated_settings = await AppSettingsRepository(conn).get()
+                live_bind_host = str(getattr(request.app.state, "bind_host", "127.0.0.1"))
+                sec_ref.policy = SecurityPolicy.from_settings(
+                    updated_settings,
+                    lan_mode_override=not is_loopback_host(live_bind_host),
+                )
         discovery_middleware = get_discovery_middleware(request)
         if discovery_middleware is not None and hasattr(discovery_middleware, "manager"):
             invalidate_all = getattr(discovery_middleware.manager, "invalidate_all", None)
