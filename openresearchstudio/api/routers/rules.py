@@ -202,7 +202,8 @@ async def get_permission_matrix(
             raise ApiError(404, "NOT_FOUND", f"Agent {scope_id!r} not found")
         machine_id = agent.machine_id
         machine = await machine_repo.get_by_id(machine_id)
-        assert machine is not None
+        if machine is None:
+            raise ApiError(404, "NOT_FOUND", f"Machine {machine_id!r} not found")
 
     servers = await UpstreamServerRepository(conn).list_all()
     all_rules = await AccessRuleRepository(conn).list_all()
@@ -602,7 +603,8 @@ async def preview_policy(
     if agent is None:
         raise ApiError(404, "NOT_FOUND", f"Agent {body.agent_id!r} not found")
     machine = await MachineRepository(conn).get_by_id(agent.machine_id)
-    assert machine is not None
+    if machine is None:
+        raise ApiError(404, "NOT_FOUND", f"Machine {agent.machine_id!r} not found")
 
     servers = await UpstreamServerRepository(conn).list_all()
     if body.override_rules is not None:

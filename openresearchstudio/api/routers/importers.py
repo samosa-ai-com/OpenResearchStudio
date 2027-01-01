@@ -121,7 +121,7 @@ def _read_bounded_config_text(
     try:
         return raw_bytes.decode("utf-8")
     except UnicodeDecodeError as exc:
-        raise ApiError(400, "VALIDATION_ERROR", f"Config file is not valid UTF-8: {exc}") from exc
+        raise ApiError(400, "VALIDATION_ERROR", "Config file is not valid UTF-8 text.") from exc
 
 
 class _StagedSecretStore(SecretStore):
@@ -673,7 +673,11 @@ async def parse_importer_config(
         try:
             raw_text = _read_bounded_config_text(Path(matched.path))
         except OSError as exc:
-            raise ApiError(403, "FORBIDDEN", f"Cannot read config file: {exc}") from exc
+            raise ApiError(
+                403,
+                "FORBIDDEN",
+                "Could not read the selected config file. Check that it exists and is readable.",
+            ) from exc
         if effective_format == "auto":
             effective_format = matched.format_hint
     else:
@@ -801,8 +805,15 @@ async def commit_importer_configs(
                 try:
                     raw_text = _read_bounded_config_text(Path(matched.path))
                 except OSError as exc:
-                    raise ApiError(403, "FORBIDDEN", f"Cannot read config file: {exc}") from exc
-                parsed = parse_config_content(raw_text, format_hint=matched.format_hint)
+                    raise ApiError(
+                        403,
+                        "FORBIDDEN",
+                        "Could not read the selected config file. Check that it exists and is readable.",
+                    ) from exc
+                try:
+                    parsed = parse_config_content(raw_text, format_hint=matched.format_hint)
+                except ConfigParseError as exc:
+                    raise ApiError(400, "VALIDATION_ERROR", str(exc)) from exc
                 by_key: dict[
                     str,
                     tuple[Any, dict[tuple[SecretFieldKind, str], tuple[str, str]]],

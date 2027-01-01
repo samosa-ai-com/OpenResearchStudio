@@ -146,7 +146,12 @@ async def list_comments(
     items: list[dict[str, Any]] = []
     for row in rows:
         item = dict(row)
-        item["anchor"] = json.loads(item.pop("anchor_json") or "{}")
+        raw_anchor = item.pop("anchor_json") or "{}"
+        try:
+            parsed_anchor = json.loads(raw_anchor)
+            item["anchor"] = parsed_anchor if isinstance(parsed_anchor, dict) else {}
+        except (ValueError, TypeError):
+            item["anchor"] = {}
         ap = str(item["artifact_path"])
         if ap not in sha_cache:
             sha_cache[ap] = _current_file_sha256(project_root, ap)

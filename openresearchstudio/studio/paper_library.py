@@ -1500,7 +1500,14 @@ async def resolve_paywall_upload(
 
     title = target_row["title"] if target_row else Path(filename).stem
     doi = target_row["doi"] if target_row else None
-    authors = json.loads(target_row["authors_json"]) if target_row else []
+    authors: list[Any] = []
+    if target_row and target_row.get("authors_json"):
+        try:
+            parsed_authors = json.loads(target_row["authors_json"])
+            if isinstance(parsed_authors, list):
+                authors = parsed_authors
+        except (ValueError, TypeError):
+            authors = []
     linked = await upsert_paper_and_link(
         conn,
         data_dir=data_dir,

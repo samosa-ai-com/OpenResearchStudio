@@ -424,7 +424,8 @@ async def update_machine(
             db_updates[key] = val
 
     updated = await repo.update(machine_id, **db_updates) if db_updates else existing
-    assert updated is not None
+    if updated is None:
+        raise ApiError(404, "NOT_FOUND", f"Machine {machine_id!r} not found")
 
     policy_engine = get_policy_engine(request)
     await _reload_policy(conn, policy_engine)
@@ -550,7 +551,8 @@ async def get_agent(
     if agent is None:
         raise ApiError(404, "NOT_FOUND", f"Agent {agent_id!r} not found")
     machine = await MachineRepository(conn).get_by_id(agent.machine_id)
-    assert machine is not None
+    if machine is None:
+        raise ApiError(404, "NOT_FOUND", f"Machine {agent.machine_id!r} not found")
     return await _to_agent_dto(conn, agent, machine, get_policy_engine(request))
 
 
@@ -593,7 +595,8 @@ async def update_agent(
             db_updates[key] = val
 
     updated = await agent_repo.update(agent_id, **db_updates) if db_updates else existing
-    assert updated is not None
+    if updated is None:
+        raise ApiError(404, "NOT_FOUND", f"Agent {agent_id!r} not found")
 
     policy_engine = get_policy_engine(request)
     await _reload_policy(conn, policy_engine)
@@ -605,7 +608,8 @@ async def update_agent(
         await get_registry(request).notify_policy_changed()
 
     machine = await MachineRepository(conn).get_by_id(updated.machine_id)
-    assert machine is not None
+    if machine is None:
+        raise ApiError(404, "NOT_FOUND", f"Machine {updated.machine_id!r} not found")
     return await _to_agent_dto(conn, updated, machine, policy_engine)
 
 
@@ -876,7 +880,8 @@ async def rotate_token(
 
     new_record = await token_repo.get_by_id(new_id)
     updated_old = await token_repo.get_by_id(old.id)
-    assert new_record is not None and updated_old is not None
+    if new_record is None or updated_old is None:
+        raise ApiError(409, "CONFLICT", "Token changed concurrently during rotation. Please refresh and try again.")
 
     await _reload_policy(conn, get_policy_engine(request))
     logger.warning(
@@ -1188,10 +1193,11 @@ async def reassign_token_machine(
         await conn.commit()
     except sqlite3.IntegrityError as exc:
         await conn.rollback()
+        logger.warning("client_token.reassign_slug_conflict", error=str(exc))
         raise ApiError(
             409,
             "SLUG_ALREADY_EXISTS",
-            f"Machine or agent slug conflict: {exc}",
+            "A device or agent with that slug already exists.",
             details={"field": "machine_slug"},
         ) from exc
     except ApiError:
@@ -1203,7 +1209,8 @@ async def reassign_token_machine(
     target_machine = await machine_repo.get_by_id(target_machine_id)
     target_agent = await agent_repo.get_by_id(target_agent_id)
     updated_tok = await token_repo.get_by_id(active_token_id)
-    assert target_machine is not None and target_agent is not None and updated_tok is not None
+    if target_machine is None or target_agent is None or updated_tok is None:
+        raise ApiError(409, "CONFLICT", "Target device, agent, or token changed concurrently. Please refresh and try again.")
 
     if created_new_machine:
         try:
@@ -1298,7 +1305,8 @@ async def revoke_token(
 
     await revoke_client_token(token_repo, token_id)
     updated = await token_repo.get_by_id(token_id)
-    assert updated is not None
+    if updated is None:
+        raise ApiError(404, "NOT_FOUND", f"Client token {token_id!r} not found")
     await _reload_policy(conn, get_policy_engine(request))
     logger.info("client_token.revoked", token_id=token_id, token_prefix=updated.token_prefix)
     return _to_token_dto(updated)

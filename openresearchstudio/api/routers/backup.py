@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
+import structlog
 from fastapi import APIRouter, File, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
@@ -54,6 +55,7 @@ from openresearchstudio.export_import import (
 )
 from openresearchstudio.http.security import SecurityPolicy
 
+logger = structlog.get_logger("openresearchstudio.api.backup")
 router = APIRouter(prefix="/backup", tags=["backup"])
 
 MAX_SQLITE_RESTORE_BYTES = 512 * 1024 * 1024  # 512 MiB
@@ -373,7 +375,12 @@ async def download_full_archive_backup(
         await asyncio.to_thread(_build_full_archive, env_config.data_dir, env_config.db_path, temp_zip)
     except Exception as exc:
         _unlink_quietly(temp_zip)
-        raise ApiError(500, "INTERNAL_ERROR", f"Failed to create full backup archive: {exc}") from exc
+        logger.exception("backup.full_archive_failed", error=repr(exc))
+        raise ApiError(
+            500,
+            "INTERNAL_ERROR",
+            "Could not create the backup archive. Check disk space and permissions.",
+        ) from exc
 
     filename = f"openresearchstudio-full-{_timestamp_slug()}.zip"
     return FileResponse(
@@ -439,7 +446,12 @@ async def restore_sqlite_backup(
                 "The database is busy. Nothing was changed. Try again.",
             ) from exc
         except sqlite3.Error as exc:
-            raise ApiError(500, "RESTORE_FAILED", f"Failed to restore database: {exc}") from exc
+            logger.exception("backup.restore_sqlite_failed", error=repr(exc))
+            raise ApiError(
+                500,
+                "RESTORE_FAILED",
+                "Could not restore the database backup. Ensure the file is a valid OpenResearchStudio backup.",
+            ) from exc
 
         conn = get_db_conn(request)
         policy_engine = get_policy_engine(request)

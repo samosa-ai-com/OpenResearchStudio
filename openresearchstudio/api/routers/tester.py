@@ -24,7 +24,7 @@ from openresearchstudio.api.deps import (
     get_registry,
     get_vault_resolver,
 )
-from openresearchstudio.api.errors import ApiError
+from openresearchstudio.api.errors import ApiError, safe_json_loads
 from openresearchstudio.db.repositories import (
     UpstreamServerRepository,
     UpstreamTransport,
@@ -224,16 +224,16 @@ async def test_server_connection(
             body.transport.value if body.transport is not None else saved_server.transport.value
         )
         command = body.command if body.command is not None else saved_server.command
-        args = body.args if body.args is not None else json.loads(saved_server.args_json)
+        args = body.args if body.args is not None else safe_json_loads(saved_server.args_json, [])
         cwd = body.cwd if body.cwd is not None else saved_server.cwd
         env_refs = (
-            body.env_refs if body.env_refs is not None else json.loads(saved_server.env_refs_json)
+            body.env_refs if body.env_refs is not None else safe_json_loads(saved_server.env_refs_json, {})
         )
         url = body.url if body.url is not None else saved_server.url
         headers_refs = (
             body.headers_refs
             if body.headers_refs is not None
-            else json.loads(saved_server.headers_refs_json)
+            else safe_json_loads(saved_server.headers_refs_json, {})
         )
         accept_encoding_identity = (
             body.accept_encoding_identity

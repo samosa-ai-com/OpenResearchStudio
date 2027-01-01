@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import csv
 import json
 import re
 import tempfile
 import uuid
+import zipfile
 from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
@@ -16,7 +18,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, File, Form, Request, UploadFile
 from pydantic import BaseModel, Field
 
-from openresearchstudio.api.errors import ApiError
+from openresearchstudio.api.errors import ApiError, clean_key_error, safe_json_loads
 from openresearchstudio.studio.alerts import list_alert_acknowledgements
 from openresearchstudio.studio.comments import mark_deleted_file_comments_stale
 from openresearchstudio.studio.data_grading import discover_datasets, grade_csv_pilot
@@ -300,7 +302,7 @@ async def api_pin_project(
         )
         proj = await set_project_pinned(conn, current["id"], target_pinned)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     _publish_studio_changed(
         request,
         kind="project_pinned",
@@ -400,7 +402,7 @@ async def api_get_project(project_ref: str, request: Request) -> dict[str, Any]:
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     gates = await get_gates(conn, proj["id"])
     commits = list_git_commits(Path(proj["root_path"]), limit=20)
     cur = await conn.execute(
@@ -410,7 +412,7 @@ async def api_get_project(project_ref: str, request: Request) -> dict[str, Any]:
     revs = [dict(r) for r in await cur.fetchall()]
     await cur.close()
     for rv in revs:
-        rv["options"] = json.loads(rv.pop("options_json") or "[]")
+        rv["options"] = safe_json_loads(rv.pop("options_json", None), [])
     cb = await conn.execute(
         "SELECT * FROM collection_batches WHERE project_id = ? ORDER BY created_at DESC",
         (proj["id"],),
@@ -418,8 +420,8 @@ async def api_get_project(project_ref: str, request: Request) -> dict[str, Any]:
     batches = [dict(r) for r in await cb.fetchall()]
     await cb.close()
     for b in batches:
-        b["metrics"] = json.loads(b.pop("metrics_json") or "{}")
-        b["anomalies"] = json.loads(b.pop("anomalies_json") or "[]")
+        b["metrics"] = safe_json_loads(b.pop("metrics_json", None), {})
+        b["anomalies"] = safe_json_loads(b.pop("anomalies_json", None), [])
     papers_count = 0
     try:
         cp = await conn.execute(
@@ -516,7 +518,7 @@ async def api_update_project(project_ref: str, body: ProjectPatchIn, request: Re
         _publish_studio_changed(request, kind="project_updated", project_id=proj["id"])
         return {"project": proj}
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     except ValueError as exc:
         raise ApiError(400, "VALIDATION_ERROR", str(exc))
 
@@ -537,7 +539,7 @@ async def api_delete_project(
         _publish_studio_changed(request, kind="project_deleted", project_id=str(res.get("deleted") or ""))
         return res
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     except PathAccessError as exc:
         raise ApiError(403, "PATH_DENIED", str(exc))
     except ValueError as exc:
@@ -551,7 +553,7 @@ async def api_list_files(project_ref: str, request: Request) -> dict[str, Any]:
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     root = Path(proj["root_path"])
     reg = await build_registered_symlink_map(
         conn,
@@ -651,7 +653,7 @@ async def api_read_file_raw(
             else:
                 raise exc
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     except (PathAccessError, PhiLinkBlockedError, PermissionError) as exc:
         raise ApiError(403, "PATH_DENIED", str(exc))
     if not target.exists() or not target.is_file():
@@ -672,9 +674,15 @@ async def api_create_folder(project_ref: str, body: FolderIn, request: Request) 
         proj = await get_project(conn, project_ref)
         res = create_project_folder(Path(proj["root_path"]), body.rel_path)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     except PathAccessError as exc:
         raise ApiError(403, "PATH_DENIED", str(exc))
+    except FileExistsError as exc:
+        raise ApiError(409, "FILE_EXISTS", str(exc) or "A file with this name already exists.")
+    except PermissionError:
+        raise ApiError(403, "PATH_DENIED", "Permission denied while creating the folder.")
+    except OSError:
+        raise ApiError(500, "IO_ERROR", "Could not create the folder on disk.")
     await touch_project_updated_at(conn, proj["id"], commit=True)
     return res
 
@@ -705,7 +713,7 @@ async def api_move_file(project_ref: str, body: MovePathIn, request: Request) ->
     except ApiError:
         raise
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     except PathAccessError as exc:
         raise ApiError(403, "PATH_DENIED", str(exc))
     except FileNotFoundError as exc:
@@ -831,7 +839,7 @@ async def api_upload_project_file(
             phase=str(proj["current_phase"]),
         )
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     except PathAccessError as exc:
         raise ApiError(403, "PATH_DENIED", str(exc))
     except ValueError as exc:
@@ -913,11 +921,17 @@ async def api_write_file(project_ref: str, body: WriteFileIn, request: Request) 
     except ApiError:
         raise
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
+    except PathAccessError as exc:
+        raise ApiError(403, "PATH_DENIED", str(exc))
     except PermissionError as exc:
         msg = str(exc)
         code = "WORKSPACE_LINK_READ_ONLY" if "WORKSPACE_LINK_READ_ONLY" in msg else "PATH_DENIED"
         raise ApiError(403, code, msg)
+    except IsADirectoryError:
+        raise ApiError(400, "IS_A_DIRECTORY", "The target path is a folder, not a file.")
+    except OSError:
+        raise ApiError(500, "IO_ERROR", "Could not save the file to disk.")
     request.app.state.studio_ctx.collision_guard.release(proj["id"], body.rel_path)
     await touch_project_updated_at(conn, proj["id"], commit=True)
     await sync_project_contracts(conn, project_id=proj["id"], data_dir=request.app.state.studio_ctx.data_dir)
@@ -929,7 +943,7 @@ async def api_typing_heartbeat(project_ref: str, body: HeartbeatIn, request: Req
     try:
         proj = await get_project(request.app.state.db_conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     guard = request.app.state.studio_ctx.collision_guard
     guard.record_human_edit(proj["id"], body.rel_path, editor_id=body.editor_id)
     return {"ok": True, "grace_ms": guard.grace_ms}
@@ -941,7 +955,7 @@ async def api_inspect_commit(project_ref: str, commit_sha: str, request: Request
         proj = await get_project(request.app.state.db_conn, project_ref)
         return inspect_git_commit(Path(proj["root_path"]), commit_sha)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     except ValueError as exc:
         raise ApiError(400, "COMMIT_ERROR", str(exc))
 
@@ -952,7 +966,7 @@ async def api_revert_commit(project_ref: str, commit_sha: str, request: Request)
         proj = await get_project(request.app.state.db_conn, project_ref)
         res = revert_git_commit(Path(proj["root_path"]), commit_sha)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     except (ValueError, RuntimeError) as exc:
         raise ApiError(400, "REVERT_ERROR", str(exc))
     await touch_project_updated_at(request.app.state.db_conn, proj["id"], commit=True)
@@ -969,7 +983,7 @@ async def api_decide_gate(project_ref: str, gate_key: str, body: GateDecisionIn,
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     now = _now()
     att = request.app.state.studio_ctx.attestation
     payload = {
@@ -1080,7 +1094,7 @@ async def api_update_autonomy_policy(
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     try:
         policy = await set_project_autonomy_policy(
             conn,
@@ -1120,7 +1134,7 @@ async def api_list_all_tasks(
             clauses.append("t.project_id = ?")
             params.append(proj["id"])
         except KeyError as exc:
-            raise ApiError(404, "NOT_FOUND", str(exc))
+            raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     if my_turn:
         clauses.append("t.owner IN ('human', 'joint')")
         clauses.append("t.status != 'done'")
@@ -1159,7 +1173,7 @@ async def api_list_all_tasks(
     rows = [dict(r) for r in await cur.fetchall()]
     await cur.close()
     for r in rows:
-        r["checklist"] = json.loads(r.pop("checklist_json") or "[]")
+        r["checklist"] = safe_json_loads(r.pop("checklist_json", None), [])
     return {"tasks": rows, "total": len(rows)}
 
 
@@ -1179,7 +1193,7 @@ async def api_list_tasks(
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     clauses: list[str] = ["project_id = ?"]
     params: list[Any] = [proj["id"]]
     if my_turn:
@@ -1219,7 +1233,7 @@ async def api_list_tasks(
     rows = [dict(r) for r in await cur.fetchall()]
     await cur.close()
     for r in rows:
-        r["checklist"] = json.loads(r.pop("checklist_json") or "[]")
+        r["checklist"] = safe_json_loads(r.pop("checklist_json", None), [])
     return {"tasks": rows}
 
 
@@ -1229,7 +1243,7 @@ async def api_add_task(project_ref: str, body: TaskIn, request: Request) -> dict
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     if not body.title.strip():
         raise ApiError(400, "VALIDATION_ERROR", "Task title must be non-empty.")
     if body.owner not in {"human", "ai", "joint"}:
@@ -1279,7 +1293,7 @@ async def api_update_task(task_id: str, body: TaskPatchIn, request: Request) -> 
     new_phase = body.phase if body.phase is not None else str(existing["phase"])
     new_cat = body.category if body.category is not None else str(existing["category"])
     new_status = body.status if body.status is not None else str(existing["status"])
-    new_checklist = body.checklist if body.checklist is not None else json.loads(existing.get("checklist_json") or "[]")
+    new_checklist = body.checklist if body.checklist is not None else safe_json_loads(existing.get("checklist_json"), [])
     if not new_title:
         raise ApiError(400, "VALIDATION_ERROR", "Task title must be non-empty.")
     if new_owner not in {"human", "ai", "joint"}:
@@ -1337,7 +1351,7 @@ async def api_propose_pivot(project_ref: str, body: PivotIn, request: Request) -
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     try:
         rev = await propose_study_pivot(
             conn,
@@ -1372,7 +1386,7 @@ async def api_decide_pivot(project_ref: str, revision_id: str, body: PivotDecisi
             project_root=Path(proj["root_path"]),
         )
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     except ValueError as exc:
         raise ApiError(400, "VALIDATION_ERROR", str(exc))
     att = request.app.state.studio_ctx.attestation
@@ -1403,7 +1417,7 @@ async def api_log_batch(project_ref: str, body: BatchQcIn, request: Request) -> 
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     b = await log_collection_batch_qc(
         conn,
         project_id=proj["id"],
@@ -1441,7 +1455,7 @@ async def api_list_project_runs(project_ref: str, request: Request) -> dict[str,
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     cur = await conn.execute(
         "SELECT * FROM analysis_runs WHERE project_id = ? ORDER BY created_at DESC LIMIT 100",
         (proj["id"],),
@@ -1493,7 +1507,7 @@ async def api_list_project_figures(project_ref: str, request: Request) -> dict[s
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     cur = await conn.execute(
         "SELECT * FROM figures WHERE project_id = ? ORDER BY created_at DESC LIMIT 200",
         (proj["id"],),
@@ -1536,6 +1550,8 @@ async def api_browse_local_fs(
         raise ApiError(404, "NOT_FOUND", str(exc))
     except NotADirectoryError as exc:
         raise ApiError(400, "NOT_A_DIRECTORY", str(exc))
+    except OSError:
+        raise ApiError(500, "IO_ERROR", "Could not read the selected directory.")
 
 
 @router.get("/datasets")
@@ -1544,7 +1560,7 @@ async def api_list_datasets(request: Request, project_id: str | None = None) -> 
     try:
         pid = (await get_project(conn, project_id))["id"] if project_id else None
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     items = await list_datasets(conn, project_id=pid, allow_raw_rows=True)
     return {"datasets": items}
 
@@ -1563,7 +1579,7 @@ async def api_upload_dataset(
     try:
         pid = (await get_project(conn, project_id))["id"] if project_id else None
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     phi_att = {"basis": phi_basis, "note": phi_note} if phi_basis else None
     tmp_path: Path | None = None
     try:
@@ -1589,6 +1605,12 @@ async def api_upload_dataset(
         tmp_path = None
     except ValueError as exc:
         raise ApiError(400, "VALIDATION_ERROR", str(exc))
+    except PermissionError:
+        raise ApiError(403, "PATH_DENIED", "The uploaded archive contains disallowed paths or cannot be written.")
+    except zipfile.BadZipFile:
+        raise ApiError(400, "INVALID_ARCHIVE", "The uploaded ZIP archive is invalid or corrupted.")
+    except OSError:
+        raise ApiError(500, "IO_ERROR", "Could not save the uploaded dataset to disk.")
     finally:
         if tmp_path is not None and tmp_path.exists():
             tmp_path.unlink(missing_ok=True)
@@ -1620,7 +1642,7 @@ async def api_link_dataset(body: LinkDatasetIn, request: Request) -> dict[str, A
             phi_attestation=body.phi_attestation,
         )
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     except PermissionError as exc:
         raise ApiError(403, "PATH_DENIED", str(exc))
     except (FileNotFoundError, ValueError) as exc:
@@ -1667,7 +1689,7 @@ async def api_ingest_local_dataset(body: IngestLocalDatasetIn, request: Request)
                 phi_attestation=body.phi_attestation,
             )
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     except PermissionError as exc:
         raise ApiError(403, "PATH_DENIED", str(exc))
     except (FileNotFoundError, ValueError) as exc:
@@ -1692,7 +1714,7 @@ async def api_mine_literature_datasets(body: MineLiteratureDatasetsIn, request: 
             proj = await get_project(conn, body.project_id)
             saved_papers = await list_project_papers(conn, proj["id"])
         except KeyError as exc:
-            raise ApiError(404, "NOT_FOUND", str(exc))
+            raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     if not body.query.strip() and not saved_papers:
         return {
             "topic": "",
@@ -1716,7 +1738,7 @@ async def api_pilot_dataset(dataset_id: str, request: Request) -> dict[str, Any]
     try:
         ds = await get_dataset(conn, dataset_id, allow_raw_rows=True)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     target = Path(ds["local_path"])
     tabular = find_tabular_file_for_pilot(target)
     if tabular is None:
@@ -1741,6 +1763,12 @@ async def api_pilot_dataset(dataset_id: str, request: Request) -> dict[str, Any]
         )
     except FileNotFoundError as exc:
         raise ApiError(404, "NOT_FOUND", str(exc))
+    except PermissionError:
+        raise ApiError(403, "PATH_DENIED", "Permission denied while reading the dataset file.")
+    except (UnicodeDecodeError, csv.Error, zipfile.BadZipFile):
+        raise ApiError(400, "INVALID_DATA_FILE", "Could not parse the tabular dataset file. Verify its encoding and format.")
+    except OSError:
+        raise ApiError(500, "IO_ERROR", "Could not read the dataset file from disk.")
     tel = getattr(request.app.state, "telemetry", None)
     if tel is not None:
         with suppress(Exception):
@@ -1764,7 +1792,7 @@ async def api_update_dataset(dataset_id: str, body: DatasetPatchIn, request: Req
             actor="human",
         )
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     except ValueError as exc:
         raise ApiError(400, "VALIDATION_ERROR", str(exc))
     for lnk in ds.get("projects", []):
@@ -1783,7 +1811,7 @@ async def api_delete_dataset(dataset_id: str, request: Request) -> dict[str, Any
     try:
         res = await unregister_dataset(conn, dataset_id=dataset_id)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     for pid in res.get("unlinked_project_ids", []):
         await sync_project_contracts(
             conn,
@@ -1799,9 +1827,13 @@ async def api_rescan_dataset(dataset_id: str, request: Request) -> dict[str, Any
     try:
         ds = await rescan_dataset_phi(conn, dataset_id=dataset_id)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     except FileNotFoundError as exc:
         raise ApiError(404, "NOT_FOUND", str(exc))
+    except PermissionError:
+        raise ApiError(403, "PATH_DENIED", "Permission denied while scanning the dataset directory.")
+    except OSError:
+        raise ApiError(500, "IO_ERROR", "Could not scan the dataset directory on disk.")
     return {"dataset": ds}
 
 
@@ -1825,7 +1857,7 @@ async def api_decide_phi_finding(
             decided_by="human",
         )
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     except ValueError as exc:
         raise ApiError(400, "VALIDATION_ERROR", str(exc))
     for lnk in ds.get("projects", []):
@@ -1855,7 +1887,7 @@ async def api_attach_dataset_project(
         )
         ds = await get_dataset(conn, dataset_id, allow_raw_rows=True)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     await touch_project_updated_at(conn, proj["id"], commit=True)
     await sync_project_contracts(conn, project_id=proj["id"], data_dir=request.app.state.studio_ctx.data_dir)
     return {"dataset": ds}
@@ -1873,7 +1905,7 @@ async def api_detach_dataset_project(
         res = await detach_dataset_from_project(conn, project_id=proj["id"], dataset_id=dataset_id)
         ds = await get_dataset(conn, dataset_id, allow_raw_rows=True)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     await touch_project_updated_at(conn, proj["id"], commit=True)
     await sync_project_contracts(conn, project_id=proj["id"], data_dir=request.app.state.studio_ctx.data_dir)
     return {**res, "dataset": ds}
@@ -1892,7 +1924,7 @@ async def api_move_dataset(dataset_id: str, body: MoveDatasetIn, request: Reques
             to_project_id=to_pid,
         )
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
     if from_pid:
         await touch_project_updated_at(conn, from_pid, commit=False)
     await touch_project_updated_at(conn, to_pid, commit=True)
@@ -1944,7 +1976,7 @@ async def api_get_gate_packet(project_ref: str, gate_key: str, request: Request)
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
-        raise ApiError(404, "NOT_FOUND", str(exc))
+        raise ApiError(404, "NOT_FOUND", clean_key_error(exc))
 
     valid_keys = {g["gate_key"] for g in GATES}
     if gate_key not in valid_keys:

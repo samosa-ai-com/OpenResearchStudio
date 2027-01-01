@@ -885,7 +885,8 @@ async def update_server(
             db_updates[key] = val
 
     updated = await repo.update(server_id, **db_updates) if db_updates else existing
-    assert updated is not None
+    if updated is None:
+        raise ApiError(404, "NOT_FOUND", f"Upstream server {server_id!r} not found")
 
     policy_engine = get_policy_engine(request)
     await _reload_policy(conn, policy_engine)
@@ -1038,6 +1039,12 @@ async def sync_server(
             504,
             "UPSTREAM_TIMEOUT",
             f"Catalog sync for {srv.slug!r} timed out after {int(timeout_s)}s",
+        ) from exc
+    except (OSError, RuntimeError) as exc:
+        raise ApiError(
+            502,
+            "UPSTREAM_ERROR",
+            f"Could not sync catalog for {srv.slug!r}. Check that the server is reachable and running.",
         ) from exc
     return UpstreamServerSyncResponse(
         server_id=result.server_id,
