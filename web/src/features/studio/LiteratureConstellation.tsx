@@ -305,7 +305,7 @@ export function LiteratureConstellation({
                 role="button"
                 tabIndex={0}
                 aria-label={`Jump to year ${yr}`}
-                className="cursor-pointer"
+                className="cursor-pointer focus:outline-none"
                 onClick={() => handleJumpToYear(yr)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {

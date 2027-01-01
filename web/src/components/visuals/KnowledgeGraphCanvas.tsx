@@ -162,8 +162,8 @@ function buildInitialLayout(
     .filter((e): e is { a: SimNode; b: SimNode; w: number } => Boolean(e.a && e.b));
 
   const nCount = simNodes.length;
-  const iterations = nCount > 140 ? 48 : 88;
-  const repulsion = nCount > 120 ? 2200 : 3200;
+  const iterations = nCount > 140 ? 60 : 105;
+  const repulsion = nCount > 120 ? 3400 : 4800;
 
   for (let step = 0; step < iterations; step++) {
     const cool = 1 - step / (iterations + 8);
@@ -205,8 +205,8 @@ function buildInitialLayout(
       const dx = e.b.x - e.a.x;
       const dy = e.b.y - e.a.y;
       const d = Math.hypot(dx, dy) || 1;
-      const targetLen = 78 + (e.a.radius + e.b.radius) * 1.4;
-      const pull = (d - targetLen) * 0.048 * Math.min(1.6, e.w);
+      const targetLen = 102 + (e.a.radius + e.b.radius) * 1.9;
+      const pull = (d - targetLen) * 0.044 * Math.min(1.6, e.w);
       const fx = (dx / d) * pull;
       const fy = (dy / d) * pull;
       e.a.vx += fx;
@@ -266,6 +266,7 @@ export function KnowledgeGraphCanvas({
   const [hiddenKinds, setHiddenKinds] = useState<Set<KnowledgeGraphNodeKind>>(new Set());
   const [selectedId, setSelectedId] = useState<string | null>(initialSelectedId);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [userFocused, setUserFocused] = useState(false);
   const [oneHopFocus, setOneHopFocus] = useState(false);
   const [layoutVersion, setLayoutVersion] = useState(0);
 
@@ -314,21 +315,20 @@ export function KnowledgeGraphCanvas({
     return { visibleNodes: baseVisible, visibleEdges: baseEdges, neighborsById: nbrs };
   }, [rawNodes, rawEdges, hiddenKinds, search, oneHopFocus, selectedId]);
 
-  // Keep selected node valid when dataset changes
+  // Keep selected node valid when dataset changes; prefer most connected node if initial has 0 links
   useEffect(() => {
-    if (selectedId && rawNodes.some((n) => n.id === selectedId)) return;
-    if (initialSelectedId && rawNodes.some((n) => n.id === initialSelectedId)) {
+    const degreeOf = (id: string) =>
+      rawEdges.reduce((acc, e) => acc + (e.source === id || e.target === id ? 1 : 0), 0);
+    if (selectedId && rawNodes.some((n) => n.id === selectedId)) {
+      if (userFocused || degreeOf(selectedId) > 0) return;
+    }
+    if (initialSelectedId && rawNodes.some((n) => n.id === initialSelectedId) && degreeOf(initialSelectedId) > 0) {
       setSelectedId(initialSelectedId);
       return;
     }
-    // Prefer a connected node so the inspector starts useful
-    const best = [...rawNodes].sort((a, b) => {
-      const da = rawEdges.filter((e) => e.source === a.id || e.target === a.id).length;
-      const db = rawEdges.filter((e) => e.source === b.id || e.target === b.id).length;
-      return db - da;
-    })[0];
+    const best = [...rawNodes].sort((a, b) => degreeOf(b.id) - degreeOf(a.id))[0];
     setSelectedId(best?.id ?? null);
-  }, [rawNodes, rawEdges, initialSelectedId, selectedId]);
+  }, [rawNodes, rawEdges, initialSelectedId, selectedId, userFocused]);
 
   // Compute deterministic settled layout whenever raw graph changes
   useEffect(() => {
@@ -406,12 +406,17 @@ export function KnowledgeGraphCanvas({
       if (visIds.has(n.id)) simById.set(n.id, n);
     }
 
-    const focusId = hoveredId && simById.has(hoveredId)
-      ? hoveredId
-      : selectedId && simById.has(selectedId)
-        ? selectedId
-        : null;
-    const focusNbrs = focusId ? neighborsById.get(focusId) ?? new Set<string>() : null;
+    // Only dim unrelated nodes when hovering or after explicit user selection
+    const activeFocusCandidate =
+      hoveredId && simById.has(hoveredId)
+        ? hoveredId
+        : userFocused && selectedId && simById.has(selectedId)
+          ? selectedId
+          : null;
+    const focusNbrs = activeFocusCandidate
+      ? neighborsById.get(activeFocusCandidate) ?? new Set<string>()
+      : null;
+    const focusId = activeFocusCandidate && (focusNbrs?.size ?? 0) > 0 ? activeFocusCandidate : null;
 
     ctx.save();
     ctx.translate(w / 2, h / 2);
@@ -486,14 +491,15 @@ export function KnowledgeGraphCanvas({
       ctx.stroke();
       ctx.globalAlpha = 1;
 
-      // Label visibility: always for focus/neighbors/hubs/high-degree or when zoomed in
+      // Label visibility: always for focus/neighbors/hubs, selective when graph is dense
       const showLabel =
         isFocus ||
+        isSelected ||
         isNbr ||
         n.kind === "project" ||
-        n.kind === "gate" ||
-        (cam.zoom >= 0.88 && (n.degree >= 2 || simById.size <= 35)) ||
-        cam.zoom >= 1.25;
+        (n.kind === "gate" && !focusId) ||
+        (simById.size <= 32 && n.degree >= 1) ||
+        cam.zoom >= 1.3;
 
       if (showLabel) {
         const fontSize = Math.max(9.5, Math.min(12.5, (isFocus ? 12 : 10.5) / Math.pow(cam.zoom, 0.35)));
@@ -514,7 +520,7 @@ export function KnowledgeGraphCanvas({
     }
 
     ctx.restore();
-  }, [isDark, visibleNodes, visibleEdges, hoveredId, selectedId, neighborsById]);
+  }, [isDark, visibleNodes, visibleEdges, hoveredId, selectedId, userFocused, neighborsById]);
 
   useEffect(() => {
     fitView();
@@ -622,8 +628,10 @@ export function KnowledgeGraphCanvas({
     }
     if (drag?.kind === "node") {
       setSelectedId(drag.nodeId);
+      setUserFocused(true);
     } else if (drag?.kind === "pan" && !drag.moved) {
       setSelectedId(null);
+      setUserFocused(false);
     }
   };
 
@@ -892,7 +900,10 @@ export function KnowledgeGraphCanvas({
                       <button
                         key={`${conn.node.id}-${conn.relation}-${idx}`}
                         type="button"
-                        onClick={() => setSelectedId(conn.node.id)}
+                        onClick={() => {
+                  setSelectedId(conn.node.id);
+                  setUserFocused(true);
+                }}
                         className="flex w-full items-center justify-between gap-2 rounded-md border border-transparent bg-muted/35 px-2 py-1.5 text-left transition-colors hover:border-border hover:bg-muted/70"
                       >
                         <div className="flex min-w-0 items-center gap-1.5">
