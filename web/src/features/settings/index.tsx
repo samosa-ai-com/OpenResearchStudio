@@ -5,6 +5,7 @@ import {
   KeyRound,
   Lock,
   Palette,
+  Scale,
   Server,
   ShieldCheck,
   SlidersHorizontal,
@@ -15,6 +16,7 @@ import { AdminPasswordSection } from "./AdminPasswordSection";
 import { AppearanceSection } from "./AppearanceSection";
 import { BackupSection } from "./BackupSection";
 import { GatewaySettingsSection } from "./GatewaySettingsSection";
+import { LegalSettingsSection } from "./LegalSettingsSection";
 import { ModelPresetsSection } from "./ModelPresetsSection";
 import { PrivacySettingsSection } from "./PrivacySettingsSection";
 import { SecretsVaultSection } from "./SecretsVaultSection";
@@ -28,7 +30,8 @@ type SettingsTabId =
   | "secrets"
   | "network"
   | "security"
-  | "backups";
+  | "backups"
+  | "legal";
 
 interface SettingsTabDef {
   id: SettingsTabId;
@@ -45,6 +48,7 @@ const SETTINGS_TABS: SettingsTabDef[] = [
   { id: "network", label: "Network & Access", icon: Server },
   { id: "security", label: "Admin Security", icon: Lock },
   { id: "backups", label: "Backups", icon: Database },
+  { id: "legal", label: "Legal & Terms", icon: Scale },
 ];
 
 export default function SettingsPage() {
@@ -68,7 +72,7 @@ export default function SettingsPage() {
         <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Configure model endpoints, Studio defaults, appearance, write-only credentials,
-          network bindings, admin security, and backups.
+          network bindings, admin security, backups, and legal terms.
         </p>
       </div>
 
@@ -112,6 +116,7 @@ export default function SettingsPage() {
         {activeTab === "network" && <GatewaySettingsSection />}
         {activeTab === "security" && <AdminPasswordSection />}
         {activeTab === "backups" && <BackupSection />}
+        {activeTab === "legal" && <LegalSettingsSection />}
       </div>
     </div>
   );

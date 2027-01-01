@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import {
   AlertCircle,
   CheckCircle2,
@@ -8,6 +9,7 @@ import {
   Eye,
   RefreshCw,
   RotateCcw,
+  Scale,
   ShieldCheck,
   XCircle,
 } from "lucide-react";
@@ -364,6 +366,19 @@ export function PrivacySettingsSection() {
                   </table>
                 </div>
               )}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs text-muted-foreground">
+              <span>
+                Need the complete Terms of Service, Research Integrity &amp; AI Disclaimer, or
+                GDPR/CCPA/DPDP rights?
+              </span>
+              <Link
+                to="/settings?tab=legal"
+                className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-transparent px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Scale className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Open Legal &amp; Terms</span>
+              </Link>
             </div>
           </>
         ) : null}

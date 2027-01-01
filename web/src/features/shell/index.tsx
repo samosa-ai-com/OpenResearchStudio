@@ -683,7 +683,7 @@ export function AppShell() {
               <Status tone="warning">Live updates lost, reconnecting</Status>
             )}
             {authQuery.data && <p>{reach}</p>}
-            <p className="flex items-center gap-1 tabular-nums">
+            <p className="flex flex-wrap items-center gap-1 tabular-nums">
               <a
                 href="https://github.com/samosa-ai-com/OpenResearchStudio"
                 target="_blank"
@@ -692,6 +692,14 @@ export function AppShell() {
               >
                 AGPL-3.0
               </a>
+              <span aria-hidden="true">·</span>
+              <Link
+                to="/settings?tab=legal"
+                onClick={() => setMobileNavOpen(false)}
+                className="hover:text-foreground hover:underline"
+              >
+                Legal &amp; Terms
+              </Link>
               {appVersion && (
                 <>
                   <span aria-hidden="true">·</span>
