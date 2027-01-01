@@ -65,28 +65,59 @@ export function LiteratureConstellation({
     const laneIdx = new Map<string, number>();
     LANES.forEach((l, i) => laneIdx.set(l.key, i));
 
+    // Dynamically weight lane heights so a dominant lane stays spacious while empty lanes stay sleek
+    const rawCounts = LANES.map((l) =>
+      papers.filter((p) => (laneIdx.has(p.purpose) ? p.purpose : "background") === l.key).length
+    );
+    const totalWeights = rawCounts.map((c) => (c === 0 ? 0.55 : Math.min(3.2, 0.9 + Math.sqrt(c) * 0.28)));
+    const weightSum = totalWeights.reduce((acc, w) => acc + w, 0) || 1;
+    const laneBounds: Array<{ top: number; bottom: number; center: number; height: number }> = [];
+    let cursorY = padT;
+    for (let i = 0; i < LANES.length; i++) {
+      const h = (totalWeights[i] / weightSum) * plotH;
+      laneBounds.push({ top: cursorY, bottom: cursorY + h, center: cursorY + h / 2, height: h });
+      cursorY += h;
+    }
+
     const byYearLane = new Map<string, number>();
-    const nodes = papers.map((paper) => {
+    const byYearLaneTotal = new Map<string, number>();
+    for (const paper of papers) {
       const lKey = laneIdx.has(paper.purpose) ? paper.purpose : "background";
       const li = laneIdx.get(lKey) ?? 2;
       const yr = paper.year && paper.year > 1800 && paper.year < 2100 ? paper.year : maxYear;
       const slotKey = `${yr}:${li}`;
+      byYearLaneTotal.set(slotKey, (byYearLaneTotal.get(slotKey) ?? 0) + 1);
+    }
+
+    const nodes = papers.map((paper) => {
+      const lKey = laneIdx.has(paper.purpose) ? paper.purpose : "background";
+      const li = laneIdx.get(lKey) ?? 2;
+      const lb = laneBounds[li];
+      const yr = paper.year && paper.year > 1800 && paper.year < 2100 ? paper.year : maxYear;
+      const slotKey = `${yr}:${li}`;
       const stackIdx = byYearLane.get(slotKey) ?? 0;
+      const stackTotal = byYearLaneTotal.get(slotKey) ?? 1;
       byYearLane.set(slotKey, stackIdx + 1);
 
-      // Deterministic vertical spread inside lane so overlapping years fan out cleanly
-      const jitterY = ((stackIdx % 2 === 0 ? 1 : -1) * Math.ceil(stackIdx / 2) * 11);
-      const jitterX = ((stackIdx % 3) - 1) * 4;
+      // Keep every paper strictly inside its own purpose lane band
+      const usableHalfH = Math.max(8, lb.height / 2 - 10);
+      const maxRowsPerCol = Math.max(1, Math.floor((usableHalfH * 2) / 9));
+      const col = Math.floor(stackIdx / maxRowsPerCol);
+      const row = stackIdx % maxRowsPerCol;
+      const rowsInThisCol = Math.min(maxRowsPerCol, stackTotal - col * maxRowsPerCol);
+      const rowStep = rowsInThisCol > 1 ? Math.min(9.5, (usableHalfH * 2) / (rowsInThisCol - 1)) : 0;
+      const centeredRowY = rowsInThisCol > 1 ? (row - (rowsInThisCol - 1) / 2) * rowStep : 0;
+      const totalCols = Math.ceil(stackTotal / maxRowsPerCol);
+      const colOffsetX = totalCols > 1 ? (col - (totalCols - 1) / 2) * 8.5 : 0;
+
       const baseX = padL + ((yr - minYear) / yearSpan) * plotW;
-      const laneH = plotH / LANES.length;
-      const baseY = padT + li * laneH + laneH / 2;
 
       return {
         paper,
         lane: LANES[li],
         year: yr,
-        x: Math.max(padL + 8, Math.min(W - padR - 8, baseX + jitterX)),
-        y: Math.max(padT + 10, Math.min(H - padB - 10, baseY + jitterY * 0.85)),
+        x: Math.max(padL + 8, Math.min(W - padR - 8, baseX + colOffsetX)),
+        y: Math.max(lb.top + 8, Math.min(lb.bottom - 8, lb.center + centeredRowY)),
       };
     });
 
@@ -117,7 +148,7 @@ export function LiteratureConstellation({
       }
     }
 
-    return { W, H, padL, padR, padT, padB, plotW, plotH, minYear, maxYear, yearSpan, nodes, edges, ticks };
+    return { W, H, padL, padR, padT, padB, plotW, plotH, minYear, maxYear, yearSpan, laneBounds, nodes, edges, ticks };
   }, [papers]);
 
   const activeNode =
@@ -147,9 +178,9 @@ export function LiteratureConstellation({
         >
           {/* Lane guides */}
           {LANES.map((lane, i) => {
-            const laneH = layout.plotH / LANES.length;
-            const cy = layout.padT + i * laneH + laneH / 2;
-            const sepY = layout.padT + (i + 1) * laneH;
+            const lb = layout.laneBounds[i];
+            const cy = lb.center;
+            const sepY = lb.bottom;
             return (
               <g key={lane.key}>
                 <text
