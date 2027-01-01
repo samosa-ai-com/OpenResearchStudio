@@ -169,6 +169,7 @@ export class InkParticleEngine {
   private height = 176;
   private dpr = 1;
   private raf = 0;
+  private inTick = false;
   private lastTs = 0;
   private ro: ResizeObserver | null = null;
 
@@ -344,47 +345,54 @@ export class InkParticleEngine {
   }
 
   private ensureLoop(): void {
-    if (this.destroyed || this.paused || this.reducedMotion || document.hidden) return;
+    if (this.destroyed || this.paused || this.reducedMotion || document.hidden || this.inTick || this.raf) return;
     if (!this.gl && !this.ctx2d) return;
-    if (!this.raf) {
-      this.lastTs = performance.now();
-      this.raf = window.requestAnimationFrame(this.tick);
-    }
+    this.lastTs = performance.now();
+    this.raf = window.requestAnimationFrame(this.tick);
   }
 
   private tick = (now: number): void => {
     this.raf = 0;
     if (this.destroyed || this.paused || document.hidden) return;
-    const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTs) / 1000));
+    const rawDt = (now - this.lastTs) / 1000;
+    const dt = rawDt > 0 ? Math.min(0.05, rawDt) : 0;
     this.lastTs = now;
 
-    const speedMult = this.activeBoost ? 1.85 : 1;
-    this.clock += dt * speedMult;
-    this.sx += (this.mx - this.sx) * Math.min(1, dt * 6);
-    this.sy += (this.my - this.sy) * Math.min(1, dt * 6);
+    this.inTick = true;
+    try {
+      const speedMult = this.activeBoost ? 1.85 : 1;
+      this.clock = (this.clock + dt * speedMult) % (Math.PI * 2000);
+      this.sx += (this.mx - this.sx) * Math.min(1, dt * 6);
+      this.sy += (this.my - this.sy) * Math.min(1, dt * 6);
 
-    if (this.morphT > 0) {
-      this.morphT += dt / this.morphSeconds;
-      if (!this.morphAnnounced && this.morphT >= 0.55) {
-        this.morphAnnounced = true;
-        this.onIndexChange?.(this.toIdx);
+      if (this.morphT > 0) {
+        this.morphT += dt / this.morphSeconds;
+        if (!this.morphAnnounced && this.morphT >= 0.55) {
+          this.morphAnnounced = true;
+          this.onIndexChange?.(this.toIdx);
+        }
+        if (this.morphT >= 1) {
+          this.fromIdx = this.toIdx;
+          this.morphT = 0;
+          this.morphAnnounced = false;
+          this.holdElapsed = 0;
+          this.uploadPair(this.fromIdx, this.fromIdx);
+        }
+      } else if (this.specimens.length > 1) {
+        this.holdElapsed += dt;
+        if (this.holdElapsed >= this.holdSeconds) {
+          this.morphTo((this.fromIdx + 1) % this.specimens.length);
+        }
       }
-      if (this.morphT >= 1) {
-        this.fromIdx = this.toIdx;
-        this.morphT = 0;
-        this.morphAnnounced = false;
-        this.holdElapsed = 0;
-        this.uploadPair(this.fromIdx, this.fromIdx);
-      }
-    } else if (this.specimens.length > 1) {
-      this.holdElapsed += dt;
-      if (this.holdElapsed >= this.holdSeconds) {
-        this.morphTo((this.fromIdx + 1) % this.specimens.length);
-      }
+
+      this.renderFrame();
+    } finally {
+      this.inTick = false;
     }
 
-    this.renderFrame();
-    this.raf = window.requestAnimationFrame(this.tick);
+    if (!this.raf && !this.destroyed && !this.paused && !document.hidden) {
+      this.raf = window.requestAnimationFrame(this.tick);
+    }
   };
 
   public morphTo(targetIndex: number): void {

@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { InkParticleEngine } from "./inkParticleEngine";
 import { SpecimenObservatory } from "./SpecimenObservatory";
 import {
   findSpecimenIndexForDomain,
@@ -69,5 +70,71 @@ describe("SpecimenObservatory", () => {
 
     fireEvent.click(screen.getByTestId("observatory-show-btn"));
     expect(screen.getByTestId("specimen-observatory")).toBeInTheDocument();
+  });
+
+  it("never doubles requestAnimationFrame loops across 20 specimen cycles", () => {
+    const queue = new Map<number, FrameRequestCallback>();
+    let nextId = 1;
+    let maxConcurrent = 0;
+
+    const rafSpy = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      const id = nextId++;
+      queue.set(id, cb);
+      maxConcurrent = Math.max(maxConcurrent, queue.size);
+      return id;
+    });
+    const cafSpy = vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => {
+      queue.delete(id);
+    });
+    let fakeNow = 0;
+    const nowSpy = vi.spyOn(performance, "now").mockImplementation(() => fakeNow);
+
+    const mockCtx = {
+      setTransform: vi.fn(),
+      clearRect: vi.fn(),
+      beginPath: vi.fn(),
+      arc: vi.fn(),
+      fill: vi.fn(),
+      fillStyle: "",
+    } as unknown as CanvasRenderingContext2D;
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation((type: string) =>
+      type === "2d" ? mockCtx : null
+    );
+
+    const transitions: number[] = [];
+    const canvas = document.createElement("canvas");
+    const engine = new InkParticleEngine({
+      canvas,
+      specimens: SPECIMEN_SHAPES,
+      points: 60,
+      holdSeconds: 6.5,
+      morphSeconds: 1.4,
+      onIndexChange: (idx) => transitions.push(idx),
+    });
+
+    try {
+      // Simulate 160s in 50ms steps (~20 full hold+morph cycles of 7.9s each).
+      const stepMs = 50;
+      const totalSteps = Math.floor(160_000 / stepMs);
+      for (let i = 0; i < totalSteps; i++) {
+        fakeNow += stepMs;
+        const pending = Array.from(queue.entries());
+        queue.clear();
+        for (const [, cb] of pending) {
+          cb(fakeNow);
+        }
+        expect(queue.size).toBeLessThanOrEqual(1);
+      }
+
+      expect(maxConcurrent).toBe(1);
+      // Expected ~20 transitions (160 / 7.9 ≈ 20.25); runaway doubling would hit hundreds+.
+      expect(transitions.length).toBeGreaterThanOrEqual(18);
+      expect(transitions.length).toBeLessThanOrEqual(22);
+    } finally {
+      engine.destroy();
+      rafSpy.mockRestore();
+      cafSpy.mockRestore();
+      nowSpy.mockRestore();
+    }
   });
 });
