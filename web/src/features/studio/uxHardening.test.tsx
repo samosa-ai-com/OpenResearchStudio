@@ -43,26 +43,30 @@ describe("shortcuts.ts cross-platform helpers", () => {
   });
 });
 
-describe("BrandLogo Tetrahedral Hub Core", () => {
-  it("renders unique gradient IDs across multiple instances and has zero 4-point star polygons", () => {
+describe("BrandLogo Proof Mark", () => {
+  it("renders the ring, square and tick with unique mask IDs across instances", () => {
     const { container } = render(
       <div>
         <BrandLogo variant="verified" size={32} />
         <BrandLogo variant="thinking" size={24} />
+        <BrandLogo variant="launch" size={40} />
       </div>,
     );
     const svgs = container.querySelectorAll("svg");
-    expect(svgs.length).toBe(2);
-    expect(svgs[0].querySelector('[data-layer="tetra-spokes"]')).toBeTruthy();
-    expect(svgs[0].querySelector('[data-layer="hub-ring"]')).toBeTruthy();
-    expect(svgs[0].querySelector('[data-layer="gate-latch"]')).toBeTruthy();
-    expect(svgs[0].querySelector('[data-layer="gate-latch"]')?.getAttribute("opacity")).toBeNull();
-    expect(svgs[0].querySelector('[data-layer="gate-latch"] line')?.getAttribute("opacity")).toBe("0.25");
-    expect(svgs[0].querySelectorAll("polygon").length).toBe(0);
-    const gradIds = Array.from(container.querySelectorAll("linearGradient, radialGradient")).map(
-      (g) => g.getAttribute("id"),
-    );
-    expect(new Set(gradIds).size).toBe(gradIds.length);
+    expect(svgs.length).toBe(3);
+    for (const svg of svgs) {
+      for (const layer of ["ring", "square", "tick"]) {
+        expect(svg.querySelector(`[data-layer="${layer}"]`)).toBeTruthy();
+      }
+    }
+    expect(svgs[0].querySelector("mask")).toBeNull();
+    const maskIds = Array.from(container.querySelectorAll("mask")).map((m) => m.id);
+    expect(maskIds.length).toBe(2);
+    expect(new Set(maskIds).size).toBe(2);
+    for (const svg of [svgs[1], svgs[2]]) {
+      const id = svg.querySelector("mask")?.id;
+      expect(svg.querySelector("g[mask]")?.getAttribute("mask")).toBe(`url(#${id})`);
+    }
   });
 });
 
