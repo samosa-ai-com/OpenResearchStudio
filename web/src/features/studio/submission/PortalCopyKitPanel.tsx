@@ -88,35 +88,87 @@ function CopyTripletButtons({
   copiedKey: string | null;
   onCopy: (key: string, label: string, format: CopyFormat, field: PortalFieldFormats) => void;
 }) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onDocClick);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
+
   if (!field.found) return null;
-  const formats: CopyFormat[] = [
-    defaultFormat,
-    ...(["plain", "html", "latex"] as CopyFormat[]).filter((f) => f !== defaultFormat),
-  ];
+  const primaryKey = `${id}:${defaultFormat}`;
+  const isCopied = copiedKey === primaryKey || (copiedKey?.startsWith(`${id}:`) ?? false);
+  const shortLabel = defaultFormat === "html" ? "Rich" : defaultFormat === "latex" ? "LaTeX" : "Plain";
+
   return (
-    <div className="flex flex-wrap items-center gap-1">
-      {formats.map((fmt, idx) => {
-        const key = `${id}:${fmt}`;
-        const isCopied = copiedKey === key;
-        return (
-          <Button
-            key={fmt}
-            type="button"
-            size="sm"
-            variant={idx === 0 ? "default" : "outline"}
-            className="h-7 gap-1 px-2 text-xs"
-            aria-label={`Copy ${label} as ${FORMAT_LABELS[fmt]}`}
-            onClick={() => onCopy(key, label, fmt, field)}
-          >
-            {isCopied ? (
-              <Check className="h-3 w-3" aria-hidden="true" />
-            ) : (
-              <Copy className="h-3 w-3" aria-hidden="true" />
-            )}
-            {isCopied ? "Copied" : fmt === "html" ? "Rich" : fmt === "latex" ? "LaTeX" : "Plain"}
-          </Button>
-        );
-      })}
+    <div ref={wrapRef} className="relative inline-flex items-center">
+      <div className="inline-flex items-center overflow-hidden rounded-md border border-border">
+        <Button
+          type="button"
+          size="sm"
+          variant="default"
+          className="h-7 gap-1 rounded-none px-2.5 text-xs"
+          aria-label={`Copy ${label} as ${FORMAT_LABELS[defaultFormat]}`}
+          onClick={() => onCopy(primaryKey, label, defaultFormat, field)}
+        >
+          {isCopied ? (
+            <Check className="h-3 w-3" aria-hidden="true" />
+          ) : (
+            <Copy className="h-3 w-3" aria-hidden="true" />
+          )}
+          {isCopied ? "Copied" : `Copy ${shortLabel}`}
+        </Button>
+        <button
+          type="button"
+          aria-label={`More copy formats for ${label}`}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen((o) => !o)}
+          className="inline-flex h-7 w-6 items-center justify-center border-l border-primary-foreground/20 bg-primary text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <ChevronDown className="h-3 w-3" aria-hidden="true" />
+        </button>
+      </div>
+      {menuOpen && (
+        <div
+          role="menu"
+          aria-label={`Copy formats for ${label}`}
+          className="absolute right-0 top-8 z-30 w-36 rounded-md border border-border bg-popover p-1 shadow-md"
+        >
+          {(["plain", "html", "latex"] as CopyFormat[]).map((fmt) => (
+            <button
+              key={fmt}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setMenuOpen(false);
+                onCopy(`${id}:${fmt}`, label, fmt, field);
+              }}
+              className={cn(
+                "flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-xs text-popover-foreground hover:bg-accent",
+                fmt === defaultFormat && "font-medium"
+              )}
+            >
+              <span>{FORMAT_LABELS[fmt]}</span>
+              {fmt === defaultFormat && <Check className="h-3 w-3 text-primary" aria-hidden="true" />}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

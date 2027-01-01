@@ -179,6 +179,8 @@ export default function SubmissionPage() {
   const [showAllChecklists, setShowAllChecklists] = useState(false);
   const [expandedPacketId, setExpandedPacketId] = useState<string | null>(null);
   const [showPersonasByPacket, setShowPersonasByPacket] = useState<Record<string, boolean>>({});
+  const [openChecklistNoteIds, setOpenChecklistNoteIds] = useState<Record<string, boolean>>({});
+  const [showAiTwin, setShowAiTwin] = useState(false);
   const [templateDragId, setTemplateDragId] = useState<string | null>(null);
   const [uploadingTemplateId, setUploadingTemplateId] = useState<string | null>(null);
 
@@ -1719,47 +1721,66 @@ export default function SubmissionPage() {
                       </span>
                     </div>
                     <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-                      {cl.items.map((it) => (
-                        <div key={it.id} className="space-y-1 rounded border border-border/60 bg-card/50 p-2">
-                          <label className="flex cursor-pointer items-start gap-2.5 leading-snug">
-                            <input
-                              type="checkbox"
-                              checked={it.checked}
-                              onChange={(e) =>
-                                toggleChecklistM.mutate({
-                                  checklistId: cl.id,
-                                  itemId: it.id,
-                                  checked: e.target.checked,
-                                })
-                              }
-                              className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-border accent-primary"
-                            />
-                            <span
-                              className={
-                                it.checked ? "text-muted-foreground line-through" : "text-foreground"
-                              }
-                            >
-                              {it.label}
-                            </span>
-                          </label>
-                          <input
-                            key={`${cl.id}:${it.id}:${it.note ?? ""}`}
-                            type="text"
-                            defaultValue={it.note ?? ""}
-                            placeholder="Evidence note / section ref..."
-                            onBlur={(e) => {
-                              if (e.target.value !== (it.note ?? "")) {
-                                updateChecklistNoteM.mutate({
-                                  checklistId: cl.id,
-                                  itemId: it.id,
-                                  note: e.target.value,
-                                });
-                              }
-                            }}
-                            className="h-6 w-full rounded border border-border bg-background px-2 text-xs text-muted-foreground focus:text-foreground focus:outline-none"
-                          />
-                        </div>
-                      ))}
+                      {cl.items.map((it) => {
+                        const noteKey = `${cl.id}:${it.id}`;
+                        const showNote = Boolean(it.note?.trim()) || Boolean(openChecklistNoteIds[noteKey]);
+                        return (
+                          <div key={it.id} className="space-y-1 rounded border border-border/60 bg-card/50 p-2">
+                            <div className="flex items-start justify-between gap-2">
+                              <label className="flex flex-1 cursor-pointer items-start gap-2.5 leading-snug">
+                                <input
+                                  type="checkbox"
+                                  checked={it.checked}
+                                  onChange={(e) =>
+                                    toggleChecklistM.mutate({
+                                      checklistId: cl.id,
+                                      itemId: it.id,
+                                      checked: e.target.checked,
+                                    })
+                                  }
+                                  className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-border accent-primary"
+                                />
+                                <span
+                                  className={
+                                    it.checked ? "text-muted-foreground line-through" : "text-foreground"
+                                  }
+                                >
+                                  {it.label}
+                                </span>
+                              </label>
+                              {!showNote && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setOpenChecklistNoteIds((prev) => ({ ...prev, [noteKey]: true }))
+                                  }
+                                  className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                                >
+                                  + Note
+                                </button>
+                              )}
+                            </div>
+                            {showNote && (
+                              <input
+                                key={`${cl.id}:${it.id}:${it.note ?? ""}`}
+                                type="text"
+                                defaultValue={it.note ?? ""}
+                                placeholder="Evidence note / section ref..."
+                                onBlur={(e) => {
+                                  if (e.target.value !== (it.note ?? "")) {
+                                    updateChecklistNoteM.mutate({
+                                      checklistId: cl.id,
+                                      itemId: it.id,
+                                      note: e.target.value,
+                                    });
+                                  }
+                                }}
+                                className="h-6 w-full rounded border border-border bg-background px-2 text-xs text-muted-foreground focus:text-foreground focus:outline-none"
+                              />
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 ))}
@@ -1777,91 +1798,6 @@ export default function SubmissionPage() {
           aria-labelledby="submission-tab-review"
           className="space-y-4"
         >
-          {/* AI Twin — Dual-Format Machine-Readable Publication & Cross-Harness Continuity */}
-          <Card>
-            <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
-              <div className="flex items-center gap-2">
-                <CardTitle className="text-base">AI Twin (Machine-Readable Spec &amp; .ors/ Graph)</CardTitle>
-                <InfoTooltip
-                  title="Dual-Format Publishing"
-                  content="Compiles a parallel AI-native companion bundle (RO-Crate 1.1, Croissant 1.0 schema/0-row PHI stubs, JSON-LD Claim-Evidence Graph, Repro DAG, CITATION.cff, Ed25519 signature) plus a <1,700-token live .ors/manifest.json for instant cross-harness switching."
-                />
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    void copyToClipboard(
-                      [
-                        `Resume OpenResearchStudio project "${slug}".`,
-                        `1. Read \`.ors/manifest.json\` (or call \`studio__project_overview("${slug}")\`) and search Second Brain memory with \`studio__memory_search\` first, then follow \`.ors/claims_index.json\` and \`.ors/repro_recipe.json\`.`,
-                        "2. Keep literature reviews comprehensive (>=50-100+ screened papers where warranted), read/fetch full-text PDFs instead of abstract-only summaries (queue paywalled papers for human retrieval), and verify dataset provenance independently.",
-                        "3. Delegate independent parallel tasks (screening, baseline comparisons, 3-persona peer reviews) to sub-agents when supported, and record durable lessons learned via `studio__memory_record` (`lab_context`, `lessons_learned`, `preferences`, or `study_summaries`).",
-                      ].join("\n"),
-                      { label: "cross-harness resume prompt", silent: true }
-                    ).then((res) => {
-                      pushToast(
-                        res.ok ? "Copied cross-harness resume prompt" : res.error || "Clipboard unavailable",
-                        res.ok ? "default" : "destructive"
-                      );
-                    });
-                  }}
-                >
-                  Copy Resume Prompt
-                </Button>
-                <Button size="sm" variant="outline" disabled={rebuildTwinM.isPending} onClick={() => rebuildTwinM.mutate()}>
-                  {rebuildTwinM.isPending ? "Rebuilding..." : "Rebuild .ors/"}
-                </Button>
-                <Button size="sm" variant="outline" disabled={verifyBundleM.isPending} onClick={() => verifyBundleM.mutate(undefined)}>
-                  {verifyBundleM.isPending ? "Verifying..." : "Verify Latest Bundle"}
-                </Button>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-3 text-xs">
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
-                <div className="rounded-md border border-border bg-background p-2.5">
-                  <div className="text-xs uppercase text-muted-foreground">Manifest Token Budget</div>
-                  <div className="mt-0.5 font-mono text-sm font-semibold tabular-nums">
-                    {aiTwinQ.data ? `${aiTwinQ.data.manifest_tokens_est} / 1,625 tok` : "—"}
-                  </div>
-                  <div className="text-xs text-muted-foreground tabular-nums">
-                    {aiTwinQ.data ? `${aiTwinQ.data.manifest_chars} / ${aiTwinQ.data.budget_chars} chars` : ""}
-                  </div>
-                </div>
-                <div className="rounded-md border border-border bg-background p-2.5">
-                  <div className="text-xs uppercase text-muted-foreground">Indexed Claims</div>
-                  <div className="mt-0.5 font-mono text-sm font-semibold tabular-nums">
-                    {aiTwinQ.data?.claims_count ?? 0}
-                  </div>
-                </div>
-                <div className="rounded-md border border-border bg-background p-2.5">
-                  <div className="text-xs uppercase text-muted-foreground">Repro DAG Steps</div>
-                  <div className="mt-0.5 font-mono text-sm font-semibold tabular-nums">
-                    {aiTwinQ.data?.repro_recipe?.step_count ?? 0}
-                  </div>
-                </div>
-                <div className="rounded-md border border-border bg-background p-2.5">
-                  <div className="text-xs uppercase text-muted-foreground">Ed25519 Signing Key</div>
-                  <div className="mt-0.5 break-all font-mono text-xs font-semibold">
-                    {aiTwinQ.data?.signing_key_fingerprint ?? "—"}
-                  </div>
-                </div>
-              </div>
-              {verifyResult && (
-                <div className="rounded border border-border bg-muted/30 p-2 font-mono text-xs">
-                  Bundle verify (
-                  <AutoLinkProjectFiles slug={slug} text={String(verifyResult.bundle)} />
-                  ):{" "}
-                  <strong className={verifyResult.ok ? "text-success" : "text-danger"}>
-                    {verifyResult.ok ? "VERIFIED" : "FAILED"}
-                  </strong>{" "}
-                  · checked={String(verifyResult.checked_files)} · sig={String(verifyResult.signature_verified ?? "unsigned")}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
           <Card>
             <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-4">
               <div className="flex items-center gap-2">
@@ -2124,6 +2060,107 @@ export default function SubmissionPage() {
                 })
               )}
             </CardContent>
+          </Card>
+
+          {/* AI Twin (collapsible, below Peer Review) */}
+          <Card>
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  aria-expanded={showAiTwin}
+                  onClick={() => setShowAiTwin((v) => !v)}
+                  className="flex items-center gap-2 text-left text-sm font-semibold text-foreground hover:text-primary"
+                >
+                  {showAiTwin ? (
+                    <ChevronDown className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                  ) : (
+                    <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                  )}
+                  <span>AI Twin (Machine-Readable Spec &amp; .ors/ Graph)</span>
+                </button>
+                <InfoTooltip
+                  title="Dual-Format Publishing"
+                  content="Compiles a parallel AI-native companion bundle (RO-Crate 1.1, Croissant 1.0 schema/0-row PHI stubs, JSON-LD Claim-Evidence Graph, Repro DAG, CITATION.cff, Ed25519 signature) plus a <1,700-token live .ors/manifest.json for instant cross-harness switching."
+                />
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    void copyToClipboard(
+                      [
+                        `Resume OpenResearchStudio project "${slug}".`,
+                        `1. Read \`.ors/manifest.json\` (or call \`studio__project_overview("${slug}")\`) and search Second Brain memory with \`studio__memory_search\` first, then follow \`.ors/claims_index.json\` and \`.ors/repro_recipe.json\`.`,
+                        "2. Keep literature reviews comprehensive (>=50-100+ screened papers where warranted), read/fetch full-text PDFs instead of abstract-only summaries (queue paywalled papers for human retrieval), and verify dataset provenance independently.",
+                        "3. Delegate independent parallel tasks (screening, baseline comparisons, 3-persona peer reviews) to sub-agents when supported, and record durable lessons learned via `studio__memory_record` (`lab_context`, `lessons_learned`, `preferences`, or `study_summaries`).",
+                      ].join("\n"),
+                      { label: "cross-harness resume prompt", silent: true }
+                    ).then((res) => {
+                      pushToast(
+                        res.ok ? "Copied cross-harness resume prompt" : res.error || "Clipboard unavailable",
+                        res.ok ? "default" : "destructive"
+                      );
+                    });
+                  }}
+                >
+                  Copy Resume Prompt
+                </Button>
+              </div>
+            </div>
+            {showAiTwin && (
+              <CardContent className="space-y-3 border-t border-border pt-4 text-xs">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Button size="sm" variant="outline" disabled={rebuildTwinM.isPending} onClick={() => rebuildTwinM.mutate()}>
+                    {rebuildTwinM.isPending ? "Rebuilding..." : "Rebuild .ors/"}
+                  </Button>
+                  <Button size="sm" variant="outline" disabled={verifyBundleM.isPending} onClick={() => verifyBundleM.mutate(undefined)}>
+                    {verifyBundleM.isPending ? "Verifying..." : "Verify Latest Bundle"}
+                  </Button>
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
+                  <div className="rounded-md border border-border bg-background p-2.5">
+                    <div className="text-xs uppercase text-muted-foreground">Manifest Token Budget</div>
+                    <div className="mt-0.5 font-mono text-sm font-semibold tabular-nums">
+                      {aiTwinQ.data ? `${aiTwinQ.data.manifest_tokens_est} / 1,625 tok` : "—"}
+                    </div>
+                    <div className="text-xs text-muted-foreground tabular-nums">
+                      {aiTwinQ.data ? `${aiTwinQ.data.manifest_chars} / ${aiTwinQ.data.budget_chars} chars` : ""}
+                    </div>
+                  </div>
+                  <div className="rounded-md border border-border bg-background p-2.5">
+                    <div className="text-xs uppercase text-muted-foreground">Indexed Claims</div>
+                    <div className="mt-0.5 font-mono text-sm font-semibold tabular-nums">
+                      {aiTwinQ.data?.claims_count ?? 0}
+                    </div>
+                  </div>
+                  <div className="rounded-md border border-border bg-background p-2.5">
+                    <div className="text-xs uppercase text-muted-foreground">Repro DAG Steps</div>
+                    <div className="mt-0.5 font-mono text-sm font-semibold tabular-nums">
+                      {aiTwinQ.data?.repro_recipe?.step_count ?? 0}
+                    </div>
+                  </div>
+                  <div className="rounded-md border border-border bg-background p-2.5">
+                    <div className="text-xs uppercase text-muted-foreground">Ed25519 Signing Key</div>
+                    <div className="mt-0.5 break-all font-mono text-xs font-semibold">
+                      {aiTwinQ.data?.signing_key_fingerprint ?? "—"}
+                    </div>
+                  </div>
+                </div>
+                {verifyResult && (
+                  <div className="rounded border border-border bg-muted/30 p-2 font-mono text-xs">
+                    Bundle verify (
+                    <AutoLinkProjectFiles slug={slug} text={String(verifyResult.bundle)} />
+                    ):{" "}
+                    <strong className={verifyResult.ok ? "text-success" : "text-danger"}>
+                      {verifyResult.ok ? "VERIFIED" : "FAILED"}
+                    </strong>{" "}
+                    · checked={String(verifyResult.checked_files)} · sig={String(verifyResult.signature_verified ?? "unsigned")}
+                  </div>
+                )}
+              </CardContent>
+            )}
           </Card>
         </div>
       )}

@@ -19,7 +19,6 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { askToConfirm } from "@/components/ui/ask";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
 import { factLinkClass, Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
@@ -654,12 +653,6 @@ export default function LiteraturePage() {
                 content="Queries OpenAlex, Europe PMC/PubMed, and arXiv in parallel, deduplicating results by DOI/title and flagging open-access vs subscription status."
               />
             </div>
-            <AgentPromptButton
-              prompt={agentPrompts.searchLiterature(slug ?? "")}
-              label="Screen with Agent"
-              size="xs"
-              variant="secondary"
-            />
           </CardHeader>
           <CardContent className="space-y-2.5">
             <form
@@ -1011,8 +1004,8 @@ export default function LiteraturePage() {
       </div>
 
       {/* Linked Papers & Paywall Queue */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Card className="flex flex-col">
+      <div className={cn("grid grid-cols-1 gap-4", (paywallOpenCount > 0 || paywallItems.length > 0) && "lg:grid-cols-12")}>
+        <Card className={cn("flex flex-col", (paywallOpenCount > 0 || paywallItems.length > 0) && "lg:col-span-7")}>
           <CardHeader className="space-y-3 pb-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -1219,15 +1212,7 @@ export default function LiteraturePage() {
                             variant="destructive"
                             className="h-6 px-2 text-xs"
                             disabled={unlinkPaperM.isPending}
-                            onClick={async () => {
-                              const ok = await askToConfirm({
-                                title: "Remove paper from project?",
-                                body: `Unlink "${p.title}" from this project? Its PDF stays in the shared library.`,
-                                confirmLabel: "Remove",
-                                danger: true,
-                              });
-                              if (ok) unlinkPaperM.mutate(p.id);
-                            }}
+                            onClick={() => unlinkPaperM.mutate(p.id)}
                           >
                             Remove
                           </Button>
@@ -1335,6 +1320,7 @@ export default function LiteraturePage() {
           }}
           className={cn(
             "relative flex flex-col transition-colors",
+            (paywallOpenCount > 0 || paywallItems.length > 0) && "lg:col-span-5",
             paywallDragOver && "border-primary bg-primary/5 ring-2 ring-primary/30"
           )}
         >

@@ -206,7 +206,8 @@ describe("SubmissionPage (M7 tabs, portal kit, last audit, custom journal & chec
     expect(screen.getByText(/Nat\. Methods/)).toBeInTheDocument();
     expect(screen.queryByText(/Test Press/)).not.toBeInTheDocument();
 
-    // Checklist note onBlur calls PATCH (and fails gracefully without crashing)
+    // Checklist note onBlur calls PATCH (click + Note to reveal inline input)
+    fireEvent.click(screen.getAllByRole("button", { name: "+ Note" })[0]);
     const noteInput = screen.getAllByPlaceholderText("Evidence note / section ref...")[0];
     fireEvent.change(noteInput, { target: { value: "See Methods 2.1" } });
     fireEvent.blur(noteInput);

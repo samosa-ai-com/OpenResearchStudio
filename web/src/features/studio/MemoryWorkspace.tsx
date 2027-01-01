@@ -180,6 +180,7 @@ function MemoryPaginationBar({
   onNext: () => void;
   compact?: boolean;
 }) {
+  if (totalPages <= 1) return null;
   return (
     <nav
       aria-label={ariaLabel}
@@ -618,15 +619,37 @@ export function MemoryWorkspace({ project, onCountsChange }: MemoryWorkspaceProp
                 </button>
               </div>
               {(memCounts.scoped_project_proposed ?? 0) > 0 && (
-                <Status tone="warning">
-                  {memCounts.scoped_project_proposed} proposed
-                </Status>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMemStatusFilter((cur) => (cur === "proposed" ? "all" : "proposed"));
+                    setMemPage(0);
+                  }}
+                  title="Filter to proposed memories"
+                  className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Status tone="warning">
+                    {memCounts.scoped_project_proposed} proposed
+                  </Status>
+                </button>
               )}
             </>
           ) : (
             <>
               <Tag>{memCounts.active} active</Tag>
-              <Tag>{memCounts.proposed} proposed</Tag>
+              <button
+                type="button"
+                onClick={() => {
+                  setMemStatusFilter((cur) => (cur === "proposed" ? "all" : "proposed"));
+                  setMemPage(0);
+                }}
+                title="Filter to proposed memories"
+                className="rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Tag className={cn(memStatusFilter === "proposed" && "border-warning-fill/60 bg-warning-fill/15 text-warning")}>
+                  {memCounts.proposed} proposed
+                </Tag>
+              </button>
               <Tag>{labCount} general</Tag>
               <Tag>{memCounts.project_count ?? 0} project</Tag>
               <Tag>{memCounts.agent_authored} agents</Tag>
@@ -1084,8 +1107,8 @@ export function MemoryWorkspace({ project, onCountsChange }: MemoryWorkspaceProp
         )}
       </div>
 
-      {/* Top Pagination Row */}
-      {!memQ.isPending && !memQ.isError && totalMemories > 0 && (
+      {/* Top Pagination Row (hidden when all results fit on one page) */}
+      {!memQ.isPending && !memQ.isError && totalMemories > 0 && memTotalPages > 1 && (
         <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-muted-foreground">
           <span>
             {memQ.isFetching ? "Refreshing…" : "Click any memory to read full lesson or change project/scope"}
@@ -1223,6 +1246,8 @@ export function MemoryWorkspace({ project, onCountsChange }: MemoryWorkspaceProp
                           <Globe className="h-3 w-3 shrink-0" aria-hidden="true" />
                           General · Lab-wide
                         </span>
+                      ) : isProjectMode && memScope === "project" ? (
+                        <span className="text-muted-foreground">This project</span>
                       ) : projRef ? (
                         <Link
                           to={`/projects/${encodeURIComponent(projRef.slug)}/memory`}
@@ -1375,24 +1400,27 @@ export function MemoryWorkspace({ project, onCountsChange }: MemoryWorkspaceProp
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2 text-xs text-muted-foreground">
                   <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                     {m.scope === "lab" ? (
-                      <span className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
-                        <Globe className="h-3 w-3 shrink-0" aria-hidden="true" />
-                        General · Lab-wide
-                      </span>
-                    ) : projRef ? (
-                      <Link
-                        to={`/projects/${encodeURIComponent(projRef.slug)}/memory`}
-                        title={projRef.name}
-                        onClick={(e) => e.stopPropagation()}
-                        className="inline-flex max-w-[180px] items-center gap-1 rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/20"
-                      >
-                        <FolderOpen className="h-3 w-3 shrink-0" aria-hidden="true" />
-                        <span className="truncate">{shortenProjectName(projRef.name, 22)}</span>
-                      </Link>
-                    ) : (
-                      <span>Project</span>
-                    )}
-                    <span>·</span>
+                      <>
+                        <span className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                          <Globe className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          General · Lab-wide
+                        </span>
+                        <span>·</span>
+                      </>
+                    ) : !(isProjectMode && memScope === "project") && projRef ? (
+                      <>
+                        <Link
+                          to={`/projects/${encodeURIComponent(projRef.slug)}/memory`}
+                          title={projRef.name}
+                          onClick={(e) => e.stopPropagation()}
+                          className="inline-flex max-w-[180px] items-center gap-1 rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/20"
+                        >
+                          <FolderOpen className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span className="truncate">{shortenProjectName(projRef.name, 22)}</span>
+                        </Link>
+                        <span>·</span>
+                      </>
+                    ) : null}
                     <span>{formatCategoryLabel(m.category)}</span>
                     <span>·</span>
                     <span className="inline-flex items-center gap-1">
