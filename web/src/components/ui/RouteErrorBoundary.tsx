@@ -26,6 +26,8 @@ import { cn } from "@/lib/utils";
 interface ErrorFallbackViewProps {
   error: unknown;
   compact?: boolean;
+  inline?: boolean;
+  title?: string;
   onReset?: () => void;
 }
 
@@ -57,6 +59,17 @@ function formatTechnicalDetails(error: unknown): string {
       .filter(Boolean)
       .join("\n");
   }
+  if (error && typeof error === "object") {
+    let serialized = "";
+    try {
+      serialized = JSON.stringify(error, null, 2);
+    } catch {
+      serialized = "";
+    }
+    if (serialized && serialized !== "{}") {
+      return [`Error details:\n${serialized}`, `Route: ${pathname}`].join("\n");
+    }
+  }
   return [`Error: ${String(error)}`, `Route: ${pathname}`].join("\n");
 }
 
@@ -77,6 +90,8 @@ function hardNavigateHome() {
 export function ErrorFallbackView({
   error,
   compact = false,
+  inline = false,
+  title: titleOverride,
   onReset,
 }: ErrorFallbackViewProps) {
   const [copied, setCopied] = useState(false);
@@ -86,9 +101,11 @@ export function ErrorFallbackView({
 
   const title = staleChunk
     ? "Studio was updated — reload required"
-    : routeResp
-      ? `${routeResp.status} — ${routeResp.statusText || "Page error"}`
-      : "Something went wrong on this page";
+    : titleOverride
+      ? titleOverride
+      : routeResp
+        ? `${routeResp.status} — ${routeResp.statusText || "Page error"}`
+        : "Something went wrong on this page";
 
   const description = staleChunk
     ? "OpenResearchStudio was updated or rebuilt while this browser tab was open, so a cached page bundle is no longer available on the server. Reload to fetch the latest version."
@@ -107,6 +124,44 @@ export function ErrorFallbackView({
       // Clipboard unavailable in restricted context.
     }
   };
+
+  if (inline) {
+    return (
+      <div
+        className="flex w-full items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-xs text-foreground"
+        role="alert"
+      >
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" aria-hidden="true" />
+        <div className="min-w-0 flex-1 space-y-2">
+          <div>
+            <p className="font-semibold text-foreground">{title}</p>
+            <p className="mt-0.5 text-muted-foreground">{description}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {onReset && !staleChunk && (
+              <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={onReset}>
+                Try Again
+              </Button>
+            )}
+            {staleChunk && (
+              <Button type="button" size="sm" className="h-7 gap-1 text-xs" onClick={hardReload}>
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                Reload Studio
+              </Button>
+            )}
+          </div>
+          <details className="rounded border border-border bg-background/80 text-[11px]">
+            <summary className="cursor-pointer px-2 py-1 font-medium text-muted-foreground hover:text-foreground">
+              Technical details
+            </summary>
+            <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-words border-t border-border p-2 font-mono text-[10px]">
+              {technicalDetails}
+            </pre>
+          </details>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -210,11 +265,27 @@ export function RouteErrorBoundary({ compact = false }: { compact?: boolean }) {
 interface AppErrorBoundaryProps {
   children: ReactNode;
   compact?: boolean;
+  inline?: boolean;
+  title?: string;
+  resetKeys?: readonly unknown[];
 }
 
 interface AppErrorBoundaryState {
   hasError: boolean;
   error: unknown;
+}
+
+function resetKeysChanged(
+  prev: readonly unknown[] | undefined,
+  next: readonly unknown[] | undefined
+): boolean {
+  if (prev === next) return false;
+  if (!prev || !next) return Boolean(prev?.length || next?.length);
+  if (prev.length !== next.length) return true;
+  for (let i = 0; i < prev.length; i += 1) {
+    if (!Object.is(prev[i], next[i])) return true;
+  }
+  return false;
 }
 
 export class AppErrorBoundary extends Component<
@@ -233,6 +304,12 @@ export class AppErrorBoundary extends Component<
     }
   }
 
+  componentDidUpdate(prevProps: AppErrorBoundaryProps): void {
+    if (this.state.hasError && resetKeysChanged(prevProps.resetKeys, this.props.resetKeys)) {
+      this.setState({ hasError: false, error: null });
+    }
+  }
+
   private handleReset = () => {
     this.setState({ hasError: false, error: null });
   };
@@ -243,10 +320,28 @@ export class AppErrorBoundary extends Component<
         <ErrorFallbackView
           error={this.state.error}
           compact={this.props.compact}
+          inline={this.props.inline}
+          title={this.props.title}
           onReset={this.handleReset}
         />
       );
     }
     return this.props.children;
   }
+}
+
+export function SectionErrorBoundary({
+  children,
+  title = "Could not render this section",
+  resetKeys,
+}: {
+  children: ReactNode;
+  title?: string;
+  resetKeys?: readonly unknown[];
+}) {
+  return (
+    <AppErrorBoundary compact inline title={title} resetKeys={resetKeys}>
+      {children}
+    </AppErrorBoundary>
+  );
 }

@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { SectionErrorBoundary } from "@/components/ui/RouteErrorBoundary";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiClientError, api, type ApiSchemas } from "@/lib/api";
 import { useSseEvent } from "@/lib/sse";
@@ -240,7 +241,9 @@ export function DashboardPage() {
                 {formatMetric(kpis?.errors_24h)} err ({errorRatePct})
               </div>
             </div>
-            <Sparkline buckets={data.sparkline_24h ?? []} />
+            <SectionErrorBoundary title="Could not render activity chart">
+              <Sparkline buckets={data.sparkline_24h ?? []} />
+            </SectionErrorBoundary>
           </CardContent>
         </Card>
       </section>

@@ -66,11 +66,13 @@ export function CsvQuickChart({
     if (resolvedY < 0) return [];
     const pts: Array<{ label: string; value: number }> = [];
     for (let ri = 0; ri < rows.length && pts.length < 40; ri += 1) {
-      const n = toFiniteNumber(rows[ri][resolvedY]);
-      if (n === null) continue;
+      const row = rows[ri];
+      if (!row) continue;
+      const n = toFiniteNumber(row[resolvedY]);
+      if (n === null || !Number.isFinite(n)) continue;
       const label =
-        resolvedX >= 0 && rows[ri][resolvedX]
-          ? String(rows[ri][resolvedX]).trim().slice(0, 18)
+        resolvedX >= 0 && row[resolvedX]
+          ? String(row[resolvedX]).trim().slice(0, 18)
           : `#${ri + 1}`;
       pts.push({ label, value: n });
     }
@@ -111,8 +113,15 @@ export function CsvQuickChart({
   const plotW = width - pad.left - pad.right;
   const plotH = height - pad.top - pad.bottom;
   const minVal = Math.min(0, stats.min);
-  const maxVal = stats.max === minVal ? minVal + 1 : stats.max;
-  const yOf = (v: number) => pad.top + plotH - ((v - minVal) / (maxVal - minVal)) * plotH;
+  const rawMax = stats.max === minVal ? minVal + 1 : stats.max;
+  const span = rawMax - minVal;
+  const maxVal = Number.isFinite(span) && span > 0 ? rawMax : minVal + 1;
+  const safeSpan = Number.isFinite(maxVal - minVal) && maxVal - minVal > 0 ? maxVal - minVal : 1;
+  const yOf = (v: number) => {
+    const ratio = (v - minVal) / safeSpan;
+    const raw = pad.top + plotH - ratio * plotH;
+    return Number.isFinite(raw) ? raw : pad.top + plotH;
+  };
   const yZero = yOf(0);
   const stepX = plotW / Math.max(1, series.length);
   const barW = Math.max(6, Math.min(36, stepX * 0.66));

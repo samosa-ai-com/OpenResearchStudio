@@ -14,6 +14,7 @@ import {
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
 import { Status, Tag } from "@/components/ui/status";
 import { FullscreenModal } from "@/components/ui/FullscreenModal";
+import { SectionErrorBoundary } from "@/components/ui/RouteErrorBoundary";
 import { Skeleton } from "@/components/ui/skeleton";
 import { plural } from "@/lib/labels";
 import { cn } from "@/lib/utils";
@@ -405,12 +406,14 @@ export function GateReviewPacket({
     const content = fileQ.data.content ?? "";
     if (activeTab.kind === "html") {
       return (
-        <HtmlBriefViewer
-          html={content}
-          title={activeTab.label}
-          minHeightClass={isFullscreen ? "h-full" : "h-[70vh]"}
-          showExpandButton={!isFullscreen}
-        />
+        <SectionErrorBoundary title="Could not render HTML brief" resetKeys={[activeTab.id]}>
+          <HtmlBriefViewer
+            html={content}
+            title={activeTab.label}
+            minHeightClass={isFullscreen ? "h-full" : "h-[70vh]"}
+            showExpandButton={!isFullscreen}
+          />
+        </SectionErrorBoundary>
       );
     }
     if (activeTab.kind === "markdown") {
@@ -421,7 +424,9 @@ export function GateReviewPacket({
             isFullscreen ? "h-full min-h-0 flex-1" : "max-h-[70vh]"
           )}
         >
-          <RichMarkdownViewer content={content} projectSlug={slug} filePath={activeTab.id} />
+          <SectionErrorBoundary title="Could not render Markdown brief" resetKeys={[activeTab.id]}>
+            <RichMarkdownViewer content={content} projectSlug={slug} filePath={activeTab.id} />
+          </SectionErrorBoundary>
         </div>
       );
     }
@@ -433,7 +438,9 @@ export function GateReviewPacket({
             isFullscreen ? "h-full min-h-0 flex-1" : "max-h-[70vh]"
           )}
         >
-          <JsonQuickVisualizer rawText={content} filePath={activeTab.id} />
+          <SectionErrorBoundary title="Could not render JSON summary" resetKeys={[activeTab.id]}>
+            <JsonQuickVisualizer rawText={content} filePath={activeTab.id} />
+          </SectionErrorBoundary>
         </div>
       );
     }
@@ -470,7 +477,9 @@ export function GateReviewPacket({
           </div>
           {csvViewMode === "chart" ? (
             <div className="ors-scroll min-h-0 flex-1 overflow-auto">
-              <CsvQuickChart headers={parsed.headers} rows={parsed.rows} />
+              <SectionErrorBoundary title="Could not render CSV chart" resetKeys={[activeTab.id, csvViewMode]}>
+                <CsvQuickChart headers={parsed.headers} rows={parsed.rows} />
+              </SectionErrorBoundary>
             </div>
           ) : (
             <div className="ors-scroll min-h-0 flex-1 overflow-auto">
@@ -640,7 +649,12 @@ export function GateReviewPacket({
           ) : undefined
         }
       >
-        {renderPreview(true)}
+        <SectionErrorBoundary
+          title="Could not render fullscreen brief"
+          resetKeys={[activeTab?.id, fullscreenOpen]}
+        >
+          {renderPreview(true)}
+        </SectionErrorBoundary>
       </FullscreenModal>
     </div>
   );

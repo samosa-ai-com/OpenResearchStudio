@@ -2,7 +2,8 @@ import { useState } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { AppErrorBoundary, RouteErrorBoundary } from "./RouteErrorBoundary";
+import { AppErrorBoundary, RouteErrorBoundary, SectionErrorBoundary } from "./RouteErrorBoundary";
+import { renderMarkdownHtml } from "@/features/studio/files/fileTreeUtils";
 
 function ThrowChunkError() {
   throw new TypeError(
@@ -89,5 +90,45 @@ describe("RouteErrorBoundary & AppErrorBoundary", () => {
     } finally {
       spy.mockRestore();
     }
+  });
+
+  it("SectionErrorBoundary auto-resets when resetKeys change and serializes plain objects", () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      function ThrowObj(): never {
+        throw { code: "BAD_ARTIFACT", hint: "missing table" };
+      }
+
+      function Harness() {
+        const [fileKey, setFileKey] = useState("bad.md");
+        return (
+          <div>
+            <button type="button" onClick={() => setFileKey("good.md")}>
+              Switch file
+            </button>
+            <SectionErrorBoundary title="Preview failed" resetKeys={[fileKey]}>
+              {fileKey === "bad.md" ? <ThrowObj /> : <div>Healthy preview</div>}
+            </SectionErrorBoundary>
+          </div>
+        );
+      }
+
+      render(<Harness />);
+      expect(screen.getByText("Preview failed")).toBeInTheDocument();
+      expect(screen.getByText(/BAD_ARTIFACT/)).toBeInTheDocument();
+      expect(screen.queryByText("[object Object]")).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "Switch file" }));
+      expect(screen.getByText("Healthy preview")).toBeInTheDocument();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("renderMarkdownHtml caps deeply nested blockquotes without stack overflow", () => {
+    const deep = "> ".repeat(40) + "leaf text";
+    const html = renderMarkdownHtml(deep);
+    expect(html).toContain("leaf text");
+    expect(renderMarkdownHtml(null as unknown as string)).toBe("");
   });
 });

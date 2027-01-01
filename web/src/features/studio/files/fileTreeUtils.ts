@@ -505,6 +505,8 @@ export interface MarkdownRenderOptions {
   includeLineAttrs?: boolean;
   /** Internal recursion offset (1-based line number of line 0 in `md`). */
   _lineOffset?: number;
+  /** Internal blockquote/callout recursion depth cap. */
+  _depth?: number;
 }
 
 function encodeBase64Utf8(raw: string): string {
@@ -816,6 +818,11 @@ function splitTableRow(line: string): string[] {
 }
 
 export function renderMarkdownHtml(md: string, opts?: MarkdownRenderOptions): string {
+  if (typeof md !== "string") return "";
+  const depth = opts?._depth ?? 0;
+  if (depth > 12) {
+    return `<pre>${escapeHtml(md)}</pre>`;
+  }
   const lines = md.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
   const out: string[] = [];
   const lineOffset = opts?._lineOffset ?? 1;
@@ -923,11 +930,11 @@ export function renderMarkdownHtml(md: string, opts?: MarkdownRenderOptions): st
         const restLines = firstExtra ? [firstExtra, ...buf.slice(1)] : buf.slice(1);
         const childOffset = lineOffset + startIdx + (firstExtra ? 0 : 1);
         out.push(
-          `<div class="ors-callout ors-callout-${kind}"${lineAttr(startIdx, endIdx)}><div class="ors-callout-title">${label}</div><div class="ors-callout-body">${renderMarkdownHtml(restLines.join("\n"), { ...opts, _lineOffset: childOffset })}</div></div>`
+          `<div class="ors-callout ors-callout-${kind}"${lineAttr(startIdx, endIdx)}><div class="ors-callout-title">${label}</div><div class="ors-callout-body">${renderMarkdownHtml(restLines.join("\n"), { ...opts, _lineOffset: childOffset, _depth: depth + 1 })}</div></div>`
         );
       } else {
         out.push(
-          `<blockquote${lineAttr(startIdx, endIdx)}>${renderMarkdownHtml(buf.join("\n"), { ...opts, _lineOffset: lineOffset + startIdx })}</blockquote>`
+          `<blockquote${lineAttr(startIdx, endIdx)}>${renderMarkdownHtml(buf.join("\n"), { ...opts, _lineOffset: lineOffset + startIdx, _depth: depth + 1 })}</blockquote>`
         );
       }
       continue;

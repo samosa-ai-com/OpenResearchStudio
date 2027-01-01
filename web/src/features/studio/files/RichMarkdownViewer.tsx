@@ -148,6 +148,10 @@ export function RichMarkdownViewer({
               el.innerHTML = svg;
             }
           } catch (err) {
+            if (typeof document !== "undefined") {
+              document.getElementById(`d${renderId}`)?.remove();
+              document.getElementById(renderId)?.remove();
+            }
             if (!cancelled) {
               const msg = err instanceof Error ? err.message : "Mermaid render error";
               el.innerHTML = "";

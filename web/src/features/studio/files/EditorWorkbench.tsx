@@ -40,7 +40,7 @@ import { askToConfirm } from "@/components/ui/ask";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, type ContextMenuItem } from "@/components/ui/ContextMenu";
 import { FullscreenModal } from "@/components/ui/FullscreenModal";
-import { AppErrorBoundary } from "@/components/ui/RouteErrorBoundary";
+import { AppErrorBoundary, SectionErrorBoundary } from "@/components/ui/RouteErrorBoundary";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tag } from "@/components/ui/status";
 import { lazyWithRetry } from "@/lib/chunkRecovery";
@@ -882,7 +882,11 @@ export function EditorWorkbench({
 
     if (isPdf) {
       return (
-        <AppErrorBoundary compact>
+        <AppErrorBoundary
+          compact
+          title="Could not render PDF viewer"
+          resetKeys={[selectedPath]}
+        >
           <Suspense
             fallback={
               <div className="flex flex-1 items-center justify-center p-8 text-xs text-muted-foreground">
@@ -1049,13 +1053,18 @@ export function EditorWorkbench({
           onScroll={(e) => recordPaneScroll("md-preview", e.currentTarget.scrollTop)}
           className="ors-scroll min-h-0 flex-1 overflow-auto bg-background px-7 py-5 in-data-narrow:px-4 in-data-narrow:py-4"
         >
-          <RichMarkdownViewer
-            content={editorText}
-            projectSlug={projectSlug}
-            filePath={selectedPath}
-            onAnchorComment={onAnchorSelect}
-            onCopyText={onCopyText}
-          />
+          <SectionErrorBoundary
+            title="Could not render Markdown preview"
+            resetKeys={[selectedPath, mdMode]}
+          >
+            <RichMarkdownViewer
+              content={editorText}
+              projectSlug={projectSlug}
+              filePath={selectedPath}
+              onAnchorComment={onAnchorSelect}
+              onCopyText={onCopyText}
+            />
+          </SectionErrorBoundary>
         </div>
       );
     }
@@ -1070,13 +1079,18 @@ export function EditorWorkbench({
             onScroll={(e) => recordPaneScroll("md-split-preview", e.currentTarget.scrollTop)}
             className="ors-scroll min-h-0 overflow-auto bg-background px-6 py-4"
           >
-            <RichMarkdownViewer
-              content={editorText}
-              projectSlug={projectSlug}
-              filePath={selectedPath}
-              onAnchorComment={onAnchorSelect}
-              onCopyText={onCopyText}
-            />
+            <SectionErrorBoundary
+              title="Could not render Markdown preview"
+              resetKeys={[selectedPath, mdMode]}
+            >
+              <RichMarkdownViewer
+                content={editorText}
+                projectSlug={projectSlug}
+                filePath={selectedPath}
+                onAnchorComment={onAnchorSelect}
+                onCopyText={onCopyText}
+              />
+            </SectionErrorBoundary>
           </div>
         </div>
       );
@@ -1084,12 +1098,17 @@ export function EditorWorkbench({
 
     if (kind === "html" && htmlMode === "preview") {
       return (
-        <HtmlBriefViewer
-          html={editorText}
-          title={getBaseName(selectedPath)}
-          showExpandButton={false}
-          minHeightClass={isFullscreen ? "h-full" : undefined}
-        />
+        <SectionErrorBoundary
+          title="Could not render HTML brief"
+          resetKeys={[selectedPath, htmlMode]}
+        >
+          <HtmlBriefViewer
+            html={editorText}
+            title={getBaseName(selectedPath)}
+            showExpandButton={false}
+            minHeightClass={isFullscreen ? "h-full" : undefined}
+          />
+        </SectionErrorBoundary>
       );
     }
 
@@ -1097,18 +1116,30 @@ export function EditorWorkbench({
       return (
         <div className="grid min-h-0 flex-1 grid-cols-2 divide-x divide-border overflow-hidden in-data-narrow:grid-cols-1 in-data-narrow:grid-rows-2 in-data-narrow:divide-x-0 in-data-narrow:divide-y">
           {renderLineNumberedEditor()}
-          <HtmlBriefViewer
-            html={editorText}
-            title={getBaseName(selectedPath)}
-            showExpandButton={false}
-            minHeightClass={isFullscreen ? "h-full" : undefined}
-          />
+          <SectionErrorBoundary
+            title="Could not render HTML brief"
+            resetKeys={[selectedPath, htmlMode]}
+          >
+            <HtmlBriefViewer
+              html={editorText}
+              title={getBaseName(selectedPath)}
+              showExpandButton={false}
+              minHeightClass={isFullscreen ? "h-full" : undefined}
+            />
+          </SectionErrorBoundary>
         </div>
       );
     }
 
     if (kind === "csv" && tableMode === "chart" && csvData) {
-      return <CsvQuickChart headers={csvData.headers} rows={csvData.rows} />;
+      return (
+        <SectionErrorBoundary
+          title="Could not render CSV chart"
+          resetKeys={[selectedPath, tableMode]}
+        >
+          <CsvQuickChart headers={csvData.headers} rows={csvData.rows} />
+        </SectionErrorBoundary>
+      );
     }
 
     if (kind === "csv" && tableMode === "table" && csvData) {
@@ -1187,7 +1218,14 @@ export function EditorWorkbench({
     }
 
     if (kind === "json" && jsonMode === "visual") {
-      return <JsonQuickVisualizer rawText={editorText} filePath={selectedPath} />;
+      return (
+        <SectionErrorBoundary
+          title="Could not render JSON visualizer"
+          resetKeys={[selectedPath, jsonMode]}
+        >
+          <JsonQuickVisualizer rawText={editorText} filePath={selectedPath} />
+        </SectionErrorBoundary>
+      );
     }
 
     if (kind === "json" && jsonMode === "formatted") {
@@ -1802,7 +1840,14 @@ export function EditorWorkbench({
           </>
         }
       >
-        {selectedPath && renderActiveFileCanvas(true)}
+        {selectedPath && (
+          <SectionErrorBoundary
+            title="Could not render fullscreen preview"
+            resetKeys={[selectedPath, fullscreenOpen]}
+          >
+            {renderActiveFileCanvas(true)}
+          </SectionErrorBoundary>
+        )}
       </FullscreenModal>
 
       {/* Slim Bottom Status Bar (with relocated clickable breadcrumb & selection-comment button) */}
