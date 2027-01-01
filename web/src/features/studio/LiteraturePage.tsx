@@ -1128,6 +1128,7 @@ export default function LiteraturePage() {
             {viewMode === "map" ? (
               <LiteratureConstellation
                 papers={mapPapersQ.data?.papers ?? papers}
+                projectSlug={slug}
                 onSelectPaper={(paper) => {
                   setExpandedPaperId(paper.id);
                 }}
