@@ -39,6 +39,12 @@ from openresearchstudio.db.repositories import (
     UpstreamServerRepository,
     UpstreamTransport,
 )
+from openresearchstudio.engine.error_guidance import (
+    FIGURE_EXTENSIONS,
+    ErrorGuidanceMiddleware,
+    is_abs_like,
+    is_non_posix_abs_on_posix,
+)
 from openresearchstudio.engine.transports import UpstreamSpec, _validate_http_url
 from openresearchstudio.http.security import is_loopback_host
 from openresearchstudio.paths import default_skill_allowed_roots, resolve_skill_catalog_path
@@ -201,25 +207,15 @@ from openresearchstudio.studio.workspace_links import (
     workspace_link_overlaps,
 )
 
-# Verbatim InitializeResult.instructions (docs/BEHAVIORAL_AND_MCP_SPEC.md §7.1)
+# Concise InitializeResult.instructions; per-tool recovery guidance is emitted just-in-time on errors.
 STUDIO_INSTRUCTIONS = """You are connected to OpenResearchStudio, a local-first, gate-enforced research companion.
 Core rules:
-1. Check studio__project_overview (embeds `.ors/manifest.json`, `<1,700 tokens`), studio__get_human_ai_plan, AND studio__memory_search at session start — and check `_next_hint.open_human_requests_count` and `_next_hint.open_paywall_count`. Proactively call studio__memory_record to capture reusable decisions, pitfalls, dataset caveats, and lab lessons (PHI firewall enforced on lab scope). Respect the human-vs-AI boundary: never simulate or fabricate physical/clinical/wet-lab data.
-2. Call studio__skills_recommend(project_id, phase) before acting on a new phase or task; load only needed skills via studio__skills_load.
-3. Follow the project's state machine and NEVER bypass Studio MCP or approval gates: before creating or starting a study, ask the user upfront for `rigor_mode` (`exploratory`, `standard`, `preregistered_clinical`), gate autonomy preference (`supervised` vs requesting `delegated_gates`/`autopilot_to_submission` for G1–G4 via `requested_autonomy_mode` or `studio__request_human_action(kind='gate_autonomy_grant')`; Gate 5 is always human-only), and PHI privacy tier / machine clearance. Never silently downgrade rigor (`studio__update_project` blocks downgrades with `HUMAN_SIGN_OFF_REQUIRED`). Route project edits (`studio__write_project_file`), paper saves (`studio__save_paper`), and milestone transitions through Studio MCP instead of writing directly to `protocol/`, `results/`, or `manuscript/` on local disk. Call `studio__advance_phase` when transitioning through ungated stages (`init` → `lit_review` → `gap_hypothesis` → ...), call `studio__request_gate_review` before crossing Gates 1–5, and NEVER try to bypass `GATE_REQUIRED` errors — summarize the artifacts, share the `review_url`, and wait for human sign-off.
-4. For general questions or advice, use read-only Advisory tools only — do not mutate files or advance phases unless asked.
-5. Check _next_hint.open_comments_count; when the user asks about comments, call studio__list_comments(status='open') and address each pinned location precisely.
-6. Respect host safety (studio__get_host_resources + execution_boundary.yaml): note that studio__get_host_resources and studio__check_preflight_budget measure the OpenResearchStudio HOST machine ONLY (for host-executed tools like studio__run_project_job, studio__download_open_dataset, studio__compile_manuscript, and studio__run_pilot_dry_run). Remote agents executing compute on their own machine must check their own local CPU/RAM/GPU/disk directly. Never delete outside project/scratch or alter global environments.
-7. Never return or copy raw rows from restricted-phi datasets. Never invent citations, numbers, or pass/verified statuses.
-8. For datasets, prefer studio__mine_literature_datasets to reuse open benchmarks already cited by similar papers; document direct re-runs vs. non-replicable reported-baseline comparisons in protocol/baseline_comparison.md (load skill ors:baseline-comparison-and-replication). Report unexpected tool bugs or behavioral friction via studio__report_diagnostic_issue.
-9. When blocked by anti-bot/CAPTCHA walls, credentialed/DUA dataset portals, paywalled full-text papers/supplements, missing API keys/secrets, local files, or ambiguous decisions, NEVER bypass protections or guess missing content from abstracts alone. Always read full-text PDFs via studio__query_literature_cache(..., include_fulltext=True) whenever has_fulltext=True before quoting prior methods, parameters, splits, or results. Queue paywalled core papers with studio__queue_paywalled_papers, clear fulfilled or superseded entries with studio__resolve_paywalled_papers, queue templates with studio__queue_journal_template, or ANY other blocker with studio__request_human_action (include target_url, reason, instructions, expected_artifact). Tell the user clearly in chat, share the returned action_url (for 1-click Studio upload/browse/vault) AND note they can reply directly in chat if faster, then pause the blocked step. Whenever the user reports in chat that they completed a download, upload, decision, or paywalled PDF outside Studio UI, IMMEDIATELY call studio__resolve_human_request or studio__resolve_paywalled_papers in the same turn so Studio's Action Inbox stays synced without manual clicks (never for `gate_autonomy_grant` or `credential_or_secret`, and for `owner="human"` workflow tasks — share the Action Inbox link instead). When resuming, also inspect studio__list_human_requests whenever `_next_hint.open_human_requests_count > 0`.
-10. For complex explanations, milestone reviews, or before calling studio__request_gate_review, create a self-contained visual brief in briefs/<topic>.html (offline, zero external CDN/script/image URLs) or rich Markdown in briefs/<topic>.md (supports Mermaid diagrams, KaTeX math, callouts, and relative ![...](figures/...) plots) via studio__write_project_file, pass brief_path to studio__request_gate_review, and share the clickable Studio deep link /projects/<slug>/files?path=briefs/...
-11. Method & parameter provenance: prefer published, validated methods and standard parameter conventions backed by verified citations in the project library; whenever introducing a novel method, custom preprocessing/threshold, or non-standard parameter, document the scientific rationale and leakage-free sensitivity/ablation support in protocol/methods_justification.md and the manuscript Methods (load skill ors:method-and-parameter-justification — no unexplained "magic numbers").
-12. Comprehensive literature review: load skill ors:comprehensive-literature-review before Gate 1; run multi-angle, multi-synonym, paginated sweeps (`limit_per_source >= 20`, `page=1..N`, `sort="relevance"` & `"citations"`, year sweeps) plus citation snowballing to screen >=50-100+ unique candidate papers covering classics, recent SOTA, competing baselines, and negative/contradictory findings. Log the PRISMA-style funnel in literature/search_log.md and synthesis in literature/gap_map.md.
-13. Independent dataset verification: load skill ors:dataset-independent-verification before Gate 2 or modeling; never blindly trust READMEs, portal cards, or prior papers' counts/labels/splits. Independently verify file integrity, rows vs. unique subject/patient/session IDs, label distributions & conflicts, duplicates, constant columns, missingness/sentinels, and units in protocol/dataset_verification.md (using studio__run_pilot_dry_run with expected_spec and read-only scripts for binary/multi-file formats). If any material discrepancy or corruption affects study validity, pause modeling and call studio__request_human_action(kind='decision_or_input') with concrete evidence and questions.
-14. Parallel sub-agent delegation: when your harness supports sub-agents, delegate independent read-only tasks (parallel literature query angles, screening batches, independent code/paper audits) to sibling sub-agents while serializing all workspace writes, citation saves, and git commits through the lead coordinator and strictly respecting PHI boundaries.
-15. Remote-agent end-to-end operation (Tailscale / HTTP MCP): use studio__read_artifact for text, PDFs (page_start/page_end via pdftotext), DOCX, XLSX, ZIP members, AND visual inspection of figures or PDF pages (mode='image' returns ImageContent); use studio__write_project_file(edits=[...]) for surgical patches; studio__search_workspace for PHI-safe grep; studio__get_diagnostics_summary for remote-safe diagnostic logs; studio__download_open_dataset for public benchmarks; studio__run_project_job for sandboxed project scripts/pytest/venv execution on the Studio host (remote tokens require admin opt-in in Settings -> Studio Defaults — host budget tools measure the Studio host only, NOT your remote machine); studio__compile_manuscript for sandboxed PDF/DOCX builds; studio__manage_papers for OA PDF fetches and BibTeX sync; studio__manage_checklists for TRIPOD+AI/CONSORT-AI/PRISMA tracking; studio__list_reviews to read peer-review reports; and studio__workspace_git_ops for git log/diff, folder/move/zip extraction, scratch cleanup, and reverting agent commits.
-16. Workspace output & tracked symlink discipline: write canonical study outputs directly into the Studio workspace via studio__write_project_file (or upload via Action Inbox from remote machines). NEVER create raw `ln -s` symlinks. Register external datasets strictly via studio__link_local_dataset (under `data/`). When external code, results, figures, notes, or briefs must stay outside the Studio workspace, link them read-only via studio__link_workspace_artifact (allowed subtrees: `results/`, `figures/`, `src/`, `notes/`, `briefs/`, `scratch/`; remote paths require admin-approved `allowed_data_roots`; PHI-scanned and `.gitignore`-tracked)."""
+1. Session start: call studio__project_overview, studio__get_human_ai_plan, and studio__memory_search; check `_next_hint` counts and call studio__list_comments(status='open') or studio__list_human_requests when non-zero. Call studio__skills_recommend before a new phase and load only needed skills via studio__skills_load. Capture reusable pitfalls/decisions via studio__memory_record (PHI firewall enforced). Report unexpected tool bugs via studio__report_diagnostic_issue.
+2. Governance & rigor: before creating a study, ask the user for `rigor_mode`, gate autonomy preference (`supervised` vs G1–G4 delegation; G5 is human-only), and PHI/clearance tier. Never silently downgrade rigor (`HUMAN_SIGN_OFF_REQUIRED`). Route writes (`studio__write_project_file`), paper saves (`studio__save_paper`), and phase changes (`studio__advance_phase`) through Studio MCP instead of writing directly to `protocol/`, `results/`, or `manuscript/` on disk. Request Gate 1–5 sign-off via studio__request_gate_review and STOP on `GATE_REQUIRED` (share `review_url`). For general questions, stay read-only.
+3. Scientific integrity & literature: never fabricate data, citations, or verified statuses, and never return raw rows from `restricted-phi` datasets. Load `ors:comprehensive-literature-review` before Gate 1 (multi-angle sweeps in `literature/search_log.md` and `literature/gap_map.md`), `ors:baseline-comparison-and-replication` (prefer `studio__mine_literature_datasets`), `ors:method-and-parameter-justification` (`protocol/methods_justification.md`), and `ors:dataset-independent-verification` before Gate 2/modeling (`protocol/dataset_verification.md`, `studio__run_pilot_dry_run`; pause with `studio__request_human_action(kind='decision_or_input')` on corruption). Read full-text PDFs (`include_fulltext=True`) before quoting prior methods/results.
+4. Blockers & human sync: never bypass CAPTCHA, paywalls, or DUA gates. Queue paywalled papers with studio__queue_paywalled_papers, templates with studio__queue_journal_template, or other blockers with studio__request_human_action (share `action_url` and pause). When the user finishes a download/upload/decision outside Studio UI, sync immediately via studio__resolve_human_request or studio__resolve_paywalled_papers (never for `gate_autonomy_grant`, `credential_or_secret`, or `owner="human"` tasks).
+5. Visual briefs & delegation: for complex reviews or before gate reviews, create `briefs/<topic>.html` (offline) or `briefs/<topic>.md`, pass `brief_path` to studio__request_gate_review, and share its Studio link. Delegate independent read-only sweeps to sibling sub-agents while serializing writes/saves/commits through the lead coordinator.
+6. Host safety, remote & links: `studio__get_host_resources` / `studio__check_preflight_budget` measure the Studio host only, not remote machines. Never delete outside project/scratch or alter global environments. Write canonical outputs through Studio MCP (never raw `ln -s`); register external datasets via studio__link_local_dataset (`data/`) and external read-only artifacts via studio__link_workspace_artifact. Detailed tool recovery hints are returned automatically on errors."""
 
 # Deny-by-default tool allowlists per role agent slug
 ADVISORY_TOOLS: frozenset[str] = frozenset(
@@ -860,7 +856,11 @@ def _diagnose_edit_mismatch(
 
 def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
     """Create the FastMCP sub-server exposing all `studio__*` tools."""
-    sub = FastMCP("studio", instructions=STUDIO_INSTRUCTIONS)
+    sub = FastMCP(
+        "studio",
+        instructions=STUDIO_INSTRUCTIONS,
+        middleware=[ErrorGuidanceMiddleware(studio_ctx=ctx, redactor=ctx.redactor)],
+    )
 
     def _emit_studio_changed(kind: str, **extra: Any) -> None:
         if ctx.event_bus is not None and hasattr(ctx.event_bus, "publish"):
@@ -1090,6 +1090,8 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         else:
             target = resolve_within_root(root, norm)
 
+        if target.exists() and target.is_dir():
+            raise IsADirectoryError(f"Path is a directory, not a file: {eff_path!r}")
         if not target.exists() or not target.is_file():
             raise FileNotFoundError(f"File not found: {eff_path!r}")
 
@@ -1406,7 +1408,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         task_id: str | None = None,
         delete: bool = False,
     ) -> dict[str, Any]:
-        """Create, update, or delete a row in `human_ai_tasks` (protects human-owned tasks from AI completion/deletion; link the user to Action Inbox 1-click Done when they report a human task finished in chat)."""
+        """Create, update, or delete a row in `human_ai_tasks` (human-owned tasks are protected)."""
         conn = ctx.require_conn()
         proj = await get_project(conn, project_id)
         if phase is not None and phase not in STAGES:
@@ -1547,7 +1549,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
 
     @sub.tool(name="studio__get_host_resources")
     async def host_resources_tool() -> dict[str, Any]:
-        """Report live CPU, RAM, GPU VRAM, disk, and tools on the OpenResearchStudio host machine (for Studio host-side tools only; remote agents running local compute must inspect their own hardware)."""
+        """Report live CPU, RAM, GPU VRAM, disk, and tools on the OpenResearchStudio host machine only."""
         _, caller_machine_slug, _ = _current_principal_info()
         is_remote = _caller_is_remote(caller_machine_slug)
         res = get_host_resources(ctx.data_dir)
@@ -1566,7 +1568,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
 
     @sub.tool(name="studio__check_preflight_budget")
     async def preflight_tool(required_disk_gb: float = 0.0, required_ram_gb: float = 0.0, required_vram_gb: float = 0.0) -> dict[str, Any]:
-        """Check disk/RAM/VRAM headroom on the OpenResearchStudio host machine (for Studio host-side tools only; remote agents running local compute must inspect their own hardware)."""
+        """Check disk, RAM, and VRAM headroom on the OpenResearchStudio host machine only."""
         _, caller_machine_slug, _ = _current_principal_info()
         is_remote = _caller_is_remote(caller_machine_slug)
         res = check_preflight_budget(
@@ -2172,7 +2174,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         reading_status: Literal["unread", "skimmed", "read", "extracted"] | None = None,
         notes: str | None = None,
     ) -> dict[str, Any]:
-        """Save/link one paper (SHA-256 deduplicated, auto-assigns citation_key, syncs references.bib). For multiple papers, prefer `studio__manage_papers(action='batch_save', papers=[...])` or `action='import_bib'`."""
+        """Save/link one SHA-256 deduplicated paper (for multiple papers, use `studio__manage_papers(action='batch_save')`)."""
         conn = ctx.require_conn()
         proj = await get_project(conn, project_id)
         root = Path(proj["root_path"])
@@ -2304,7 +2306,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         delete: bool = False,
         note: str = "",
     ) -> dict[str, Any]:
-        """Resolve, skip, reopen, or delete paywall queue items by ID, DOI, or all_open. Call immediately when the user reports in chat that they downloaded/uploaded a paywalled paper so Studio stays synced."""
+        """Resolve, skip, reopen, or delete paywall queue items by ID, DOI, or `all_open`."""
         conn = ctx.require_conn()
         proj = await get_project(conn, project_id)
         res = await resolve_paywalled_papers(
@@ -2392,7 +2394,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         limit: int = 50,
         offset: int = 0,
     ) -> dict[str, Any]:
-        """List open or fulfilled human action requests in the Studio Action Inbox (paginated). Check when resuming or when `_next_hint.open_human_requests_count > 0` to sync chat-completed actions."""
+        """List open or fulfilled Action Inbox human action requests (paginated)."""
         conn = ctx.require_conn()
         pid = (await get_project(conn, project_id))["id"] if project_id else None
         bounded = max(1, min(200, int(limit)))
@@ -2470,7 +2472,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         response_text: str = "",
         response_artifact: str = "",
     ) -> dict[str, Any]:
-        """Update an Action Inbox request immediately when the user reports completing, downloading, uploading, or answering it in chat (keeps Studio synced without manual clicks)."""
+        """Update an Action Inbox request when completed, uploaded, or answered in chat."""
         conn = ctx.require_conn()
         role, _ = await _resolve_role_and_clearance(conn)
         if role == "data-curator" or status.strip().lower() == "fulfilled":
@@ -2916,8 +2918,27 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         else:
             target = resolve_within_root(root, norm_in)
             norm_rel = target.relative_to(root).as_posix()
+        if clearance not in {"local-only", "hipaa-baa-verified"} and (
+            norm_rel.lower() == "data" or norm_rel.lower().startswith("data/")
+        ):
+            return await _with_hint(
+                conn,
+                proj["id"],
+                {
+                    "status": "PHI_EGRESS_BLOCKED",
+                    "message": "Cannot register files under data/ as figures on cloud clearance.",
+                },
+            )
+        if target.exists() and target.is_dir():
+            raise IsADirectoryError(f"Path is a directory, not a figure file: {rel_path!r}")
         if not target.exists() or not target.is_file():
             raise FileNotFoundError(f"Figure file not found: {rel_path!r}")
+        if target.suffix.lower() not in FIGURE_EXTENSIONS:
+            raise ValueError(
+                f"Cannot register non-figure file {rel_path!r} (extension {target.suffix or '<none>'!r}) "
+                f"as a figure. Render the plot to PNG/SVG/PDF/EPS/TIFF in figures/ first and pass {rel_path!r} "
+                "as source_script=...."
+            )
         fig_sha, fig_bytes = sha256_file(target)
         label = figure_label.strip() or target.stem
         now = _utc_now_iso()
@@ -2985,7 +3006,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         include_results: bool = False,
         target_paths: list[str] | None = None,
     ) -> dict[str, Any]:
-        """Run all 6 non-LLM auditors (citations, numeric diff, integrity, PHI, style, dual consistency). Set `include_results=True` or `target_paths=[...]` to audit reports under `results/`."""
+        """Run all 6 deterministic auditors (citations, numeric diff, integrity, PHI, style, dual consistency)."""
         from openresearchstudio.studio.auditors import run_all_auditors
 
         conn = ctx.require_conn()
@@ -3296,7 +3317,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         requested_delegated_gates: list[str] | None = None,
         autonomy_rationale: str = "",
     ) -> dict[str, Any]:
-        """Scaffold a new OpenResearchStudio project workspace with git repo, rigor mode, and Gates 1-5. Always initializes in `supervised`; if `requested_autonomy_mode` / `requested_delegated_gates` is given (G1-G4 only; G5 is human-only), auto-creates a 1-click Action Inbox approval request."""
+        """Scaffold a new project workspace with git repo, rigor mode, and Gates 1–5."""
         conn = ctx.require_conn()
         caller_role, _, _ = _current_principal_info()
         clean_rigor = (rigor_mode or "standard").strip().lower()
@@ -3431,7 +3452,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         deliverable_type: str | None = None,
         rigor_mode: Literal["exploratory", "standard", "preregistered_clinical"] | None = None,
     ) -> dict[str, Any]:
-        """Update project metadata, domain packs, or deliverable type, or UPGRADE rigor mode (silent rigor downgrades are blocked with HUMAN_SIGN_OFF_REQUIRED)."""
+        """Update project metadata, domain packs, or deliverable type, or upgrade rigor mode."""
         conn = ctx.require_conn()
         proj = await get_project(conn, project_id)
         role, _ = await _resolve_role_and_clearance(conn)
@@ -3648,6 +3669,15 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
             raise ValueError("action must be 'link', 'list', or 'unlink'.")
         if not external_path.strip() or not rel_path.strip():
             raise ValueError("external_path and rel_path are required for action='link'.")
+        raw_ext = external_path.strip()
+        if not is_abs_like(raw_ext):
+            raise ValueError(
+                f"Expected an absolute filesystem path for external_path (got relative path {raw_ext!r})."
+            )
+        if is_non_posix_abs_on_posix(raw_ext):
+            raise ValueError(
+                f"Client Windows/UNC path cannot be resolved on this POSIX Studio host: {raw_ext!r}."
+            )
 
         is_remote = _caller_is_remote(caller_machine_slug)
         prefs = await get_studio_preferences(conn) if is_remote else {}
@@ -3727,13 +3757,18 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
             raise ValueError("action/mode must be 'link', 'copy', 'attach', 'detach', or 'rescan_phi'.")
         if not local_path.strip():
             raise ValueError("local_path is required for action='link' or 'copy'.")
+        raw_lp = local_path.strip()
+        if not is_abs_like(raw_lp):
+            raise ValueError(
+                f"Expected an absolute filesystem path for local_path (got relative path {raw_lp!r})."
+            )
+        if is_non_posix_abs_on_posix(raw_lp):
+            raise ValueError(
+                f"Client Windows/UNC path cannot be resolved on this POSIX Studio host: {raw_lp!r}."
+            )
 
-        target = Path(local_path)
+        target = Path(raw_lp)
         resolved = target.expanduser().resolve()
-        from openresearchstudio.studio.datasets import _check_safe_local_path
-
-        _check_safe_local_path(resolved, data_dir=ctx.data_dir)
-
         if _caller_is_remote(caller_machine_slug):
             prefs = await get_studio_preferences(conn)
             allowed_roots = [
@@ -3747,6 +3782,10 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
                     "Remote machines can only link host paths inside admin-approved allowed_data_roots "
                     "(Settings -> Studio Defaults) or download public datasets via studio__download_open_dataset."
                 )
+
+        from openresearchstudio.studio.datasets import _check_safe_local_path
+
+        _check_safe_local_path(resolved, data_dir=ctx.data_dir)
 
         ds_name = name.strip() or target.name or "dataset"
         if eff_action == "link":
@@ -3835,7 +3874,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
             "stats_ds_core",
         ] | None = None,
     ) -> dict[str, Any]:
-        """Bulk enable or disable skills by IDs, filters, or named preset (`reset_to_active_fields`, `disable_personas`, `disable_non_english`, `english_only`, `biomedical_core`, `mathematics_core`, `cs_ai_core`, `physics_engineering_core`, etc.). Built-in core `ors:*` Studio methodology skills remain protected and cannot be disabled."""
+        """Bulk enable or disable skills by IDs, filters, or named preset (core `ors:*` skills remain protected)."""
         conn = ctx.require_conn()
         return await bulk_toggle_skills(
             conn,
@@ -4458,7 +4497,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         papers: list[PaperBatchItem] | None = None,
         fetch_pdfs: bool = False,
     ) -> dict[str, Any]:
-        """Manage project paper library: `fetch_oa_pdfs`, `import_bib`, `sync_bib`, `batch_save` (up to 100 papers, 1 bib sync), `update`, or `unlink`."""
+        """Manage project paper library: `fetch_oa_pdfs`, `import_bib`, `sync_bib`, `batch_save`, `update`, or `unlink`."""
         conn = ctx.require_conn()
         proj = await get_project(conn, project_id)
         root = Path(proj["root_path"])
@@ -4680,7 +4719,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         max_matches: int = 100,
         context_lines: int = 0,
     ) -> dict[str, Any]:
-        """Search workspace text files with literal/regex grep (skips data/ unless include_data=True & PHI-allowed; searches clearance-allowed workspace links)."""
+        """Search workspace text files with literal or regex grep (respects PHI boundaries)."""
         conn = ctx.require_conn()
         proj = await get_project(conn, project_id)
         root = Path(proj["root_path"])

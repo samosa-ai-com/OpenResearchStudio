@@ -47,6 +47,7 @@ from openresearchstudio.engine.auth_middleware import (
     extract_client_token_from_headers,
 )
 from openresearchstudio.engine.discovery import DiscoveryMiddleware
+from openresearchstudio.engine.error_guidance import ErrorGuidanceMiddleware
 from openresearchstudio.engine.event_bus import EventBus
 from openresearchstudio.engine.registry import UpstreamRegistry
 from openresearchstudio.http.health import (
@@ -319,10 +320,11 @@ def create_gateway_app(
     1. ``DnsRebindingMiddleware`` (ASGI layer, exempts ``/healthz`` and ``/readyz``)
     2. ``AuditMiddleware`` (FastMCP outermost — captures both allowed calls and
        ``AuthorizationError`` denials raised by ``GatewayAuthMiddleware``)
-    3. ``DiscoveryMiddleware`` (must precede ``GatewayAuthMiddleware`` per T-M2-04 so
+    3. ``ErrorGuidanceMiddleware`` (enriches errors with RBAC- and PHI-safe ``Next step:`` hints)
+    4. ``DiscoveryMiddleware`` (must precede ``GatewayAuthMiddleware`` per T-M2-04 so
        ``BM25SearchTransform`` only indexes policy-filtered tools)
-    4. ``GatewayAuthMiddleware`` (enforces ``PolicyEngine.is_allowed``)
-    5. ``RegistryLifecycleMiddleware`` (FastMCP innermost — tracks active sessions
+    5. ``GatewayAuthMiddleware`` (enforces ``PolicyEngine.is_allowed``)
+    6. ``RegistryLifecycleMiddleware`` (FastMCP innermost — tracks active sessions
        and in-flight drain only for authorized calls)
     """
     resolved_config = config or EnvConfig.from_env()
@@ -419,6 +421,12 @@ def create_gateway_app(
     active_registry.aggregate.add_provider(studio_mcp)
 
     token_verifier = PolicyTokenVerifier(active_policy)
+    error_guidance_mw = ErrorGuidanceMiddleware(
+        policy_engine=active_policy,
+        alias_table=active_registry.alias_table,
+        redactor=active_redactor,
+        studio_ctx=studio_ctx,
+    )
     mcp = FastMCP(
         name="openresearchstudio",
         instructions=STUDIO_INSTRUCTIONS,
@@ -426,6 +434,7 @@ def create_gateway_app(
         auth=token_verifier,
         middleware=[
             audit_mw,
+            error_guidance_mw,
             discovery_mw,
             auth_mw,
             phi_guard_mw,
@@ -481,6 +490,7 @@ def create_gateway_app(
             else:
                 telemetry_service.set_connection(active_conn)
             phi_guard_mw.set_db_conn(active_conn)
+            error_guidance_mw.set_db_conn(active_conn)
             token_verifier.set_db_conn(active_conn)
             token_verifier.set_event_bus(active_event_bus)
             ensure_data_root_structure(resolved_config.data_dir)
@@ -589,6 +599,9 @@ def create_gateway_app(
                 yield
             finally:
                 gw_health.shutting_down = True
+                error_guidance_mw.set_db_conn(None)
+                if owns_db:
+                    studio_ctx.db_conn = None
                 active_event_bus.close()
                 if on_shutdown is not None:
                     await on_shutdown(fastapi_app)
