@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Copy, FileText, Maximize2, Minimize2, X } from "lucide-react";
 import { copyToClipboard } from "@/lib/clipboard";
 import { Status } from "@/components/ui/status";
@@ -20,20 +21,25 @@ interface AuditDetailDrawerProps {
 export function AuditDetailDrawer({ entry, onClose }: AuditDetailDrawerProps) {
   const [expanded, setExpanded] = useState(false);
 
+  useEffect(() => {
+    setExpanded(false);
+  }, [entry?.id]);
+
   const dialogRef = useDialog({ open: Boolean(entry), onClose });
 
-  if (!entry) return null;
+  if (!entry || typeof document === "undefined") return null;
 
   const formattedArgs = prettyFormatRedactedArgs(entry.redacted_args);
 
-  return (
+  return createPortal(
     <div
       ref={dialogRef}
       tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={`Audit entry #${entry.id}`}
-      className="focus:outline-none fixed inset-0 z-40 flex justify-end bg-black/40 backdrop-blur-xs"
+      data-testid="audit-detail-drawer"
+      className="focus:outline-none fixed inset-0 z-[60] flex justify-end bg-black/40 backdrop-blur-xs"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -177,6 +183,7 @@ export function AuditDetailDrawer({ entry, onClose }: AuditDetailDrawerProps) {
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

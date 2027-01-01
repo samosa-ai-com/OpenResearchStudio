@@ -254,6 +254,7 @@ export function AppShell() {
   const activeSubTabMatch = /^\/projects\/[^/]+\/([^/]+)/.exec(location.pathname);
   const currentProjectSubTab = activeSubTabMatch ? activeSubTabMatch[1] : "pipeline";
   const isWorkbenchRoute = /^\/projects\/[^/]+\/files\/?$/.test(location.pathname);
+  const isCockpitRoute = /^\/logs\/?$/.test(location.pathname);
   const inFocusMode = focusChrome && Boolean(activeProjectSlug);
 
   const authQuery = useQuery({
@@ -710,7 +711,8 @@ export function AppShell() {
       <div
         className={cn(
           "flex min-w-0 flex-1 flex-col",
-          isWorkbenchRoute && "h-screen overflow-hidden"
+          isWorkbenchRoute && "h-screen overflow-hidden",
+          isCockpitRoute && "lg:h-screen lg:overflow-hidden"
         )}
       >
         {/* Top status bar */}
@@ -943,6 +945,16 @@ export function AppShell() {
             tabIndex={-1}
             className="focus:outline-none flex min-h-0 flex-1 flex-col overflow-hidden">
             <Outlet />
+          </main>
+        ) : isCockpitRoute ? (
+          <main
+            id="main"
+            tabIndex={-1}
+            className="focus:outline-none flex min-h-0 flex-1 flex-col px-4 py-3 md:px-5 lg:overflow-y-auto"
+          >
+            <div className="mx-auto flex min-h-0 w-full max-w-[1800px] flex-1 flex-col">
+              <Outlet />
+            </div>
           </main>
         ) : (
           <main

@@ -79,6 +79,7 @@ function handleKeyDown(event: KeyboardEvent) {
 function handleFocusIn(event: FocusEvent) {
   const target = event.target;
   if (!(target instanceof Node)) return;
+  if (target instanceof HTMLElement && target.dataset.clipboardHelper === "true") return;
   // Anything opened from the topmost modal, such as a menu, counts as part of it.
   for (let i = layers.length - 1; i >= 0; i--) {
     const { element, modal } = layers[i];
