@@ -12,6 +12,9 @@ export interface FileEntry {
   size: number;
   mtime?: string;
   is_symlink: boolean;
+  is_linked_external?: boolean;
+  via_workspace_link?: string;
+  via_dataset_symlink?: string;
   ext: string;
 }
 
@@ -51,6 +54,7 @@ export interface FolderNode {
   fileCount: number;
   openCommentCount: number;
   staleCommentCount: number;
+  isLinkedExternal?: boolean;
 }
 
 export interface FileNode {
@@ -294,15 +298,27 @@ export function buildFileTree(
       let fileCount = 0;
       let openCommentCount = 0;
       let staleCommentCount = 0;
+      let isLinkedExternal = false;
       for (const ch of children) {
         if (ch.type === "folder") {
           fileCount += ch.fileCount;
           openCommentCount += ch.openCommentCount;
           staleCommentCount += ch.staleCommentCount;
+          if (ch.isLinkedExternal) {
+            isLinkedExternal = true;
+          }
         } else {
           fileCount += 1;
           openCommentCount += ch.openCommentCount;
           staleCommentCount += ch.staleCommentCount;
+          const wsRoot = ch.entry.via_workspace_link?.replace(/^\/+|\/+$/g, "");
+          if (
+            ch.entry.is_linked_external &&
+            wsRoot &&
+            (sf.path === wsRoot || sf.path.startsWith(`${wsRoot}/`))
+          ) {
+            isLinkedExternal = true;
+          }
         }
       }
       dirNodes.push({
@@ -314,6 +330,7 @@ export function buildFileTree(
         fileCount,
         openCommentCount,
         staleCommentCount,
+        ...(isLinkedExternal ? { isLinkedExternal: true } : {}),
       });
     }
 

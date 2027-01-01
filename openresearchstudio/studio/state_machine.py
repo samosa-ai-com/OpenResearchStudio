@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import re
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -27,6 +29,11 @@ STAGES: tuple[str, ...] = (
 STAGE_ORDER: dict[str, int] = {stage: idx for idx, stage in enumerate(STAGES)}
 
 VALID_RIGOR_MODES = frozenset({"exploratory", "standard", "preregistered_clinical"})
+RIGOR_ORDER: dict[str, int] = {
+    "exploratory": 0,
+    "standard": 1,
+    "preregistered_clinical": 2,
+}
 VALID_AUTONOMY_MODES = frozenset({"supervised", "delegated_gates", "autopilot_to_submission"})
 DELEGABLE_GATES: frozenset[str] = frozenset(
     {
@@ -45,6 +52,86 @@ GATE_ORDER_LIST: tuple[str, ...] = (
 )
 GATE_ORDER_INDEX: dict[str, int] = {gk: idx for idx, gk in enumerate(GATE_ORDER_LIST)}
 SATISFIED_GATE_STATUSES = frozenset({"approved", "waived", "delegated_approved"})
+
+_AUTONOMY_ALL_ALIASES = frozenset(
+    {
+        "all",
+        "all_delegable",
+        "autopilot",
+        "autopilot_to_submission",
+        "g1-g4",
+        "g1..g4",
+        "gate_1_direction..gate_4_journal",
+        "gate_1_direction-gate_4_journal",
+    }
+)
+_AUTONOMY_SINGLE_ALIASES: dict[str, str] = {
+    "g1": "gate_1_direction",
+    "gate_1": "gate_1_direction",
+    "gate_1_direction": "gate_1_direction",
+    "g2": "gate_2_data_prereg",
+    "gate_2": "gate_2_data_prereg",
+    "gate_2_data_prereg": "gate_2_data_prereg",
+    "g3": "gate_3_analysis_lock",
+    "gate_3": "gate_3_analysis_lock",
+    "gate_3_analysis_lock": "gate_3_analysis_lock",
+    "g4": "gate_4_journal",
+    "gate_4": "gate_4_journal",
+    "gate_4_journal": "gate_4_journal",
+}
+_AUTONOMY_RANGE_RE = re.compile(r"^g(?:ate_)?([1-9][0-9]*)(?:\.\.|-)g(?:ate_)?([1-9][0-9]*)$")
+
+
+def parse_autonomy_request_spec(
+    raw_spec: str | Sequence[str] | None,
+    *,
+    default_all_if_empty: bool = False,
+) -> tuple[list[str], list[str]]:
+    """Parse autonomy gate spec/shorthand into `(canonical_delegable_gates, rejected_tokens)`.
+
+    Accepts exact gate keys (`gate_1_direction`..`gate_4_journal`), shorthands (`G1`..`G4`,
+    `G1-G4`, `G1..G3`, `gate_1_direction..gate_4_journal`, `all`, `autopilot_to_submission`),
+    and hard-rejects `G5`, `gate_5`, `gate_5_presubmission`, out-of-range ranges, or unknown tokens.
+    """
+    delegable_list = list(GATE_ORDER_LIST[:4])
+    if raw_spec is None:
+        return (delegable_list, []) if default_all_if_empty else ([], [])
+
+    if isinstance(raw_spec, str):
+        stripped = raw_spec.strip()
+        if not stripped:
+            return (delegable_list, []) if default_all_if_empty else ([], [])
+        tokens = [t.strip() for t in re.split(r"[,;\n]+", stripped) if t.strip()]
+    else:
+        tokens = [str(t).strip() for t in raw_spec if str(t).strip()]
+        if not tokens:
+            return (delegable_list, []) if default_all_if_empty else ([], [])
+
+    selected: set[str] = set()
+    rejected: list[str] = []
+    for tok in tokens:
+        norm = re.sub(r"\s+", "", tok).replace("\u2013", "-").replace("\u2014", "-").lower()
+        if not norm:
+            continue
+        if norm in _AUTONOMY_ALL_ALIASES:
+            selected.update(delegable_list)
+            continue
+        if norm in _AUTONOMY_SINGLE_ALIASES:
+            selected.add(_AUTONOMY_SINGLE_ALIASES[norm])
+            continue
+        m_range = _AUTONOMY_RANGE_RE.fullmatch(norm)
+        if m_range:
+            start_n = int(m_range.group(1))
+            end_n = int(m_range.group(2))
+            if 1 <= start_n <= end_n <= 4:
+                selected.update(GATE_ORDER_LIST[start_n - 1 : end_n])
+                continue
+            rejected.append(tok)
+            continue
+        rejected.append(tok)
+
+    ordered = [g for g in delegable_list if g in selected]
+    return ordered, rejected
 
 GATES: tuple[dict[str, Any], ...] = (
     {

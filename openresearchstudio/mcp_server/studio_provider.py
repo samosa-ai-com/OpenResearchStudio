@@ -70,6 +70,7 @@ from openresearchstudio.studio.doc_readers import (
     read_zip_member_text,
     render_pdf_pages_png,
 )
+from openresearchstudio.studio.domain_inference import parse_secondary_domain_packs
 from openresearchstudio.studio.host_resources import check_preflight_budget, get_host_resources
 from openresearchstudio.studio.human_requests import (
     create_human_request,
@@ -80,6 +81,7 @@ from openresearchstudio.studio.job_runner import ProjectJobRunner
 from openresearchstudio.studio.journals import (
     export_submission_bundle,
     get_project_checklists,
+    list_domain_packs,
     load_journals,
     match_journals,
     queue_journal_template,
@@ -97,6 +99,7 @@ from openresearchstudio.studio.manuscript_build import (
 )
 from openresearchstudio.studio.mcp_presets import (
     DEFAULT_RESEARCH_ROLES,
+    get_mcp_preset,
     grant_upstream_access_rules,
     install_mcp_preset,
     list_enriched_presets,
@@ -147,6 +150,7 @@ from openresearchstudio.studio.projects import (
     safe_read_project_file,
     search_project_workspace,
     sync_project_contracts,
+    update_project,
     write_project_file_guarded,
 )
 from openresearchstudio.studio.provenance import record_provenance_snapshot, sha256_file
@@ -163,14 +167,30 @@ from openresearchstudio.studio.skill_librarian import (
     sync_skill_catalog,
 )
 from openresearchstudio.studio.state_machine import (
+    DELEGABLE_GATES,
+    GATE_ORDER_LIST,
+    RIGOR_ORDER,
     SATISFIED_GATE_STATUSES,
     STAGES,
+    VALID_AUTONOMY_MODES,
+    VALID_RIGOR_MODES,
     build_next_hint,
     check_gate_transition,
     get_gates,
     maybe_auto_advance_ungated_phase,
+    parse_autonomy_request_spec,
     propose_study_pivot,
     request_gate_review,
+)
+from openresearchstudio.studio.workspace_links import (
+    PhiLinkBlockedError,
+    build_registered_symlink_map,
+    link_workspace_artifact,
+    list_workspace_links,
+    normalize_workspace_rel_path,
+    redact_workspace_link_for_caller,
+    unlink_workspace_artifact,
+    workspace_link_overlaps,
 )
 
 # Verbatim InitializeResult.instructions (docs/BEHAVIORAL_AND_MCP_SPEC.md §7.1)
@@ -178,10 +198,10 @@ STUDIO_INSTRUCTIONS = """You are connected to OpenResearchStudio, a local-first,
 Core rules:
 1. Check studio__project_overview (embeds `.ors/manifest.json`, `<1,700 tokens`), studio__get_human_ai_plan, AND studio__memory_search at session start — and check `_next_hint.open_human_requests_count` and `_next_hint.open_paywall_count`. Proactively call studio__memory_record to capture reusable decisions, pitfalls, dataset caveats, and lab lessons (PHI firewall enforced on lab scope). Respect the human-vs-AI boundary: never simulate or fabricate physical/clinical/wet-lab data.
 2. Call studio__skills_recommend(project_id, phase) before acting on a new phase or task; load only needed skills via studio__skills_load.
-3. Follow the project's state machine and NEVER bypass Studio MCP or approval gates: route project edits (`studio__write_project_file`), paper saves (`studio__save_paper`), and milestone transitions through Studio MCP instead of writing directly to `protocol/`, `results/`, or `manuscript/` on local disk. Call `studio__advance_phase` when transitioning through ungated stages (`init` → `lit_review` → `gap_hypothesis` → ...), call `studio__request_gate_review` before crossing Gates 1–5, and NEVER try to bypass `GATE_REQUIRED` errors — summarize the artifacts, share the `review_url`, and wait for human sign-off.
+3. Follow the project's state machine and NEVER bypass Studio MCP or approval gates: before creating or starting a study, ask the user upfront for `rigor_mode` (`exploratory`, `standard`, `preregistered_clinical`), gate autonomy preference (`supervised` vs requesting `delegated_gates`/`autopilot_to_submission` for G1–G4 via `requested_autonomy_mode` or `studio__request_human_action(kind='gate_autonomy_grant')`; Gate 5 is always human-only), and PHI privacy tier / machine clearance. Never silently downgrade rigor (`studio__update_project` blocks downgrades with `HUMAN_SIGN_OFF_REQUIRED`). Route project edits (`studio__write_project_file`), paper saves (`studio__save_paper`), and milestone transitions through Studio MCP instead of writing directly to `protocol/`, `results/`, or `manuscript/` on local disk. Call `studio__advance_phase` when transitioning through ungated stages (`init` → `lit_review` → `gap_hypothesis` → ...), call `studio__request_gate_review` before crossing Gates 1–5, and NEVER try to bypass `GATE_REQUIRED` errors — summarize the artifacts, share the `review_url`, and wait for human sign-off.
 4. For general questions or advice, use read-only Advisory tools only — do not mutate files or advance phases unless asked.
 5. Check _next_hint.open_comments_count; when the user asks about comments, call studio__list_comments(status='open') and address each pinned location precisely.
-6. Respect host safety (studio__get_host_resources + execution_boundary.yaml): never delete outside project/scratch or alter global environments.
+6. Respect host safety (studio__get_host_resources + execution_boundary.yaml): note that studio__get_host_resources and studio__check_preflight_budget measure the OpenResearchStudio HOST machine ONLY (for host-executed tools like studio__run_project_job, studio__download_open_dataset, studio__compile_manuscript, and studio__run_pilot_dry_run). Remote agents executing compute on their own machine must check their own local CPU/RAM/GPU/disk directly. Never delete outside project/scratch or alter global environments.
 7. Never return or copy raw rows from restricted-phi datasets. Never invent citations, numbers, or pass/verified statuses.
 8. For datasets, prefer studio__mine_literature_datasets to reuse open benchmarks already cited by similar papers; document direct re-runs vs. non-replicable reported-baseline comparisons in protocol/baseline_comparison.md (load skill ors:baseline-comparison-and-replication). Report unexpected tool bugs or behavioral friction via studio__report_diagnostic_issue.
 9. When blocked by anti-bot/CAPTCHA walls, credentialed/DUA dataset portals, paywalled full-text papers/supplements, missing API keys/secrets, local files, or ambiguous decisions, NEVER bypass protections or guess missing content from abstracts alone. Always read full-text PDFs via studio__query_literature_cache(..., include_fulltext=True) whenever has_fulltext=True before quoting prior methods, parameters, splits, or results. Queue paywalled core papers with studio__queue_paywalled_papers, clear fulfilled or superseded entries with studio__resolve_paywalled_papers, queue templates with studio__queue_journal_template, or ANY other blocker with studio__request_human_action (include target_url, reason, instructions, expected_artifact). Tell the user clearly in chat, share the returned action_url (for 1-click Studio upload/browse/vault) AND note they can reply directly in chat if faster, then pause the blocked step. Whenever the user reports in chat that they completed a download, upload, decision, or paywalled PDF outside Studio UI, IMMEDIATELY call studio__resolve_human_request or studio__resolve_paywalled_papers in the same turn so Studio's Action Inbox stays synced without manual clicks (never for `gate_autonomy_grant` or `credential_or_secret`, and for `owner="human"` workflow tasks — share the Action Inbox link instead). When resuming, also inspect studio__list_human_requests whenever `_next_hint.open_human_requests_count > 0`.
@@ -190,7 +210,8 @@ Core rules:
 12. Comprehensive literature review: load skill ors:comprehensive-literature-review before Gate 1; run multi-angle, multi-synonym, paginated sweeps (`limit_per_source >= 20`, `page=1..N`, `sort="relevance"` & `"citations"`, year sweeps) plus citation snowballing to screen >=50-100+ unique candidate papers covering classics, recent SOTA, competing baselines, and negative/contradictory findings. Log the PRISMA-style funnel in literature/search_log.md and synthesis in literature/gap_map.md.
 13. Independent dataset verification: load skill ors:dataset-independent-verification before Gate 2 or modeling; never blindly trust READMEs, portal cards, or prior papers' counts/labels/splits. Independently verify file integrity, rows vs. unique subject/patient/session IDs, label distributions & conflicts, duplicates, constant columns, missingness/sentinels, and units in protocol/dataset_verification.md (using studio__run_pilot_dry_run with expected_spec and read-only scripts for binary/multi-file formats). If any material discrepancy or corruption affects study validity, pause modeling and call studio__request_human_action(kind='decision_or_input') with concrete evidence and questions.
 14. Parallel sub-agent delegation: when your harness supports sub-agents, delegate independent read-only tasks (parallel literature query angles, screening batches, independent code/paper audits) to sibling sub-agents while serializing all workspace writes, citation saves, and git commits through the lead coordinator and strictly respecting PHI boundaries.
-15. Remote-agent end-to-end operation (Tailscale / HTTP MCP): use studio__read_artifact for text, PDFs (page_start/page_end via pdftotext), DOCX, XLSX, ZIP members, AND visual inspection of figures or PDF pages (mode='image' returns ImageContent); use studio__write_project_file(edits=[...]) for surgical patches; studio__search_workspace for PHI-safe grep; studio__download_open_dataset for public benchmarks; studio__run_project_job for sandboxed project scripts/pytest/venv execution on the Studio host (remote tokens require admin opt-in in Settings -> Studio Defaults); studio__compile_manuscript for sandboxed PDF/DOCX builds; studio__manage_papers for OA PDF fetches and BibTeX sync; studio__manage_checklists for TRIPOD+AI/CONSORT-AI/PRISMA tracking; studio__list_reviews to read peer-review reports; and studio__workspace_git_ops for git log/diff, folder/move/zip extraction, scratch cleanup, and reverting agent commits."""
+15. Remote-agent end-to-end operation (Tailscale / HTTP MCP): use studio__read_artifact for text, PDFs (page_start/page_end via pdftotext), DOCX, XLSX, ZIP members, AND visual inspection of figures or PDF pages (mode='image' returns ImageContent); use studio__write_project_file(edits=[...]) for surgical patches; studio__search_workspace for PHI-safe grep; studio__get_diagnostics_summary for remote-safe diagnostic logs; studio__download_open_dataset for public benchmarks; studio__run_project_job for sandboxed project scripts/pytest/venv execution on the Studio host (remote tokens require admin opt-in in Settings -> Studio Defaults — host budget tools measure the Studio host only, NOT your remote machine); studio__compile_manuscript for sandboxed PDF/DOCX builds; studio__manage_papers for OA PDF fetches and BibTeX sync; studio__manage_checklists for TRIPOD+AI/CONSORT-AI/PRISMA tracking; studio__list_reviews to read peer-review reports; and studio__workspace_git_ops for git log/diff, folder/move/zip extraction, scratch cleanup, and reverting agent commits.
+16. Workspace output & tracked symlink discipline: write canonical study outputs directly into the Studio workspace via studio__write_project_file (or upload via Action Inbox from remote machines). NEVER create raw `ln -s` symlinks. Register external datasets strictly via studio__link_local_dataset (under `data/`). When external code, results, figures, notes, or briefs must stay outside the Studio workspace, link them read-only via studio__link_workspace_artifact (allowed subtrees: `results/`, `figures/`, `src/`, `notes/`, `briefs/`, `scratch/`; remote paths require admin-approved `allowed_data_roots`; PHI-scanned and `.gitignore`-tracked)."""
 
 # Deny-by-default tool allowlists per role agent slug
 ADVISORY_TOOLS: frozenset[str] = frozenset(
@@ -217,6 +238,7 @@ ADVISORY_TOOLS: frozenset[str] = frozenset(
         "memory_search",
         "match_journals",
         "report_diagnostic_issue",
+        "get_diagnostics_summary",
         "list_human_requests",
     }
 )
@@ -240,6 +262,7 @@ REVIEWER_TOOLS: frozenset[str] = frozenset(
         "skills_load",
         "submit_review_report",
         "report_diagnostic_issue",
+        "get_diagnostics_summary",
         "list_human_requests",
     }
 )
@@ -277,7 +300,9 @@ LEAD_RESEARCHER_TOOLS: frozenset[str] = (
     | frozenset(
         {
             "create_project",
+            "update_project",
             "write_project_file",
+            "link_workspace_artifact",
             "run_project_job",
             "compile_manuscript",
             "update_human_ai_task",
@@ -325,22 +350,25 @@ ROLE_ORDER: tuple[str, ...] = (
 TOOL_METADATA: dict[str, dict[str, str]] = {
     "list_projects": {"group": "project_research", "description": "List all research projects with phase, pending gate, and comment counts."},
     "project_overview": {"group": "project_research", "description": "Inspect project metadata, gates, dataset counts, and next-step hints."},
-    "create_project": {"group": "project_research", "description": "Scaffold a new research project workspace with git repo and Gates 1-5."},
+    "create_project": {"group": "project_research", "description": "Scaffold a new research project workspace with git repo, rigor mode, and optional autonomy grant request."},
+    "update_project": {"group": "project_research", "description": "Update project metadata/domain packs or upgrade rigor mode (blocks silent rigor downgrades)."},
     "list_artifacts": {"group": "project_research", "description": "List files inside a project workspace."},
     "read_artifact": {"group": "project_research", "description": "Read a project file safely (blocks raw data/ reads on cloud tokens)."},
-    "write_project_file": {"group": "project_research", "description": "Write a project file as a revertible git commit (enforces Data Write-Lock)."},
+    "write_project_file": {"group": "project_research", "description": "Write a project file as a revertible git commit (enforces Data Write-Lock and read-only external links)."},
+    "link_workspace_artifact": {"group": "project_research", "description": "Link, list, or unlink tracked read-only external artifacts under results/, figures/, src/, notes/, briefs/, or scratch/."},
     "list_datasets_metadata": {"group": "project_research", "description": "List datasets attached to a project with schema and privacy tier."},
     "get_dataset_info": {"group": "project_research", "description": "Inspect metadata/schema for a single dataset (blocks restricted-phi rows on cloud)."},
     "discover_datasets": {"group": "project_research", "description": "Discover open datasets across Zenodo, Hugging Face, and OpenML."},
     "mine_literature_datasets": {"group": "project_research", "description": "Mine open benchmark datasets cited by similar papers and saved project literature."},
     "report_diagnostic_issue": {"group": "project_research", "description": "Log a tool quirk, bug, or behavioral friction issue into Studio forensic diagnostics."},
+    "get_diagnostics_summary": {"group": "project_research", "description": "Read secret/PHI-scrubbed diagnostic summary and recent incidents (remote-safe)."},
     "list_human_requests": {"group": "project_research", "description": "List open or fulfilled human-in-the-loop action requests in the Action Inbox."},
     "request_human_action": {"group": "project_research", "description": "Request human help for anti-bot downloads, paywalled PDFs, missing secrets, files, or decisions."},
     "resolve_human_request": {"group": "project_research", "description": "Sync a human chat reply or completed manual step back into the Studio Action Inbox."},
     "link_local_dataset": {"group": "project_research", "description": "Register a local file or directory as a linked or managed copied dataset."},
     "run_pilot_dry_run": {"group": "project_research", "description": "Run an independent verification & feasibility report card on a tabular dataset."},
     "log_collection_batch_qc": {"group": "project_research", "description": "Log rolling batch data-collection QC metrics and anomalies."},
-    "check_preflight_budget": {"group": "project_research", "description": "Check host disk, RAM, and VRAM headroom before heavy jobs."},
+    "check_preflight_budget": {"group": "project_research", "description": "Check disk, RAM, and VRAM headroom on the OpenResearchStudio host machine (for Studio host-side tools only; remote agents running local compute must inspect their own hardware)."},
     "scan_phi": {"group": "project_research", "description": "Run deterministic PHI/PII scanner on a project subfolder."},
     "query_literature_cache": {"group": "project_research", "description": "List/search papers in the shared SHA-256 library with optional full-text reading."},
     "search_literature": {"group": "project_research", "description": "Search OpenAlex, Europe PMC/PubMed, arXiv, Crossref, and Semantic Scholar with pagination and multi-key dedup."},
@@ -357,7 +385,7 @@ TOOL_METADATA: dict[str, dict[str, str]] = {
     "propose_study_pivot": {"group": "project_research", "description": "Propose a mid-study pivot, deviation, or journal migration."},
     "get_human_ai_plan": {"group": "project_research", "description": "List human-owned, AI-owned, and joint tasks."},
     "update_human_ai_task": {"group": "project_research", "description": "Create or update a human/AI/joint task in the project work plan."},
-    "get_host_resources": {"group": "project_research", "description": "Report live CPU, RAM, GPU VRAM, disk, and tool availability."},
+    "get_host_resources": {"group": "project_research", "description": "Report live CPU, RAM, GPU VRAM, disk, and tool availability on the OpenResearchStudio host machine (for Studio host-side tools only; remote agents running local compute must inspect their own hardware)."},
     "run_deterministic_auditors": {"group": "project_research", "description": "Run all 6 non-LLM auditors (citations, numeric diff, integrity, PHI, style, dual consistency)."},
     "prepare_review_packet": {"group": "project_research", "description": "Generate an independent 3-persona peer-review packet."},
     "submit_review_report": {"group": "project_research", "description": "Submit structured peer-review verdict and itemized findings."},
@@ -760,35 +788,25 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
             res["phase_drift"] = drift
         return res
 
-    async def _build_dataset_symlink_map(
+    async def _build_registered_symlink_map(
         conn: aiosqlite.Connection,
         project_root: Path,
         project_id: str,
         clearance: str,
-    ) -> tuple[dict[str, Path], list[dict[str, Any]]]:
-        """Return `(symlink_rel -> resolved_root, attached_datasets)` for clearance-allowed datasets."""
-        is_local = clearance in {"local-only", "hipaa-baa-verified"}
-        ds_list = await list_datasets(conn, project_id=project_id, allow_raw_rows=True, token_clearance=clearance)
-        allowed_map: dict[str, Path] = {}
-        data_dir = project_root / "data"
-        if data_dir.is_dir():
-            for child in sorted(data_dir.iterdir()):
-                if not child.is_symlink():
-                    continue
-                seg = child.name
-                matched_ds = next((d for d in ds_list if seg.endswith(f"-{str(d['id'])[:8]}")), None)
-                if matched_ds is None:
-                    continue
-                blocked = (
-                    matched_ds["privacy_tier"] == "restricted-phi"
-                    or int(matched_ds.get("unreviewed_high_phi_count") or 0) > 0
-                )
-                if not is_local and blocked:
-                    continue
-                lp = str(matched_ds.get("local_path") or "").strip()
-                if lp:
-                    allowed_map[f"data/{seg}"] = Path(lp).resolve()
-        return allowed_map, ds_list
+        *,
+        include_datasets: bool = True,
+        include_workspace_links: bool = True,
+    ):
+        """Return clearance-filtered registered dataset and workspace artifact symlink map."""
+        return await build_registered_symlink_map(
+            conn,
+            project_root,
+            project_id,
+            clearance=clearance,
+            include_datasets=include_datasets,
+            include_workspace_links=include_workspace_links,
+            data_dir=ctx.data_dir,
+        )
 
     @sub.tool(name="studio__list_artifacts")
     async def list_artifacts(
@@ -800,20 +818,27 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         limit: int = 200,
         offset: int = 0,
     ) -> dict[str, Any]:
-        """List files inside a project workspace (supports prefix/glob, dirs, and PHI-gated dataset symlink expansion)."""
+        """List files inside a project workspace (supports prefix/glob, dirs, and PHI-gated dataset & workspace-link expansion)."""
         conn = ctx.require_conn()
         proj = await get_project(conn, project_id)
         root = Path(proj["root_path"])
-        expand_map: dict[str, Path] | None = None
-        if expand_datasets:
-            _, clearance = await _resolve_role_and_clearance(conn)
-            expand_map, _ = await _build_dataset_symlink_map(conn, root, proj["id"], clearance)
+        _, clearance = await _resolve_role_and_clearance(conn)
+        reg = await _build_registered_symlink_map(
+            conn,
+            root,
+            proj["id"],
+            clearance,
+            include_datasets=expand_datasets,
+            include_workspace_links=True,
+        )
         all_files = list_project_files(
             root,
             prefix=prefix,
             glob=glob,
             include_dirs=include_dirs,
-            expand_symlink_roots=expand_map,
+            expand_symlink_roots=reg.dir_expand_map or None,
+            workspace_link_rels=reg.workspace_link_rels or None,
+            exclude_paths=set(reg.phi_blocked_workspace_rels.keys()) or None,
         )
         bounded = max(1, min(1000, int(limit)))
         off = max(0, int(offset))
@@ -847,12 +872,37 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         proj = await get_project(conn, project_id)
         root = Path(proj["root_path"])
         _, clearance = await _resolve_role_and_clearance(conn)
-        norm = eff_path.replace("\\", "/").lstrip("/")
-        if ".." in norm.split("/"):
-            raise PermissionError(f"Path traversal blocked: {eff_path!r}")
+        norm = normalize_workspace_rel_path(eff_path)
+        if not norm:
+            raise ValueError("Provide a non-empty project-relative `rel_path`.")
 
         allow_reg_symlink = False
         allowed_symlink_roots: list[Path] | None = None
+        verified_link_target: Path | None = None
+        is_linked_external = False
+        if not (norm == "data" or norm.startswith("data/")):
+            ws_reg = await _build_registered_symlink_map(
+                conn,
+                root,
+                proj["id"],
+                clearance,
+                include_datasets=False,
+                include_workspace_links=True,
+            )
+            try:
+                ws_match = ws_reg.resolve_read_target(root, norm, data_dir=ctx.data_dir)
+            except PhiLinkBlockedError as exc:
+                return await _with_hint(
+                    conn,
+                    proj["id"],
+                    {"status": "PHI_EGRESS_BLOCKED", "message": str(exc)},
+                )
+            if ws_match is not None:
+                ws_target, _ = ws_match
+                verified_link_target = ws_target
+                allow_reg_symlink = True
+                allowed_symlink_roots = [ws_target]
+                is_linked_external = True
         if norm == "data" or norm.startswith("data/"):
             is_local = clearance in {"local-only", "hipaa-baa-verified"}
             if not is_local and not norm.startswith("data/derived/") and norm not in {"data/README.md", "data/data_dictionary.json"}:
@@ -905,14 +955,17 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
                     allow_reg_symlink = True
                     allowed_symlink_roots = [papers_store]
 
-        # Resolve target path safely for rich format handlers
-        if allow_reg_symlink:
+        # Resolve target path safely for rich format handlers (no fallback on verified external links)
+        if verified_link_target is not None:
+            target = verified_link_target
+        elif allow_reg_symlink:
             cand = root / norm
             target = cand.resolve()
             if allowed_symlink_roots is not None:
                 if not any(target == r or target.is_relative_to(r) for r in allowed_symlink_roots):
-                    # Allow non-symlink files inside project_root
-                    target = resolve_within_root(root, norm)
+                    raise PathAccessError(
+                        f"Symlink target outside allowed dataset/library roots: {eff_path!r}"
+                    )
         else:
             target = resolve_within_root(root, norm)
 
@@ -923,6 +976,8 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         ext = target.suffix.lower()
         clean_mode = (mode or "auto").strip().lower()
         st = target.stat()
+
+        ext_meta: dict[str, Any] = {"is_linked_external": True, "read_only": True} if is_linked_external else {}
 
         # 1. PDF (text extraction via pdftotext OR visual page rendering via pdftoppm)
         if ext == ".pdf":
@@ -935,7 +990,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
                 meta_payload = await _with_hint(
                     conn,
                     proj["id"],
-                    {"path": norm, "size": st.st_size, "is_binary": True, **img_meta},
+                    {"path": norm, "size": st.st_size, "is_binary": True, **ext_meta, **img_meta},
                 )
                 blocks: list[Any] = [TextContent(type="text", text=json.dumps(meta_payload))]
                 for _, png_bytes in pages:
@@ -956,7 +1011,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
             return await _with_hint(
                 conn,
                 proj["id"],
-                {"path": norm, "size": st.st_size, "mime_hint": "application/pdf", **pdf_res},
+                {"path": norm, "size": st.st_size, "mime_hint": "application/pdf", **ext_meta, **pdf_res},
             )
 
         # 2. Images (return native MCP ImageContent for visual inspection unless mode="text")
@@ -966,7 +1021,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
                 meta_payload = await _with_hint(
                     conn,
                     proj["id"],
-                    {"path": norm, "size": st.st_size, "is_binary": True, **imeta},
+                    {"path": norm, "size": st.st_size, "is_binary": True, **ext_meta, **imeta},
                 )
                 return ToolResult(
                     content=[
@@ -978,7 +1033,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
             return await _with_hint(
                 conn,
                 proj["id"],
-                {"path": norm, "size": st.st_size, "is_binary": True, "hint": "Pass mode='image' to inspect image visually."},
+                {"path": norm, "size": st.st_size, "is_binary": True, **ext_meta, "hint": "Pass mode='image' to inspect image visually."},
             )
 
         # 3. DOCX text extraction (stdlib XML)
@@ -995,7 +1050,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
             return await _with_hint(
                 conn,
                 proj["id"],
-                {"path": norm, "size": st.st_size, "mime_hint": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", **docx_res},
+                {"path": norm, "size": st.st_size, "mime_hint": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", **ext_meta, **docx_res},
             )
 
         # 4. XLSX sheet preview (stdlib XML)
@@ -1004,7 +1059,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
             return await _with_hint(
                 conn,
                 proj["id"],
-                {"path": norm, "size": st.st_size, "mime_hint": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", **xlsx_res},
+                {"path": norm, "size": st.st_size, "mime_hint": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", **ext_meta, **xlsx_res},
             )
 
         # 5. ZIP member read
@@ -1012,7 +1067,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
             if not zip_member:
                 raise ValueError("zip_member is required when mode='zip_member'.")
             zm_res = read_zip_member_text(target, zip_member, max_bytes=bounded_bytes)
-            return await _with_hint(conn, proj["id"], {"path": norm, "archive_size": st.st_size, **zm_res})
+            return await _with_hint(conn, proj["id"], {"path": norm, "archive_size": st.st_size, **ext_meta, **zm_res})
 
         file_res = safe_read_project_file(
             root,
@@ -1023,6 +1078,8 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
             allow_registered_symlink=allow_reg_symlink,
             allowed_symlink_roots=allowed_symlink_roots,
         )
+        if ext_meta:
+            file_res.update(ext_meta)
         return await _with_hint(conn, proj["id"], file_res)
 
     @sub.tool(name="studio__list_datasets_metadata")
@@ -1344,18 +1401,51 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
 
     @sub.tool(name="studio__get_host_resources")
     async def host_resources_tool() -> dict[str, Any]:
-        """Report live CPU, free RAM, GPU VRAM, free disk, conda envs, and scientific tools."""
-        return get_host_resources(ctx.data_dir)
+        """Report live CPU, RAM, GPU VRAM, disk, and tools on the OpenResearchStudio host machine (for Studio host-side tools only; remote agents running local compute must inspect their own hardware)."""
+        _, caller_machine_slug, _ = _current_principal_info()
+        is_remote = _caller_is_remote(caller_machine_slug)
+        res = get_host_resources(ctx.data_dir)
+        res["caller_is_remote"] = is_remote
+        res["caller_machine_slug"] = caller_machine_slug
+        if is_remote:
+            res["scope_notice"] = (
+                f"REMOTE CALLER NOTICE: You are connected via remote profile '{caller_machine_slug}', "
+                f"while these metrics measure the OpenResearchStudio HOST machine '{res['studio_hostname']}'. "
+                "Use this budget ONLY for Studio host-side tools "
+                "(studio__run_project_job, studio__download_open_dataset, "
+                "studio__compile_manuscript, studio__run_pilot_dry_run). "
+                "For experiments running locally on your own machine, inspect your own hardware directly."
+            )
+        return res
 
     @sub.tool(name="studio__check_preflight_budget")
     async def preflight_tool(required_disk_gb: float = 0.0, required_ram_gb: float = 0.0, required_vram_gb: float = 0.0) -> dict[str, Any]:
-        """Check host disk/RAM/VRAM headroom before large downloads or heavy training jobs."""
-        return check_preflight_budget(
+        """Check disk/RAM/VRAM headroom on the OpenResearchStudio host machine (for Studio host-side tools only; remote agents running local compute must inspect their own hardware)."""
+        _, caller_machine_slug, _ = _current_principal_info()
+        is_remote = _caller_is_remote(caller_machine_slug)
+        res = check_preflight_budget(
             data_dir=ctx.data_dir,
             required_disk_gb=required_disk_gb,
             required_ram_gb=required_ram_gb,
             required_vram_gb=required_vram_gb,
         )
+        res["caller_is_remote"] = is_remote
+        res["caller_machine_slug"] = caller_machine_slug
+        if is_remote:
+            res["scope_notice"] = (
+                f"REMOTE CALLER NOTICE: You are connected via remote profile '{caller_machine_slug}', "
+                f"while these metrics measure the OpenResearchStudio HOST machine '{res['studio_hostname']}'. "
+                "Use this budget ONLY for Studio host-side tools "
+                "(studio__run_project_job, studio__download_open_dataset, "
+                "studio__compile_manuscript, studio__run_pilot_dry_run). "
+                "For experiments running locally on your own machine, inspect your own hardware directly."
+            )
+            res["warnings"] = [
+                *list(res.get("warnings") or []),
+                f"Preflight budget checked against Studio host '{res['studio_hostname']}', "
+                f"not remote machine '{caller_machine_slug}'.",
+            ]
+        return res
 
     @sub.tool(name="studio__query_literature_cache")
     async def query_literature_cache(
@@ -1561,6 +1651,24 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         proj = await get_project(conn, project_id)
         role, _ = await _resolve_role_and_clearance(conn)
         proj_root_resolved = Path(proj["root_path"]).resolve()
+        ws_links = await list_workspace_links(conn, proj["id"])
+        ws_rels = {str(lk["rel_path"]).strip("/") for lk in ws_links}
+        norm_raw = normalize_workspace_rel_path(rel_path)
+        for lp in ws_rels:
+            if workspace_link_overlaps(lp, norm_raw) and (norm_raw == lp or norm_raw.startswith(f"{lp}/")):
+                return await _with_hint(
+                    conn,
+                    proj["id"],
+                    {
+                        "status": "WORKSPACE_LINK_READ_ONLY",
+                        "rel_path": norm_raw,
+                        "workspace_link": lp,
+                        "message": (
+                            f"'{norm_raw}' is inside read-only external workspace link '{lp}'. "
+                            "Edit the external file directly or unlink via studio__link_workspace_artifact(action='unlink')."
+                        ),
+                    },
+                )
         canon_target = resolve_within_root(proj_root_resolved, rel_path)
         norm_rel_check = canon_target.relative_to(proj_root_resolved).as_posix()
         if norm_rel_check in {"DECISIONS.md", "execution_boundary.yaml", "REVISION_LOG.md"}:
@@ -1643,9 +1751,11 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
                 collision_guard=ctx.collision_guard,
                 actor_role=role,
                 commit_message=commit_message or None,
+                read_only_symlink_roots=ws_rels or None,
             )
         except PermissionError as exc:
-            return await _with_hint(conn, proj["id"], {"status": "BLOCKED", "message": str(exc)})
+            status_code = "WORKSPACE_LINK_READ_ONLY" if "WORKSPACE_LINK_READ_ONLY" in str(exc) else "BLOCKED"
+            return await _with_hint(conn, proj["id"], {"status": status_code, "message": str(exc)})
         if edit_summary:
             result["edits_applied"] = edit_summary
         norm_rel = rel_path.replace("\\", "/").lstrip("/")
@@ -2383,24 +2493,47 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         conn = ctx.require_conn()
         proj = await get_project(conn, project_id)
         root = Path(proj["root_path"]).resolve()
+        role, clearance = await _resolve_role_and_clearance(conn)
+        ws_reg = await _build_registered_symlink_map(
+            conn,
+            root,
+            proj["id"],
+            clearance,
+            include_datasets=False,
+            include_workspace_links=True,
+        )
 
-        script_sha: str | None = None
-        if script_path.strip():
-            script_target = resolve_within_root(root, script_path.strip())
-            if script_target.exists() and script_target.is_file():
-                script_sha, _ = sha256_file(script_target)
+        def _resolve_read_or_link(rel_str: str) -> Path:
+            norm_s = normalize_workspace_rel_path(rel_str)
+            matched = ws_reg.resolve_read_target(root, norm_s, data_dir=ctx.data_dir)
+            if matched is not None:
+                return matched[0]
+            return resolve_within_root(root, norm_s)
 
-        metrics_sha: str | None = None
-        metrics_obj: dict[str, Any] = {}
-        if metrics_path.strip():
-            metrics_target = resolve_within_root(root, metrics_path.strip())
-            if metrics_target.exists() and metrics_target.is_file():
-                metrics_sha, _ = sha256_file(metrics_target)
-                if metrics_target.suffix.lower() == ".json":
-                    with suppress(Exception):
-                        loaded = json.loads(metrics_target.read_text(encoding="utf-8", errors="ignore"))
-                        if isinstance(loaded, dict):
-                            metrics_obj = loaded
+        try:
+            script_sha: str | None = None
+            if script_path.strip():
+                script_target = _resolve_read_or_link(script_path.strip())
+                if script_target.exists() and script_target.is_file():
+                    script_sha, _ = sha256_file(script_target)
+
+            metrics_sha: str | None = None
+            metrics_obj: dict[str, Any] = {}
+            if metrics_path.strip():
+                metrics_target = _resolve_read_or_link(metrics_path.strip())
+                if metrics_target.exists() and metrics_target.is_file():
+                    metrics_sha, _ = sha256_file(metrics_target)
+                    if metrics_target.suffix.lower() == ".json":
+                        with suppress(Exception):
+                            loaded = json.loads(metrics_target.read_text(encoding="utf-8", errors="ignore"))
+                            if isinstance(loaded, dict):
+                                metrics_obj = loaded
+        except PhiLinkBlockedError as exc:
+            return await _with_hint(
+                conn,
+                proj["id"],
+                {"status": "PHI_EGRESS_BLOCKED", "message": str(exc)},
+            )
 
         dataset_sha = ""
         if dataset_id.strip():
@@ -2520,11 +2653,33 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         conn = ctx.require_conn()
         proj = await get_project(conn, project_id)
         root = Path(proj["root_path"]).resolve()
-        target = resolve_within_root(root, rel_path)
+        role, clearance = await _resolve_role_and_clearance(conn)
+        ws_reg = await _build_registered_symlink_map(
+            conn,
+            root,
+            proj["id"],
+            clearance,
+            include_datasets=False,
+            include_workspace_links=True,
+        )
+        norm_in = normalize_workspace_rel_path(rel_path)
+        try:
+            matched = ws_reg.resolve_read_target(root, norm_in, data_dir=ctx.data_dir)
+        except PhiLinkBlockedError as exc:
+            return await _with_hint(
+                conn,
+                proj["id"],
+                {"status": "PHI_EGRESS_BLOCKED", "message": str(exc)},
+            )
+        if matched is not None:
+            target = matched[0]
+            norm_rel = norm_in
+        else:
+            target = resolve_within_root(root, norm_in)
+            norm_rel = target.relative_to(root).as_posix()
         if not target.exists() or not target.is_file():
             raise FileNotFoundError(f"Figure file not found: {rel_path!r}")
         fig_sha, fig_bytes = sha256_file(target)
-        norm_rel = target.relative_to(root).as_posix()
         label = figure_label.strip() or target.stem
         now = _utc_now_iso()
         src_data_list = [source_results] if source_results.strip() else []
@@ -2876,9 +3031,63 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         secondary_domain_packs: list[str] | None = None,
         deliverable_type: str = "paper",
         slug: str | None = None,
+        rigor_mode: str = "standard",
+        requested_autonomy_mode: str | None = None,
+        requested_delegated_gates: list[str] | None = None,
+        autonomy_rationale: str = "",
     ) -> dict[str, Any]:
-        """Scaffold a new OpenResearchStudio project workspace with git repo and Gates 1-5 (`domain_pack` omitted or `'auto'` auto-detects primary + secondary subjects from title/brief with Settings fallback; or pass explicit `biomedical-engineering`, `mathematics`, `computer-science-ai`, `physics-and-engineering`, or `general`)."""
+        """Scaffold a new OpenResearchStudio project workspace with git repo, rigor mode, and Gates 1-5. Always initializes in `supervised`; if `requested_autonomy_mode` / `requested_delegated_gates` is given (G1-G4 only; G5 is human-only), auto-creates a 1-click Action Inbox approval request."""
         conn = ctx.require_conn()
+        caller_role, _, _ = _current_principal_info()
+        clean_rigor = (rigor_mode or "standard").strip().lower()
+        if clean_rigor not in VALID_RIGOR_MODES:
+            raise ValueError(
+                f"Invalid rigor_mode {rigor_mode!r}; expected one of {sorted(VALID_RIGOR_MODES)}."
+            )
+
+        # Validate autonomy request BEFORE creating project files/DB rows.
+        req_mode_clean = (requested_autonomy_mode or "").strip().lower() or None
+        req_gates_list: list[str] = []
+        should_create_autonomy_req = False
+        if req_mode_clean is not None:
+            if req_mode_clean not in VALID_AUTONOMY_MODES:
+                raise ValueError(
+                    f"Invalid requested_autonomy_mode {requested_autonomy_mode!r}; "
+                    f"expected one of {sorted(VALID_AUTONOMY_MODES)}."
+                )
+        if requested_delegated_gates is not None and len(requested_delegated_gates) > 0:
+            if req_mode_clean == "supervised":
+                raise ValueError(
+                    "Cannot pair requested_autonomy_mode='supervised' with non-empty requested_delegated_gates."
+                )
+            req_gates_list, bad_g = parse_autonomy_request_spec(
+                requested_delegated_gates, default_all_if_empty=False
+            )
+            if bad_g:
+                raise ValueError(
+                    f"Invalid or non-delegable gate(s) in requested_delegated_gates: {bad_g}. "
+                    f"Allowed: {sorted(DELEGABLE_GATES)} (Gate 5 is always human-only)."
+                )
+            if not req_gates_list:
+                raise ValueError(
+                    "requested_delegated_gates contained no valid delegable gates (G1-G4)."
+                )
+            should_create_autonomy_req = True
+            if req_mode_clean is None:
+                req_mode_clean = (
+                    "autopilot_to_submission"
+                    if set(req_gates_list) == set(DELEGABLE_GATES)
+                    else "delegated_gates"
+                )
+        elif req_mode_clean == "autopilot_to_submission":
+            req_gates_list = list(GATE_ORDER_LIST[:4])
+            should_create_autonomy_req = True
+        elif req_mode_clean == "delegated_gates":
+            raise ValueError(
+                "requested_delegated_gates must specify at least one delegable gate (G1-G4) "
+                "when requested_autonomy_mode='delegated_gates'."
+            )
+
         proj = await create_project(
             conn,
             data_dir=ctx.data_dir,
@@ -2889,9 +3098,39 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
             secondary_domain_packs=secondary_domain_packs,
             domain_packs_dir=ctx.domain_packs_dir,
             deliverable_type=deliverable_type,
+            rigor_mode=clean_rigor,
         )
         if ctx.diagnostics_logger is not None and hasattr(ctx.diagnostics_logger, "register_project"):
             ctx.diagnostics_logger.register_project(proj["id"], proj["slug"], proj["root_path"])
+
+        autonomy_request: dict[str, Any] | None = None
+        if should_create_autonomy_req and req_gates_list:
+            autonomy_request = await create_human_request(
+                conn,
+                project_id=proj["id"],
+                kind="gate_autonomy_grant",
+                title=f"Grant {req_mode_clean} ({', '.join(req_gates_list)}) for {proj['name']}",
+                reason=(
+                    autonomy_rationale.strip()
+                    or f"Project requested {req_mode_clean} across {', '.join(req_gates_list)} during guided setup."
+                ),
+                instructions=(
+                    "Review the requested gate scope and click Approve Autonomy Policy to record an "
+                    "HMAC-signed standing grant. Gate 5 (Pre-Submission Sign-Off), PHI blocks, and "
+                    "locked protocol files always remain strictly human-only."
+                ),
+                expected_artifact=",".join(req_gates_list),
+                priority="high",
+                requested_by=caller_role or "lead-researcher",
+                base_url=str(ctx.base_url),
+            )
+            if ctx.event_bus is not None and hasattr(ctx.event_bus, "publish"):
+                with suppress(Exception):
+                    ctx.event_bus.publish(
+                        "studio.changed",
+                        {"kind": "human_request_created", "project_id": proj["id"], "request_id": autonomy_request["id"]},
+                    )
+
         if ctx.telemetry is not None:
             with suppress(Exception):
                 from openresearchstudio.telemetry.vocab import (
@@ -2912,7 +3151,273 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
                         "domain_pack": normalize_domain_pack(str(proj.get("domain_pack") or "")),
                     },
                 )
-        return await _with_hint(conn, proj["id"], {"project": proj})
+        payload: dict[str, Any] = {"project": proj}
+        if autonomy_request is not None:
+            payload["autonomy_request"] = autonomy_request
+            payload["autonomy_status"] = "pending_human_approval"
+            payload["next_step"] = (
+                f"Project initialized in 'supervised' mode. Share {autonomy_request['action_url']} "
+                "with the user for 1-click HMAC-signed approval before assuming delegated gate progression."
+            )
+        return await _with_hint(conn, proj["id"], payload)
+
+    @sub.tool(name="studio__update_project")
+    async def update_project_tool(
+        project_id: str,
+        name: str | None = None,
+        description: str | None = None,
+        domain_pack: str | None = None,
+        secondary_domain_packs: list[str] | None = None,
+        deliverable_type: str | None = None,
+        rigor_mode: str | None = None,
+    ) -> dict[str, Any]:
+        """Update project metadata, domain packs, or deliverable type, or UPGRADE rigor mode (silent rigor downgrades are blocked with HUMAN_SIGN_OFF_REQUIRED)."""
+        conn = ctx.require_conn()
+        proj = await get_project(conn, project_id)
+        role, _ = await _resolve_role_and_clearance(conn)
+
+        cur_rigor = str(proj.get("rigor_mode") or "standard").strip().lower()
+        requested_rigor: str | None = None
+        if rigor_mode is not None:
+            requested_rigor = rigor_mode.strip().lower()
+            if requested_rigor not in VALID_RIGOR_MODES:
+                raise ValueError(
+                    f"Invalid rigor_mode {rigor_mode!r}; expected one of {sorted(VALID_RIGOR_MODES)}."
+                )
+            if RIGOR_ORDER[requested_rigor] < RIGOR_ORDER.get(cur_rigor, 1):
+                return await _with_hint(
+                    conn,
+                    proj["id"],
+                    {
+                        "status": "HUMAN_SIGN_OFF_REQUIRED",
+                        "error_code": "RIGOR_DOWNGRADE_BLOCKED",
+                        "current_rigor_mode": cur_rigor,
+                        "requested_rigor_mode": requested_rigor,
+                        "message": (
+                            f"Cannot silently downgrade rigor_mode from '{cur_rigor}' to '{requested_rigor}' via MCP. "
+                            "Ask the human to change rigor_mode in Pipeline & Gates UI or file a request via "
+                            "studio__request_human_action(kind='decision_or_input')."
+                        ),
+                    },
+                )
+
+        # Validate domain packs explicitly against installed packs if domain_packs_dir is present.
+        if domain_pack is not None or secondary_domain_packs is not None:
+            installed = {p["id"] for p in list_domain_packs(ctx.domain_packs_dir)}
+            if domain_pack is not None:
+                dp_clean = domain_pack.strip()
+                if dp_clean not in (installed | {"general"}):
+                    raise ValueError(
+                        f"Invalid domain_pack {domain_pack!r}; expected one of {sorted(installed | {'general'})}."
+                    )
+            if secondary_domain_packs is not None:
+                sec_clean = parse_secondary_domain_packs(secondary_domain_packs)
+                bad_sec = [s for s in sec_clean if s not in installed]
+                if bad_sec:
+                    raise ValueError(
+                        f"Invalid secondary_domain_packs {bad_sec!r}; expected subset of {sorted(installed)}."
+                    )
+
+        updated = await update_project(
+            conn,
+            id_or_slug=proj["id"],
+            data_dir=ctx.data_dir,
+            name=name,
+            description=description,
+            domain_pack=domain_pack,
+            secondary_domain_packs=secondary_domain_packs,
+            deliverable_type=deliverable_type,
+            rigor_mode=requested_rigor,
+            domain_packs_dir=ctx.domain_packs_dir,
+        )
+        changes: list[str] = []
+        if name is not None and updated["name"] != proj["name"]:
+            changes.append(f"name → `{updated['name']}`")
+        if description is not None and updated["description"] != proj["description"]:
+            changes.append("description updated")
+        if domain_pack is not None and updated["domain_pack"] != proj["domain_pack"]:
+            changes.append(f"domain_pack → `{updated['domain_pack']}`")
+        if secondary_domain_packs is not None and updated["secondary_domain_packs"] != proj["secondary_domain_packs"]:
+            changes.append(f"secondary_domain_packs → `{updated['secondary_domain_packs']}`")
+        if deliverable_type is not None and updated["deliverable_type"] != proj["deliverable_type"]:
+            changes.append(f"deliverable_type → `{updated['deliverable_type']}`")
+        if requested_rigor is not None and updated["rigor_mode"] != cur_rigor:
+            changes.append(f"rigor_mode upgraded `{cur_rigor}` → `{updated['rigor_mode']}`")
+        if changes:
+            await append_decision_log(
+                Path(updated["root_path"]),
+                f"Project updated via MCP by `{role}`: " + ", ".join(changes),
+            )
+            if ctx.event_bus is not None and hasattr(ctx.event_bus, "publish"):
+                with suppress(Exception):
+                    ctx.event_bus.publish("studio.changed", {"kind": "project_updated", "project_id": updated["id"]})
+        return await _with_hint(conn, updated["id"], {"project": updated, "changes": changes})
+
+    @sub.tool(name="studio__get_diagnostics_summary")
+    async def get_diagnostics_summary_tool(
+        project_id: str | None = None,
+        severity: str | None = None,
+        category: str | None = None,
+        limit: int = 30,
+        include_markdown_digest: bool = False,
+    ) -> dict[str, Any]:
+        """Return secret- and PHI-scrubbed diagnostic summary and recent incidents (remote-safe; omits host file paths for remote callers)."""
+        from openresearchstudio.studio.auditors.phi_scanner import scrub_phi_text
+
+        diag = ctx.diagnostics_logger
+        if diag is None or not hasattr(diag, "get_summary"):
+            return {"status": "DIAGNOSTICS_UNAVAILABLE", "message": "Diagnostics logger is not initialized."}
+        _, caller_machine_slug, _ = _current_principal_info()
+        is_remote = _caller_is_remote(caller_machine_slug)
+        bounded_limit = max(1, min(100, int(limit)))
+        summary = dict(
+            diag.get_summary(
+                project_ref=project_id,
+                severity=severity,
+                category=category,
+                limit=bounded_limit,
+            )
+        )
+
+        _host_path_re = re.compile(
+            r"(?:/(?:home|Users|root|var|tmp|mnt|media|opt|srv)/[^\s`'\"),;:\]]+|[A-Za-z]:\\[^\s`'\"),;:\]]+)"
+        )
+        _data_dir_str = str(ctx.data_dir.resolve())
+
+        def _deep_scrub(val: Any) -> Any:
+            if isinstance(val, str):
+                out = ctx.redactor.scrub_str(val) if ctx.redactor is not None else val
+                out = scrub_phi_text(out)
+                if is_remote:
+                    out = out.replace(_data_dir_str, "<studio-data-dir>")
+                    out = _host_path_re.sub("<host-path>", out)
+                return out
+            if isinstance(val, list):
+                return [_deep_scrub(v) for v in val]
+            if isinstance(val, dict):
+                return {k: _deep_scrub(v) for k, v in val.items()}
+            return val
+
+        summary["recent_incidents"] = _deep_scrub(summary.get("recent_incidents") or [])
+        if include_markdown_digest and hasattr(diag, "build_forensic_markdown"):
+            md = diag.build_forensic_markdown(project_ref=project_id, limit=bounded_limit)
+            if is_remote:
+                md = "\n".join(
+                    ln
+                    for ln in str(md).splitlines()
+                    if not ln.lstrip().startswith(
+                        (
+                            "- Diagnostics Directory:",
+                            "- Incidents JSONL:",
+                            "- Events JSONL:",
+                            "Raw JSONL trace:",
+                        )
+                    )
+                )
+            md = _deep_scrub(md)
+            summary["markdown_digest"] = str(md)[:8000]
+            summary["markdown_digest_truncated"] = len(str(md)) > 8000
+
+        if is_remote:
+            for path_key in (
+                "diagnostics_dir",
+                "global_incidents_path",
+                "global_events_path",
+                "summary_markdown_path",
+                "project_log_path",
+            ):
+                summary.pop(path_key, None)
+            summary["debug_prompt"] = (
+                "Use studio__get_diagnostics_summary(include_markdown_digest=True) to inspect "
+                "forensic incidents remotely without accessing host filesystem paths."
+            )
+            summary["caller_is_remote"] = True
+            summary["note"] = "Returned via MCP; host diagnostic files are local to the Studio host."
+        else:
+            summary["caller_is_remote"] = False
+        return summary
+
+    @sub.tool(name="studio__link_workspace_artifact")
+    async def link_workspace_artifact_tool(
+        project_id: str,
+        external_path: str = "",
+        rel_path: str = "",
+        description: str = "",
+        action: str = "link",
+    ) -> dict[str, Any]:
+        """Link, list, or unlink tracked read-only external non-dataset artifacts under results/, figures/, src/, notes/, briefs/, or scratch/."""
+        conn = ctx.require_conn()
+        proj = await get_project(conn, project_id)
+        root = Path(proj["root_path"])
+        role, clearance = await _resolve_role_and_clearance(conn)
+        _, caller_machine_slug, _ = _current_principal_info()
+        clean_action = (action or "link").strip().lower()
+
+        if clean_action == "list":
+            links = await list_workspace_links(conn, proj["id"])
+            is_local = clearance in {"local-only", "hipaa-baa-verified"}
+            is_remote = _caller_is_remote(caller_machine_slug)
+            safe_links = [
+                redact_workspace_link_for_caller(lk, is_local=is_local, is_remote=is_remote)
+                for lk in links
+            ]
+            return await _with_hint(conn, proj["id"], {"workspace_links": safe_links, "total": len(safe_links)})
+
+        if clean_action == "unlink":
+            if not rel_path.strip():
+                raise ValueError("rel_path is required for action='unlink'.")
+            res = await unlink_workspace_artifact(
+                conn,
+                project_id=proj["id"],
+                project_root=root,
+                rel_path=rel_path,
+                actor_role=role,
+                phase=str(proj.get("current_phase") or "active"),
+            )
+            await sync_project_contracts(conn, project_id=proj["id"], data_dir=ctx.data_dir)
+            if ctx.event_bus is not None and hasattr(ctx.event_bus, "publish"):
+                with suppress(Exception):
+                    ctx.event_bus.publish(
+                        "studio.changed",
+                        {"kind": "workspace_link_removed", "project_id": proj["id"], "rel_path": res["unlinked"]},
+                    )
+            return await _with_hint(conn, proj["id"], res)
+
+        if clean_action != "link":
+            raise ValueError("action must be 'link', 'list', or 'unlink'.")
+        if not external_path.strip() or not rel_path.strip():
+            raise ValueError("external_path and rel_path are required for action='link'.")
+
+        is_remote = _caller_is_remote(caller_machine_slug)
+        prefs = await get_studio_preferences(conn) if is_remote else {}
+        allowed_roots = [
+            str(p).strip()
+            for p in (prefs.get("allowed_data_roots") or [])
+            if isinstance(p, str) and p.strip()
+        ]
+        res = await link_workspace_artifact(
+            conn,
+            project_id=proj["id"],
+            project_root=root,
+            external_path=external_path,
+            rel_path=rel_path,
+            data_dir=ctx.data_dir,
+            description=description,
+            created_by=role,
+            clearance=clearance,
+            caller_is_remote=is_remote,
+            allowed_data_roots=allowed_roots,
+            phase=str(proj.get("current_phase") or "active"),
+        )
+        if res.get("status") == "ok":
+            await sync_project_contracts(conn, project_id=proj["id"], data_dir=ctx.data_dir)
+            if ctx.event_bus is not None and hasattr(ctx.event_bus, "publish"):
+                with suppress(Exception):
+                    ctx.event_bus.publish(
+                        "studio.changed",
+                        {"kind": "workspace_link_created", "project_id": proj["id"], "rel_path": res["link"]["rel_path"]},
+                    )
+        return await _with_hint(conn, proj["id"], res)
 
     @sub.tool(name="studio__link_local_dataset")
     async def link_local_dataset_tool(
@@ -3160,7 +3665,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
     ) -> dict[str, Any]:
         """Register a public remote HTTP/SSE upstream MCP server (arbitrary stdio blocked; auth headers must use ${secret:NAME})."""
         conn = ctx.require_conn()
-        _, caller_machine_slug, _ = _current_principal_info()
+        caller_role, caller_machine_slug, _ = _current_principal_info()
         try:
             tp = UpstreamTransport(transport)
         except ValueError as exc:
@@ -3197,9 +3702,17 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         )
 
         granted_roles: list[str] = []
-        effective_grant_roles = list(DEFAULT_RESEARCH_ROLES) if grant_roles is None else grant_roles
+        default_roles = list(
+            dict.fromkeys(
+                [
+                    *DEFAULT_RESEARCH_ROLES,
+                    *([caller_role] if caller_role in ROLE_ALLOWLISTS else []),
+                ]
+            )
+        )
+        effective_grant_roles = default_roles if grant_roles is None else grant_roles
+        target_machines = [caller_machine_slug] if caller_machine_slug == "local" else [caller_machine_slug, "local"]
         if effective_grant_roles:
-            target_machines = [caller_machine_slug] if caller_machine_slug == "local" else [caller_machine_slug, "local"]
             granted_roles = await grant_upstream_access_rules(
                 conn,
                 server_id=created.id,
@@ -3253,14 +3766,19 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
                 "headers_refs": cleaned_headers_refs,
             },
             "granted_roles": granted_roles,
+            "granted_machines": target_machines if granted_roles else [],
             "runtime_warning": runtime_warning,
         }
 
     @sub.tool(name="studio__list_recommended_mcps")
     async def list_recommended_mcps_tool(category: str | None = None) -> dict[str, Any]:
-        """List curated essential research & data MCP server presets with host runtime readiness."""
+        """List curated essential research & data MCP server presets with host runtime readiness and vault secret status."""
         conn = ctx.require_conn()
-        presets = await list_enriched_presets(conn, category=category)
+        presets = await list_enriched_presets(
+            conn,
+            category=category,
+            vault_resolver=ctx.vault_resolver,
+        )
         return {"presets": presets, "total": len(presets)}
 
     @sub.tool(name="studio__install_mcp_preset")
@@ -3270,13 +3788,67 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
     ) -> dict[str, Any]:
         """Install a curated research/data MCP preset with least-privilege RBAC rules for caller's machine & local."""
         conn = ctx.require_conn()
-        _, caller_machine_slug, _ = _current_principal_info()
+        preset = get_mcp_preset(preset_id)
+        if preset is None:
+            raise KeyError(f"Unknown MCP preset: {preset_id!r}")
+        existing_srv = await UpstreamServerRepository(conn).get_by_slug(preset.slug)
+        if existing_srv is None and preset.needs_path_config:
+            return {
+                "status": "PATH_CONFIG_REQUIRED",
+                "preset_id": preset.id,
+                "slug": preset.slug,
+                "message": (
+                    f"Preset '{preset.display_name}' requires a host filesystem/database path "
+                    "and cannot be installed with placeholder arguments via MCP. Configure it "
+                    "in the Studio UI on the MCP Servers page."
+                ),
+                "action_url": f"{str(ctx.base_url).rstrip('/')}/servers",
+                "host_locality_notice": preset.host_locality_notice,
+            }
+        if existing_srv is None and preset.required_secrets:
+            known_secrets: set[str] = set()
+            if ctx.vault_resolver is not None and getattr(ctx.vault_resolver, "store", None) is not None:
+                with suppress(Exception):
+                    known_secrets = set(ctx.vault_resolver.store.list_names())
+            missing = [s.name for s in preset.required_secrets if s.name not in known_secrets]
+            if missing:
+                return {
+                    "status": "MISSING_SECRETS",
+                    "preset_id": preset.id,
+                    "slug": preset.slug,
+                    "missing_secrets": missing,
+                    "message": (
+                        f"Preset '{preset.display_name}' requires vault secret(s) that are not configured yet: "
+                        f"{', '.join(missing)}. Ask the user to add them in Secrets Vault first."
+                    ),
+                    "suggested_action_args": [
+                        {
+                            "kind": "credential_or_secret",
+                            "expected_artifact": sec_name,
+                            "title": f"Add vault secret '{sec_name}' for {preset.display_name}",
+                        }
+                        for sec_name in missing
+                    ],
+                }
+        caller_role, caller_machine_slug, _ = _current_principal_info()
         target_machines = [caller_machine_slug] if caller_machine_slug == "local" else [caller_machine_slug, "local"]
+        eff_roles = (
+            list(
+                dict.fromkeys(
+                    [
+                        *preset.recommended_roles,
+                        *([caller_role] if caller_role in ROLE_ALLOWLISTS else []),
+                    ]
+                )
+            )
+            if grant_roles is None
+            else grant_roles
+        )
         res = await install_mcp_preset(
             conn,
             preset_id=preset_id,
             enabled=True,
-            grant_roles=grant_roles,
+            grant_roles=eff_roles,
             machine_slug=target_machines,
             policy_engine=ctx.policy_engine,
             registry=ctx.registry,
@@ -3299,6 +3871,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
                 "startup_mode": srv.startup_mode.value,
             },
             "granted_roles": res["granted_roles"],
+            "granted_machines": target_machines if res["granted_roles"] else [],
             "already_installed": res["already_installed"],
             "runtime_warning": res["runtime_warning"],
         }
@@ -3765,18 +4338,24 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         max_matches: int = 100,
         context_lines: int = 0,
     ) -> dict[str, Any]:
-        """Search workspace text files with literal/regex grep (skips data/ unless include_data=True & PHI-allowed)."""
+        """Search workspace text files with literal/regex grep (skips data/ unless include_data=True & PHI-allowed; searches clearance-allowed workspace links)."""
         conn = ctx.require_conn()
         proj = await get_project(conn, project_id)
         root = Path(proj["root_path"])
         _, clearance = await _resolve_role_and_clearance(conn)
-        expand_map: dict[str, Path] | None = None
+        reg = await _build_registered_symlink_map(
+            conn,
+            root,
+            proj["id"],
+            clearance,
+            include_datasets=include_data,
+            include_workspace_links=True,
+        )
         if include_data:
-            expand_map, ds_list = await _build_dataset_symlink_map(conn, root, proj["id"], clearance)
             is_local = clearance in {"local-only", "hipaa-baa-verified"}
             if not is_local and any(
                 d["privacy_tier"] == "restricted-phi" or int(d.get("unreviewed_high_phi_count") or 0) > 0
-                for d in ds_list
+                for d in reg.datasets
             ):
                 return await _with_hint(
                     conn,
@@ -3797,7 +4376,10 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
             regex=regex,
             case_sensitive=case_sensitive,
             include_data=include_data,
-            expand_symlink_roots=expand_map,
+            expand_symlink_roots=reg.dir_expand_map or None,
+            allowed_file_links=reg.file_link_map or None,
+            workspace_link_rels=reg.workspace_link_rels or None,
+            exclude_paths=set(reg.phi_blocked_workspace_rels.keys()) or None,
             max_matches=max_matches,
             context_lines=context_lines,
             redactor=ctx.redactor,
@@ -3937,15 +4519,30 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
                             f"'{lg_row['status']}'. Propose a study pivot before moving it."
                         )
 
+        ws_links = await list_workspace_links(conn, proj["id"])
+        ws_rels = {str(lk["rel_path"]).strip("/") for lk in ws_links}
+
+        def _check_not_workspace_link(path_str: str) -> None:
+            norm_p = normalize_workspace_rel_path(path_str)
+            for lp in ws_rels:
+                if workspace_link_overlaps(lp, norm_p):
+                    raise PermissionError(
+                        f"WORKSPACE_LINK_READ_ONLY: '{norm_p}' overlaps read-only external workspace link '{lp}'. "
+                        "Unlink via studio__link_workspace_artifact(action='unlink') before moving or deleting."
+                    )
+
         if clean_action == "mkdir":
             if not rel_path:
                 raise ValueError("rel_path is required for action='mkdir'.")
+            _check_not_workspace_link(rel_path)
             _check_not_raw_data(rel_path)
             return await _with_hint(conn, proj["id"], create_project_folder(root, rel_path))
 
         if clean_action == "move":
             if not from_path or not to_path:
                 raise ValueError("from_path and to_path are required for action='move'.")
+            _check_not_workspace_link(from_path)
+            _check_not_workspace_link(to_path)
             canon_from = _check_not_raw_data(from_path)
             canon_to = _check_not_raw_data(to_path)
             await _check_not_locked_governance_path(canon_from)
@@ -3980,6 +4577,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         if clean_action == "delete_scratch":
             if not rel_path:
                 raise ValueError("rel_path is required for action='delete_scratch'.")
+            _check_not_workspace_link(rel_path)
             try:
                 check_safe_delete(root, rel_path)
             except PathAccessError as exc:
@@ -3992,7 +4590,9 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         if clean_action == "extract_zip":
             if not rel_path:
                 raise ValueError("rel_path is required for action='extract_zip'.")
+            _check_not_workspace_link(rel_path)
             if dest_rel_path:
+                _check_not_workspace_link(dest_rel_path)
                 _check_not_raw_data(dest_rel_path)
             res = extract_project_zip(
                 root,

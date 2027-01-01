@@ -227,6 +227,8 @@ export default function ProjectsPage() {
     queryKey: ["studio", "host-resources"],
     queryFn: () =>
       studioApi.get<{
+        studio_hostname?: string;
+        scope_notice?: string;
         cpu_cores_logical: number;
         ram_free_gb: number;
         ram_total_gb: number;
@@ -662,12 +664,17 @@ export default function ProjectsPage() {
           </span>
         )}
       </div>
-      <div className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-        <span>Live host budget</span>
+      <div className="inline-flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+        <span>Studio host budget</span>
+        {host.studio_hostname && (
+          <code className="max-w-[180px] truncate rounded bg-muted px-1 py-0.5 font-mono text-[11px] text-foreground/80">
+            {host.studio_hostname}
+          </code>
+        )}
         <InfoTooltip
-          title="Host Resources & Preflight Budget"
+          title="Studio Host Resources & Preflight Budget"
           side="left"
-          content="Live workstation CPU, RAM, GPU VRAM, and disk stats checked by the MCP preflight budget tool (`studio__check_preflight_budget`) before agents launch heavy training or simulation runs."
+          content="Live CPU, RAM, GPU VRAM, and disk stats for the OpenResearchStudio HOST machine (checked by `studio__check_preflight_budget` before Studio host-side tools like `studio__run_project_job`, downloads, and compilation). Remote agents running compute locally should check their own machine's hardware."
         />
       </div>
     </div>
@@ -702,15 +709,20 @@ export default function ProjectsPage() {
       className="space-y-2 rounded-xl border border-border bg-card p-3.5 text-xs text-muted-foreground"
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="font-semibold uppercase tracking-wider text-muted-foreground">
-          Host Budget
+        <span className="truncate font-semibold uppercase tracking-wider text-muted-foreground">
+          Studio Host Budget
         </span>
         <InfoTooltip
-          title="Host Resources & Preflight Budget"
+          title="Studio Host Resources & Preflight Budget"
           side="left"
-          content="Live workstation CPU, RAM, GPU VRAM, and disk stats checked by `studio__check_preflight_budget` before heavy runs."
+          content="Measures the OpenResearchStudio HOST machine only (for Studio host-side tools like `studio__run_project_job`, downloads, and compilation). Remote agents running compute locally use their own hardware."
         />
       </div>
+      {host.studio_hostname && (
+        <div className="truncate font-mono text-[11px] text-muted-foreground">
+          Host: {host.studio_hostname}
+        </div>
+      )}
       <div className="space-y-1 tabular-nums">
         <div className="flex items-center gap-1.5 font-medium text-foreground">
           <Cpu className="h-3.5 w-3.5 text-primary" aria-hidden="true" />

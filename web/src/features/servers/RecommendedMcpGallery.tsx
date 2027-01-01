@@ -39,7 +39,9 @@ export interface McpPresetDTO {
     env_key: string;
     description: string;
     placeholder: string;
+    configured?: boolean;
   }>;
+  missing_secrets?: string[];
   essential: boolean;
   requires_api_key: boolean;
   needs_path_config: boolean;

@@ -2553,7 +2553,11 @@ async def api_export_diagnostics(
 
 @router.get("/mcp-presets")
 async def api_list_mcp_presets(request: Request, category: str | None = None) -> dict[str, Any]:
-    items = await list_enriched_presets(request.app.state.db_conn, category=category)
+    items = await list_enriched_presets(
+        request.app.state.db_conn,
+        category=category,
+        vault_resolver=getattr(request.app.state, "vault_resolver", None),
+    )
     return {"presets": items, "total": len(items)}
 
 
@@ -3167,6 +3171,8 @@ async def api_approve_autonomy_request(
     """1-click approve a `gate_autonomy_grant` request, recording HMAC standing policy & fulfilling the request."""
     from openresearchstudio.studio.state_machine import (
         DELEGABLE_GATES,
+        GATE_ORDER_LIST,
+        parse_autonomy_request_spec,
         parse_delegated_gates,
         set_project_autonomy_policy,
     )
@@ -3197,12 +3203,18 @@ async def api_approve_autonomy_request(
         raise ApiError(404, "NOT_FOUND", str(exc))
 
     if body.delegated_gates is not None:
-        raw_gates = [str(g).strip() for g in body.delegated_gates if str(g).strip()]
+        gates, bad_gates = parse_autonomy_request_spec(
+            body.delegated_gates,
+            default_all_if_empty=False,
+        )
+        if not gates and not bad_gates and body.autonomy_mode == "autopilot_to_submission":
+            gates = list(GATE_ORDER_LIST[:4])
     else:
-        raw_exp = str(req.get("expected_artifact") or "")
-        raw_gates = [g.strip() for g in raw_exp.split(",") if g.strip()]
+        gates, bad_gates = parse_autonomy_request_spec(
+            req.get("expected_artifact"),
+            default_all_if_empty=True,
+        )
 
-    bad_gates = [g for g in raw_gates if g not in DELEGABLE_GATES]
     if bad_gates:
         raise ApiError(
             400,
@@ -3210,7 +3222,6 @@ async def api_approve_autonomy_request(
             f"Invalid or non-delegable gate(s): {', '.join(bad_gates)}. Allowed: {', '.join(sorted(DELEGABLE_GATES))}.",
         )
 
-    gates = list(dict.fromkeys(raw_gates))
     mode = body.autonomy_mode
     if not mode:
         if not gates:

@@ -1249,6 +1249,9 @@ export default function FilesCommentsPage() {
             selectedPath={selectedPath}
             activeFolder={activeFolder}
             isSymlink={Boolean(selectedEntry?.is_symlink)}
+            isLinkedExternal={Boolean(
+              selectedEntry?.is_linked_external || fileQ.data?.is_linked_external
+            )}
             fileData={fileQ.data?.path === selectedPath ? fileQ.data : undefined}
             isLoadingFile={!skipTextFetch && fileQ.isPending && Boolean(selectedPath)}
             editorText={draftBuffers[selectedPath] ?? ""}
@@ -1279,6 +1282,7 @@ export default function FilesCommentsPage() {
             onToggleSidebar={() => setSidebarOpen((o) => !o)}
             onEditorChange={(val) => {
               if (!selectedPath) return;
+              if (selectedEntry?.is_linked_external || fileQ.data?.is_linked_external) return;
               setDraftBuffers((prev) => ({ ...prev, [selectedPath]: val }));
               if (slug) {
                 setTypingLockActive(true);

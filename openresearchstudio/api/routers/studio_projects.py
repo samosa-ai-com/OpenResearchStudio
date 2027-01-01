@@ -81,6 +81,14 @@ from openresearchstudio.studio.state_machine import (
     revoke_delegated_gates,
     set_project_autonomy_policy,
 )
+from openresearchstudio.studio.workspace_links import (
+    PhiLinkBlockedError,
+    build_registered_symlink_map,
+    list_workspace_links,
+    normalize_workspace_rel_path,
+    unlink_workspace_artifact,
+    workspace_link_overlaps,
+)
 
 router = APIRouter(prefix="/studio", tags=["studio-core"])
 
@@ -116,6 +124,7 @@ class CreateProjectIn(BaseModel):
     domain_pack: str | None = None
     secondary_domain_packs: list[str] | None = None
     deliverable_type: str = "paper"
+    rigor_mode: str = "standard"
     autonomy_mode: str | None = None
     delegated_gates: list[str] | None = None
 
@@ -132,6 +141,7 @@ class ProjectPatchIn(BaseModel):
     description: str | None = None
     workflow_status: str | None = None
     rigor_mode: str | None = None
+    deliverable_type: str | None = None
     current_phase: str | None = None
     domain_pack: str | None = None
     secondary_domain_packs: list[str] | None = None
@@ -331,6 +341,11 @@ async def api_create_project(body: CreateProjectIn, request: Request) -> dict[st
                 raise ValueError(
                     f"Invalid or non-delegable gate(s) {bad_dg!r}; allowed: {sorted(DELEGABLE_GATES)}."
                 )
+        clean_rigor = (body.rigor_mode or "standard").strip().lower()
+        if clean_rigor not in VALID_RIGOR_MODES:
+            raise ValueError(
+                f"Invalid rigor_mode {body.rigor_mode!r}; expected one of {sorted(VALID_RIGOR_MODES)}."
+            )
         proj = await create_project(
             request.app.state.db_conn,
             data_dir=request.app.state.studio_ctx.data_dir,
@@ -341,6 +356,7 @@ async def api_create_project(body: CreateProjectIn, request: Request) -> dict[st
             secondary_domain_packs=cleaned_sec,
             domain_packs_dir=dp_dir,
             deliverable_type=body.deliverable_type,
+            rigor_mode=clean_rigor,
         )
         if body.autonomy_mode and body.autonomy_mode != "supervised":
             await set_project_autonomy_policy(
@@ -445,6 +461,7 @@ async def api_update_project(project_ref: str, body: ProjectPatchIn, request: Re
             name=body.name,
             description=body.description,
             workflow_status=body.workflow_status,
+            deliverable_type=body.deliverable_type,
         )
         changes: list[str] = []
         if body.rigor_mode is not None:
@@ -529,26 +546,67 @@ async def api_delete_project(
 
 @router.get("/projects/{project_ref}/files")
 async def api_list_files(project_ref: str, request: Request) -> dict[str, Any]:
+    conn = request.app.state.db_conn
+    studio_ctx = request.app.state.studio_ctx
     try:
-        proj = await get_project(request.app.state.db_conn, project_ref)
+        proj = await get_project(conn, project_ref)
     except KeyError as exc:
         raise ApiError(404, "NOT_FOUND", str(exc))
     root = Path(proj["root_path"])
+    reg = await build_registered_symlink_map(
+        conn,
+        root,
+        proj["id"],
+        clearance="local-only",
+        include_datasets=False,
+        include_workspace_links=True,
+        data_dir=studio_ctx.data_dir,
+    )
     return {
-        "files": list_project_files(root),
+        "files": list_project_files(
+            root,
+            expand_symlink_roots=reg.dir_expand_map or None,
+            workspace_link_rels=reg.workspace_link_rels or None,
+        ),
         "directories": list_project_directories(root),
+        "workspace_links": await list_workspace_links(conn, proj["id"]),
         "root_path": str(root.resolve()),
     }
 
 
 @router.get("/projects/{project_ref}/file")
 async def api_read_file(project_ref: str, path: str, request: Request) -> dict[str, Any]:
+    conn = request.app.state.db_conn
+    studio_ctx = request.app.state.studio_ctx
     try:
-        proj = await get_project(request.app.state.db_conn, project_ref)
-        return safe_read_project_file(Path(proj["root_path"]), path)
+        proj = await get_project(conn, project_ref)
+        root = Path(proj["root_path"])
+        norm = normalize_workspace_rel_path(path)
+        reg = await build_registered_symlink_map(
+            conn,
+            root,
+            proj["id"],
+            clearance="local-only",
+            include_datasets=False,
+            include_workspace_links=True,
+            data_dir=studio_ctx.data_dir,
+        )
+        matched = reg.resolve_read_target(root, norm, data_dir=studio_ctx.data_dir)
+        if matched is not None:
+            resolved_target, _ = matched
+            data = safe_read_project_file(
+                root,
+                norm,
+                allow_registered_symlink=True,
+                allowed_symlink_roots=[resolved_target],
+            )
+            data["is_linked_external"] = True
+            data["read_only"] = True
+            return data
+        return safe_read_project_file(root, path)
     except (KeyError, FileNotFoundError) as exc:
         raise ApiError(404, "NOT_FOUND", str(exc))
-    except PathAccessError as exc:
+    except (PathAccessError, PhiLinkBlockedError, PermissionError) as exc:
         raise ApiError(403, "PATH_DENIED", str(exc))
 
 
@@ -561,20 +619,30 @@ async def api_read_file_raw(
 ) -> Any:
     from fastapi.responses import FileResponse
 
+    conn = request.app.state.db_conn
+    studio_ctx = request.app.state.studio_ctx
     try:
-        proj = await get_project(request.app.state.db_conn, project_ref)
+        proj = await get_project(conn, project_ref)
         proj_root = Path(proj["root_path"])
+        norm = normalize_workspace_rel_path(path)
         try:
-            target = resolve_within_root(proj_root, path)
+            target = resolve_within_root(proj_root, norm)
         except PathAccessError as exc:
-            norm = path.replace("\\", "/").strip()
-            if (
-                norm.startswith("literature/pdfs/")
-                and "\x00" not in norm
-                and ".." not in norm.split("/")
-            ):
+            reg = await build_registered_symlink_map(
+                conn,
+                proj_root,
+                proj["id"],
+                clearance="local-only",
+                include_datasets=False,
+                include_workspace_links=True,
+                data_dir=studio_ctx.data_dir,
+            )
+            matched = reg.resolve_read_target(proj_root, norm, data_dir=studio_ctx.data_dir)
+            if matched is not None:
+                target, _ = matched
+            elif norm.startswith("literature/pdfs/"):
                 cand = proj_root / norm
-                papers_root = (request.app.state.studio_ctx.data_dir / "library" / "papers").resolve()
+                papers_root = (studio_ctx.data_dir / "library" / "papers").resolve()
                 resolved = cand.resolve() if cand.is_symlink() else None
                 if resolved is not None and resolved.is_relative_to(papers_root):
                     target = resolved
@@ -584,7 +652,7 @@ async def api_read_file_raw(
                 raise exc
     except KeyError as exc:
         raise ApiError(404, "NOT_FOUND", str(exc))
-    except PathAccessError as exc:
+    except (PathAccessError, PhiLinkBlockedError, PermissionError) as exc:
         raise ApiError(403, "PATH_DENIED", str(exc))
     if not target.exists() or not target.is_file():
         raise ApiError(404, "NOT_FOUND", f"File not found: {path}")
@@ -616,13 +684,26 @@ async def api_move_file(project_ref: str, body: MovePathIn, request: Request) ->
     conn = request.app.state.db_conn
     try:
         proj = await get_project(conn, project_ref)
+        ws_links = await list_workspace_links(conn, proj["id"])
+        norm_from = normalize_workspace_rel_path(body.from_path)
+        norm_to = normalize_workspace_rel_path(body.to_path)
+        for lk in ws_links:
+            lp = str(lk["rel_path"]).strip("/")
+            if workspace_link_overlaps(lp, norm_from) or workspace_link_overlaps(lp, norm_to):
+                raise ApiError(
+                    403,
+                    "WORKSPACE_LINK_READ_ONLY",
+                    f"Move overlaps read-only external workspace link '{lp}'. Unlink it first.",
+                )
         res = move_project_path(
             Path(proj["root_path"]),
-            body.from_path,
-            body.to_path,
+            norm_from,
+            norm_to,
             actor_role="human",
             phase=str(proj["current_phase"]),
         )
+    except ApiError:
+        raise
     except KeyError as exc:
         raise ApiError(404, "NOT_FOUND", str(exc))
     except PathAccessError as exc:
@@ -659,13 +740,42 @@ async def api_delete_file(
     conn = request.app.state.db_conn
     try:
         proj = await get_project(conn, project_ref)
+        norm_del = normalize_workspace_rel_path(path)
+        ws_links = await list_workspace_links(conn, proj["id"])
+        exact_link = next((lk for lk in ws_links if str(lk["rel_path"]).strip("/") == norm_del), None)
+        if exact_link is not None:
+            link_rel = str(exact_link["rel_path"]).strip("/")
+            unlink_res = await unlink_workspace_artifact(
+                conn,
+                project_id=proj["id"],
+                project_root=Path(proj["root_path"]),
+                rel_path=link_rel,
+                actor_role="human",
+                phase=str(proj["current_phase"]),
+            )
+            await mark_deleted_file_comments_stale(conn, project_id=proj["id"], artifact_path=link_rel)
+            await touch_project_updated_at(conn, proj["id"], commit=True)
+            await sync_project_contracts(conn, project_id=proj["id"], data_dir=request.app.state.studio_ctx.data_dir)
+            _publish_studio_changed(request, kind="file_deleted", project_id=proj["id"])
+            return {"status": "ok", "deleted": link_rel, "unlinked_external": True, **unlink_res}
+        for lk in ws_links:
+            lp = str(lk["rel_path"]).strip("/")
+            if workspace_link_overlaps(lp, norm_del):
+                raise ApiError(
+                    403,
+                    "WORKSPACE_LINK_READ_ONLY",
+                    f"Cannot delete '{norm_del}' because it overlaps read-only external link '{lp}'. "
+                    "Unlink the top-level link first.",
+                )
         res = delete_project_path(
             Path(proj["root_path"]),
-            path,
+            norm_del,
             recursive=recursive,
             actor_role="human",
             phase=str(proj["current_phase"]),
         )
+    except ApiError:
+        raise
     except (KeyError, FileNotFoundError) as exc:
         raise ApiError(404, "NOT_FOUND", str(exc))
     except PathAccessError as exc:
@@ -780,19 +890,34 @@ async def api_write_file(project_ref: str, body: WriteFileIn, request: Request) 
     conn = request.app.state.db_conn
     try:
         proj = await get_project(conn, project_ref)
+        ws_links = await list_workspace_links(conn, proj["id"])
+        ws_rels = {str(lk["rel_path"]).strip("/") for lk in ws_links}
+        norm_wr = normalize_workspace_rel_path(body.rel_path)
+        for lp in ws_rels:
+            if norm_wr == lp or norm_wr.startswith(f"{lp}/"):
+                raise ApiError(
+                    403,
+                    "WORKSPACE_LINK_READ_ONLY",
+                    f"'{norm_wr}' is inside read-only external workspace link '{lp}' and cannot be edited in Studio.",
+                )
         res = write_project_file_guarded(
             project=proj,
-            rel_path=body.rel_path,
+            rel_path=norm_wr,
             content=body.content,
             collision_guard=request.app.state.studio_ctx.collision_guard,
             actor_role="human",
             commit_message=body.commit_message or f"human edit: {body.rel_path}",
             bypass_typing_guard=True,
+            read_only_symlink_roots=ws_rels or None,
         )
+    except ApiError:
+        raise
     except KeyError as exc:
         raise ApiError(404, "NOT_FOUND", str(exc))
-    except PathAccessError as exc:
-        raise ApiError(403, "PATH_DENIED", str(exc))
+    except PermissionError as exc:
+        msg = str(exc)
+        code = "WORKSPACE_LINK_READ_ONLY" if "WORKSPACE_LINK_READ_ONLY" in msg else "PATH_DENIED"
+        raise ApiError(403, code, msg)
     request.app.state.studio_ctx.collision_guard.release(proj["id"], body.rel_path)
     await touch_project_updated_at(conn, proj["id"], commit=True)
     await sync_project_contracts(conn, project_id=proj["id"], data_dir=request.app.state.studio_ctx.data_dir)

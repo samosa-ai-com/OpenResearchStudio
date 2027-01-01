@@ -81,6 +81,8 @@ export interface FileDetailResponse {
   size: number;
   mtime?: string;
   is_binary?: boolean;
+  is_linked_external?: boolean;
+  read_only?: boolean;
   mime_hint?: string;
   truncated?: boolean;
   content: string;
@@ -94,6 +96,7 @@ interface EditorWorkbenchProps {
   selectedPath: string;
   activeFolder?: string;
   isSymlink: boolean;
+  isLinkedExternal?: boolean;
   fileData?: FileDetailResponse;
   isLoadingFile: boolean;
   editorText: string;
@@ -141,6 +144,7 @@ export function EditorWorkbench({
   selectedPath,
   activeFolder = "",
   isSymlink,
+  isLinkedExternal = false,
   fileData,
   isLoadingFile,
   editorText,
@@ -233,7 +237,15 @@ export function EditorWorkbench({
   const isZip = kind === "zip";
   const isBinary = Boolean(fileData?.is_binary) || kind === "binary";
   const isDirty = dirtyPaths.has(selectedPath);
+  const effectiveLinkedExternal = isLinkedExternal || Boolean(fileData?.is_linked_external);
   const isTextEditable = !isImage && !isPdf && !isZip && !isBinary && Boolean(selectedPath);
+  const canEditFile = isTextEditable && !effectiveLinkedExternal;
+
+  useEffect(() => {
+    if (effectiveLinkedExternal && kind === "markdown" && mdMode !== "preview") {
+      setMdMode("preview");
+    }
+  }, [effectiveLinkedExternal, kind, mdMode]);
 
   useEffect(() => {
     setTableFilter("");
@@ -248,7 +260,7 @@ export function EditorWorkbench({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (isPrimaryModEvent(e) && e.key.toLowerCase() === "s") {
-        if (isTextEditable && selectedPath) {
+        if (canEditFile && selectedPath) {
           e.preventDefault();
           onSave();
         }
@@ -256,7 +268,7 @@ export function EditorWorkbench({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [isTextEditable, selectedPath, onSave]);
+  }, [canEditFile, selectedPath, onSave]);
 
   const csvData = useMemo(() => {
     if (kind !== "csv") return null;
@@ -560,7 +572,11 @@ export function EditorWorkbench({
       <textarea
         ref={textareaRef}
         value={editorText}
-        onChange={(e) => onEditorChange(e.target.value)}
+        readOnly={effectiveLinkedExternal}
+        onChange={(e) => {
+          if (effectiveLinkedExternal) return;
+          onEditorChange(e.target.value);
+        }}
         onSelect={updateTextareaSelection}
         onMouseUp={updateTextareaSelection}
         onKeyUp={updateTextareaSelection}
@@ -605,7 +621,9 @@ export function EditorWorkbench({
     <>
       {kind === "markdown" && selectedPath && (
         <div className="inline-flex rounded-md border border-border bg-muted/40 p-0.5">
-          {(["preview", "split", "edit"] as MdViewMode[]).map((m) => (
+          {(["preview", "split", "edit"] as MdViewMode[])
+            .filter((m) => !effectiveLinkedExternal || m === "preview")
+            .map((m) => (
             <button
               key={m}
               type="button"
@@ -625,7 +643,9 @@ export function EditorWorkbench({
 
       {kind === "html" && selectedPath && (
         <div className="inline-flex rounded-md border border-border bg-muted/40 p-0.5">
-          {(["preview", "split", "code"] as HtmlViewMode[]).map((m) => (
+          {(["preview", "split", "code"] as HtmlViewMode[])
+            .filter((m) => !effectiveLinkedExternal || m === "preview")
+            .map((m) => (
             <button
               key={m}
               type="button"
@@ -1552,9 +1572,18 @@ export function EditorWorkbench({
 
         {/* Right: Compact primary file controls + overflow menu */}
         <div className="flex h-full shrink-0 items-center gap-1 border-l border-border bg-card/60 px-1.5">
+          {effectiveLinkedExternal && (
+            <Tag
+              data-testid="linked-external-badge"
+              className="border-primary/30 bg-primary/10 text-primary"
+              title="Read-only external artifact linked via studio__link_workspace_artifact"
+            >
+              Linked external
+            </Tag>
+          )}
           {renderModeSwitcher()}
 
-          {isTextEditable && isDirty && (
+          {canEditFile && isDirty && (
             <button
               type="button"
               title="Discard unsaved changes"
@@ -1574,7 +1603,7 @@ export function EditorWorkbench({
             </button>
           )}
 
-          {isTextEditable && (
+          {canEditFile && (
             <Button
               size="sm"
               className="h-6 gap-1 px-2 text-xs"
@@ -1735,7 +1764,7 @@ export function EditorWorkbench({
         headerExtra={
           <>
             {renderModeSwitcher()}
-            {isTextEditable && isDirty && (
+            {canEditFile && isDirty && (
               <Button
                 type="button"
                 size="sm"
@@ -1755,7 +1784,7 @@ export function EditorWorkbench({
                 Discard
               </Button>
             )}
-            {isTextEditable && (
+            {canEditFile && (
               <Button
                 type="button"
                 size="sm"
@@ -1775,7 +1804,7 @@ export function EditorWorkbench({
 
       {/* Slim Bottom Status Bar (with relocated clickable breadcrumb & selection-comment button) */}
       <footer className="flex min-h-[26px] shrink-0 items-center justify-between gap-3 border-t border-border bg-muted/35 px-3 text-xs text-muted-foreground">
-        <div className="flex min-w-0 shrink-0 items-center gap-x-2.5">
+        <div className="flex min-w-0 items-center gap-x-2.5">
           <span className="whitespace-nowrap font-medium text-foreground/85">
             {fileKindLabel(kind)}
           </span>
@@ -1788,7 +1817,16 @@ export function EditorWorkbench({
             </span>
           )}
           {fileData?.truncated && <Tag className="text-warning">Truncated</Tag>}
-          {isSymlink && <Tag>symlink</Tag>}
+          {effectiveLinkedExternal ? (
+            <Tag
+              className="border-primary/30 bg-primary/10 text-primary"
+              title="Read-only external artifact linked via studio__link_workspace_artifact"
+            >
+              Read-only external link
+            </Tag>
+          ) : (
+            isSymlink && <Tag>symlink</Tag>
+          )}
         </div>
 
         {/* Relocated file breadcrumb (click to copy relative path) */}
@@ -1837,17 +1875,24 @@ export function EditorWorkbench({
               8s lock
             </span>
           )}
-          {isTextEditable && (
-            <span className="inline-flex items-center gap-1">
-              {isDirty ? (
-                <span className="font-medium text-warning">Unsaved</span>
-              ) : (
-                <>
-                  <Check className="h-3 w-3 text-success" aria-hidden="true" />
-                  Saved
-                </>
-              )}
+          {effectiveLinkedExternal ? (
+            <span className="hidden items-center gap-1 whitespace-nowrap text-muted-foreground sm:inline-flex">
+              <Lock className="h-3 w-3" aria-hidden="true" />
+              Read-only
             </span>
+          ) : (
+            canEditFile && (
+              <span className="inline-flex items-center gap-1">
+                {isDirty ? (
+                  <span className="font-medium text-warning">Unsaved</span>
+                ) : (
+                  <>
+                    <Check className="h-3 w-3 text-success" aria-hidden="true" />
+                    Saved
+                  </>
+                )}
+              </span>
+            )
           )}
         </div>
       </footer>

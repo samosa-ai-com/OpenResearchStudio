@@ -4,6 +4,8 @@ import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { studioApi } from "@/features/studio/studioApi";
 
 interface HostResourcesDTO {
+  studio_hostname?: string;
+  scope_notice?: string;
   cpu_cores_logical: number;
   ram_free_gb: number;
   ram_total_gb: number;
@@ -11,7 +13,7 @@ interface HostResourcesDTO {
   disks: Array<{ path: string; free_gb: number; total_gb: number }>;
 }
 
-/** What this computer has to offer an agent before it starts heavy work. */
+/** Live hardware stats for the OpenResearchStudio host machine. */
 export function HostResources() {
   const { data } = useQuery({
     queryKey: ["studio", "host-resources"],
@@ -37,11 +39,19 @@ export function HostResources() {
   return (
     <Card>
       <CardHeader className="pb-3">
-        <CardTitle className="flex items-center gap-1.5 text-base">
-          This Computer
+        <CardTitle className="flex flex-wrap items-center gap-1.5 text-base">
+          Studio Host Machine
+          {data.studio_hostname && (
+            <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs font-normal text-muted-foreground">
+              {data.studio_hostname}
+            </code>
+          )}
           <InfoTooltip
-            title="Host Resources & Preflight Budget"
-            content="Live workstation CPU, RAM, GPU VRAM, and disk stats checked by the MCP preflight budget tool (`studio__check_preflight_budget`) before agents launch heavy training or simulation runs."
+            title="Studio Host Resources & Preflight Budget"
+            content={
+              data.scope_notice ||
+              "Live CPU, RAM, GPU VRAM, and disk stats for the machine hosting OpenResearchStudio. Checked by `studio__check_preflight_budget` before Studio host-side jobs (`studio__run_project_job`, downloads, compilation). Remote agents running local compute use their own machine's hardware."
+            }
           />
         </CardTitle>
       </CardHeader>

@@ -466,6 +466,15 @@ export function FileTreeSidebar({
             )}
 
             <span className="truncate">{node.name}</span>
+            {((!isFolder && node.entry.is_linked_external) ||
+              (isFolder && node.isLinkedExternal)) && (
+              <span
+                title="Linked external artifact (read-only)"
+                className="shrink-0 rounded border border-primary/30 bg-primary/10 px-1 text-[10px] font-medium leading-4 text-primary"
+              >
+                Ext
+              </span>
+            )}
           </button>
 
           {/* Compact right indicators (hide while hovering to make room for quick actions) */}
