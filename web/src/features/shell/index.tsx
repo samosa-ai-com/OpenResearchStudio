@@ -32,6 +32,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { BrandLogo, type BrandLogoVariant } from "@/components/brand/BrandLogo";
+import { QueryErrorState } from "@/components/ui/QueryErrorState";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { factLinkClass, Status, type StatusTone } from "@/components/ui/status";
@@ -444,6 +445,33 @@ export function AppShell() {
         <div className="w-full max-w-sm space-y-3">
           <Skeleton className="h-8 w-44" />
           <Skeleton className="h-28 w-full" />
+        </div>
+      </div>
+    );
+  }
+
+  if (authQuery.isError) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background p-6">
+        <div className="w-full max-w-md">
+          <QueryErrorState
+            title="Cannot reach OpenResearchStudio server"
+            error={authQuery.error}
+            fallback="Verify that the gateway is running and reload this page."
+            retryLabel="Retry Connection"
+            onRetry={() => void authQuery.refetch()}
+            secondaryAction={
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  if (typeof window !== "undefined") window.location.reload();
+                }}
+              >
+                Reload Page
+              </Button>
+            }
+          />
         </div>
       </div>
     );

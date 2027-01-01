@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
+import { QueryErrorState } from "@/components/ui/QueryErrorState";
 import { studioApi } from "@/features/studio/studioApi";
 
 interface HostResourcesDTO {
@@ -15,11 +16,21 @@ interface HostResourcesDTO {
 
 /** Live hardware stats for the OpenResearchStudio host machine. */
 export function HostResources() {
-  const { data } = useQuery({
+  const { data, isError, error, refetch } = useQuery({
     queryKey: ["studio", "host-resources"],
     queryFn: () => studioApi.get<HostResourcesDTO>("/hub/host-resources"),
     retry: 1,
   });
+  if (isError) {
+    return (
+      <QueryErrorState
+        compact
+        title="Could not load Studio host resources"
+        error={error}
+        onRetry={() => void refetch()}
+      />
+    );
+  }
   if (!data) return null;
 
   const facts = [

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useMatch, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Command } from "cmdk";
+import { QueryErrorState } from "@/components/ui/QueryErrorState";
 import {
   Activity,
   BookOpen,
@@ -227,6 +228,32 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
           </div>
 
           <Command.List className="max-h-[400px] overflow-y-auto p-2">
+            {(projectsQuery.isError ||
+              serversQuery.isError ||
+              toolsQuery.isError ||
+              machinesQuery.isError ||
+              agentsQuery.isError) && (
+              <div className="mb-2">
+                <QueryErrorState
+                  compact
+                  title="Some search sources failed to load"
+                  error={
+                    projectsQuery.error ??
+                    serversQuery.error ??
+                    toolsQuery.error ??
+                    machinesQuery.error ??
+                    agentsQuery.error
+                  }
+                  onRetry={() => {
+                    if (projectsQuery.isError) void projectsQuery.refetch();
+                    if (serversQuery.isError) void serversQuery.refetch();
+                    if (toolsQuery.isError) void toolsQuery.refetch();
+                    if (machinesQuery.isError) void machinesQuery.refetch();
+                    if (agentsQuery.isError) void agentsQuery.refetch();
+                  }}
+                />
+              </div>
+            )}
             <Command.Empty className="py-8 text-center text-sm text-muted-foreground">
               No matching projects, pages, servers, tools, or devices.
             </Command.Empty>

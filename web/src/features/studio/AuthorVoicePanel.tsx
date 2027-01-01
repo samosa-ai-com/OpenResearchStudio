@@ -18,6 +18,7 @@ import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
 import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { QueryErrorState } from "@/components/ui/QueryErrorState";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -346,11 +347,11 @@ export function AuthorVoicePanel() {
 
   if (profileQ.isError || !profile) {
     return (
-      <Card className="border-destructive/40">
-        <CardContent className="p-5 text-xs text-destructive">
-          Unable to load Author Voice profile.
-        </CardContent>
-      </Card>
+      <QueryErrorState
+        title="Unable to load Author Voice profile"
+        error={profileQ.error}
+        onRetry={() => void profileQ.refetch()}
+      />
     );
   }
 

@@ -19,6 +19,7 @@ import { askToConfirm } from "@/components/ui/ask";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
 import { Status, Tag, type StatusTone } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
+import { QueryErrorState } from "@/components/ui/QueryErrorState";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { Input } from "@/components/ui/input";
@@ -540,6 +541,19 @@ export default function PipelineGatesPage() {
 
   return (
     <div className="space-y-6">
+      {(tasksQ.isError || provenanceQ.isError || runsQ.isError || figuresQ.isError) && (
+        <QueryErrorState
+          compact
+          title="Some pipeline details could not be loaded"
+          error={tasksQ.error ?? provenanceQ.error ?? runsQ.error ?? figuresQ.error}
+          onRetry={() => {
+            if (tasksQ.isError) void tasksQ.refetch();
+            if (provenanceQ.isError) void provenanceQ.refetch();
+            if (runsQ.isError) void runsQ.refetch();
+            if (figuresQ.isError) void figuresQ.refetch();
+          }}
+        />
+      )}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight">

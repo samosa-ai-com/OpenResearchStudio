@@ -19,6 +19,7 @@ import { askForText, askToConfirm } from "@/components/ui/ask";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
 import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
+import { QueryErrorState } from "@/components/ui/QueryErrorState";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { Input } from "@/components/ui/input";
@@ -687,6 +688,30 @@ export default function SubmissionPage() {
 
   return (
     <div className="space-y-4">
+      {(projectDetailQ.isError ||
+        journalsQ.isError ||
+        checklistsQ.isError ||
+        bundlesQ.isError ||
+        lastAuditQ.isError) && (
+        <QueryErrorState
+          compact
+          title="Some submission data could not be loaded"
+          error={
+            projectDetailQ.error ??
+            journalsQ.error ??
+            checklistsQ.error ??
+            bundlesQ.error ??
+            lastAuditQ.error
+          }
+          onRetry={() => {
+            if (projectDetailQ.isError) void projectDetailQ.refetch();
+            if (journalsQ.isError) void journalsQ.refetch();
+            if (checklistsQ.isError) void checklistsQ.refetch();
+            if (bundlesQ.isError) void bundlesQ.refetch();
+            if (lastAuditQ.isError) void lastAuditQ.refetch();
+          }}
+        />
+      )}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2">

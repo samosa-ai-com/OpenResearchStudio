@@ -3,6 +3,7 @@ import { useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileText, Search } from "lucide-react";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
+import { QueryErrorState } from "@/components/ui/QueryErrorState";
 import { askToConfirm } from "@/components/ui/ask";
 import { pushToast } from "@/components/ui/toast";
 import { copyToClipboard } from "@/lib/clipboard";
@@ -1176,6 +1177,20 @@ export default function FilesCommentsPage() {
         </>
       )}
 
+      {(filesQ.isError || allCommentsQ.isError) && (
+        <div className="shrink-0 px-3 py-1.5">
+          <QueryErrorState
+            compact
+            title={filesQ.isError ? "Could not load project file list" : "Could not load comments"}
+            error={filesQ.isError ? filesQ.error : allCommentsQ.error}
+            onRetry={() => {
+              if (filesQ.isError) void filesQ.refetch();
+              if (allCommentsQ.isError) void allCommentsQ.refetch();
+            }}
+          />
+        </div>
+      )}
+
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {(sidebarOpen || narrow) && (
           <div {...paneProps("files")}>
@@ -1242,81 +1257,98 @@ export default function FilesCommentsPage() {
         )}
 
         <div {...paneProps("file")}>
-          <EditorWorkbench
-            projectSlug={slug}
-            rootPath={rootPath}
-            openTabs={openTabs}
-            selectedPath={selectedPath}
-            activeFolder={activeFolder}
-            isSymlink={Boolean(selectedEntry?.is_symlink)}
-            isLinkedExternal={Boolean(
-              selectedEntry?.is_linked_external || fileQ.data?.is_linked_external
-            )}
-            fileData={fileQ.data?.path === selectedPath ? fileQ.data : undefined}
-            isLoadingFile={!skipTextFetch && fileQ.isPending && Boolean(selectedPath)}
-            editorText={draftBuffers[selectedPath] ?? ""}
-            dirtyPaths={dirtyPaths}
-            saving={saveM.isPending}
-            typingLockActive={typingLockActive}
-            comments={fileComments}
-            pendingAnchor={pendingAnchor}
-            highlightedLine={highlightedLine}
-            jumpToPage={jumpToPage}
-            activeCommentId={activeCommentId}
-            commentsOpen={commentsOpen && !narrow}
-            sidebarOpen={sidebarOpen}
-            narrow={narrow}
-            rawUrl={rawUrl}
-            downloadUrl={selectedPath ? downloadUrlFor(selectedPath) : "#"}
-            onSelectTab={selectFile}
-            onCloseTab={closeTab}
-            onCloseOtherTabs={closeOtherTabs}
-            onCloseTabsToRight={closeTabsToRight}
-            onCloseAllTabs={closeAllTabs}
-            onRevealInExplorer={revealInExplorer}
-            onOpenQuickOpen={() => {
-              setSwitcherQuery("");
-              setSwitcherIdx(0);
-              setSwitcherOpen(true);
-            }}
-            onToggleSidebar={() => setSidebarOpen((o) => !o)}
-            onEditorChange={(val) => {
-              if (!selectedPath) return;
-              if (selectedEntry?.is_linked_external || fileQ.data?.is_linked_external) return;
-              setDraftBuffers((prev) => ({ ...prev, [selectedPath]: val }));
-              if (slug) {
-                setTypingLockActive(true);
-                if (lockTimerRef.current !== null) window.clearTimeout(lockTimerRef.current);
-                lockTimerRef.current = window.setTimeout(() => setTypingLockActive(false), 8000);
-                const nowMs = Date.now();
-                if (nowMs - lastHeartbeatRef.current >= 3000) {
-                  lastHeartbeatRef.current = nowMs;
-                  void studioApi
-                    .post(`/projects/${slug}/typing-heartbeat`, { rel_path: selectedPath })
-                    .catch(() => {});
+          {!skipTextFetch && fileQ.isError && Boolean(selectedPath) ? (
+            <div className="flex flex-1 items-center justify-center p-6">
+              <div className="w-full max-w-md">
+                <QueryErrorState
+                  title={`Could not load "${getBaseName(selectedPath)}"`}
+                  error={fileQ.error}
+                  fallback="Editing is paused so your saved file is not overwritten."
+                  onRetry={() => void fileQ.refetch()}
+                />
+              </div>
+            </div>
+          ) : (
+            <EditorWorkbench
+              projectSlug={slug}
+              rootPath={rootPath}
+              openTabs={openTabs}
+              selectedPath={selectedPath}
+              activeFolder={activeFolder}
+              isSymlink={Boolean(selectedEntry?.is_symlink)}
+              isLinkedExternal={Boolean(
+                selectedEntry?.is_linked_external || fileQ.data?.is_linked_external
+              )}
+              fileData={fileQ.data?.path === selectedPath ? fileQ.data : undefined}
+              isLoadingFile={!skipTextFetch && fileQ.isPending && Boolean(selectedPath)}
+              editorText={draftBuffers[selectedPath] ?? ""}
+              dirtyPaths={dirtyPaths}
+              saving={saveM.isPending}
+              typingLockActive={typingLockActive}
+              comments={fileComments}
+              pendingAnchor={pendingAnchor}
+              highlightedLine={highlightedLine}
+              jumpToPage={jumpToPage}
+              activeCommentId={activeCommentId}
+              commentsOpen={commentsOpen && !narrow}
+              sidebarOpen={sidebarOpen}
+              narrow={narrow}
+              rawUrl={rawUrl}
+              downloadUrl={selectedPath ? downloadUrlFor(selectedPath) : "#"}
+              onSelectTab={selectFile}
+              onCloseTab={closeTab}
+              onCloseOtherTabs={closeOtherTabs}
+              onCloseTabsToRight={closeTabsToRight}
+              onCloseAllTabs={closeAllTabs}
+              onRevealInExplorer={revealInExplorer}
+              onOpenQuickOpen={() => {
+                setSwitcherQuery("");
+                setSwitcherIdx(0);
+                setSwitcherOpen(true);
+              }}
+              onToggleSidebar={() => setSidebarOpen((o) => !o)}
+              onEditorChange={(val) => {
+                if (!selectedPath) return;
+                if (!skipTextFetch && (fileQ.isError || fileQ.isPending)) return;
+                if (selectedEntry?.is_linked_external || fileQ.data?.is_linked_external) return;
+                setDraftBuffers((prev) => ({ ...prev, [selectedPath]: val }));
+                if (slug) {
+                  setTypingLockActive(true);
+                  if (lockTimerRef.current !== null) window.clearTimeout(lockTimerRef.current);
+                  lockTimerRef.current = window.setTimeout(() => setTypingLockActive(false), 8000);
+                  const nowMs = Date.now();
+                  if (nowMs - lastHeartbeatRef.current >= 3000) {
+                    lastHeartbeatRef.current = nowMs;
+                    void studioApi
+                      .post(`/projects/${slug}/typing-heartbeat`, { rel_path: selectedPath })
+                      .catch(() => {});
+                  }
                 }
-              }
-            }}
-            onSave={() => saveM.mutate()}
-            onDiscard={() => {
-              if (!selectedPath) return;
-              setDraftBuffers((prev) => ({
-                ...prev,
-                [selectedPath]: savedBuffers[selectedPath] ?? "",
-              }));
-            }}
-            onAnchorSelect={(anchor) => {
-              setPendingAnchor(anchor);
-              showComments();
-            }}
-            onFocusComment={(id) => {
-              setActiveCommentId(id);
-              showComments();
-            }}
-            onCopyText={handleCopyText}
-            onToggleComments={() => (narrow ? setPane("comments") : setCommentsOpen((o) => !o))}
-            onUploadFiles={handleUploadFiles}
-          />
+              }}
+              onSave={() => {
+                if (!skipTextFetch && (fileQ.isError || fileQ.isPending)) return;
+                saveM.mutate();
+              }}
+              onDiscard={() => {
+                if (!selectedPath) return;
+                setDraftBuffers((prev) => ({
+                  ...prev,
+                  [selectedPath]: savedBuffers[selectedPath] ?? "",
+                }));
+              }}
+              onAnchorSelect={(anchor) => {
+                setPendingAnchor(anchor);
+                showComments();
+              }}
+              onFocusComment={(id) => {
+                setActiveCommentId(id);
+                showComments();
+              }}
+              onCopyText={handleCopyText}
+              onToggleComments={() => (narrow ? setPane("comments") : setCommentsOpen((o) => !o))}
+              onUploadFiles={handleUploadFiles}
+            />
+          )}
         </div>
 
         {(commentsOpen || narrow) && (

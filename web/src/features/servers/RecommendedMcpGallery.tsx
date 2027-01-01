@@ -16,6 +16,7 @@ import {
 import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { QueryErrorState } from "@/components/ui/QueryErrorState";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { pushToast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
@@ -207,7 +208,17 @@ export function RecommendedMcpGallery({
     safePage * PRESETS_PAGE_SIZE
   );
 
-  if (presetsQuery.isError || (!presetsQuery.isLoading && !presetsQuery.data)) {
+  if (presetsQuery.isError) {
+    return (
+      <QueryErrorState
+        compact
+        title="Could not load recommended MCP presets"
+        error={presetsQuery.error}
+        onRetry={() => void presetsQuery.refetch()}
+      />
+    );
+  }
+  if (!presetsQuery.isLoading && !presetsQuery.data) {
     return null;
   }
 

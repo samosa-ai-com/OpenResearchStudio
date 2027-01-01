@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { Status } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { QueryErrorState } from "@/components/ui/QueryErrorState";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { pushToast } from "@/components/ui/toast";
 import {
@@ -118,8 +119,12 @@ export function AdminPasswordSection() {
                   content="On localhost (127.0.0.1), the UI can remain unlocked for convenience. Setting an admin password protects the dashboard and APIs from other local or network users, and is mandatory when LAN mode is enabled."
                   side="top"
                 />
-                <Status tone={passwordSet ? "success" : "neutral"}>
-                  {passwordSet ? "Password Set" : "Loopback Unlocked"}
+                <Status tone={authStatusQuery.isError ? "warning" : passwordSet ? "success" : "neutral"}>
+                  {authStatusQuery.isError
+                    ? "Status Unavailable"
+                    : passwordSet
+                      ? "Password Set"
+                      : "Loopback Unlocked"}
                 </Status>
               </div>
               <p className="text-xs text-muted-foreground">
@@ -132,6 +137,16 @@ export function AdminPasswordSection() {
       </CardHeader>
 
       <CardContent className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        {authStatusQuery.isError && (
+          <div className="lg:col-span-2">
+            <QueryErrorState
+              compact
+              title="Could not verify admin password status"
+              error={authStatusQuery.error}
+              onRetry={() => void authStatusQuery.refetch()}
+            />
+          </div>
+        )}
         <form
           onSubmit={handleSetSubmit}
           className="space-y-3 rounded-lg border border-border bg-muted/20 p-4"

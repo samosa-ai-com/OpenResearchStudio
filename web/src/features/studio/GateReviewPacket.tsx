@@ -14,6 +14,7 @@ import {
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
 import { Status, Tag } from "@/components/ui/status";
 import { FullscreenModal } from "@/components/ui/FullscreenModal";
+import { QueryErrorState } from "@/components/ui/QueryErrorState";
 import { SectionErrorBoundary } from "@/components/ui/RouteErrorBoundary";
 import { Skeleton } from "@/components/ui/skeleton";
 import { plural } from "@/lib/labels";
@@ -164,9 +165,13 @@ export function GateReviewPacket({
 
   if (packetQ.isError || !data) {
     return (
-      <div className="mt-3 flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">
-        <AlertCircle className="h-4 w-4 shrink-0" />
-        <span>Failed to load review evidence packet.</span>
+      <div className="mt-3">
+        <QueryErrorState
+          compact
+          title="Failed to load review evidence packet"
+          error={packetQ.error}
+          onRetry={() => void packetQ.refetch()}
+        />
       </div>
     );
   }
@@ -397,8 +402,13 @@ export function GateReviewPacket({
 
     if (fileQ.isError || !fileQ.data) {
       return (
-        <div className="p-4 text-xs text-destructive">
-          Unable to load preview for {activeTab.id}.
+        <div className="p-4">
+          <QueryErrorState
+            compact
+            title={`Unable to load preview for ${activeTab.id}`}
+            error={fileQ.error}
+            onRetry={() => void fileQ.refetch()}
+          />
         </div>
       );
     }

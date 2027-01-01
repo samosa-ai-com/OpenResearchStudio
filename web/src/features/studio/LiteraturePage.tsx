@@ -23,6 +23,7 @@ import { askToConfirm } from "@/components/ui/ask";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
 import { factLinkClass, Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
+import { QueryErrorState } from "@/components/ui/QueryErrorState";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { Input } from "@/components/ui/input";
@@ -1085,6 +1086,13 @@ export default function LiteraturePage() {
                   <Skeleton key={idx} className="h-14 w-full" />
                 ))}
               </div>
+            ) : papersQ.isError ? (
+              <QueryErrorState
+                compact
+                title="Could not load linked papers"
+                error={papersQ.error}
+                onRetry={() => void papersQ.refetch()}
+              />
             ) : papers.length === 0 ? (
               <div className="rounded-lg border border-dashed border-border p-5 text-center text-xs text-muted-foreground space-y-2">
                 <p>
@@ -1457,6 +1465,13 @@ export default function LiteraturePage() {
                   <Skeleton key={idx} className="h-11 w-full" />
                 ))}
               </div>
+            ) : paywallQ.isError ? (
+              <QueryErrorState
+                compact
+                title="Could not load paywall queue"
+                error={paywallQ.error}
+                onRetry={() => void paywallQ.refetch()}
+              />
             ) : paywallItems.length === 0 ? (
               <p className="rounded-lg border border-dashed border-border p-5 text-center text-xs text-muted-foreground">
                 {debouncedPaywallSearch
