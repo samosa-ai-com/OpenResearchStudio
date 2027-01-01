@@ -51,6 +51,7 @@ import {
   useLiveStudioStatus,
   waitingForYou,
 } from "@/features/studio/useLiveStudioStatus";
+import { ActivityPulseLine } from "./ActivityPulseLine";
 import { CommandPalette } from "./CommandPalette";
 import { FirstRunPrivacyDialog } from "./FirstRunPrivacyDialog";
 import { LiveStatusWidget } from "./LiveStatusWidget";
@@ -909,6 +910,11 @@ export function AppShell() {
               </Button>
             )}
           </div>
+          <ActivityPulseLine
+            enabled={isAuthenticated}
+            isRunning={Boolean(liveStatus && liveStatus.state === "running")}
+            inboxCount={inboxCount}
+          />
         </header>
 
         {/* Project context sub-bar */}

@@ -31,6 +31,7 @@ import { cn } from "@/lib/utils";
 import { agentPrompts } from "./agentPrompts";
 import { AutoLinkProjectFiles, ProjectFileLink } from "./AutoLinkProjectFiles";
 import { GateReviewPacket } from "./GateReviewPacket";
+import { GateSignOffSeal } from "./GateSignOffSeal";
 import { studioApi, type DomainPackInfo, type PhaseDriftSummary, type ProjectSummary } from "./studioApi";
 
 const FALLBACK_DOMAIN_PACKS: DomainPackInfo[] = [
@@ -161,6 +162,16 @@ export default function PipelineGatesPage() {
   const [showRunsAndFigures, setShowRunsAndFigures] = useState(false);
   const [showGitHistory, setShowGitHistory] = useState(false);
   const [showAuditTelemetry, setShowAuditTelemetry] = useState(false);
+  const [justApprovedGate, setJustApprovedGate] = useState<string | null>(null);
+  const approvedSealTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (approvedSealTimerRef.current !== null) {
+        window.clearTimeout(approvedSealTimerRef.current);
+      }
+    };
+  }, []);
 
   const detailQ = useQuery({
     queryKey: ["studio", "project", slug],
@@ -285,6 +296,16 @@ export default function PipelineGatesPage() {
       pushToast(`Gate ${vars.gateKey}: ${vars.decision} (HMAC-signed + snapshot)`);
       setGateNotes((prev) => ({ ...prev, [vars.gateKey]: "" }));
       setChangingDecisionGates((prev) => ({ ...prev, [vars.gateKey]: false }));
+      if (vars.decision === "approved") {
+        setJustApprovedGate(vars.gateKey);
+        if (approvedSealTimerRef.current !== null) {
+          window.clearTimeout(approvedSealTimerRef.current);
+        }
+        approvedSealTimerRef.current = window.setTimeout(() => {
+          setJustApprovedGate(null);
+          approvedSealTimerRef.current = null;
+        }, 1900);
+      }
       void qc.invalidateQueries({ queryKey: ["studio", "project", slug] });
       void qc.invalidateQueries({ queryKey: ["studio", "projects"] });
       void qc.invalidateQueries({ queryKey: ["studio", "provenance", slug] });
@@ -1161,6 +1182,12 @@ export default function PipelineGatesPage() {
                     isFocused ? "border-primary ring-2 ring-primary/25" : "border-border"
                   )}
                 >
+                  {justApprovedGate === g.gate_key && (
+                    <GateSignOffSeal
+                      gateLabel={humanizeGate(g.gate_key)}
+                      className="mb-3"
+                    />
+                  )}
                   <div className="flex flex-wrap items-center justify-between gap-4">
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">

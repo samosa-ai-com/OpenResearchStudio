@@ -7,9 +7,9 @@ import {
   ArrowRight,
   CheckCircle2,
   ChevronDown,
-  Loader2,
   XCircle,
 } from "lucide-react";
+import { OscilloscopePulse } from "@/components/visuals/OscilloscopePulse";
 import { Status, Tag } from "@/components/ui/status";
 import { useDialog } from "@/lib/useDialog";
 import { cn } from "@/lib/utils";
@@ -120,7 +120,7 @@ export function LiveStatusWidget({ enabled }: { enabled: boolean }) {
         )}
       >
         {pill.tone === "running" ? (
-          <Loader2 className="h-3 w-3 shrink-0 animate-spin text-primary" aria-hidden="true" />
+          <OscilloscopePulse className="h-3.5 w-5 text-primary" />
         ) : (
           <span
             className={cn(
@@ -176,10 +176,7 @@ export function LiveStatusWidget({ enabled }: { enabled: boolean }) {
                         className="flex items-start justify-between gap-2 rounded-md border border-primary/30 bg-primary/5 p-2 text-xs transition-colors hover:bg-primary/10"
                       >
                         <div className="flex min-w-0 items-start gap-2">
-                          <Loader2
-                            className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin text-primary"
-                            aria-hidden="true"
-                          />
+                          <OscilloscopePulse className="mt-0.5 h-3.5 w-5 text-primary" />
                           <div className="min-w-0">
                             <div className="truncate font-medium text-foreground">
                               {call.action_label}

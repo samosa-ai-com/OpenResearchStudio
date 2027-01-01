@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, CheckCircle2, Loader2, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, XCircle } from "lucide-react";
+import { OscilloscopePulse } from "@/components/visuals/OscilloscopePulse";
 import { factLinkClass, Status } from "@/components/ui/status";
 import { plural } from "@/lib/labels";
 import { cn } from "@/lib/utils";
@@ -115,7 +116,7 @@ export function LiveStatusBanner({
               )}
               {call ? (
                 <Status tone="info" className="hidden md:inline-flex">
-                  <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                  <OscilloscopePulse className="h-3 w-4 text-primary" />
                   <span className="max-w-[180px] truncate">
                     {call.agent_display_name}: {call.action_label}
                   </span>
@@ -204,7 +205,7 @@ export function LiveStatusBanner({
             <WaitingBreakdown status={data} />
             {call ? (
               <Status tone="info">
-                <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                <OscilloscopePulse className="h-3 w-4 text-primary" />
                 {call.agent_display_name}: {call.action_label}
               </Status>
             ) : agent ? (
@@ -214,7 +215,7 @@ export function LiveStatusBanner({
             ) : (
               <Status>
                 {data.active_project
-                  ? "No agent working"
+                  ? "Ready"
                   : "Create a project to see agent activity"}
               </Status>
             )}
@@ -304,7 +305,7 @@ export function LiveStatusBanner({
           <WaitingBreakdown status={data} />
           {call ? (
             <Status tone="info">
-              <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+              <OscilloscopePulse className="h-3 w-4 text-primary" />
               {call.agent_display_name}: {call.action_label}
             </Status>
           ) : agent ? (
@@ -314,7 +315,7 @@ export function LiveStatusBanner({
           ) : (
             <Status>
               {data.active_project
-                ? "No agent is working right now"
+                ? "Ready"
                 : "Create a project, and what your agents do will show up here"}
             </Status>
           )}

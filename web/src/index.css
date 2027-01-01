@@ -619,3 +619,153 @@
 .ors-markdown .ors-callout-caution .ors-callout-title {
   color: var(--danger);
 }
+
+/* ── Living Studio Activity Thread, Oscilloscope Pulse & Gate Seal ─────────── */
+@keyframes ors-snake-glide {
+  0% {
+    transform: translateX(-45%);
+  }
+  100% {
+    transform: translateX(145%);
+  }
+}
+
+@keyframes ors-snake-burst {
+  0% {
+    transform: translateX(-60%);
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  82% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateX(160%);
+    opacity: 0;
+  }
+}
+
+@keyframes ors-wave-bar {
+  0%, 100% {
+    transform: scaleY(0.32);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes ors-seal-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.86) translateY(4px);
+  }
+  16% {
+    opacity: 1;
+    transform: scale(1.02) translateY(0);
+  }
+  26% {
+    transform: scale(1) translateY(0);
+  }
+  82% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.98) translateY(-2px);
+  }
+}
+
+@keyframes ors-seal-shimmer {
+  0% {
+    background-position: -180% 0;
+  }
+  100% {
+    background-position: 180% 0;
+  }
+}
+
+.ors-activity-comet-running {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(6, 182, 212, 0.25) 18%,
+    #22d3ee 36%,
+    #6366f1 52%,
+    #a855f7 68%,
+    #10b981 84%,
+    transparent 100%
+  );
+  animation: ors-snake-glide 2.4s cubic-bezier(0.42, 0, 0.58, 1) infinite;
+}
+
+.ors-activity-comet-burst {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    #06b6d4 20%,
+    #6366f1 42%,
+    #a855f7 62%,
+    #10b981 82%,
+    transparent 100%
+  );
+  animation: ors-snake-burst 1.8s cubic-bezier(0.22, 0.9, 0.36, 1) forwards;
+}
+
+.ors-activity-comet-idle {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(99, 102, 241, 0.18) 30%,
+    rgba(34, 211, 238, 0.28) 50%,
+    rgba(16, 185, 129, 0.18) 70%,
+    transparent 100%
+  );
+  animation: ors-snake-glide 9s linear infinite;
+}
+
+.ors-wave-bar {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ors-wave-bar 1.05s ease-in-out infinite;
+}
+
+.ors-seal-pop {
+  animation: ors-seal-pop 1.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.ors-seal-shimmer {
+  background-image: linear-gradient(
+    110deg,
+    transparent 20%,
+    rgba(251, 191, 36, 0.28) 45%,
+    rgba(52, 211, 153, 0.32) 55%,
+    transparent 80%
+  );
+  background-size: 220% 100%;
+  animation: ors-seal-shimmer 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ors-activity-comet-running,
+  .ors-activity-comet-burst,
+  .ors-activity-comet-idle,
+  .ors-wave-bar,
+  .ors-seal-pop,
+  .ors-seal-shimmer {
+    animation: none !important;
+  }
+  .ors-activity-comet-running,
+  .ors-activity-comet-burst {
+    opacity: 0.7;
+    transform: none !important;
+  }
+  .ors-wave-bar {
+    transform: none !important;
+    opacity: 0.9;
+  }
+}
