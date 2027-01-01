@@ -802,4 +802,93 @@ describe("ClientsPage (Screen 6)", () => {
       });
     });
   });
+
+  it("promotes a Remote IP on Local profile token to a dedicated Remote Device", async () => {
+    let promotePayload: Record<string, unknown> | null = null;
+    const localMachine = makeMachine();
+    const localAgent = makeAgent();
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input.toString();
+      const method = init?.method ?? "GET";
+      if (url === "/api/v1/machines" && method === "GET") {
+        return jsonResponse({ items: [localMachine], total: 1 });
+      }
+      if (url === "/api/v1/agents" && method === "GET") {
+        return jsonResponse({ items: [localAgent], total: 1 });
+      }
+      if (url.startsWith("/api/v1/tokens?include_revoked") && method === "GET") {
+        return jsonResponse({
+          items: [
+            {
+              ...makeToken({
+                id: "tok-rem",
+                agent_id: localAgent.id,
+                label: "Remote Laptop",
+                token_prefix: "ors_rem12345",
+                last_ip: "100.64.0.99",
+              }),
+              agent_slug: "lead-researcher",
+              agent_display_name: "Lead Researcher",
+              agent_enabled: true,
+              machine_id: localMachine.id,
+              machine_slug: "local",
+              machine_display_name: "Local Workstation",
+              machine_enabled: true,
+              call_count: 4,
+              is_remote_device: false,
+            },
+          ],
+          total: 1,
+          active_count: 1,
+          revoked_count: 0,
+          expired_count: 0,
+        });
+      }
+      if (url === "/api/v1/tokens/tok-rem/reassign-machine" && method === "POST") {
+        promotePayload = JSON.parse(String(init?.body ?? "{}"));
+        const newMachine = makeMachine({ id: "m-rem", slug: "remote-laptop", display_name: "Remote Laptop" });
+        const newAgent = makeAgent({ id: "a-rem", machine_id: "m-rem", machine_slug: "remote-laptop", machine_display_name: "Remote Laptop" });
+        return jsonResponse({
+          token_record: {
+            ...makeToken({ id: "tok-rem", agent_id: "a-rem", label: "Remote Laptop", token_prefix: "ors_rem12345", last_ip: "100.64.0.99" }),
+            agent_slug: "lead-researcher",
+            agent_display_name: "Lead Researcher",
+            agent_enabled: true,
+            machine_id: "m-rem",
+            machine_slug: "remote-laptop",
+            machine_display_name: "Remote Laptop",
+            machine_enabled: true,
+            call_count: 4,
+            is_remote_device: true,
+          },
+          machine: newMachine,
+          agent: newAgent,
+          rotated: false,
+          new_token: null,
+          note: "Reassigned seamlessly",
+        });
+      }
+      if (url.startsWith("/api/v1/rules/matrix")) return jsonResponse(makeMatrix());
+      return jsonResponse({});
+    });
+
+    renderWithQuery(<ClientsPage />);
+    const promoteBtn = await screen.findByTestId("promote-token-tok-rem");
+    fireEvent.click(promoteBtn);
+
+    const dialog = await screen.findByRole("dialog", { name: "Promote to Remote Device" });
+    expect(within(dialog).getByLabelText(/Allowed CIDRs/i)).toHaveValue("100.64.0.99/32");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Promote Device" }));
+
+    await waitFor(() => {
+      expect(promotePayload).toEqual({
+        mode: "create",
+        machine_slug: "remote-laptop",
+        machine_display_name: "Remote Laptop",
+        os_hint: "linux",
+        allowed_cidrs: ["100.64.0.99/32"],
+        rotate_token: false,
+      });
+    });
+  });
 });

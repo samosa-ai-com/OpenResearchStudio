@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useInRouterContext } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
@@ -160,6 +160,7 @@ export function SnippetViewer({
   initialToken = "",
   compact = false,
 }: SnippetViewerProps) {
+  const inRouter = useInRouterContext();
   const queryClient = useQueryClient();
 
   const [selectedBaseUrl, setSelectedBaseUrl] = useState<string | null>(null);
@@ -678,6 +679,36 @@ export function SnippetViewer({
             configure the MCP server automatically, verify connectivity, and
             follow remote-agent tool rules.
           </p>
+
+          {data.machine_slug === "local" && !isLoopbackActive && (
+            <div
+              role="status"
+              data-testid="remote-on-local-callout"
+              className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-warning-fill/40 bg-warning-fill/10 px-3 py-2 text-xs"
+            >
+              <div className="flex min-w-0 items-center gap-2 text-foreground">
+                <Info className="h-3.5 w-3.5 shrink-0 text-warning" aria-hidden="true" />
+                <span>
+                  You&apos;re using a remote address on the <strong>Local Workstation</strong> profile. For an independent Kill Switch, CIDR allowlist, and PHI clearance, register a dedicated Remote Device.
+                </span>
+              </div>
+              {inRouter ? (
+                <Link
+                  to="/clients?newDevice=1"
+                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+                >
+                  Register Remote Device
+                </Link>
+              ) : (
+                <a
+                  href="/clients?newDevice=1"
+                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+                >
+                  Register Remote Device
+                </a>
+              )}
+            </div>
+          )}
 
           {data.candidate_base_urls.length > 0 && (
             <div className="space-y-1.5">

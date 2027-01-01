@@ -52,7 +52,11 @@ function toErrorPair(err: unknown, fallback: string): { code: string; message: s
   return { code: "ERROR", message: fallback };
 }
 
-export default function ImporterPage() {
+export interface ImporterPageProps {
+  embedded?: boolean;
+}
+
+export default function ImporterPage({ embedded = false }: ImporterPageProps = {}) {
   // Local scan state
   const [scanSources, setScanSources] = useState<LocalScanSource[] | null>(null);
   const [isScanning, setIsScanning] = useState(false);
@@ -337,17 +341,23 @@ export default function ImporterPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-          Config Importer
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Discover local MCP client configurations or paste/drop a config file
-          to extract secrets into the Vault, resolve slug collisions, and
-          hot-reload servers into the gateway.
+    <div className="space-y-5">
+      {!embedded ? (
+        <div className="space-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+            Config Importer
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Discover local MCP client configurations or paste/drop a config file
+            to extract secrets into the Vault, resolve slug collisions, and
+            hot-reload servers into the gateway.
+          </p>
+        </div>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          Discover local MCP client configurations or paste/drop a config file to extract secrets into the Vault, resolve slug collisions, and hot-reload servers into the gateway.
         </p>
-      </div>
+      )}
 
       <LocalScanPanel
         sources={scanSources}

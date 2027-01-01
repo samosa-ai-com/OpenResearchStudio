@@ -8,7 +8,7 @@ import socket
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import AsyncExitStack, asynccontextmanager, suppress
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import aiosqlite
 from fastapi import FastAPI
@@ -307,6 +307,11 @@ def create_gateway_app(
     on_startup: Callable[[FastAPI], Awaitable[None]] | None = None,
     on_shutdown: Callable[[FastAPI], Awaitable[None]] | None = None,
     ui_dist_dir: Path | None = None,
+    bind_host_source: str = "default",
+    bind_port_source: str = "default",
+    effective_scheme: Literal["http", "https"] = "http",
+    effective_tls_cert_path: str | None = None,
+    effective_tls_key_path: str | None = None,
 ) -> FastAPI:
     """Create the unified FastAPI + FastMCP ASGI gateway application.
 
@@ -398,7 +403,7 @@ def create_gateway_app(
         domain_packs_dir=resolve_domain_packs_dir(),
         collision_guard=CollisionGuard(),
         attestation=AttestationService.from_data_dir(resolved_config.data_dir),
-        base_url=_display_base_url(bind_host, bind_port),
+        base_url=_display_base_url(bind_host, bind_port, effective_scheme),
         policy_engine=active_policy,
         registry=active_registry,
         vault_resolver=active_vault,
@@ -539,6 +544,7 @@ def create_gateway_app(
                 gw_health.db_check = _check_db
 
             settings = await AppSettingsRepository(active_conn).get()
+            effective_lan = not is_loopback_host(bind_host)
             if security_policy is None:
                 active_sec_policy_ref.policy = (
                     SecurityPolicy(
@@ -546,14 +552,13 @@ def create_gateway_app(
                         allowed_origins=(),
                     )
                     if resolved_config.no_auth
-                    else SecurityPolicy.from_settings(settings)
+                    else SecurityPolicy.from_settings(
+                        settings, lan_mode_override=effective_lan
+                    )
                 )
 
             if admin_password_set is None and not resolved_config.no_auth:
                 admin_auth = await AdminAuthRepository(active_conn).get()
-                effective_lan = settings.lan_mode_enabled or (
-                    not is_loopback_host(bind_host)
-                )
                 validate_bind_config(
                     bind_host=bind_host,
                     lan_mode_enabled=effective_lan,
@@ -664,9 +669,11 @@ def create_gateway_app(
     app.state.config = resolved_config
     app.state.bind_host = bind_host
     app.state.bind_port = bind_port
-    app.state.effective_scheme = "http"
-    app.state.effective_tls_cert_path = None
-    app.state.effective_tls_key_path = None
+    app.state.bind_host_source = bind_host_source
+    app.state.bind_port_source = bind_port_source
+    app.state.effective_scheme = effective_scheme
+    app.state.effective_tls_cert_path = effective_tls_cert_path
+    app.state.effective_tls_key_path = effective_tls_key_path
     app.state.registry = active_registry
     app.state.policy_engine = active_policy
     app.state.mcp = mcp

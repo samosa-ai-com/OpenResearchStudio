@@ -173,10 +173,10 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
     { label: "Author Voice Profile", path: "/hub?tab=voice", keywords: "voice style stylometry writing edits", Icon: PenTool },
     { label: "Connect Agent", path: "/snippets", keywords: "snippet token harness claude codex cursor", Icon: FileCode2 },
     { label: "Access & Roles", path: "/clients", keywords: "clients devices rbac permissions", Icon: ShieldCheck },
-    { label: "Upstream Tools", path: "/servers", keywords: "mcp servers upstream tools", Icon: Server },
+    { label: "MCP Servers", path: "/servers", keywords: "mcp servers upstream tools presets", Icon: Server },
     { label: "Gateway Status", path: "/gateway", keywords: "health dashboard overview metrics", Icon: Activity },
-    { label: "Tools Catalog", path: "/tools", keywords: "mcp tool catalog search schemas", Icon: Wrench },
-    { label: "Import Config", path: "/import", keywords: "import claude desktop json mcp", Icon: FolderInput },
+    { label: "Tool Playground", path: "/servers?tab=playground", keywords: "tools catalog mcp search schemas", Icon: Wrench },
+    { label: "Import Config", path: "/servers?tab=import", keywords: "import claude desktop json mcp", Icon: FolderInput },
     { label: "Setup Wizard", path: "/setup", keywords: "onboarding wizard install fields agent", Icon: Compass },
     { label: "Logs & Audit", path: "/logs", keywords: "stderr audit trail logs", Icon: ScrollText },
     { label: "Settings", path: "/settings", keywords: "preferences presets air defaults", Icon: Settings },
@@ -346,7 +346,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
                   <Command.Item
                     key={tool.full_namespaced_name}
                     value={`tool ${tool.exposed_name} ${tool.original_name} ${tool.server_slug}`}
-                    onSelect={() => goTo("/tools")}
+                    onSelect={() => goTo("/servers?tab=playground")}
                     className={itemClass}
                   >
                     <span className="flex min-w-0 items-center gap-2">

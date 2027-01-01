@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import sqlite3
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
@@ -40,6 +41,8 @@ from openresearchstudio.api.schemas import (
     MachineDTO,
     MachineListResponse,
     MachineUpdateRequest,
+    TokenReassignMachineRequest,
+    TokenReassignMachineResponse,
 )
 from openresearchstudio.auth.models import Principal
 from openresearchstudio.auth.policy import PolicyEngine
@@ -62,7 +65,10 @@ from openresearchstudio.db.repositories import (
     new_uuid7,
     utc_now_iso,
 )
-from openresearchstudio.studio.mcp_presets import scaffold_default_roles_for_machine
+from openresearchstudio.studio.mcp_presets import (
+    DEFAULT_STUDIO_ROLES,
+    scaffold_default_roles_for_machine,
+)
 
 logger = structlog.get_logger("openresearchstudio.api.clients")
 
@@ -886,6 +892,315 @@ async def rotate_token(
         previous_token=_to_token_dto(updated_old, now_iso=now_iso),
         overlap_minutes=body.overlap_minutes,
         previous_token_valid_until=previous_valid_until,
+    )
+
+
+@router.post(
+    "/tokens/{token_id}/reassign-machine",
+    response_model=TokenReassignMachineResponse,
+)
+async def reassign_token_machine(
+    request: Request,
+    token_id: str,
+    body: TokenReassignMachineRequest,
+    _principal: AdminAuthDep,
+) -> TokenReassignMachineResponse:
+    """Atomically promote/move an existing client token to a new or existing remote device profile."""
+    conn = get_db_conn(request)
+    token_repo = ClientTokenRepository(conn)
+    agent_repo = AgentRepository(conn)
+    machine_repo = MachineRepository(conn)
+
+    cleaned_cidrs: list[str] | None = None
+    clean_display_name = ""
+    if body.mode == "create":
+        clean_display_name = (body.machine_display_name or "").strip()
+        if not body.machine_slug or not clean_display_name:
+            raise ApiError(
+                400,
+                "VALIDATION_ERROR",
+                "machine_slug and non-blank machine_display_name are required when mode='create'",
+            )
+        cleaned_cidrs = _validate_cidrs(body.allowed_cidrs)
+    else:
+        if not body.target_machine_id:
+            raise ApiError(
+                400,
+                "VALIDATION_ERROR",
+                "target_machine_id is required when mode='existing'",
+            )
+
+    now_iso = utc_now_iso()
+    new_token_plaintext: str | None = None
+    active_token_id = token_id
+    target_machine_id = ""
+    target_agent_id = ""
+    old_agent_id = ""
+    old_machine_slug = ""
+    old_token_prefix = ""
+    created_new_machine = False
+
+    await conn.execute("BEGIN IMMEDIATE")
+    try:
+        cur = await conn.execute(
+            "SELECT * FROM client_tokens WHERE id = ?",
+            (token_id,),
+        )
+        tok_row = await cur.fetchone()
+        await cur.close()
+        if tok_row is None:
+            await conn.rollback()
+            raise ApiError(404, "NOT_FOUND", f"Client token {token_id!r} not found")
+        if tok_row["revoked_at"] is not None:
+            await conn.rollback()
+            raise ApiError(409, "CONFLICT", "Cannot reassign a revoked token")
+        old_agent_id = str(tok_row["agent_id"])
+        old_token_prefix = str(tok_row["token_prefix"])
+        tok_label = str(tok_row["label"])
+        tok_expires_at = tok_row["expires_at"]
+
+        cur = await conn.execute("SELECT * FROM agents WHERE id = ?", (old_agent_id,))
+        old_agent_row = await cur.fetchone()
+        await cur.close()
+        if old_agent_row is None:
+            await conn.rollback()
+            raise ApiError(404, "NOT_FOUND", f"Agent {old_agent_id!r} not found")
+        old_agent_slug = str(old_agent_row["slug"])
+        old_agent_display = str(old_agent_row["display_name"])
+        old_agent_client_type = str(old_agent_row["client_type"])
+        old_agent_discovery = str(old_agent_row["discovery_mode"])
+        old_machine_id = str(old_agent_row["machine_id"])
+
+        cur = await conn.execute("SELECT slug FROM machines WHERE id = ?", (old_machine_id,))
+        old_machine_row = await cur.fetchone()
+        await cur.close()
+        old_machine_slug = str(old_machine_row["slug"]) if old_machine_row else ""
+
+        if body.mode == "create":
+            assert body.machine_slug is not None
+            cur = await conn.execute(
+                "SELECT id FROM machines WHERE slug = ?",
+                (body.machine_slug,),
+            )
+            exists_row = await cur.fetchone()
+            await cur.close()
+            if exists_row is not None:
+                await conn.rollback()
+                raise ApiError(
+                    409,
+                    "SLUG_ALREADY_EXISTS",
+                    f"Machine slug {body.machine_slug!r} already exists",
+                    details={"field": "machine_slug"},
+                )
+            target_machine_id = new_uuid7()
+            created_new_machine = True
+            os_hint_val = body.os_hint.value if hasattr(body.os_hint, "value") else body.os_hint
+            await conn.execute(
+                """
+                INSERT INTO machines (
+                    id, slug, display_name, os_hint, allowed_cidrs_json,
+                    enabled, last_seen_at, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, 1, NULL, ?, ?)
+                """,
+                (
+                    target_machine_id,
+                    body.machine_slug,
+                    clean_display_name,
+                    os_hint_val,
+                    json.dumps(cleaned_cidrs) if cleaned_cidrs is not None else None,
+                    now_iso,
+                    now_iso,
+                ),
+            )
+            for role_slug, role_name in DEFAULT_STUDIO_ROLES:
+                role_id = new_uuid7()
+                await conn.execute(
+                    """
+                    INSERT INTO agents (
+                        id, machine_id, slug, display_name, client_type,
+                        discovery_mode, pinned_tools_json, enabled, last_seen_at,
+                        created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, 'custom', 'direct', '[]', 1, NULL, ?, ?)
+                    """,
+                    (role_id, target_machine_id, role_slug, role_name, now_iso, now_iso),
+                )
+                if role_slug == old_agent_slug:
+                    target_agent_id = role_id
+        else:
+            cur = await conn.execute(
+                "SELECT id, slug FROM machines WHERE id = ?",
+                (body.target_machine_id,),
+            )
+            found_row = await cur.fetchone()
+            await cur.close()
+            if found_row is None:
+                await conn.rollback()
+                raise ApiError(404, "NOT_FOUND", f"Machine {body.target_machine_id!r} not found")
+            target_machine_id = str(found_row["id"])
+            target_machine_slug = str(found_row["slug"])
+            if old_machine_slug != "local" and target_machine_slug == "local":
+                await conn.rollback()
+                raise ApiError(
+                    403,
+                    "FORBIDDEN",
+                    "Cannot move a remote-device token onto the Local Workstation profile.",
+                )
+            cur = await conn.execute(
+                "SELECT id FROM agents WHERE machine_id = ? AND slug = ?",
+                (target_machine_id, old_agent_slug),
+            )
+            match_row = await cur.fetchone()
+            await cur.close()
+            if match_row is not None:
+                target_agent_id = str(match_row["id"])
+
+        if not target_agent_id:
+            target_agent_id = new_uuid7()
+            await conn.execute(
+                """
+                INSERT INTO agents (
+                    id, machine_id, slug, display_name, client_type,
+                    discovery_mode, pinned_tools_json, enabled, last_seen_at,
+                    created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, '[]', 1, NULL, ?, ?)
+                """,
+                (
+                    target_agent_id,
+                    target_machine_id,
+                    old_agent_slug,
+                    old_agent_display,
+                    old_agent_client_type,
+                    old_agent_discovery,
+                    now_iso,
+                    now_iso,
+                ),
+            )
+
+        if body.rotate_token:
+            plaintext, prefix, token_hash = generate_client_token()
+            new_id = new_uuid7()
+            await conn.execute(
+                """
+                INSERT INTO client_tokens (
+                    id, agent_id, label, token_prefix, token_hash,
+                    expires_at, revoked_at, last_used_at, last_ip, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?)
+                """,
+                (new_id, target_agent_id, tok_label, prefix, token_hash, tok_expires_at, now_iso),
+            )
+            upd = await conn.execute(
+                "UPDATE client_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL",
+                (now_iso, token_id),
+            )
+            if upd.rowcount != 1:
+                await conn.rollback()
+                raise ApiError(409, "CONFLICT", "Token was revoked concurrently")
+            active_token_id = new_id
+            new_token_plaintext = plaintext
+        else:
+            upd = await conn.execute(
+                "UPDATE client_tokens SET agent_id = ? WHERE id = ? AND revoked_at IS NULL",
+                (target_agent_id, token_id),
+            )
+            if upd.rowcount != 1:
+                await conn.rollback()
+                raise ApiError(409, "CONFLICT", "Token was revoked concurrently")
+        await conn.commit()
+    except sqlite3.IntegrityError as exc:
+        await conn.rollback()
+        raise ApiError(
+            409,
+            "SLUG_ALREADY_EXISTS",
+            f"Machine or agent slug conflict: {exc}",
+            details={"field": "machine_slug"},
+        ) from exc
+    except ApiError:
+        raise
+    except Exception:
+        await conn.rollback()
+        raise
+
+    target_machine = await machine_repo.get_by_id(target_machine_id)
+    target_agent = await agent_repo.get_by_id(target_agent_id)
+    updated_tok = await token_repo.get_by_id(active_token_id)
+    assert target_machine is not None and target_agent is not None and updated_tok is not None
+
+    if created_new_machine:
+        try:
+            await scaffold_default_roles_for_machine(
+                conn, target_machine.id, target_machine.slug, grant_installed_presets=True
+            )
+        except Exception as exc:
+            logger.warning(
+                "client_token.reassign_preset_grant_failed",
+                machine_slug=target_machine.slug,
+                error=str(exc),
+            )
+
+    policy_engine = get_policy_engine(request)
+    await _reload_policy(conn, policy_engine)
+    discovery_mw = get_discovery_middleware(request)
+    if discovery_mw is not None:
+        discovery_mw.manager.invalidate_agent(old_agent_id)
+        discovery_mw.manager.invalidate_agent(target_agent.id)
+    await get_registry(request).notify_policy_changed()
+
+    logger.info(
+        "client_token.reassigned_machine",
+        old_token_prefix=old_token_prefix,
+        new_token_prefix=updated_tok.token_prefix,
+        from_machine_slug=old_machine_slug,
+        to_machine_slug=target_machine.slug,
+        rotated=body.rotate_token,
+    )
+
+    call_count = 0
+    try:
+        cur = await conn.execute(
+            "SELECT COUNT(*) AS cnt FROM audit_logs WHERE token_prefix = ?",
+            (updated_tok.token_prefix,),
+        )
+        row = await cur.fetchone()
+        call_count = int(row["cnt"]) if row else 0
+        await cur.close()
+    except Exception:
+        call_count = 0
+
+    tok_dto = GlobalClientTokenDTO(
+        id=updated_tok.id,
+        agent_id=updated_tok.agent_id,
+        label=updated_tok.label,
+        token_prefix=updated_tok.token_prefix,
+        expires_at=updated_tok.expires_at,
+        revoked_at=updated_tok.revoked_at,
+        last_used_at=updated_tok.last_used_at,
+        last_ip=updated_tok.last_ip,
+        created_at=updated_tok.created_at,
+        status=_token_status(updated_tok, now_iso),
+        agent_slug=target_agent.slug,
+        agent_display_name=target_agent.display_name,
+        agent_enabled=target_agent.enabled,
+        machine_id=target_machine.id,
+        machine_slug=target_machine.slug,
+        machine_display_name=target_machine.display_name,
+        machine_enabled=target_machine.enabled,
+        call_count=call_count,
+        is_remote_device=(target_machine.slug != "local"),
+    )
+    machine_dto = await _to_machine_dto(conn, target_machine, policy_engine, include_agents=True)
+    agent_dto = await _to_agent_dto(conn, target_agent, target_machine, policy_engine)
+    note = (
+        "Minted a new token on the remote device and revoked the previous token. Update your remote harness with the new token."
+        if body.rotate_token
+        else "Reassigned seamlessly with zero remote reconfiguration required for unified /mcp connections."
+    )
+    return TokenReassignMachineResponse(
+        token_record=tok_dto,
+        machine=machine_dto,
+        agent=agent_dto,
+        rotated=body.rotate_token,
+        new_token=new_token_plaintext,
+        note=note,
     )
 
 

@@ -42,6 +42,8 @@ interface MachinesSidebarProps {
   isSavingKillSwitch?: boolean;
   isSavingCidrs?: boolean;
   isCreatingMachine?: boolean;
+  autoOpenCreate?: boolean;
+  onAutoOpenCreateHandled?: () => void;
   onCollapse?: () => void;
 }
 
@@ -55,6 +57,8 @@ export function MachinesSidebar({
   isSavingKillSwitch = false,
   isSavingCidrs = false,
   isCreatingMachine = false,
+  autoOpenCreate = false,
+  onAutoOpenCreateHandled,
   onCollapse,
 }: MachinesSidebarProps) {
   const selectedMachine =
@@ -78,6 +82,13 @@ export function MachinesSidebar({
     setCidrError(null);
     setCidrDirty(false);
   }, [selectedMachine?.id, selectedMachine?.allowed_cidrs]);
+
+  useEffect(() => {
+    if (!autoOpenCreate) return;
+    setCreateError(null);
+    setCreateOpen(true);
+    onAutoOpenCreateHandled?.();
+  }, [autoOpenCreate, onAutoOpenCreateHandled]);
 
   async function handleSaveCidrs(e: React.FormEvent) {
     e.preventDefault();
@@ -208,6 +219,9 @@ export function MachinesSidebar({
           )}
         </div>
       </div>
+      <p className="px-0.5 text-[11px] leading-snug text-muted-foreground">
+        Policy profiles: Kill Switch, CIDR allowlist &amp; PHI clearance. Tokens are listed above.
+      </p>
 
       {createOpen && (
         <form

@@ -17,11 +17,14 @@ from openresearchstudio.api.deps import AdminAuthDep, get_db_conn
 from openresearchstudio.api.errors import ApiError
 from openresearchstudio.db.repositories import (
     AgentRepository,
-    AppSettingsRepository,
     ClientTokenRepository,
     MachineRepository,
 )
-from openresearchstudio.http.security import detect_lan_hosts, extract_host_parts
+from openresearchstudio.http.security import (
+    detect_lan_hosts,
+    extract_host_parts,
+    is_loopback_host,
+)
 
 router = APIRouter(prefix="/agents", tags=["snippets"])
 
@@ -454,12 +457,13 @@ async def get_agent_snippets(
     if machine is None:
         raise ApiError(404, "NOT_FOUND", f"Machine {agent.machine_id!r} not found")
 
-    settings = await AppSettingsRepository(conn).get()
     candidates = _discover_candidate_base_urls(request)
+    effective_bind_host = str(getattr(request.app.state, "bind_host", "127.0.0.1"))
+    effective_lan = not is_loopback_host(effective_bind_host)
 
     if base_url is not None:
         resolved_base_url = _validate_base_url(base_url)
-    elif settings.lan_mode_enabled and candidates:
+    elif effective_lan and candidates:
         lan_or_mdns = [c for c in candidates if c.kind in ("tailscale", "lan_ip", "mdns", "https")]
         resolved_base_url = (lan_or_mdns[0] if lan_or_mdns else candidates[0]).url
     else:

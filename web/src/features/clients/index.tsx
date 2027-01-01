@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link, useInRouterContext } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useInRouterContext, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
@@ -73,8 +73,32 @@ function SafeLink({
   );
 }
 
+function NewDeviceParamBridge({
+  onTrigger,
+}: {
+  onTrigger: () => void;
+}) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  useEffect(() => {
+    if (searchParams.get("newDevice") === "1") {
+      onTrigger();
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete("newDevice");
+          return next;
+        },
+        { replace: true }
+      );
+    }
+  }, [searchParams, setSearchParams, onTrigger]);
+  return null;
+}
+
 export default function ClientsPage() {
   const queryClient = useQueryClient();
+  const inRouter = useInRouterContext();
+  const [autoOpenNewDevice, setAutoOpenNewDevice] = useState(false);
 
   const [selectedMachineId, setSelectedMachineId] = useState<string | null>(
     null
@@ -93,14 +117,23 @@ export default function ClientsPage() {
     }
   });
 
-  const setMachinesSidebarCollapsed = (next: boolean) => {
+  const setMachinesSidebarCollapsed = useCallback((next: boolean) => {
     setMachinesCollapsed(next);
     try {
       window.localStorage.setItem("ors.clients.sidebarCollapsed", String(next));
     } catch {
       /* ignore */
     }
-  };
+  }, []);
+
+  const handleNewDeviceParam = useCallback(() => {
+    setMachinesSidebarCollapsed(false);
+    setAutoOpenNewDevice(true);
+  }, [setMachinesSidebarCollapsed]);
+
+  const handleAutoOpenCreateHandled = useCallback(() => {
+    setAutoOpenNewDevice(false);
+  }, []);
 
   const machinesQuery = useQuery({
     queryKey: ["machines"],
@@ -339,14 +372,15 @@ export default function ClientsPage() {
 
   return (
     <div className="space-y-5">
+      {inRouter && <NewDeviceParamBridge onTrigger={handleNewDeviceParam} />}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">
             Access &amp; Roles
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Manage client devices, CIDR pins, bearer tokens, built-in role
-            permissions, and upstream MCP access rules.
+            <strong>Client Devices</strong> are security policy profiles (Kill Switch, CIDR pin, PHI clearance).{" "}
+            <strong>Configured Agent Connections</strong> are individual bearer tokens that can be rotated or revoked independently.
           </p>
         </div>
       </div>
@@ -447,6 +481,8 @@ export default function ClientsPage() {
             isSavingKillSwitch={killSwitchMutation.isPending}
             isSavingCidrs={cidrMutation.isPending}
             isCreatingMachine={createMachineMutation.isPending}
+            autoOpenCreate={autoOpenNewDevice}
+            onAutoOpenCreateHandled={handleAutoOpenCreateHandled}
             onCollapse={() => setMachinesSidebarCollapsed(true)}
           />
         )}

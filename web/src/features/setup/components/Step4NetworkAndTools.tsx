@@ -480,7 +480,7 @@ export function Step4NetworkAndTools({
               <p className="text-xs text-muted-foreground">
                 No presets available right now. You can add servers anytime on{" "}
                 <Link to="/servers" className="font-medium text-primary underline">
-                  Upstream Tools
+                  MCP Servers
                 </Link>
                 .
               </p>
@@ -530,11 +530,11 @@ export function Step4NetworkAndTools({
                 to="/servers"
                 className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
               >
-                Manage All Upstream Tools
+                Manage All MCP Servers
                 <ExternalLink className="h-3 w-3" />
               </Link>
               <Link
-                to="/import"
+                to="/servers?tab=import"
                 className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
               >
                 Import Existing MCP Config

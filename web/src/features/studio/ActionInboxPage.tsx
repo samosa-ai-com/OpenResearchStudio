@@ -207,7 +207,11 @@ function priorityBadgeVariant(priority: string): "danger" | "warning" | "neutral
 }
 
 function suggestSecretName(req: HumanRequestDTO): string {
-  const raw = req.expected_artifact || req.title || "API_KEY";
+  const exact = (req.expected_artifact ?? "").trim();
+  if (/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(exact)) {
+    return exact;
+  }
+  const raw = exact || req.title || "API_KEY";
   const cleaned = raw
     .replace(/[^A-Za-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "")

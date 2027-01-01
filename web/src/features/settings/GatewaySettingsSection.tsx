@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, RotateCw, Server, ShieldAlert } from "lucide-react";
+import { AlertTriangle, Check, Copy, Plus, RotateCw, Server, ShieldAlert } from "lucide-react";
 import { api } from "@/lib/api";
-import { RemovableChip, Status } from "@/components/ui/status";
+import { copyToClipboard } from "@/lib/clipboard";
+import { RemovableChip, Status, Tag } from "@/components/ui/status";
 import { askToConfirm } from "@/components/ui/ask";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -89,6 +90,19 @@ function StringListEditor({
   );
 }
 
+function formatConfigSource(source?: "cli" | "env" | "saved_db" | "default"): string {
+  switch (source) {
+    case "cli":
+      return "CLI / Service flag";
+    case "env":
+      return "Environment";
+    case "saved_db":
+      return "Saved Settings";
+    default:
+      return "Default";
+  }
+}
+
 export function GatewaySettingsSection() {
   const queryClient = useQueryClient();
 
@@ -102,6 +116,16 @@ export function GatewaySettingsSection() {
   const [tlsKeyPath, setTlsKeyPath] = useState("");
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
+  const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   const settingsQuery = useQuery({
     queryKey: ["settings"],
@@ -173,6 +197,44 @@ export function GatewaySettingsSection() {
 
   const restartRequired =
     settingsQuery.data?.network_info.restart_required ?? false;
+  const netInfo = settingsQuery.data?.network_info;
+  const effectiveLanMode =
+    netInfo?.effective_lan_mode ??
+    (netInfo
+      ? !/^(127\.0\.0\.1|localhost|::1|\[::1\])$/i.test(netInfo.effective_bind_host)
+      : false);
+  const hasSavedLiveMismatch = Boolean(
+    settingsQuery.data &&
+      netInfo &&
+      (settingsQuery.data.bind_host !== netInfo.effective_bind_host ||
+        settingsQuery.data.bind_port !== netInfo.effective_bind_port ||
+        settingsQuery.data.lan_mode_enabled !== effectiveLanMode)
+  );
+  const handleCopyUrl = (url: string) => {
+    void copyToClipboard(url, { silent: true }).then((res) => {
+      if (res.ok) {
+        setCopiedUrl(url);
+        pushToast(`Copied ${url}`);
+        if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = window.setTimeout(() => setCopiedUrl((prev) => (prev === url ? null : prev)), 1500);
+      } else {
+        pushToast("Failed to copy URL", "destructive");
+      }
+    });
+  };
+  const handleMatchSavedToLive = () => {
+    if (!netInfo) return;
+    if (effectiveLanMode && !netInfo.password_set) {
+      setSaveError("Set an Admin Password in Security before saving LAN Mode.");
+      return;
+    }
+    setSaveError(null);
+    patchMutation.mutate({
+      bind_host: netInfo.effective_bind_host,
+      bind_port: netInfo.effective_bind_port,
+      lan_mode_enabled: effectiveLanMode,
+    });
+  };
 
   return (
     <Card>
@@ -245,6 +307,111 @@ export function GatewaySettingsSection() {
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-5">
+            {netInfo && (
+              <div
+                data-testid="live-gateway-state-panel"
+                className="space-y-3 rounded-lg border border-border bg-muted/25 p-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Live Running Gateway State
+                    </span>
+                    <Status tone={effectiveLanMode ? "success" : "neutral"}>
+                      {effectiveLanMode ? "LAN / Tailscale reachable" : "This computer only"}
+                    </Status>
+                    <Tag>Source: {formatConfigSource(netInfo.bind_host_source)}</Tag>
+                    {netInfo.bind_port_source &&
+                      netInfo.bind_port_source !== netInfo.bind_host_source && (
+                        <Tag>Port: {formatConfigSource(netInfo.bind_port_source)}</Tag>
+                      )}
+                  </div>
+                  <code className="rounded border border-border bg-background px-2 py-0.5 font-mono text-xs text-foreground">
+                    {netInfo.effective_scheme}://{netInfo.effective_bind_host}:{netInfo.effective_bind_port}
+                  </code>
+                </div>
+
+                {netInfo.candidate_urls.length > 0 && (
+                  <div className="space-y-1.5">
+                    <span className="text-xs font-medium text-muted-foreground">
+                      Reachable URLs (click to copy)
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {netInfo.candidate_urls.map((cand) => {
+                        const isCopied = copiedUrl === cand.url;
+                        return (
+                          <button
+                            key={cand.url}
+                            type="button"
+                            onClick={() => handleCopyUrl(cand.url)}
+                            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs transition-colors hover:border-primary/50 hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            title={`Copy ${cand.url}`}
+                          >
+                            <span className="font-medium text-muted-foreground">
+                              {cand.kind === "tailscale"
+                                ? "Tailscale"
+                                : cand.kind === "lan_ip"
+                                  ? "LAN"
+                                  : cand.kind === "mdns"
+                                    ? "mDNS"
+                                    : cand.kind === "https"
+                                      ? "HTTPS"
+                                      : "Local"}
+                            </span>
+                            <code className="font-mono text-foreground">{cand.url}</code>
+                            {isCopied ? (
+                              <Check className="h-3 w-3 text-success" aria-hidden="true" />
+                            ) : (
+                              <Copy className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {hasSavedLiveMismatch && settingsQuery.data && (
+                  <div
+                    role="status"
+                    data-testid="gateway-mismatch-banner"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-warning-fill/40 bg-warning-fill/10 px-3 py-2.5 text-xs"
+                  >
+                    <div className="flex min-w-0 items-start gap-2">
+                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" aria-hidden="true" />
+                      <div className="space-y-0.5">
+                        <p className="font-semibold text-foreground">
+                          Saved settings differ from the live running gateway
+                        </p>
+                        <p className="text-muted-foreground">
+                          Saved DB: <code className="font-mono">{settingsQuery.data.bind_host}:{settingsQuery.data.bind_port}</code>{" "}
+                          ({settingsQuery.data.lan_mode_enabled ? "LAN on" : "LAN off"}) · Live:{" "}
+                          <code className="font-mono">{netInfo.effective_bind_host}:{netInfo.effective_bind_port}</code>{" "}
+                          ({effectiveLanMode ? "LAN on" : "LAN off"}). Startup flags/environment override saved defaults until matched or restarted.
+                        </p>
+                        {effectiveLanMode && !netInfo.password_set && (
+                          <p className="text-warning">
+                            Note: Set an Admin Password first before persisting LAN Mode to saved settings.
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 shrink-0 text-xs"
+                      disabled={patchMutation.isPending}
+                      onClick={handleMatchSavedToLive}
+                      data-testid="match-saved-to-live-btn"
+                    >
+                      Match Saved Settings to Live State
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div className="space-y-1">
                 <label

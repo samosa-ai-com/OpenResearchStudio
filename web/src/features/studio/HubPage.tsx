@@ -1061,7 +1061,7 @@ export default function HubPage() {
           className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-sm font-medium text-foreground shadow-xs transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Plug className="h-4 w-4 text-primary" aria-hidden="true" />
-          <span>Upstream Tools</span>
+          <span>MCP Servers</span>
         </Link>
       </div>
 

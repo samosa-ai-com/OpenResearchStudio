@@ -451,11 +451,17 @@ class SecurityPolicy:
         settings: AppSettings,
         *,
         extra_lan_hosts: Iterable[str] = (),
+        lan_mode_override: bool | None = None,
     ) -> SecurityPolicy:
+        lan_enabled = (
+            settings.lan_mode_enabled
+            if lan_mode_override is None
+            else lan_mode_override
+        )
         try:
             allowed_hosts = build_allowed_hosts(
                 settings.allowed_hosts_json,
-                lan_mode_enabled=settings.lan_mode_enabled,
+                lan_mode_enabled=lan_enabled,
                 extra_lan_hosts=extra_lan_hosts,
             )
         except (json.JSONDecodeError, ValueError):

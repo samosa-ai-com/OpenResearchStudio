@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, Eye, Search, Sparkles, X } from "lucide-react";
 import { api, ApiClientError } from "@/lib/api";
@@ -27,11 +27,25 @@ import type {
 } from "./types";
 import { buildUpdatedServerRules, formatTokens } from "./utils";
 
-export default function ToolsPage() {
+export interface ToolsPageProps {
+  embedded?: boolean;
+  initialServerId?: string;
+}
+
+export default function ToolsPage({
+  embedded = false,
+  initialServerId = "",
+}: ToolsPageProps = {}) {
   const queryClient = useQueryClient();
 
   const [activeTab, setActiveTab] = useState<CatalogTab>("tools");
-  const [serverFilter, setServerFilter] = useState<string>("");
+  const [serverFilter, setServerFilter] = useState<string>(initialServerId);
+
+  useEffect(() => {
+    if (embedded) {
+      setServerFilter(initialServerId);
+    }
+  }, [embedded, initialServerId]);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [previewAgentId, setPreviewAgentId] = useState<string | null>(null);
   const [visibilityFilter, setVisibilityFilter] =
@@ -372,15 +386,21 @@ export default function ToolsPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            Tools Browser &amp; Playground
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Inspect discovered MCP capabilities, preview per-agent visibility,
-            and test-invoke tools through the gateway.
+        {!embedded ? (
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight">
+              Tools Browser &amp; Playground
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              Inspect discovered MCP capabilities, preview per-agent visibility,
+              and test-invoke tools through the gateway.
+            </p>
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            Inspect discovered MCP capabilities, preview per-agent visibility, and test-invoke tools through the gateway.
           </p>
-        </div>
+        )}
 
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <label

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import uuid
 from contextlib import suppress
 from datetime import UTC, datetime
@@ -27,11 +28,13 @@ from openresearchstudio.db.repositories import (
     AgentRepository,
     ClientTokenRepository,
     MachineRepository,
+    SecretMetadataRepository,
     StartupMode,
     UpstreamServerRepository,
     UpstreamTransport,
 )
 from openresearchstudio.engine.transports import UpstreamSpec, _validate_http_url
+from openresearchstudio.http.security import is_loopback_host
 from openresearchstudio.paths import default_skill_allowed_roots, resolve_skill_catalog_path
 from openresearchstudio.studio.attestation import AttestationService
 from openresearchstudio.studio.auditors.phi_scanner import scan_path
@@ -245,6 +248,7 @@ SYSTEM_CONFIG_TOOL_NAMES: frozenset[str] = frozenset(
         "add_upstream_server",
         "list_recommended_mcps",
         "install_mcp_preset",
+        "list_vault_secrets",
         "get_studio_config",
         "update_studio_config",
     }
@@ -372,9 +376,10 @@ TOOL_METADATA: dict[str, dict[str, str]] = {
     "commit_analysis_run": {"group": "project_research", "description": "Record an analysis run provenance snapshot with script/metrics SHA-256 digests."},
     "register_figure": {"group": "project_research", "description": "Verify, hash, and register a figure artifact in figures/figures_manifest.json."},
     "list_upstream_servers": {"group": "system_config", "description": "List configured upstream MCP servers and transports."},
-    "add_upstream_server": {"group": "system_config", "description": "Register a new upstream MCP server (stdio or streamable_http/sse)."},
+    "add_upstream_server": {"group": "system_config", "description": "Register a new remote HTTP/SSE upstream MCP server (using ${secret:NAME} / ${env:VAR} header refs)."},
     "list_recommended_mcps": {"group": "system_config", "description": "List curated essential research & data MCP presets with runtime readiness."},
     "install_mcp_preset": {"group": "system_config", "description": "Install a curated research/data MCP preset with least-privilege RBAC rules."},
+    "list_vault_secrets": {"group": "system_config", "description": "List vault secret names and server references (metadata only; never plaintext values)."},
     "get_studio_config": {"group": "system_config", "description": "Read active Studio preferences, model preset, and skill language settings."},
     "update_studio_config": {"group": "system_config", "description": "Update active model preset, preset base URL, or non-English skill visibility."},
     "run_project_job": {"group": "project_research", "description": "Run sandboxed project scripts/pytest/venv inside project root (remote requires admin opt-in)."},
@@ -428,6 +433,124 @@ def is_studio_tool_allowed(agent_slug: str, tool_name: str) -> bool:
     if allowset is None:
         return False
     return tool_name in allowset
+
+
+def _current_client_ip() -> str | None:
+    """Return remote client IP from the active HTTP request, if any."""
+    try:
+        from fastmcp.server.dependencies import get_http_request
+
+        req = get_http_request()
+    except RuntimeError:
+        return None
+    client = getattr(req, "client", None)
+    host = getattr(client, "host", None) if client is not None else None
+    return str(host).strip() if host else None
+
+
+def _caller_is_remote(machine_slug: str) -> bool:
+    """Defense-in-depth: treat non-`local` profiles OR non-loopback client IPs as remote."""
+    if machine_slug != "local":
+        return True
+    client_ip = _current_client_ip()
+    if client_ip is not None and not is_loopback_host(client_ip):
+        return True
+    return False
+
+
+_HEADER_NAME_RE = re.compile(r"^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$")
+_SECRET_REF_ONLY_RE = re.compile(r"\$\{(secret|env):([A-Za-z_][A-Za-z0-9_]{0,63})\}")
+_SENSITIVE_HEADER_NAMES = frozenset(
+    {"authorization", "x-api-key", "api-key", "x-auth-token", "cookie", "proxy-authorization"}
+)
+_SENSITIVE_HEADER_SUBSTRINGS = ("token", "key", "secret", "auth")
+_OBVIOUS_SECRET_LITERAL_RE = re.compile(
+    r"(\bsk-[A-Za-z0-9_\-]{12,}|\bghp_[A-Za-z0-9]{12,}|\bgithub_pat_[A-Za-z0-9_]{12,}|\bAIza[A-Za-z0-9_\-]{12,})"
+)
+
+
+_ALLOWED_SENSITIVE_HEADER_PREFIXES = frozenset({"", "bearer", "basic", "token", "apikey"})
+
+
+def _validate_and_check_headers_refs(
+    headers_refs: dict[str, str] | None,
+    vault_resolver: Any | None,
+) -> dict[str, str]:
+    """Validate upstream MCP `headers_refs`, strictly blocking plaintext creds & `${env:...}`."""
+    if not headers_refs:
+        return {}
+    if not isinstance(headers_refs, dict):
+        raise ValueError("headers_refs must be an object mapping header names to reference strings.")
+
+    cleaned: dict[str, str] = {}
+    referenced_secrets: list[str] = []
+    for raw_k, raw_v in headers_refs.items():
+        if not isinstance(raw_k, str) or not isinstance(raw_v, str):
+            raise ValueError("headers_refs keys and values must be strings.")
+        key = raw_k.strip()
+        val = raw_v.strip()
+        if not key or "\r" in key or "\n" in key or not _HEADER_NAME_RE.match(key):
+            raise ValueError(f"Invalid HTTP header name: {raw_k!r}")
+        if "\r" in raw_v or "\n" in raw_v:
+            raise ValueError(f"Header value for {key!r} must not contain CR/LF characters.")
+
+        refs = list(_SECRET_REF_ONLY_RE.finditer(val))
+        for m in refs:
+            ref_kind, ref_name = m.group(1), m.group(2)
+            if ref_kind == "env":
+                raise ValueError(
+                    f"Environment variable reference '${{env:{ref_name}}}' is not permitted via MCP tools "
+                    f"for host safety. Store the credential in the Secrets Vault and reference '${{secret:NAME}}'."
+                )
+            referenced_secrets.append(ref_name)
+
+        # Strip all valid ${secret:NAME} refs and strictly validate whatever literal text remains.
+        remainder = _SECRET_REF_ONLY_RE.sub("", val).strip()
+        if _OBVIOUS_SECRET_LITERAL_RE.search(remainder):
+            raise ValueError(
+                f"Header {key!r} appears to contain a raw secret literal. "
+                "Store it in the Secrets Vault and reference '${secret:NAME}'."
+            )
+
+        key_lower = key.lower()
+        is_sensitive_key = (
+            key_lower in _SENSITIVE_HEADER_NAMES
+            or any(sub in key_lower for sub in _SENSITIVE_HEADER_SUBSTRINGS)
+        )
+        if is_sensitive_key:
+            if not refs:
+                raise ValueError(
+                    f"Plaintext credential rejected for sensitive header {key!r}. "
+                    "Use '${secret:NAME}' (e.g. 'Bearer ${secret:NAME}') instead."
+                )
+            if remainder.lower() not in _ALLOWED_SENSITIVE_HEADER_PREFIXES:
+                raise ValueError(
+                    f"Sensitive header {key!r} must not mix literal credential text with '${{secret:...}}' references."
+                )
+        elif key_lower == "authorization" and remainder.lower().startswith("bearer") and not refs:
+            raise ValueError(
+                "Plaintext Bearer token rejected in Authorization header. "
+                "Use 'Bearer ${secret:NAME}' instead."
+            )
+        cleaned[key] = val
+
+    if referenced_secrets:
+        if vault_resolver is None or getattr(vault_resolver, "store", None) is None:
+            raise ValueError("Secrets Vault is unavailable; cannot verify '${secret:...}' references.")
+        try:
+            known_secrets = set(vault_resolver.store.list_names())
+        except Exception as exc:
+            raise ValueError(
+                f"Secrets Vault could not be read; cannot verify '${{secret:...}}' references: {exc}"
+            ) from exc
+        for ref_name in referenced_secrets:
+            if ref_name not in known_secrets:
+                raise ValueError(
+                    f"Referenced vault secret {ref_name!r} was not found. "
+                    f"Ask the user to add it via studio__request_human_action("
+                    f"kind='credential_or_secret', expected_artifact={ref_name!r})."
+                )
+    return cleaned
 
 
 def _current_principal_info() -> tuple[str, str, str | None]:
@@ -2814,7 +2937,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
 
         _check_safe_local_path(resolved, data_dir=ctx.data_dir)
 
-        if caller_machine_slug != "local":
+        if _caller_is_remote(caller_machine_slug):
             prefs = await get_studio_preferences(conn)
             allowed_roots = [
                 Path(p).expanduser().resolve()
@@ -2931,6 +3054,68 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         ]
         return {"servers": items, "total": len(items)}
 
+    @sub.tool(name="studio__list_vault_secrets")
+    async def list_vault_secrets_tool() -> dict[str, Any]:
+        """List Secrets Vault names, backends, and server references (metadata only; never plaintext values)."""
+        conn = ctx.require_conn()
+        metas = await SecretMetadataRepository(conn).list_all()
+        meta_by_name = {m.name: m for m in metas}
+        servers = await UpstreamServerRepository(conn).list_all()
+        refs_by_name: dict[str, list[str]] = {}
+        for srv in servers:
+            for raw_json in (srv.env_refs_json, srv.headers_refs_json):
+                try:
+                    mapping = json.loads(raw_json or "{}")
+                except json.JSONDecodeError:
+                    continue
+                if not isinstance(mapping, dict):
+                    continue
+                for v in mapping.values():
+                    if not isinstance(v, str):
+                        continue
+                    for m in _SECRET_REF_ONLY_RE.finditer(v):
+                        if m.group(1) == "secret":
+                            refs_by_name.setdefault(m.group(2), [])
+                            if srv.slug not in refs_by_name[m.group(2)]:
+                                refs_by_name[m.group(2)].append(srv.slug)
+
+        vault_backend = "unavailable"
+        store_names: list[str] = []
+        if ctx.vault_resolver is not None:
+            with suppress(Exception):
+                vault_backend = str(ctx.vault_resolver.active_backend.value)
+            with suppress(Exception):
+                store_names = list(ctx.vault_resolver.store.list_names())
+
+        all_names = sorted(set(meta_by_name.keys()) | set(store_names), key=str.lower)
+        items: list[dict[str, Any]] = []
+        for sname in all_names:
+            meta = meta_by_name.get(sname)
+            items.append(
+                {
+                    "name": sname,
+                    "description": (
+                        meta.description
+                        if meta is not None
+                        else "Detected in vault backend (reconciled)"
+                    ),
+                    "backend": meta.backend.value if meta is not None else vault_backend,
+                    "referenced_by_servers": refs_by_name.get(sname, []),
+                    "updated_at": meta.updated_at if meta is not None else None,
+                }
+            )
+        return {
+            "secrets": items,
+            "total": len(items),
+            "vault_backend": vault_backend,
+            "usage_hint": (
+                "Reference secrets in headers_refs using '${secret:NAME}' "
+                "(e.g. {'Authorization': 'Bearer ${secret:NAME}'}). "
+                "If a secret is missing, call studio__request_human_action("
+                "kind='credential_or_secret', expected_artifact='NAME')."
+            ),
+        }
+
     @sub.tool(name="studio__add_upstream_server")
     async def add_upstream_server_tool(
         slug: str,
@@ -2939,10 +3124,11 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         command: str | None = None,
         args: list[str] | None = None,
         url: str | None = None,
+        headers_refs: dict[str, str] | None = None,
         enabled: bool = True,
         grant_roles: list[str] | None = None,
     ) -> dict[str, Any]:
-        """Register a public remote HTTP/SSE upstream MCP server (arbitrary stdio blocked via MCP)."""
+        """Register a public remote HTTP/SSE upstream MCP server (arbitrary stdio blocked; auth headers must use ${secret:NAME} / ${env:VAR})."""
         conn = ctx.require_conn()
         _, caller_machine_slug, _ = _current_principal_info()
         try:
@@ -2961,6 +3147,8 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         if command is not None or arg_list:
             raise ValueError(f"{tp.value} transport must not specify command or args")
 
+        cleaned_headers_refs = _validate_and_check_headers_refs(headers_refs, ctx.vault_resolver)
+
         if slug.strip().lower() == "studio":
             raise ValueError("Server slug 'studio' is reserved for OpenResearchStudio built-in tools.")
         repo = UpstreamServerRepository(conn)
@@ -2975,6 +3163,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
             command=command,
             args_json=json.dumps(arg_list),
             url=url,
+            headers_refs_json=json.dumps(cleaned_headers_refs),
         )
 
         granted_roles: list[str] = []
@@ -2999,7 +3188,12 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         runtime_warning: str | None = None
         if created.enabled and ctx.registry is not None and ctx.vault_resolver is not None:
             try:
-                spec = UpstreamSpec.from_server(created, resolved_env={}, resolved_headers={})
+                resolved_headers = (
+                    ctx.vault_resolver.resolve_mapping(cleaned_headers_refs)
+                    if cleaned_headers_refs
+                    else {}
+                )
+                spec = UpstreamSpec.from_server(created, resolved_env={}, resolved_headers=resolved_headers)
                 await ctx.registry.add_upstream(
                     spec,
                     server_id=created.id,
@@ -3025,6 +3219,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
                 "command": created.command,
                 "args": json.loads(created.args_json or "[]"),
                 "url": created.url,
+                "headers_refs": cleaned_headers_refs,
             },
             "granted_roles": granted_roles,
             "runtime_warning": runtime_warning,
@@ -3171,7 +3366,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
             raise ValueError(f"Unsupported action {action!r}; expected start, setup_venv, status, logs, cancel, or list.")
 
         # 1. Remote opt-in gate
-        if caller_machine_slug != "local":
+        if _caller_is_remote(caller_machine_slug):
             prefs = await get_studio_preferences(conn)
             allowed = bool(prefs.get("allow_remote_job_exec")) or os.environ.get("ORS_ALLOW_REMOTE_JOB_EXEC") == "1"
             if not allowed:

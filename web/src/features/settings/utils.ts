@@ -9,7 +9,27 @@ export type SecretBulkEnvRequest = ApiSchemas["SecretBulkEnvRequest"];
 export type SecretBulkEnvResponse = ApiSchemas["SecretBulkEnvResponse"];
 export type SecretDeleteResponse = ApiSchemas["SecretDeleteResponse"];
 
-export type SettingsResponseDTO = ApiSchemas["SettingsResponseDTO"];
+export type GatewayUrlCandidateDTO = Omit<
+  ApiSchemas["GatewayUrlCandidateDTO"],
+  "kind"
+> & {
+  kind: "tailscale" | "lan_ip" | "mdns" | "https" | "loopback";
+};
+export type NetworkInfoDTO = Omit<
+  ApiSchemas["NetworkInfoDTO"],
+  "candidate_urls"
+> & {
+  effective_lan_mode?: boolean;
+  bind_host_source?: "cli" | "env" | "saved_db" | "default";
+  bind_port_source?: "cli" | "env" | "saved_db" | "default";
+  candidate_urls: GatewayUrlCandidateDTO[];
+};
+export type SettingsResponseDTO = Omit<
+  ApiSchemas["SettingsResponseDTO"],
+  "network_info"
+> & {
+  network_info: NetworkInfoDTO;
+};
 export type SettingsPatchRequest = ApiSchemas["SettingsPatchRequest"];
 
 export type AuthStatusResponse = ApiSchemas["AuthStatusResponse"];

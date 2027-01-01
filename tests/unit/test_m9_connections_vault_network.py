@@ -1,0 +1,348 @@
+"""Milestone 9 unit & API tests: Network live-state, Secrets Vault MCP tools,
+Token promotion, and remote defense-in-depth."""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+
+from openresearchstudio.app import create_gateway_app
+from openresearchstudio.cli.main import _resolve_serve_bind_config
+from openresearchstudio.config import EnvConfig
+from openresearchstudio.db.connection import open_connection
+from openresearchstudio.db.migrator import run_migrations
+from openresearchstudio.db.repositories import (
+    AgentRepository,
+    AppSettingsRepository,
+    ClientTokenRepository,
+    MachineRepository,
+    SecretMetadataRepository,
+    VaultBackend,
+)
+from openresearchstudio.http.security import SecurityPolicy
+from openresearchstudio.mcp_server.studio_provider import (
+    ADVISORY_TOOLS,
+    DATA_CURATOR_TOOLS,
+    LEAD_RESEARCHER_TOOLS,
+    REVIEWER_TOOLS,
+    SYSTEM_CONFIG_TOOL_NAMES,
+    _caller_is_remote,
+    _validate_and_check_headers_refs,
+)
+from openresearchstudio.vault.resolver import VaultResolver
+
+
+class _FakeSecretStore:
+    def __init__(self, initial: dict[str, str] | None = None) -> None:
+        self._data: dict[str, str] = dict(initial or {})
+
+    def get(self, name: str) -> str | None:
+        return self._data.get(name)
+
+    def set(self, name: str, value: str) -> None:
+        self._data[name] = value
+
+    def delete(self, name: str) -> bool:
+        return self._data.pop(name, None) is not None
+
+    def list_names(self) -> list[str]:
+        return sorted(self._data.keys())
+
+    def health(self):
+        from openresearchstudio.vault.base import VaultBackend as Vb
+        from openresearchstudio.vault.base import VaultHealth
+
+        return VaultHealth(backend=Vb.ENCRYPTED_FILE, available=True, detail="test vault")
+
+
+class _FakeEnvLoader:
+    def get(self, name: str) -> str | None:
+        return None
+
+    def health(self):
+        from openresearchstudio.vault.base import VaultBackend as Vb
+        from openresearchstudio.vault.base import VaultHealth
+
+        return VaultHealth(backend=Vb.ENCRYPTED_FILE, available=False, detail="none")
+
+
+def _make_env_cfg(tmp_path: Path, **overrides) -> EnvConfig:
+    return EnvConfig(
+        data_dir=tmp_path,
+        master_key_file=tmp_path / "master.key",
+        env_file=tmp_path / ".env",
+        **overrides,
+    )
+
+
+@pytest.mark.asyncio
+async def test_cli_bind_precedence_and_tls_fallback(tmp_path: Path) -> None:
+    db_path = tmp_path / "m9_cli.db"
+    await run_migrations(db_path)
+    conn = await open_connection(db_path)
+    try:
+        repo = AppSettingsRepository(conn)
+        await repo.update(
+            bind_host="0.0.0.0",
+            bind_port=9001,
+            lan_mode_enabled=True,
+            tls_enabled=True,
+            tls_cert_path=str(tmp_path / "missing.crt"),
+            tls_key_path=str(tmp_path / "missing.key"),
+        )
+        db_settings = await repo.get()
+
+        # 1. DB values used when CLI & env unset; missing TLS falls back to http with warning
+        args_none = argparse.Namespace(host=None, port=None, lan=False)
+        env_empty = _make_env_cfg(tmp_path)
+        res_db = _resolve_serve_bind_config(args_none, env_empty, db_settings)
+        assert res_db["bind_host"] == "0.0.0.0"
+        assert res_db["bind_host_source"] == "saved_db"
+        assert res_db["bind_port"] == 9001
+        assert res_db["bind_port_source"] == "saved_db"
+        assert res_db["effective_scheme"] == "http"
+        assert res_db["tls_warning"] is not None
+
+        # 2. Env overrides DB
+        env_set = _make_env_cfg(tmp_path, host="100.64.0.10", port=9002)
+        res_env = _resolve_serve_bind_config(args_none, env_set, db_settings)
+        assert res_env["bind_host"] == "100.64.0.10"
+        assert res_env["bind_host_source"] == "env"
+        assert res_env["bind_port"] == 9002
+        assert res_env["bind_port_source"] == "env"
+
+        # 3. CLI overrides Env & DB
+        args_cli = argparse.Namespace(host="127.0.0.1", port=9003, lan=False)
+        res_cli = _resolve_serve_bind_config(args_cli, env_set, db_settings)
+        assert res_cli["bind_host"] == "127.0.0.1"
+        assert res_cli["bind_host_source"] == "cli"
+        assert res_cli["bind_port"] == 9003
+        assert res_cli["bind_port_source"] == "cli"
+
+        # 4. Valid readable TLS cert/key activates https
+        cert = tmp_path / "srv.crt"
+        key = tmp_path / "srv.key"
+        cert.write_text("DUMMY CERT", encoding="utf-8")
+        key.write_text("DUMMY KEY", encoding="utf-8")
+        await repo.update(tls_cert_path=str(cert), tls_key_path=str(key))
+        db_tls = await repo.get()
+        res_tls = _resolve_serve_bind_config(args_none, env_empty, db_tls)
+        assert res_tls["effective_scheme"] == "https"
+        assert res_tls["ssl_certfile"] == str(cert)
+        assert res_tls["ssl_keyfile"] == str(key)
+        assert res_tls["tls_warning"] is None
+    finally:
+        await conn.close()
+
+
+@pytest.mark.asyncio
+async def test_effective_lan_auth_settings_and_secret_reconciliation(tmp_path: Path) -> None:
+    db_path = tmp_path / "m9_api.db"
+    await run_migrations(db_path)
+    conn = await open_connection(db_path)
+    try:
+        # DB says loopback, but gateway is bound on 0.0.0.0 via CLI flag
+        settings = await AppSettingsRepository(conn).get()
+        assert settings.lan_mode_enabled is False
+        pol_loopback = SecurityPolicy.from_settings(settings)
+        pol_lan = SecurityPolicy.from_settings(settings, lan_mode_override=True, extra_lan_hosts=("100.64.0.55",))
+        assert "100.64.0.55" not in pol_loopback.allowed_hosts
+        assert "100.64.0.55" in pol_lan.allowed_hosts
+
+        # Add one secret with metadata and one orphan secret directly in vault store
+        fake_store = _FakeSecretStore({"kaggle_api_token": "secret123", "orphan_key": "val456"})
+        fake_vault = VaultResolver(store=fake_store, env_loader=_FakeEnvLoader())  # type: ignore[arg-type]
+        await SecretMetadataRepository(conn).upsert(
+            name="kaggle_api_token",
+            backend=VaultBackend.ENCRYPTED_FILE,
+            description="Kaggle API key",
+        )
+
+        cfg = _make_env_cfg(tmp_path, host="0.0.0.0", port=8790, no_auth=True)
+        app = create_gateway_app(
+            config=cfg,
+            db_conn=conn,
+            vault_resolver=fake_vault,
+            admin_password_set=True,
+            bind_host_source="cli",
+            bind_port_source="default",
+        )
+        async with app.router.lifespan_context(app):
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1:8790") as client:
+                # /auth/status reflects effective LAN mode even when DB lan_mode_enabled=False
+                auth_res = await client.get("/api/v1/auth/status")
+                assert auth_res.status_code == 200
+                assert auth_res.json()["lan_mode_enabled"] is True
+
+                # /settings reports live effective_lan_mode and source badges
+                set_res = await client.get("/api/v1/settings")
+                assert set_res.status_code == 200
+                net = set_res.json()["network_info"]
+                assert net["effective_lan_mode"] is True
+                assert net["bind_host_source"] == "cli"
+                assert net["bind_port_source"] == "default"
+                assert net["restart_required"] is True
+
+                # /secrets reconciles union of metadata and vault store without leaking values
+                sec_res = await client.get("/api/v1/secrets")
+                assert sec_res.status_code == 200
+                sec_body = sec_res.json()
+                names = [item["name"] for item in sec_body["items"]]
+                assert names == ["kaggle_api_token", "orphan_key"]
+                assert "secret123" not in sec_res.text
+                assert "val456" not in sec_res.text
+    finally:
+        await conn.close()
+
+
+def test_list_vault_secrets_rbac_and_headers_refs_validation() -> None:
+    assert "list_vault_secrets" in SYSTEM_CONFIG_TOOL_NAMES
+    assert "list_vault_secrets" in LEAD_RESEARCHER_TOOLS
+    assert "list_vault_secrets" not in REVIEWER_TOOLS
+    assert "list_vault_secrets" not in DATA_CURATOR_TOOLS
+    assert "list_vault_secrets" not in ADVISORY_TOOLS
+
+    fake_vault = VaultResolver(
+        store=_FakeSecretStore({"github_pat": "ghp_real"}),  # type: ignore[arg-type]
+        env_loader=_FakeEnvLoader(),  # type: ignore[arg-type]
+    )
+
+    # Accepts valid secret refs (and env refs are blocked via MCP for host safety)
+    cleaned = _validate_and_check_headers_refs(
+        {"Authorization": "Bearer ${secret:github_pat}", "X-Custom": "plain-non-secret-tag"},
+        fake_vault,
+    )
+    assert cleaned["Authorization"] == "Bearer ${secret:github_pat}"
+
+    # Rejects ${env:...} exfiltration attempts
+    with pytest.raises(ValueError, match="not permitted via MCP"):
+        _validate_and_check_headers_refs({"X-Leak": "${env:ORS_MASTER_KEY}"}, fake_vault)
+
+    # Rejects mixed ref + plaintext literal credential bypass
+    with pytest.raises(ValueError, match="must not mix literal"):
+        _validate_and_check_headers_refs(
+            {"Authorization": "Bearer ${secret:github_pat} extra-raw-secret"},
+            fake_vault,
+        )
+    with pytest.raises(ValueError, match="raw secret literal"):
+        _validate_and_check_headers_refs(
+            {"X-Trace": "${secret:github_pat} sk-1234567890abcdef"},
+            fake_vault,
+        )
+
+    # Rejects plaintext Authorization header
+    with pytest.raises(ValueError, match="Plaintext credential rejected"):
+        _validate_and_check_headers_refs({"Authorization": "Bearer abc123plaintext"}, fake_vault)
+
+    # Rejects obvious secret literal even under non-sensitive header name
+    with pytest.raises(ValueError, match="raw secret literal"):
+        _validate_and_check_headers_refs({"X-Trace": "sk-1234567890abcdef"}, fake_vault)
+
+    # Rejects missing vault secret reference
+    with pytest.raises(ValueError, match="not found"):
+        _validate_and_check_headers_refs({"Authorization": "Bearer ${secret:missing_key}"}, fake_vault)
+
+    # Fails closed when vault store raises during verification
+    class _BrokenStore(_FakeSecretStore):
+        def list_names(self) -> list[str]:
+            raise RuntimeError("keychain locked")
+
+    broken_vault = VaultResolver(store=_BrokenStore(), env_loader=_FakeEnvLoader())  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="could not be read"):
+        _validate_and_check_headers_refs({"Authorization": "Bearer ${secret:github_pat}"}, broken_vault)
+
+    # Defense-in-depth remote check
+    assert _caller_is_remote("laptop") is True
+    assert _caller_is_remote("local") is False
+
+
+@pytest.mark.asyncio
+async def test_reassign_token_machine_seamless_and_rotate(tmp_path: Path) -> None:
+    db_path = tmp_path / "m9_tokens.db"
+    await run_migrations(db_path)
+    conn = await open_connection(db_path)
+    try:
+        cfg = _make_env_cfg(tmp_path, host="127.0.0.1", port=8790, no_auth=True)
+        app = create_gateway_app(config=cfg, db_conn=conn, admin_password_set=True)
+        async with app.router.lifespan_context(app):
+            local_m = await MachineRepository(conn).get_by_slug("local")
+            assert local_m is not None
+            agents = await AgentRepository(conn).list_by_machine(local_m.id)
+            lead = next(a for a in agents if a.slug == "lead-researcher")
+
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1:8790") as client:
+                # Mint token on Local Workstation
+                mint1 = await client.post(
+                    f"/api/v1/agents/{lead.id}/tokens",
+                    json={"label": "remote-laptop", "ttl_days": 7},
+                )
+                assert mint1.status_code == 201
+                tok1_id = mint1.json()["token_record"]["id"]
+
+                # Seamless promote (rotate_token=False)
+                promo1 = await client.post(
+                    f"/api/v1/tokens/{tok1_id}/reassign-machine",
+                    json={
+                        "mode": "create",
+                        "machine_slug": "field-laptop",
+                        "machine_display_name": "Field Laptop",
+                        "os_hint": "linux",
+                        "allowed_cidrs": ["100.64.0.42/32"],
+                        "rotate_token": False,
+                    },
+                )
+                assert promo1.status_code == 200
+                body1 = promo1.json()
+                assert body1["rotated"] is False
+                assert body1["new_token"] is None
+                assert body1["machine"]["slug"] == "field-laptop"
+                assert body1["token_record"]["machine_slug"] == "field-laptop"
+                assert body1["token_record"]["is_remote_device"] is True
+
+                # Mint another token & rotate promote into existing machine
+                mint2 = await client.post(
+                    f"/api/v1/agents/{lead.id}/tokens",
+                    json={"label": "second-laptop", "ttl_days": 7},
+                )
+                tok2_id = mint2.json()["token_record"]["id"]
+                promo2 = await client.post(
+                    f"/api/v1/tokens/{tok2_id}/reassign-machine",
+                    json={
+                        "mode": "existing",
+                        "target_machine_id": body1["machine"]["id"],
+                        "rotate_token": True,
+                    },
+                )
+                assert promo2.status_code == 200
+                body2 = promo2.json()
+                assert body2["rotated"] is True
+                assert body2["new_token"].startswith("ors_")
+                # Old token is revoked
+                old_rec = await ClientTokenRepository(conn).get_by_id(tok2_id)
+                assert old_rec is not None and old_rec.revoked_at is not None
+
+                # Revoked token cannot be reassigned (409)
+                rev_res = await client.post(
+                    f"/api/v1/tokens/{tok2_id}/reassign-machine",
+                    json={"mode": "existing", "target_machine_id": local_m.id},
+                )
+                assert rev_res.status_code == 409
+
+                # Blank display name is rejected (400)
+                blank_res = await client.post(
+                    f"/api/v1/tokens/{tok1_id}/reassign-machine",
+                    json={"mode": "create", "machine_slug": "blank-dev", "machine_display_name": "   "},
+                )
+                assert blank_res.status_code == 400
+
+                # Remote -> Local reassignment is forbidden (403)
+                esc_res = await client.post(
+                    f"/api/v1/tokens/{tok1_id}/reassign-machine",
+                    json={"mode": "existing", "target_machine_id": local_m.id},
+                )
+                assert esc_res.status_code == 403
+    finally:
+        await conn.close()

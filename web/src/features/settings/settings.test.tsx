@@ -459,4 +459,93 @@ describe("SettingsPage (Screen 9)", () => {
       });
     });
   });
+
+  it("shows Live Running Gateway State and matches saved settings to live state on mismatch", async () => {
+    let patchedBody: Record<string, unknown> | null = null;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      const method = init?.method ?? "GET";
+      if (url === "/api/v1/settings" && method === "GET") {
+        return jsonResponse(
+          makeSettingsResponse({
+            bind_host: "127.0.0.1",
+            bind_port: 8790,
+            lan_mode_enabled: false,
+            network_info: {
+              effective_bind_host: "0.0.0.0",
+              effective_bind_port: 8790,
+              effective_scheme: "http",
+              effective_lan_mode: true,
+              bind_host_source: "cli",
+              bind_port_source: "default",
+              detected_lan_ips: ["100.64.0.12"],
+              detected_hostname: "studio-host",
+              detected_mdns_host: "studio-host.local",
+              candidate_urls: [
+                { label: "Localhost (127.0.0.1)", url: "http://127.0.0.1:8790", kind: "loopback" },
+                { label: "Tailscale IP (100.64.0.12)", url: "http://100.64.0.12:8790", kind: "tailscale" },
+              ],
+              restart_required: true,
+              password_set: true,
+              version: "0.23.0",
+              data_dir: "/tmp/ors",
+              in_container: false,
+            },
+          })
+        );
+      }
+      if (url === "/api/v1/settings" && method === "PATCH") {
+        patchedBody = JSON.parse(String(init?.body ?? "{}"));
+        return jsonResponse(
+          makeSettingsResponse({
+            bind_host: "0.0.0.0",
+            bind_port: 8790,
+            lan_mode_enabled: true,
+            network_info: {
+              effective_bind_host: "0.0.0.0",
+              effective_bind_port: 8790,
+              effective_scheme: "http",
+              effective_lan_mode: true,
+              bind_host_source: "cli",
+              bind_port_source: "default",
+              detected_lan_ips: ["100.64.0.12"],
+              detected_hostname: "studio-host",
+              detected_mdns_host: "studio-host.local",
+              candidate_urls: [],
+              restart_required: false,
+              password_set: true,
+              version: "0.23.0",
+              data_dir: "/tmp/ors",
+              in_container: false,
+            },
+          })
+        );
+      }
+      if (url === "/api/v1/secrets") return jsonResponse(makeSecretsResponse());
+      if (url === "/api/v1/auth/status") return jsonResponse(makeAuthStatus());
+      if (url === "/api/v1/studio/preferences") return jsonResponse({ preferences: {} });
+      if (url === "/api/v1/studio/domain-packs") return jsonResponse({ domain_packs: [] });
+      if (url === "/api/v1/studio/hub/air-presets") {
+        return jsonResponse({ active_preset_id: "byok", presets: [], snippets: {}, preferences: {} });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    renderWithQuery(<SettingsPage />);
+    fireEvent.click(screen.getByRole("tab", { name: /network/i }));
+
+    expect(await screen.findByTestId("live-gateway-state-panel")).toBeInTheDocument();
+    expect(screen.getByText(/LAN \/ Tailscale reachable/i)).toBeInTheDocument();
+    expect(screen.getByText(/Source: CLI \/ Service flag/i)).toBeInTheDocument();
+    expect(screen.getByTestId("gateway-mismatch-banner")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("match-saved-to-live-btn"));
+    await waitFor(() => {
+      expect(patchedBody).toEqual({
+        bind_host: "0.0.0.0",
+        bind_port: 8790,
+        lan_mode_enabled: true,
+      });
+    });
+  });
 });

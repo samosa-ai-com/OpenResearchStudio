@@ -1,16 +1,21 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   createColumnHelper,
   flexRender,
   type Cell,
   getCoreRowModel,
+  getPaginationRowModel,
   getSortedRowModel,
   type SortingState,
   useReactTable,
 } from "@tanstack/react-table";
 import {
   Activity,
+  ArrowDown,
+  ArrowUp,
   ArrowUpDown,
+  ChevronLeft,
+  ChevronRight,
   Pencil,
   RotateCw,
   Terminal,
@@ -39,6 +44,7 @@ interface ServersTableProps {
   onOpenTest: (server: UpstreamServerDTO) => void;
   onEdit: (server: UpstreamServerDTO) => void;
   onDelete: (server: UpstreamServerDTO) => void;
+  onInspectTools?: (server: UpstreamServerDTO) => void;
 }
 
 const columnHelper = createColumnHelper<UpstreamServerDTO>();
@@ -63,8 +69,10 @@ export function ServersTable({
   onOpenTest,
   onEdit,
   onDelete,
+  onInspectTools,
 }: ServersTableProps) {
   const [sorting, setSorting] = useState<SortingState>([]);
+  const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 10 });
 
   const columns = useMemo(
     () => [
@@ -150,6 +158,18 @@ export function ServersTable({
         cell: (info) => {
           const srv = info.row.original;
           const count = srv.runtime?.tool_count;
+          if (typeof count === "number" && onInspectTools) {
+            return (
+              <button
+                type="button"
+                onClick={() => onInspectTools(srv)}
+                title={`Inspect ${count} tool(s) for ${srv.display_name}`}
+                className="rounded px-1.5 py-0.5 font-mono text-xs text-primary underline-offset-2 hover:bg-primary/10 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {count}
+              </button>
+            );
+          }
           return (
             <span className="font-mono text-xs">
               {typeof count === "number" ? count : "—"}
@@ -302,6 +322,7 @@ export function ServersTable({
       deletingIds,
       onDelete,
       onEdit,
+      onInspectTools,
       onOpenStderr,
       onOpenTest,
       onRestart,
@@ -314,64 +335,146 @@ export function ServersTable({
   const table = useReactTable({
     data: servers,
     columns,
-    state: { sorting },
+    state: { sorting, pagination },
     onSortingChange: setSorting,
+    onPaginationChange: setPagination,
+    autoResetPageIndex: false,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
+    getPaginationRowModel: getPaginationRowModel(),
   });
 
+  const pageCount = Math.max(1, table.getPageCount());
+  const { pageIndex, pageSize } = table.getState().pagination;
+
+  useEffect(() => {
+    if (pageIndex >= pageCount) {
+      setPagination((prev) => ({ ...prev, pageIndex: Math.max(0, pageCount - 1) }));
+    }
+  }, [pageIndex, pageCount]);
+  const startRow = servers.length === 0 ? 0 : pageIndex * pageSize + 1;
+  const endRow = Math.min((pageIndex + 1) * pageSize, servers.length);
+
   return (
-    <div className="relative overflow-x-auto rounded-xl border border-border bg-card">
-      <table className="w-full border-collapse text-left text-sm">
-        <thead>
-          {table.getHeaderGroups().map((headerGroup) => (
-            <tr
-              key={headerGroup.id}
-              className="border-b border-border bg-muted/40 text-xs font-medium text-muted-foreground"
-            >
-              {headerGroup.headers.map((header) => {
-                const canSort = header.column.getCanSort();
-                return (
-                  <th key={header.id} className="px-4 py-3">
-                    {header.isPlaceholder ? null : canSort ? (
-                      <button
-                        type="button"
-                        onClick={header.column.getToggleSortingHandler()}
-                        className="inline-flex items-center gap-1 hover:text-foreground"
-                      >
-                        {flexRender(
+    <div className="overflow-hidden rounded-xl border border-border bg-card">
+      <div className="relative overflow-x-auto">
+        <table className="w-full border-collapse text-left text-sm">
+          <thead>
+            {table.getHeaderGroups().map((headerGroup) => (
+              <tr
+                key={headerGroup.id}
+                className="border-b border-border bg-muted/40 text-xs font-medium text-muted-foreground"
+              >
+                {headerGroup.headers.map((header) => {
+                  const canSort = header.column.getCanSort();
+                  const sortDir = header.column.getIsSorted();
+                  const ariaSort = !canSort
+                    ? undefined
+                    : sortDir === "asc"
+                      ? "ascending"
+                      : sortDir === "desc"
+                        ? "descending"
+                        : "none";
+                  return (
+                    <th key={header.id} aria-sort={ariaSort} className="px-4 py-3">
+                      {header.isPlaceholder ? null : canSort ? (
+                        <button
+                          type="button"
+                          onClick={header.column.getToggleSortingHandler()}
+                          className="inline-flex items-center gap-1 hover:text-foreground"
+                        >
+                          {flexRender(
+                            header.column.columnDef.header,
+                            header.getContext()
+                          )}
+                          {sortDir === "asc" ? (
+                            <ArrowUp className="h-3 w-3 text-foreground" aria-hidden="true" />
+                          ) : sortDir === "desc" ? (
+                            <ArrowDown className="h-3 w-3 text-foreground" aria-hidden="true" />
+                          ) : (
+                            <ArrowUpDown className="h-3 w-3 opacity-60" aria-hidden="true" />
+                          )}
+                        </button>
+                      ) : (
+                        flexRender(
                           header.column.columnDef.header,
                           header.getContext()
-                        )}
-                        <ArrowUpDown className="h-3 w-3 opacity-60" />
-                      </button>
-                    ) : (
-                      flexRender(
-                        header.column.columnDef.header,
-                        header.getContext()
-                      )
-                    )}
-                  </th>
-                );
-              })}
-            </tr>
-          ))}
-        </thead>
-        <tbody className="divide-y divide-border">
-          {table.getRowModel().rows.map((row) => (
-            <tr
-              key={row.id}
-              className="transition-colors hover:bg-muted/30"
+                        )
+                      )}
+                    </th>
+                  );
+                })}
+              </tr>
+            ))}
+          </thead>
+          <tbody className="divide-y divide-border">
+            {table.getRowModel().rows.map((row) => (
+              <tr
+                key={row.id}
+                className="transition-colors hover:bg-muted/30"
+              >
+                {row.getVisibleCells().map((cell) => (
+                  <td key={cell.id} className="px-4 py-3 align-middle">
+                    {renderCell(cell)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {servers.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-muted/20 px-4 py-2 text-xs text-muted-foreground">
+          <div className="flex items-center gap-2">
+            <span className="tabular-nums">
+              Showing {startRow}–{endRow} of {servers.length}
+            </span>
+            <select
+              aria-label="Servers per page"
+              value={pageSize}
+              onChange={(e) => {
+                const nextSize = Number(e.target.value);
+                setPagination({ pageIndex: 0, pageSize: nextSize });
+              }}
+              className="h-7 rounded-md border border-input bg-background px-1.5 text-xs text-foreground"
             >
-              {row.getVisibleCells().map((cell) => (
-                <td key={cell.id} className="px-4 py-3 align-middle">
-                  {renderCell(cell)}
-                </td>
+              {[10, 25, 50].map((sz) => (
+                <option key={sz} value={sz}>
+                  {sz} / page
+                </option>
               ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+            </select>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-7 gap-1 px-2 text-xs"
+              disabled={!table.getCanPreviousPage()}
+              onClick={() => table.previousPage()}
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+              Prev
+            </Button>
+            <span className="px-1 font-mono tabular-nums">
+              {pageIndex + 1}/{pageCount}
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-7 gap-1 px-2 text-xs"
+              disabled={!table.getCanNextPage()}
+              onClick={() => table.nextPage()}
+            >
+              Next
+              <ChevronRight className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

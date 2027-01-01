@@ -193,7 +193,7 @@ export const agentPrompts = {
       "Help me plan and configure a new upstream MCP server in OpenResearchStudio's gateway.",
       "1. Ask me which upstream MCP tool/server I want to connect, its transport (`stdio` or `streamable_http`/`http`), command or URL, required environment variables or API keys, and which agent roles should have access.",
       "2. Check my security requirements: never ask me to paste raw secrets into public logs — tell me to store credentials via OpenResearchStudio's Secrets vault and reference them safely.",
-      "3. Provide the exact step-by-step configuration fields (display name, slug, transport, command/args or URL, healthcheck, and least-privilege role allowlist) so I can add it on the Upstream Tools page.",
+      "3. Provide the exact step-by-step configuration fields (display name, slug, transport, command/args or URL, healthcheck, and least-privilege role allowlist) so I can add it on the MCP Servers page.",
     ].join("\n");
   },
 

@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import { lazy, Suspense, type ComponentType, type ReactNode } from "react";
-import { createBrowserRouter, Navigate, useParams, type RouteObject } from "react-router-dom";
+import { createBrowserRouter, Navigate, useLocation, useParams, type RouteObject } from "react-router-dom";
 import { Skeleton } from "@/components/ui/skeleton";
 
 const AppShell = lazy(() => import("@/features/shell"));
@@ -15,8 +15,6 @@ const SubmissionPage = lazy(() => import("@/features/studio/SubmissionPage"));
 const HubPage = lazy(() => import("@/features/studio/HubPage"));
 const DashboardPage = lazy(() => import("@/features/dashboard"));
 const ServersPage = lazy(() => import("@/features/servers"));
-const ImporterPage = lazy(() => import("@/features/importer"));
-const ToolsPage = lazy(() => import("@/features/tools"));
 const ClientsPage = lazy(() => import("@/features/clients"));
 const SnippetsPage = lazy(() => import("@/components/snippets"));
 const LogsPage = lazy(() => import("@/features/logs"));
@@ -44,6 +42,13 @@ function ProjectRedirect() {
   return <Navigate to={`/projects/${encodeURIComponent(slug ?? "")}/pipeline`} replace />;
 }
 
+function ServersTabRedirect({ tab }: { tab: "playground" | "import" }) {
+  const { search, hash } = useLocation();
+  const next = new URLSearchParams(search);
+  next.set("tab", tab);
+  return <Navigate to={`/servers?${next.toString()}${hash}`} replace />;
+}
+
 export const routes: RouteObject[] = [
   {
     path: "/setup",
@@ -65,8 +70,8 @@ export const routes: RouteObject[] = [
       { path: "hub", element: withSuspense(HubPage) },
       { path: "gateway", element: withSuspense(DashboardPage) },
       { path: "servers", element: withSuspense(ServersPage) },
-      { path: "import", element: withSuspense(ImporterPage) },
-      { path: "tools", element: withSuspense(ToolsPage) },
+      { path: "import", element: <ServersTabRedirect tab="import" /> },
+      { path: "tools", element: <ServersTabRedirect tab="playground" /> },
       { path: "clients", element: withSuspense(ClientsPage) },
       { path: "snippets", element: withSuspense(SnippetsPage) },
       { path: "logs", element: withSuspense(LogsPage) },

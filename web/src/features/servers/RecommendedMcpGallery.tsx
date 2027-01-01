@@ -1,12 +1,14 @@
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CheckCircle2,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   ExternalLink,
   KeyRound,
   Loader2,
+  Search,
   Settings2,
   Sparkles,
   Zap,
@@ -63,6 +65,17 @@ const CATEGORIES = [
   { id: "web_code", label: "Web & Code" },
 ] as const;
 
+const PRESETS_PAGE_SIZE = 6;
+
+const STATUS_FILTERS = [
+  { id: "all", label: "All statuses" },
+  { id: "not_installed", label: "Not Installed" },
+  { id: "connected", label: "Connected" },
+  { id: "needs_setup", label: "Needs Setup" },
+] as const;
+
+type PresetStatusFilter = (typeof STATUS_FILTERS)[number]["id"];
+
 interface RecommendedMcpGalleryProps {
   initialCategory?: string;
   onConfigurePreset: (preset: McpPresetDTO) => void;
@@ -73,10 +86,14 @@ export function RecommendedMcpGallery({
   onConfigurePreset,
 }: RecommendedMcpGalleryProps) {
   const qc = useQueryClient();
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(initialCategory !== "all");
+  const autoOpenInitRef = useRef(false);
   const [category, setCategory] = useState(
     CATEGORIES.some((c) => c.id === initialCategory) ? initialCategory : "all"
   );
+  const [statusFilter, setStatusFilter] = useState<PresetStatusFilter>("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [page, setPage] = useState(1);
   const [installingId, setInstallingId] = useState<string | null>(null);
 
   const presetsQuery = useQuery({
@@ -135,16 +152,60 @@ export function RecommendedMcpGallery({
     },
   });
 
+  const allPresets = useMemo(
+    () => presetsQuery.data?.presets ?? [],
+    [presetsQuery.data?.presets]
+  );
+
+  // Default collapsed once loaded when all runtime-ready essentials are already installed.
+  useEffect(() => {
+    if (autoOpenInitRef.current || !presetsQuery.data) return;
+    autoOpenInitRef.current = true;
+    if (initialCategory !== "all") {
+      setOpen(true);
+      return;
+    }
+    const missingReadyEssentials = allPresets.some(
+      (p) => p.essential && !p.installed && p.runtime_ready
+    );
+    setOpen(missingReadyEssentials);
+  }, [presetsQuery.data, allPresets, initialCategory]);
+
+  const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return allPresets.filter((p) => {
+      if (category === "essential" && !p.essential) return false;
+      if (category !== "all" && category !== "essential" && p.category !== category) {
+        return false;
+      }
+      if (statusFilter === "connected" && !(p.installed && p.enabled)) return false;
+      if (statusFilter === "not_installed" && p.installed) return false;
+      if (
+        statusFilter === "needs_setup" &&
+        !((p.requires_api_key || p.needs_path_config || !p.runtime_ready) && !p.installed)
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        p.display_name.toLowerCase().includes(q) ||
+        p.slug.toLowerCase().includes(q) ||
+        p.description.toLowerCase().includes(q) ||
+        p.tags.some((t) => t.toLowerCase().includes(q))
+      );
+    });
+  }, [allPresets, category, statusFilter, searchQuery]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PRESETS_PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pageItems = filtered.slice(
+    (safePage - 1) * PRESETS_PAGE_SIZE,
+    safePage * PRESETS_PAGE_SIZE
+  );
+
   if (presetsQuery.isError || (!presetsQuery.isLoading && !presetsQuery.data)) {
     return null;
   }
-
-  const allPresets = presetsQuery.data?.presets ?? [];
-  const filtered = allPresets.filter((p) => {
-    if (category === "all") return true;
-    if (category === "essential") return p.essential;
-    return p.category === category;
-  });
 
   const missingEssentials = allPresets.filter(
     (p) => p.essential && !p.installed && p.runtime_ready
@@ -201,32 +262,74 @@ export function RecommendedMcpGallery({
       </CardHeader>
 
       {open && (
-        <CardContent className="space-y-3.5 border-t border-border/70 pt-4">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {CATEGORIES.map((cat) => (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => setCategory(cat.id)}
-                className={cn(
-                  "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
-                  category === cat.id
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
-                )}
+        <CardContent className="space-y-3 border-t border-border/70 pt-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {CATEGORIES.map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => {
+                    setCategory(cat.id);
+                    setPage(1);
+                  }}
+                  className={cn(
+                    "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                    category === cat.id
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
+                  )}
+                >
+                  {cat.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setPage(1);
+                  }}
+                  placeholder="Search presets..."
+                  aria-label="Search MCP presets"
+                  className="h-8 w-44 rounded-md border border-input bg-background pl-8 pr-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+                />
+              </div>
+              <select
+                aria-label="Filter presets by status"
+                value={statusFilter}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value as PresetStatusFilter);
+                  setPage(1);
+                }}
+                className="h-8 rounded-md border border-input bg-background px-2 text-xs outline-none focus:ring-2 focus:ring-ring"
               >
-                {cat.label}
-              </button>
-            ))}
+                {STATUS_FILTERS.map((sf) => (
+                  <option key={sf.id} value={sf.id}>
+                    {sf.label}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           {presetsQuery.isLoading ? (
             <p className="py-4 text-xs text-muted-foreground">
               Loading recommended research MCP catalog...
             </p>
+          ) : pageItems.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-border py-6 text-center text-xs text-muted-foreground">
+              No presets match your current filter.
+            </p>
           ) : (
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-              {filtered.map((preset) => {
+            <>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+                {pageItems.map((preset) => {
                 const needsConfig =
                   preset.requires_api_key || preset.needs_path_config;
                 const isInstalling = installingId === preset.id;
@@ -337,7 +440,45 @@ export function RecommendedMcpGallery({
                   </div>
                 );
               })}
-            </div>
+              </div>
+
+              {filtered.length > PRESETS_PAGE_SIZE && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2.5 text-xs text-muted-foreground">
+                  <span className="tabular-nums">
+                    Showing {(safePage - 1) * PRESETS_PAGE_SIZE + 1}–
+                    {Math.min(safePage * PRESETS_PAGE_SIZE, filtered.length)} of{" "}
+                    {filtered.length} presets
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 gap-1 px-2 text-xs"
+                      disabled={safePage <= 1}
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" />
+                      Prev
+                    </Button>
+                    <span className="px-1 font-mono tabular-nums">
+                      {safePage}/{totalPages}
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 gap-1 px-2 text-xs"
+                      disabled={safePage >= totalPages}
+                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    >
+                      Next
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </>
           )}
         </CardContent>
       )}

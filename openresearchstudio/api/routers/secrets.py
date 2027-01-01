@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from contextlib import suppress
 from typing import Any, Literal
 
 import aiosqlite
@@ -39,6 +40,7 @@ from openresearchstudio.db.repositories import (
     UpstreamServer,
     UpstreamServerRepository,
     VaultBackend,
+    utc_now_iso,
 )
 from openresearchstudio.vault.base import InvalidSecretNameError, validate_secret_name
 from openresearchstudio.vault.env_loader import parse_dotenv
@@ -175,9 +177,29 @@ async def list_secrets(
     vault = get_vault_resolver(request)
     vault_health = _build_vault_health_dto(vault)
     metas = await SecretMetadataRepository(conn).list_all()
+    meta_by_name = {m.name: m for m in metas}
+    store_names: list[str] = []
+    with suppress(Exception):
+        store_names = list(vault.store.list_names())
     servers = await UpstreamServerRepository(conn).list_all()
     refs_by_name = _find_references(servers)
-    items = [_to_secret_summary(m, refs_by_name) for m in metas]
+    items: list[SecretSummaryDTO] = [_to_secret_summary(m, refs_by_name) for m in metas]
+    now_iso = utc_now_iso()
+    for name in store_names:
+        if name in meta_by_name:
+            continue
+        items.append(
+            SecretSummaryDTO(
+                name=name,
+                description="Detected in vault backend (reconciled)",
+                backend=vault_health.active_backend,
+                masked_indicator="••••••••",
+                referenced_by=refs_by_name.get(name, []),
+                created_at=now_iso,
+                updated_at=now_iso,
+            )
+        )
+    items.sort(key=lambda s: s.name.lower())
     return SecretListResponseDTO(
         vault_health=vault_health,
         items=items,

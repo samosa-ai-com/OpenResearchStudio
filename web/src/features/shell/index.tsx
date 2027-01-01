@@ -9,7 +9,6 @@ import {
   Database,
   FileCode2,
   FileText,
-  FolderInput,
   GitBranch,
   Inbox,
   KeyRound,
@@ -24,10 +23,10 @@ import {
   ScrollText,
   Search,
   Send,
+  Server,
   ShieldCheck,
   Sparkles,
   Sun,
-  Wrench,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -94,7 +93,7 @@ const NAV_GROUPS: NavGroupConfig[] = [
     items: [
       { to: "/snippets", label: "Connect Agent", icon: FileCode2 },
       { to: "/clients", label: "Access & Roles", icon: ShieldCheck },
-      { to: "/servers", label: "Upstream Tools", icon: Wrench },
+      { to: "/servers", label: "MCP Servers", icon: Server },
     ],
   },
   {
@@ -102,8 +101,6 @@ const NAV_GROUPS: NavGroupConfig[] = [
     items: [
       { to: "/setup", label: "Setup Wizard", icon: Compass },
       { to: "/gateway", label: "Gateway Status", icon: Activity },
-      { to: "/tools", label: "Tools Catalog", icon: Wrench },
-      { to: "/import", label: "Import Config", icon: FolderInput },
       { to: "/logs", label: "Logs & Audit", icon: ScrollText },
       { to: "/settings", label: "Settings", icon: KeyRound },
     ],

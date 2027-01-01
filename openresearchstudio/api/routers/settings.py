@@ -33,9 +33,23 @@ from openresearchstudio.http.security import (
     _normalize_origin,
     detect_lan_hosts,
     extract_host_parts,
+    is_loopback_host,
     parse_json_string_list,
     validate_bind_config,
 )
+
+_TAILSCALE_IPV4_NET = ipaddress.ip_network("100.64.0.0/10")
+_TAILSCALE_IPV6_NET = ipaddress.ip_network("fd7a:115c:a1e0::/48")
+
+
+def _is_tailscale_ip(ip_str: str) -> bool:
+    try:
+        addr = ipaddress.ip_address(ip_str)
+    except ValueError:
+        return False
+    if isinstance(addr, ipaddress.IPv4Address):
+        return addr in _TAILSCALE_IPV4_NET
+    return addr in _TAILSCALE_IPV6_NET
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
@@ -97,6 +111,15 @@ def _build_network_info(
     effective_scheme: Literal["http", "https"] = "https" if raw_scheme == "https" else "http"
     effective_cert = getattr(request.app.state, "effective_tls_cert_path", None)
     effective_key = getattr(request.app.state, "effective_tls_key_path", None)
+    raw_host_src = str(getattr(request.app.state, "bind_host_source", "default"))
+    bind_host_source: Literal["cli", "env", "saved_db", "default"] = (
+        raw_host_src if raw_host_src in ("cli", "env", "saved_db", "default") else "default"  # type: ignore[assignment]
+    )
+    raw_port_src = str(getattr(request.app.state, "bind_port_source", "default"))
+    bind_port_source: Literal["cli", "env", "saved_db", "default"] = (
+        raw_port_src if raw_port_src in ("cli", "env", "saved_db", "default") else "default"  # type: ignore[assignment]
+    )
+    effective_lan_mode = not is_loopback_host(effective_bind_host)
 
     try:
         raw_hostname = socket.gethostname().strip()
@@ -106,6 +129,8 @@ def _build_network_info(
 
     detected_hosts = detect_lan_hosts()
     detected_lan_ips: list[str] = []
+    tailscale_ips: list[str] = []
+    plain_lan_ips: list[str] = []
     detected_mdns_host: str | None = None
 
     for h in detected_hosts:
@@ -115,7 +140,12 @@ def _build_network_info(
         try:
             addr = ipaddress.ip_address(h)
             if not addr.is_loopback:
-                detected_lan_ips.append(str(addr))
+                ip_val = str(addr)
+                detected_lan_ips.append(ip_val)
+                if _is_tailscale_ip(ip_val):
+                    tailscale_ips.append(ip_val)
+                else:
+                    plain_lan_ips.append(ip_val)
         except ValueError:
             continue
 
@@ -129,7 +159,16 @@ def _build_network_info(
             kind="https" if effective_scheme == "https" else "loopback",
         )
     ]
-    for ip_str in detected_lan_ips:
+    for ip_str in tailscale_ips:
+        host_fmt = f"[{ip_str}]" if ":" in ip_str else ip_str
+        candidate_urls.append(
+            GatewayUrlCandidateDTO(
+                label=f"Tailscale IP ({ip_str})",
+                url=f"{effective_scheme}://{host_fmt}:{effective_bind_port}",
+                kind="https" if effective_scheme == "https" else "tailscale",
+            )
+        )
+    for ip_str in plain_lan_ips:
         host_fmt = f"[{ip_str}]" if ":" in ip_str else ip_str
         candidate_urls.append(
             GatewayUrlCandidateDTO(
@@ -147,18 +186,26 @@ def _build_network_info(
             )
         )
 
+    tls_mismatch = settings.tls_enabled != (effective_scheme == "https") or (
+        (settings.tls_enabled or effective_scheme == "https")
+        and (
+            settings.tls_cert_path != effective_cert
+            or settings.tls_key_path != effective_key
+        )
+    )
     restart_required = (
         settings.bind_host != effective_bind_host
         or settings.bind_port != effective_bind_port
-        or settings.tls_enabled != (effective_scheme == "https")
-        or settings.tls_cert_path != effective_cert
-        or settings.tls_key_path != effective_key
+        or tls_mismatch
     )
 
     return NetworkInfoDTO(
         effective_bind_host=effective_bind_host,
         effective_bind_port=effective_bind_port,
         effective_scheme=effective_scheme,
+        effective_lan_mode=effective_lan_mode,
+        bind_host_source=bind_host_source,
+        bind_port_source=bind_port_source,
         detected_lan_ips=detected_lan_ips,
         detected_hostname=detected_hostname,
         detected_mdns_host=detected_mdns_host,
@@ -284,7 +331,11 @@ async def patch_settings(
     # Immediate live updates (zero restart).
     sec_ref = get_security_policy_ref(request)
     if sec_ref is not None:
-        sec_ref.policy = SecurityPolicy.from_settings(updated)
+        live_bind_host = str(getattr(request.app.state, "bind_host", "127.0.0.1"))
+        live_lan_override = not is_loopback_host(live_bind_host)
+        sec_ref.policy = SecurityPolicy.from_settings(
+            updated, lan_mode_override=live_lan_override
+        )
 
     pool = get_pool(request)
     if pool is not None:

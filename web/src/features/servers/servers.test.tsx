@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ServersPage from "./index";
 import { splitCommandLine } from "./utils";
@@ -491,5 +491,86 @@ describe("ServersPage (Screen 3)", () => {
         expect.objectContaining({ method: "POST" })
       );
     });
+  });
+
+  it("renders unified 3-tab MCP Servers hub, defaults presets collapsed when essentials installed, and exposes aria-sort + pagination", async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url === "/api/v1/servers") {
+        return Promise.resolve(
+          jsonResponse({
+            items: Array.from({ length: 12 }, (_, idx) =>
+              makeServer({
+                id: `srv-${idx + 1}`,
+                slug: `server-${idx + 1}`,
+                display_name: `Server ${idx + 1}`,
+              })
+            ),
+            total: 12,
+          })
+        );
+      }
+      if (url === "/api/v1/studio/mcp-presets") {
+        return Promise.resolve(
+          jsonResponse({
+            presets: Array.from({ length: 8 }, (_, idx) => ({
+              id: `preset-${idx + 1}`,
+              slug: `preset-${idx + 1}`,
+              display_name: `Preset ${idx + 1}`,
+              description: "Test preset",
+              category: "data",
+              transport: "stdio",
+              command: "uvx",
+              args: [],
+              url: null,
+              env_refs: {},
+              headers_refs: {},
+              required_secrets: [],
+              essential: idx === 0,
+              requires_api_key: false,
+              needs_path_config: false,
+              startup_mode: "on_demand",
+              recommended_roles: ["lead-researcher"],
+              tags: [],
+              host_locality_notice: null,
+              docs_url: null,
+              installed: idx === 0,
+              server_id: idx === 0 ? "srv-1" : null,
+              enabled: idx === 0,
+              runtime_ready: true,
+              runtime_detail: "Ready",
+            })),
+            total: 8,
+          })
+        );
+      }
+      return Promise.resolve(jsonResponse({ items: [], total: 0 }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderWithQuery(<ServersPage />);
+
+    // Unified 3 tabs present
+    expect(screen.getByRole("tab", { name: /Servers & Presets/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Tool Playground/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Import Config/i })).toBeInTheDocument();
+
+    // Presets gallery defaults collapsed when all ready essentials are installed
+    const toggleBtn = await screen.findByRole("button", { name: /Recommended Research & Data MCPs/i });
+    await waitFor(() => expect(toggleBtn).toHaveAttribute("aria-expanded", "false"));
+
+    // Expanding shows 6-card pagination (Preset 1..6 visible, Preset 7 hidden until Next)
+    fireEvent.click(toggleBtn);
+    expect(await screen.findByText("Preset 1")).toBeInTheDocument();
+    expect(screen.queryByText("Preset 7")).not.toBeInTheDocument();
+    const gallery = screen.getByTestId("recommended-mcp-gallery");
+    fireEvent.click(within(gallery).getByRole("button", { name: /Next/i }));
+    expect(await screen.findByText("Preset 7")).toBeInTheDocument();
+
+    // ServersTable has aria-sort and 10/page pagination
+    const nameHeader = screen.getByRole("columnheader", { name: /Server & Namespace/i });
+    expect(nameHeader).toHaveAttribute("aria-sort", "none");
+    expect(screen.getByText(/Showing 1–10 of 12/i)).toBeInTheDocument();
+    expect(screen.getByLabelText("Filter by health status")).toBeInTheDocument();
   });
 });

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowUpRight,
   Ban,
   ChevronDown,
   ChevronRight,
@@ -11,8 +12,10 @@ import {
   RefreshCw,
   Search,
   Trash2,
+  X,
 } from "lucide-react";
 import { api } from "@/lib/api";
+import { useDialog } from "@/lib/useDialog";
 import { useSseEvent } from "@/lib/sse";
 import { moveAndSelect } from "@/lib/moveFocus";
 import { cn } from "@/lib/utils";
@@ -30,10 +33,14 @@ import {
 import {
   classifyOriginIp,
   formatRelativeTime,
+  parseCidrInput,
+  slugify,
   type ClientTokenDTO,
   type ClientTokenRotateResponse,
   type GlobalClientTokenDTO,
   type GlobalClientTokenListResponse,
+  type OsHint,
+  type TokenReassignMachineResponse,
 } from "./utils";
 
 type StatusFilter = "active" | "all" | "inactive";
@@ -62,6 +69,19 @@ export function ConnectedAgentsPanel({
   const [rotatingToken, setRotatingToken] =
     useState<GlobalClientTokenDTO | null>(null);
   const [overlapMinutes, setOverlapMinutes] = useState<number>(60);
+  const [promotingToken, setPromotingToken] =
+    useState<GlobalClientTokenDTO | null>(null);
+  const [promoName, setPromoName] = useState("");
+  const [promoSlug, setPromoSlug] = useState("");
+  const [promoSlugTouched, setPromoSlugTouched] = useState(false);
+  const [promoOsHint, setPromoOsHint] = useState<OsHint>("linux");
+  const [promoCidr, setPromoCidr] = useState("");
+  const [promoRotate, setPromoRotate] = useState(false);
+  const [promoError, setPromoError] = useState<string | null>(null);
+  const promoteDialogRef = useDialog({
+    open: Boolean(promotingToken),
+    onClose: () => setPromotingToken(null),
+  });
   const [oneTimePayload, setOneTimePayload] =
     useState<OneTimeTokenPayload | null>(null);
 
@@ -154,6 +174,106 @@ export function ConnectedAgentsPanel({
       );
     },
   });
+
+  const promoteMutation = useMutation({
+    mutationFn: ({
+      tokenId,
+      payload,
+    }: {
+      tokenId: string;
+      payload: {
+        mode: "create";
+        machine_slug: string;
+        machine_display_name: string;
+        os_hint: OsHint;
+        allowed_cidrs: string[] | null;
+        rotate_token: boolean;
+      };
+    }) =>
+      api.post<TokenReassignMachineResponse>(
+        `/api/v1/tokens/${encodeURIComponent(tokenId)}/reassign-machine`,
+        payload
+      ),
+    onSuccess: (res) => {
+      invalidateTokenViews();
+      setPromotingToken(null);
+      setPromoError(null);
+      pushToast(
+        res.rotated
+          ? `Promoted to ${res.machine.display_name} & minted new token`
+          : `Promoted to ${res.machine.display_name} seamlessly`
+      );
+      if (res.rotated && res.new_token) {
+        setOneTimePayload({
+          mode: "rotate",
+          token: res.new_token,
+          tokenPrefix: res.token_record.token_prefix,
+          label: res.token_record.label,
+          warning: res.note,
+        });
+      }
+      onSelectDeviceRole?.(res.machine.id, res.agent.id);
+    },
+    onError: (err) => {
+      setPromoError(
+        err instanceof Error ? err.message : "Failed to promote token to remote device"
+      );
+    },
+  });
+
+  const openPromoteModal = (tok: GlobalClientTokenDTO) => {
+    const suggestedName = tok.label
+      ? tok.label.slice(0, 48)
+      : tok.last_ip
+        ? `Remote ${tok.last_ip}`
+        : "Remote Device";
+    const ipBase = tok.last_ip ? tok.last_ip.trim() : "";
+    const suggestedCidr = ipBase
+      ? ipBase.includes(":")
+        ? `${ipBase}/128`
+        : `${ipBase}/32`
+      : "";
+    setPromoName(suggestedName);
+    setPromoSlug(slugify(suggestedName).slice(0, 32) || "remote-device");
+    setPromoSlugTouched(false);
+    setPromoOsHint("linux");
+    setPromoCidr(suggestedCidr);
+    setPromoRotate(false);
+    setPromoError(null);
+    setPromotingToken(tok);
+  };
+
+  const handlePromoteSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!promotingToken) return;
+    setPromoError(null);
+    const displayName = promoName.trim();
+    const slug = (promoSlug.trim() || slugify(displayName)).toLowerCase();
+    if (!displayName) {
+      setPromoError("Device display name is required.");
+      return;
+    }
+    if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(slug)) {
+      setPromoError("Slug must start with a letter/digit and use lowercase letters, digits, or hyphens.");
+      return;
+    }
+    const { cidrs, invalid } = parseCidrInput(promoCidr);
+    if (invalid.length > 0) {
+      setPromoError(`Invalid CIDR(s): ${invalid.join(", ")}`);
+      return;
+    }
+    promoteMutation.mutate({
+      tokenId: promotingToken.id,
+      payload: {
+        mode: "create",
+        machine_slug: slug,
+        machine_display_name: displayName,
+        os_hint: promoOsHint,
+        allowed_cidrs: cidrs.length > 0 ? cidrs : null,
+        rotate_token: promoRotate,
+      },
+    });
+  };
 
   const allItems = useMemo(
     () => (Array.isArray(tokensQuery.data?.items) ? tokensQuery.data.items : []),
@@ -586,7 +706,21 @@ export function ConnectedAgentsPanel({
 
                         <td className="px-3.5 py-2.5 text-right align-top">
                           {tok.status === "active" ? (
-                            <div className="inline-flex items-center gap-1.5">
+                            <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                              {isRemoteOnLocal && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="secondary"
+                                  className="h-7 gap-1 px-2 text-xs"
+                                  aria-label={`Promote ${tok.label} to Remote Device`}
+                                  onClick={() => openPromoteModal(tok)}
+                                  data-testid={`promote-token-${tok.id}`}
+                                >
+                                  <ArrowUpRight className="h-3 w-3" />
+                                  Promote to Remote Device
+                                </Button>
+                              )}
                               <Button
                                 type="button"
                                 size="sm"
@@ -655,6 +789,176 @@ export function ConnectedAgentsPanel({
             </div>
           )}
         </CardContent>
+      )}
+
+      {promotingToken && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
+          onClick={() => setPromotingToken(null)}
+        >
+          <div
+            ref={promoteDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Promote to Remote Device"
+            tabIndex={-1}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-xl border border-border bg-popover p-5 text-popover-foreground shadow-2xl focus:outline-none"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="text-base font-semibold">Promote to Remote Device</h2>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Move <code className="font-mono">{promotingToken.token_prefix}</code> off{" "}
+                  <strong>Local Workstation</strong> into its own device profile with an independent Kill Switch, CIDR allowlist, and PHI clearance.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close promote dialog"
+                onClick={() => setPromotingToken(null)}
+                className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handlePromoteSubmit} className="mt-4 space-y-3 text-xs">
+              <div className="space-y-1">
+                <label htmlFor="promo-device-name" className="font-medium text-muted-foreground">
+                  Device Name
+                </label>
+                <input
+                  id="promo-device-name"
+                  type="text"
+                  value={promoName}
+                  onChange={(e) => {
+                    setPromoName(e.target.value);
+                    if (!promoSlugTouched) {
+                      setPromoSlug(slugify(e.target.value).slice(0, 32));
+                    }
+                  }}
+                  className="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="space-y-1">
+                  <label htmlFor="promo-device-slug" className="font-medium text-muted-foreground">
+                    Device Slug
+                  </label>
+                  <input
+                    id="promo-device-slug"
+                    type="text"
+                    value={promoSlug}
+                    onChange={(e) => {
+                      setPromoSlugTouched(true);
+                      setPromoSlug(e.target.value.toLowerCase());
+                    }}
+                    className="h-8 w-full rounded-md border border-input bg-background px-2.5 font-mono text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="promo-os-hint" className="font-medium text-muted-foreground">
+                    OS Hint
+                  </label>
+                  <select
+                    id="promo-os-hint"
+                    value={promoOsHint}
+                    onChange={(e) => setPromoOsHint(e.target.value as OsHint)}
+                    className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <option value="linux">Linux</option>
+                    <option value="macos">macOS</option>
+                    <option value="windows">Windows</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="promo-cidrs" className="font-medium text-muted-foreground">
+                  Allowed CIDRs (blank = allow any IP)
+                </label>
+                <input
+                  id="promo-cidrs"
+                  type="text"
+                  value={promoCidr}
+                  onChange={(e) => setPromoCidr(e.target.value)}
+                  placeholder="100.64.0.0/10"
+                  className="h-8 w-full rounded-md border border-input bg-background px-2.5 font-mono text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+                <div className="flex flex-wrap gap-1.5">
+                  {promotingToken.last_ip && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPromoCidr(
+                          promotingToken.last_ip!.includes(":")
+                            ? `${promotingToken.last_ip}/128`
+                            : `${promotingToken.last_ip}/32`
+                        )
+                      }
+                      className="rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[11px] hover:bg-muted"
+                    >
+                      This IP only
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setPromoCidr("100.64.0.0/10")}
+                    className="rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[11px] hover:bg-muted"
+                  >
+                    Tailscale (100.64.0.0/10)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPromoCidr("")}
+                    className="rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[11px] hover:bg-muted"
+                  >
+                    Any IP
+                  </button>
+                </div>
+              </div>
+
+              <label className="flex items-start gap-2 rounded-md border border-border bg-muted/20 p-2.5">
+                <input
+                  type="checkbox"
+                  checked={promoRotate}
+                  onChange={(e) => setPromoRotate(e.target.checked)}
+                  className="mt-0.5 rounded border-border"
+                />
+                <span>
+                  <span className="font-medium text-foreground">
+                    Mint a new token &amp; revoke old one
+                  </span>
+                  <span className="block text-[11px] text-muted-foreground">
+                    Leave unchecked for zero-reconfig reassignment on unified <code>/mcp</code> tokens. Check if your harness uses an explicit <code>/p/machine/role/mcp</code> URL.
+                  </span>
+                </span>
+              </label>
+
+              {promoError && (
+                <p role="alert" className="text-xs text-destructive">
+                  {promoError}
+                </p>
+              )}
+
+              <div className="flex justify-end gap-2 pt-1">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setPromotingToken(null)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" size="sm" disabled={promoteMutation.isPending}>
+                  {promoteMutation.isPending ? "Promoting…" : "Promote Device"}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
 
       <TokenOneTimeModal
