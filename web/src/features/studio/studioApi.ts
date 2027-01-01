@@ -88,6 +88,8 @@ export interface DatasetItem {
   column_tags?: Record<string, "safe" | "quasi-id" | "phi">;
   unreviewed_high_phi_count?: number;
   projects: Array<{ project_id: string; role: string }>;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface CommentItem {

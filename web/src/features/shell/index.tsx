@@ -253,7 +253,7 @@ export function AppShell() {
 
   const activeProjectSlug = extractProjectSlug(location.pathname);
   const isWorkbenchRoute = /^\/projects\/[^/]+\/files\/?$/.test(location.pathname);
-  const isCockpitRoute = /^\/logs\/?$/.test(location.pathname);
+  const isCockpitRoute = /^\/logs\/?$|^\/data\/?$|^\/projects\/[^/]+\/data\/?$/.test(location.pathname);
   const inFocusMode = focusChrome && Boolean(activeProjectSlug);
 
   useEffect(() => {
