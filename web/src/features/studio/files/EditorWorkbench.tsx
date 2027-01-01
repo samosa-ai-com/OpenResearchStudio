@@ -22,6 +22,7 @@ import {
   Maximize2,
   MessageSquare,
   MessageSquarePlus,
+  MoreHorizontal,
   PanelLeft,
   Pin,
   RotateCcw,
@@ -212,6 +213,7 @@ export function EditorWorkbench({
     rowText: string;
   } | null>(null);
   const [agentMenuPos, setAgentMenuPos] = useState<{ x: number; y: number } | null>(null);
+  const [moreMenuPos, setMoreMenuPos] = useState<{ x: number; y: number } | null>(null);
 
   const ext = getExt(selectedPath);
   const kind = classifyFile(selectedPath, ext);
@@ -1191,6 +1193,59 @@ export function EditorWorkbench({
       (kind === "json" && jsonMode === "raw") ||
       (kind !== "markdown" && kind !== "html" && kind !== "csv" && kind !== "json"));
 
+  const moreMenuItems: ContextMenuItem[] = [];
+  if (!narrow && onOpenQuickOpen) {
+    moreMenuItems.push({
+      id: "more-quick-open",
+      label: "Quick Open File…",
+      shortcut: formatShortcut("P"),
+      icon: <Search className="h-3.5 w-3.5 text-muted-foreground" />,
+      onSelect: () => onOpenQuickOpen(),
+    });
+  }
+  if (isSourceVisible) {
+    moreMenuItems.push({
+      id: "more-word-wrap",
+      label: wordWrap ? "Disable Word Wrap" : "Enable Word Wrap",
+      icon: <WrapText className="h-3.5 w-3.5 text-muted-foreground" />,
+      onSelect: () => setWordWrap((w) => !w),
+    });
+  }
+  if (selectedPath) {
+    if (moreMenuItems.length > 0) {
+      moreMenuItems.push({ type: "separator", id: "more-sep-1" });
+    }
+    moreMenuItems.push(
+      {
+        id: "more-copy-path",
+        label: "Copy Full Path",
+        icon: <Copy className="h-3.5 w-3.5 text-muted-foreground" />,
+        onSelect: () => onCopyText(fullFsPath, "File path"),
+      },
+      {
+        id: "more-download",
+        label: "Download File",
+        icon: <Download className="h-3.5 w-3.5 text-muted-foreground" />,
+        onSelect: () => {
+          const a = document.createElement("a");
+          a.href = downloadUrl;
+          a.download = getBaseName(selectedPath);
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+        },
+      },
+      {
+        id: "more-vscode",
+        label: "Open in VS Code",
+        icon: <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" />,
+        onSelect: () => {
+          window.open(`vscode://file/${fullFsPath}`, "_self");
+        },
+      }
+    );
+  }
+
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
       {/* Single Compressed 36px Workbench Bar (Tabs + File Controls + Agent Menu) */}
@@ -1286,70 +1341,9 @@ export function EditorWorkbench({
           </div>
         </div>
 
-        {/* Right: Compact scrollable file controls strip */}
-        <div className="ors-scroll flex h-full min-w-0 max-w-[65%] shrink items-center gap-1 overflow-x-auto border-l border-border bg-card/60 px-2">
-          {!narrow && onOpenQuickOpen && (
-            <button
-              type="button"
-              title={`Quick open file (${formatShortcut("P")})`}
-              aria-label="Quick open file"
-              onClick={onOpenQuickOpen}
-              className="inline-flex h-6 shrink-0 items-center gap-1 rounded border border-border bg-background px-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            >
-              <Search className="h-3 w-3" aria-hidden="true" />
-              <kbd className="hidden font-mono text-[10px] xl:inline">{formatShortcut("P")}</kbd>
-            </button>
-          )}
-
+        {/* Right: Compact primary file controls + overflow menu */}
+        <div className="flex h-full shrink-0 items-center gap-1 border-l border-border bg-card/60 px-1.5">
           {renderModeSwitcher()}
-
-          {isSourceVisible && (
-            <button
-              type="button"
-              title={wordWrap ? "Disable word wrap" : "Enable word wrap"}
-              aria-label="Toggle word wrap"
-              onClick={() => setWordWrap((w) => !w)}
-              className={cn(
-                "rounded border border-border p-1 transition-colors",
-                wordWrap
-                  ? "bg-primary/10 text-primary"
-                  : "text-muted-foreground hover:bg-muted"
-              )}
-            >
-              <WrapText className="h-3 w-3" aria-hidden="true" />
-            </button>
-          )}
-
-          {selectedPath && (
-            <>
-              <button
-                type="button"
-                title="Copy full file path"
-                aria-label="Copy full file path"
-                onClick={() => onCopyText(fullFsPath, "File path")}
-                className="rounded border border-border p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <Copy className="h-3 w-3" aria-hidden="true" />
-              </button>
-              <a
-                href={downloadUrl}
-                download
-                title="Download file"
-                aria-label="Download file"
-                className="inline-flex rounded border border-border p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <Download className="h-3 w-3" aria-hidden="true" />
-              </a>
-              <a
-                href={`vscode://file/${fullFsPath}`}
-                title="Open in VS Code"
-                aria-label="Open in VS Code"
-                className="inline-flex rounded border border-border p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <ExternalLink className="h-3 w-3" aria-hidden="true" />
-              </a>
-            </>
-          )}
 
           {isTextEditable && isDirty && (
             <button
@@ -1405,11 +1399,26 @@ export function EditorWorkbench({
                 const rect = e.currentTarget.getBoundingClientRect();
                 setAgentMenuPos({ x: rect.left, y: rect.bottom + 4 });
               }}
-              className="inline-flex h-6 shrink-0 items-center gap-1 rounded border border-border bg-background px-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              className="inline-flex h-6 shrink-0 items-center gap-0.5 rounded border border-border bg-background px-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
               <Sparkles className="h-3 w-3 text-primary" aria-hidden="true" />
-              <span className="hidden lg:inline">Agent</span>
               <ChevronDown className="h-2.5 w-2.5" aria-hidden="true" />
+            </button>
+          )}
+
+          {moreMenuItems.length > 0 && (
+            <button
+              type="button"
+              data-testid="workbench-more-menu-btn"
+              title="More file actions"
+              aria-label="More file actions"
+              onClick={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                setMoreMenuPos({ x: rect.right, y: rect.bottom + 4 });
+              }}
+              className="inline-flex h-6 shrink-0 items-center justify-center rounded border border-border bg-background px-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <MoreHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           )}
 
@@ -1674,6 +1683,14 @@ export function EditorWorkbench({
         ariaLabel="Agent workspace prompts"
         items={agentMenuItems}
         onClose={() => setAgentMenuPos(null)}
+      />
+      <ContextMenu
+        open={Boolean(moreMenuPos)}
+        x={moreMenuPos?.x ?? 0}
+        y={moreMenuPos?.y ?? 0}
+        ariaLabel="More file actions"
+        items={moreMenuItems}
+        onClose={() => setMoreMenuPos(null)}
       />
     </section>
   );
