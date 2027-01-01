@@ -246,6 +246,12 @@ export function EditorWorkbench({
   const isZip = kind === "zip";
   const isBinary = Boolean(fileData?.is_binary) || kind === "binary";
   const isDirty = dirtyPaths.has(selectedPath);
+  useEffect(() => {
+    if (!narrow) return;
+    if (mdMode === "split") setMdMode("preview");
+    if (htmlMode === "split") setHtmlMode("preview");
+  }, [narrow, mdMode, htmlMode]);
+
   const effectiveLinkedExternal = isLinkedExternal || Boolean(fileData?.is_linked_external);
   const isTextEditable = !isImage && !isPdf && !isZip && !isBinary && Boolean(selectedPath);
   const canEditFile = isTextEditable && !effectiveLinkedExternal;
@@ -639,6 +645,7 @@ export function EditorWorkbench({
               onClick={() => setMdMode(m)}
               className={cn(
                 "rounded px-1.5 py-0.5 text-xs font-medium capitalize transition-colors",
+                m === "split" && "hidden md:inline-flex",
                 mdMode === m
                   ? "bg-background text-foreground shadow-2xs"
                   : "text-muted-foreground hover:text-foreground"
@@ -661,6 +668,7 @@ export function EditorWorkbench({
               onClick={() => setHtmlMode(m)}
               className={cn(
                 "rounded px-1.5 py-0.5 text-xs font-medium capitalize transition-colors",
+                m === "split" && "hidden md:inline-flex",
                 htmlMode === m
                   ? "bg-background text-foreground shadow-2xs"
                   : "text-muted-foreground hover:text-foreground"
@@ -1462,6 +1470,12 @@ export function EditorWorkbench({
       (kind !== "markdown" && kind !== "html" && kind !== "csv" && kind !== "json"));
 
   const moreMenuItems: ContextMenuItem[] = [];
+  if (narrow) {
+    moreMenuItems.push(
+      ...agentMenuItems,
+      { type: "separator", id: "more-sep-agent" }
+    );
+  }
   if (!narrow && onOpenQuickOpen) {
     moreMenuItems.push({
       id: "more-quick-open",

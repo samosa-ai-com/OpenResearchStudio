@@ -5,10 +5,10 @@ import { resolveProjectRef, tokenizeProjectFileRefs } from "./projectFileLinks";
 import { useProjectFileIndex } from "./useProjectFileIndex";
 
 const DEFAULT_LINK_CLASS =
-  "font-mono text-primary underline decoration-primary/45 underline-offset-2 transition-colors hover:decoration-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring rounded-xs";
+  "font-mono break-words [overflow-wrap:anywhere] text-primary underline decoration-primary/45 underline-offset-2 transition-colors hover:decoration-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring rounded-xs";
 
 const DEFAULT_MISSING_CLASS =
-  "font-mono text-muted-foreground underline decoration-dashed decoration-border underline-offset-2";
+  "font-mono break-words [overflow-wrap:anywhere] text-muted-foreground underline decoration-dashed decoration-border underline-offset-2";
 
 function SafeWorkspaceLink({
   href,

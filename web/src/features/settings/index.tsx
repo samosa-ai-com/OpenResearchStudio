@@ -107,20 +107,20 @@ export default function SettingsPage() {
         </p>
       </div>
 
-      <div className="flex flex-col gap-5 md:flex-row md:items-start md:gap-6">
-        {/* Single responsive grouped Settings nav (horizontal strip on mobile, grouped vertical sidebar on md+) */}
+      <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:gap-6">
+        {/* Single responsive grouped Settings nav (horizontal strip below lg, grouped vertical sidebar on lg+) */}
         <nav
           role="tablist"
           aria-label="Settings sections"
           onKeyDown={moveAndSelect}
-          className="flex flex-row gap-1.5 overflow-x-auto border-b border-border pb-2 md:w-56 md:shrink-0 md:flex-col md:gap-0 md:space-y-4 md:overflow-visible md:border-b-0 md:pb-0"
+          className="flex flex-row gap-1.5 overflow-x-auto border-b border-border pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:w-56 lg:shrink-0 lg:flex-col lg:gap-0 lg:space-y-4 lg:overflow-visible lg:border-b-0 lg:pb-0"
         >
           {SETTINGS_GROUPS.map((group) => (
-            <div key={group.heading} className="contents md:block md:space-y-1">
-              <p className="hidden px-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground md:block">
+            <div key={group.heading} className="contents lg:block lg:space-y-1">
+              <p className="hidden px-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground lg:block">
                 {group.heading}
               </p>
-              <div className="contents md:block md:space-y-0.5">
+              <div className="contents lg:block lg:space-y-0.5">
                 {group.items.map((tab) => {
                   const Icon = tab.icon;
                   const active = activeTab === tab.id;
@@ -133,7 +133,7 @@ export default function SettingsPage() {
                       tabIndex={active ? 0 : -1}
                       onClick={() => setActiveTab(tab.id)}
                       className={cn(
-                        "inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:flex md:w-full md:text-sm",
+                        "inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:flex lg:w-full lg:text-sm",
                         active
                           ? "bg-accent text-foreground shadow-xs"
                           : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"

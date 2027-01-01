@@ -154,7 +154,21 @@ export default function ProjectsPage() {
   const [pinnedOnly, setPinnedOnly] = useState(false);
   const [sortKey, setSortKey] = useState<ProjectSortKey>("updated_desc");
   const [showArchived, setShowArchived] = useState(false);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+    return window.matchMedia("(max-width: 639px)").matches;
+  });
   const [layout, setLayout] = useState<ProjectsLayout>(readSavedLayout);
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(max-width: 639px)");
+    const onChange = () => setIsMobileViewport(mq.matches);
+    onChange();
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+  const effectiveLayout: ProjectsLayout = isMobileViewport ? "cards" : layout;
   const [homeDashboard, setHomeDashboard] = useState<HomeDashboardConfig>(() =>
     readSavedHomeDashboard(readSavedLayout())
   );
@@ -951,129 +965,159 @@ export default function ProjectsPage() {
     </div>
   );
 
+  const activeFilterCount =
+    (phaseFilter ? 1 : 0) +
+    (domainFilter ? 1 : 0) +
+    (pinnedOnly ? 1 : 0) +
+    (showArchived ? 1 : 0) +
+    (sortKey !== "updated_desc" ? 1 : 0);
+
   const projectsToolbar = projects.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-[200px] flex-1 max-w-xs">
-            <Search
-              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <Input
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Filter projects by title, slug, or brief..."
-              aria-label="Filter projects"
-              className="h-8 pl-8 pr-7 text-xs"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                aria-label="Clear project search"
-                onClick={() => setSearchQuery("")}
-                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
-          <select
-            aria-label="Sort projects"
-            data-testid="projects-sort-select"
-            value={sortKey}
-            onChange={(e) => setSortKey(e.target.value as ProjectSortKey)}
-            className="h-8 rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          >
-            {SORT_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                Sort: {opt.label}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Filter projects by phase"
-            value={phaseFilter}
-            onChange={(e) => setPhaseFilter(e.target.value)}
-            className="h-8 rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          >
-            {PHASE_FILTER_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Filter projects by field"
-            data-testid="projects-domain-filter"
-            value={domainFilter}
-            onChange={(e) => setDomainFilter(e.target.value)}
-            className="h-8 rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          >
-            <option value="">All fields</option>
-            {allInstalledPacks.map((dp) => (
-              <option key={dp.id} value={dp.id}>
-                {dp.short_label || dp.label}
-              </option>
-            ))}
-            <option value="general">General</option>
-          </select>
-          <Button
-            type="button"
-            size="sm"
-            variant={pinnedOnly ? "secondary" : "outline"}
-            className="h-8 gap-1 px-2.5 text-xs"
-            data-testid="projects-pinned-only-btn"
-            aria-pressed={pinnedOnly}
-            onClick={() => setPinnedOnly((v) => !v)}
-          >
-            <Pin className={cn("h-3 w-3", pinnedOnly && "fill-primary/25 text-primary")} />
-            <span>Pinned{pinnedCount > 0 ? ` (${pinnedCount})` : ""}</span>
-          </Button>
-          {archivedCount > 0 && (
+        <div className="space-y-2 sm:space-y-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative min-w-[160px] flex-1 sm:max-w-xs">
+              <Search
+                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <Input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Filter projects..."
+                aria-label="Filter projects"
+                className="h-8 pl-8 pr-7 text-xs"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  aria-label="Clear project search"
+                  onClick={() => setSearchQuery("")}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
             <Button
               type="button"
               size="sm"
-              variant={showArchived ? "secondary" : "outline"}
-              className="h-8 text-xs"
-              onClick={() => setShowArchived((v) => !v)}
+              variant={mobileFiltersOpen || activeFilterCount > 0 ? "secondary" : "outline"}
+              className="h-8 shrink-0 gap-1.5 px-2.5 text-xs sm:hidden"
+              aria-expanded={mobileFiltersOpen}
+              data-testid="projects-mobile-filters-toggle"
+              onClick={() => setMobileFiltersOpen((v) => !v)}
             >
-              <Archive className="h-3.5 w-3.5" />
-              {showArchived ? "Hide archived" : `Archived (${archivedCount})`}
+              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}</span>
             </Button>
-          )}
 
-          <div className="ml-auto flex items-center gap-2">
-            <span className="hidden text-xs text-muted-foreground tabular-nums sm:inline">
-              {filteredProjects.length}/{projects.length}
-            </span>
             <div
-              role="group"
-              aria-label="Projects layout"
-              className="inline-flex items-center rounded-md border border-border bg-muted/40 p-0.5"
+              className={cn(
+                "w-full flex-wrap items-center gap-2 sm:contents",
+                mobileFiltersOpen ? "flex pt-0.5" : "hidden"
+              )}
             >
-              {LAYOUT_BUTTONS.map(({ id, label, Icon }) => {
-                const active = layout === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    data-testid={`layout-btn-${id}`}
-                    title={label}
-                    aria-label={label}
-                    aria-pressed={active}
-                    onClick={() => handleSelectLayout(id)}
-                    className={cn(
-                      "inline-flex h-6 w-7 items-center justify-center rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                      active
-                        ? "bg-background text-foreground shadow-2xs"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
-                );
-              })}
+              <select
+                aria-label="Sort projects"
+                data-testid="projects-sort-select"
+                value={sortKey}
+                onChange={(e) => setSortKey(e.target.value as ProjectSortKey)}
+                className="h-8 flex-1 rounded-md border border-input bg-background px-2 text-xs sm:flex-initial focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              >
+                {SORT_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    Sort: {opt.label}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Filter projects by phase"
+                value={phaseFilter}
+                onChange={(e) => setPhaseFilter(e.target.value)}
+                className="h-8 flex-1 rounded-md border border-input bg-background px-2 text-xs sm:flex-initial focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              >
+                {PHASE_FILTER_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Filter projects by field"
+                data-testid="projects-domain-filter"
+                value={domainFilter}
+                onChange={(e) => setDomainFilter(e.target.value)}
+                className="h-8 flex-1 rounded-md border border-input bg-background px-2 text-xs sm:flex-initial focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              >
+                <option value="">All fields</option>
+                {allInstalledPacks.map((dp) => (
+                  <option key={dp.id} value={dp.id}>
+                    {dp.short_label || dp.label}
+                  </option>
+                ))}
+                <option value="general">General</option>
+              </select>
+              <Button
+                type="button"
+                size="sm"
+                variant={pinnedOnly ? "secondary" : "outline"}
+                className="h-8 gap-1 px-2.5 text-xs"
+                data-testid="projects-pinned-only-btn"
+                aria-pressed={pinnedOnly}
+                onClick={() => setPinnedOnly((v) => !v)}
+              >
+                <Pin className={cn("h-3 w-3", pinnedOnly && "fill-primary/25 text-primary")} />
+                <span>Pinned{pinnedCount > 0 ? ` (${pinnedCount})` : ""}</span>
+              </Button>
+              {archivedCount > 0 && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={showArchived ? "secondary" : "outline"}
+                  className="h-8 text-xs"
+                  onClick={() => setShowArchived((v) => !v)}
+                >
+                  <Archive className="h-3.5 w-3.5" />
+                  {showArchived ? "Hide archived" : `Archived (${archivedCount})`}
+                </Button>
+              )}
             </div>
-            {renderCustomizeControl()}
+
+            <div className="ml-auto hidden items-center gap-2 sm:flex">
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {filteredProjects.length}/{projects.length}
+              </span>
+              <div
+                role="group"
+                aria-label="Projects layout"
+                className="inline-flex items-center rounded-md border border-border bg-muted/40 p-0.5"
+              >
+                {LAYOUT_BUTTONS.map(({ id, label, Icon }) => {
+                  const active = layout === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      data-testid={`layout-btn-${id}`}
+                      title={label}
+                      aria-label={label}
+                      aria-pressed={active}
+                      onClick={() => handleSelectLayout(id)}
+                      className={cn(
+                        "inline-flex h-6 w-7 items-center justify-center rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        active
+                          ? "bg-background text-foreground shadow-2xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  );
+                })}
+              </div>
+              {renderCustomizeControl()}
+            </div>
           </div>
         </div>
   ) : null;
@@ -1102,10 +1146,11 @@ export default function ProjectsPage() {
           <AgentPromptButton
             prompt={agentPrompts.createProject()}
             label="Ask Agent to Create"
+            size={isMobileViewport ? "sm" : undefined}
             testId="ask-agent-create-project"
           />
           <Button
-            size={effectiveDashboard.compact_header ? "sm" : "default"}
+            size={effectiveDashboard.compact_header || isMobileViewport ? "sm" : "default"}
             onClick={() => setShowCreate((v) => !v)}
             data-testid="new-project-btn"
           >
@@ -1610,20 +1655,20 @@ export default function ProjectsPage() {
         </Card>
       ) : (
         <div className="space-y-4">
-          {layout === "table" ? (
+          {effectiveLayout === "table" ? (
             <CompactTableView {...sharedLayoutProps} />
-          ) : layout === "split" ? (
+          ) : effectiveLayout === "split" ? (
             <SplitWorkbenchView {...sharedLayoutProps} />
-          ) : layout === "board" ? (
+          ) : effectiveLayout === "board" ? (
             <PhaseBoardView {...sharedLayoutProps} />
-          ) : layout === "grid" ? (
+          ) : effectiveLayout === "grid" ? (
             <FocusGridView {...sharedLayoutProps} />
           ) : (
             <div
               data-testid="projects-layout-cards"
               className={cn(
                 "grid grid-cols-1",
-                isRailMode ? "gap-4 min-[1360px]:grid-cols-2" : "gap-5 lg:grid-cols-2"
+                isRailMode ? "gap-4 md:grid-cols-2 lg:grid-cols-1 min-[1360px]:grid-cols-2" : "gap-5 md:grid-cols-2"
               )}
             >
               {pageItems.map((p) => {
@@ -2060,7 +2105,7 @@ export default function ProjectsPage() {
                     </span>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="grid grid-cols-3 gap-1.5 sm:flex sm:flex-wrap sm:items-center">
                     {(() => {
                       const primaryKey = p.pending_gate
                         ? "pipeline"
@@ -2079,7 +2124,7 @@ export default function ProjectsPage() {
                             to={`/projects/${encodeURIComponent(p.slug)}/${key}`}
                             title={title}
                             className={cn(
-                              "inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                              "inline-flex h-8 items-center justify-center gap-1.5 rounded-md border px-2 text-xs font-medium transition-colors sm:justify-start sm:px-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                               isPrimary
                                 ? "border-primary/40 bg-primary/10 text-primary hover:bg-primary/15"
                                 : "border-border bg-muted/40 text-foreground hover:border-primary/40 hover:bg-accent hover:text-accent-foreground"
