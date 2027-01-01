@@ -170,7 +170,9 @@ Search OpenAlex, Europe PMC/PubMed, and arXiv, inspect your **Literature Landsca
 | [`docs/AGENT_INSTALL.md`](docs/AGENT_INSTALL.md) | **AI Agent Self-Install Runbook** — OS-branching instructions for coding agents to install, verify, start, and wire up MCP |
 | [`docs/BEHAVIORAL_AND_MCP_SPEC.md`](docs/BEHAVIORAL_AND_MCP_SPEC.md) | **Behavioral, Skills & MCP Specification** — Stage 0–9 instructions, approval gates, privacy firewall, and failure playbook |
 | [`skill_index/SECURITY_AUDIT_SUMMARY.md`](skill_index/SECURITY_AUDIT_SUMMARY.md) | **Skill Security Audit Summary** — 1,311 canonical indexed skills (61 curated domain-pack + 1,250 bundled MIT) |
-| [`PRIVACY.md`](PRIVACY.md) | **Privacy & Anonymous Usage Metrics** — Closed-vocabulary schema, zero-research-data guarantee, and opt-out controls |
+| [`TERMS.md`](TERMS.md) | **Terms of Service** — Publisher terms, AGPL-3.0 precedence, acceptable use, liability cap, indemnification, and governing law |
+| [`DISCLAIMER.md`](DISCLAIMER.md) | **Research Integrity & AI Disclaimer** — AI hallucinations, human authorship, IRB/HIPAA/no-BAA notice, CBRN ban, and paywall compliance |
+| [`PRIVACY.md`](PRIVACY.md) | **Privacy & Data Retention Policy** — Local-first storage, closed-vocabulary schema, zero-research-data guarantee, opt-out, and GDPR/CCPA/DPDP rights |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | **Contributor Guide** — Source setup, verification suite, release steps, and workspace layout |
 
 ---
@@ -183,6 +185,6 @@ You can uncheck it in the first-run Terms & Privacy dialog, turn it off anytime 
 
 ---
 
-## License
+## Legal & License
 
-OpenResearchStudio is licensed under the **GNU Affero General Public License v3.0 or later** — see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
+OpenResearchStudio is published by **Samosa AI Private Limited** and licensed under the **GNU Affero General Public License v3.0 or later** — see [`LICENSE`](LICENSE), [`NOTICE`](NOTICE), [`TERMS.md`](TERMS.md), [`DISCLAIMER.md`](DISCLAIMER.md), and [`PRIVACY.md`](PRIVACY.md).
