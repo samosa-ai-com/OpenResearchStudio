@@ -1,17 +1,19 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   BookmarkPlus,
   BookOpen,
   Check,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   Clock,
   Copy,
   ExternalLink,
   FolderOpen,
+  RotateCcw,
   Search,
   Trash2,
   Upload,
@@ -71,6 +73,56 @@ interface SearchPaperResult {
   publisher_url?: string;
 }
 
+interface PapersSummary {
+  total: number;
+  purpose_counts: {
+    "core-cited": number;
+    "protocol-advisory": number;
+    background: number;
+    excluded?: number;
+    other: number;
+  };
+  pdf_counts?: {
+    has_pdf: number;
+    oa_available: number;
+    no_pdf: number;
+  };
+  year_counts: Array<{ year: number; count: number }>;
+  saved_keys: string[];
+}
+
+interface PapersListResponse {
+  papers: PaperRow[];
+  total?: number;
+  limit?: number;
+  offset?: number;
+  summary?: PapersSummary;
+}
+
+interface PaywallCounts {
+  queued: number;
+  opened: number;
+  resolved: number;
+  skipped: number;
+  open: number;
+  closed: number;
+  all: number;
+}
+
+interface PaywallListResponse {
+  items: PaywallRow[];
+  total?: number;
+  counts?: PaywallCounts;
+  queued_keys?: string[];
+  limit?: number | null;
+  offset?: number;
+}
+
+type PaperSortOption = "recent" | "year_desc" | "year_asc" | "title_asc" | "purpose_asc";
+type PaperPdfFilter = "all" | "has_pdf" | "oa_available" | "no_pdf";
+type PaywallStatusFilter = "open" | "closed" | "all";
+type PaywallSortOption = "priority_asc" | "recent" | "title_asc";
+
 function normKey(doi?: string | null, title?: string | null): string {
   if (doi && doi.trim()) return `doi:${doi.trim().toLowerCase()}`;
   return `title:${(title ?? "").trim().toLowerCase()}`;
@@ -89,7 +141,6 @@ export default function LiteraturePage() {
   const [confirmUnlinkId, setConfirmUnlinkId] = useState<string | null>(null);
   const [paywallDragOver, setPaywallDragOver] = useState(false);
   const [uploadingPdfs, setUploadingPdfs] = useState(false);
-  const [showResolvedPaywall, setShowResolvedPaywall] = useState(false);
 
   const projectRootQ = useQuery({
     queryKey: ["studio", "project", slug],
@@ -101,15 +152,72 @@ export default function LiteraturePage() {
     : "";
 
   const [savedSearch, setSavedSearch] = useState("");
+  const [debouncedSavedSearch, setDebouncedSavedSearch] = useState("");
+  const [pdfStatusFilter, setPdfStatusFilter] = useState<PaperPdfFilter>("all");
+  const [paperSort, setPaperSort] = useState<PaperSortOption>("recent");
+  const [papersPage, setPapersPage] = useState(1);
+  const [papersPageSize, setPapersPageSize] = useState(15);
+
+  const [paywallSearch, setPaywallSearch] = useState("");
+  const [debouncedPaywallSearch, setDebouncedPaywallSearch] = useState("");
+  const [paywallStatusFilter, setPaywallStatusFilter] = useState<PaywallStatusFilter>("open");
+  const [paywallSort, setPaywallSort] = useState<PaywallSortOption>("priority_asc");
+  const [paywallPage, setPaywallPage] = useState(1);
+  const [paywallPageSize, setPaywallPageSize] = useState(10);
+
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      const next = savedSearch.trim();
+      setDebouncedSavedSearch((prev) => {
+        if (prev !== next) setPapersPage(1);
+        return next;
+      });
+    }, 250);
+    return () => window.clearTimeout(id);
+  }, [savedSearch]);
+
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      const next = paywallSearch.trim();
+      setDebouncedPaywallSearch((prev) => {
+        if (prev !== next) setPaywallPage(1);
+        return next;
+      });
+    }, 250);
+    return () => window.clearTimeout(id);
+  }, [paywallSearch]);
+
+  useEffect(() => {
+    setPapersPage(1);
+    setPaywallPage(1);
+  }, [slug]);
+
+  const encodedSlug = encodeURIComponent(slug ?? "");
+  const papersOffset = (papersPage - 1) * papersPageSize;
   const papersQ = useQuery({
-    queryKey: ["studio", "papers", slug, purposeFilter, savedSearch],
+    queryKey: [
+      "studio",
+      "papers",
+      slug,
+      purposeFilter,
+      debouncedSavedSearch,
+      pdfStatusFilter,
+      paperSort,
+      papersPage,
+      papersPageSize,
+    ],
     enabled: Boolean(slug),
+    placeholderData: keepPreviousData,
     queryFn: () => {
       const qs = new URLSearchParams();
       if (purposeFilter) qs.set("purpose", purposeFilter);
-      if (savedSearch.trim()) qs.set("q", savedSearch.trim());
-      const suffix = qs.toString() ? `?${qs.toString()}` : "";
-      return studioApi.get<{ papers: PaperRow[] }>(`/projects/${slug}/papers${suffix}`);
+      if (debouncedSavedSearch) qs.set("q", debouncedSavedSearch);
+      qs.set("sort", paperSort);
+      qs.set("pdf_status", pdfStatusFilter);
+      qs.set("limit", String(papersPageSize));
+      qs.set("offset", String(papersOffset));
+      qs.set("include_summary", "true");
+      return studioApi.get<PapersListResponse>(`/projects/${encodedSlug}/papers?${qs.toString()}`);
     },
   });
 
@@ -126,16 +234,29 @@ export default function LiteraturePage() {
     onError: (e: Error) => pushToast(e.message, "destructive"),
   });
 
-  const allPapersQ = useQuery({
-    queryKey: ["studio", "papers", slug, ""],
-    enabled: Boolean(slug) && Boolean(purposeFilter),
-    queryFn: () => studioApi.get<{ papers: PaperRow[] }>(`/projects/${slug}/papers`),
-  });
-
+  const paywallOffset = (paywallPage - 1) * paywallPageSize;
   const paywallQ = useQuery({
-    queryKey: ["studio", "paywall", slug],
+    queryKey: [
+      "studio",
+      "paywall",
+      slug,
+      paywallStatusFilter,
+      debouncedPaywallSearch,
+      paywallSort,
+      paywallPage,
+      paywallPageSize,
+    ],
     enabled: Boolean(slug),
-    queryFn: () => studioApi.get<{ items: PaywallRow[] }>(`/projects/${slug}/paywall-queue`),
+    placeholderData: keepPreviousData,
+    queryFn: () => {
+      const qs = new URLSearchParams();
+      qs.set("status", paywallStatusFilter);
+      if (debouncedPaywallSearch) qs.set("q", debouncedPaywallSearch);
+      qs.set("sort", paywallSort);
+      qs.set("limit", String(paywallPageSize));
+      qs.set("offset", String(paywallOffset));
+      return studioApi.get<PaywallListResponse>(`/projects/${encodedSlug}/paywall-queue?${qs.toString()}`);
+    },
   });
 
   const searchM = useMutation({
@@ -210,12 +331,13 @@ export default function LiteraturePage() {
   });
 
   const resolvePaywallM = useMutation({
-    mutationFn: ({ queueId, status }: { queueId: string; status: "resolved" | "skipped" }) =>
+    mutationFn: ({ queueId, status }: { queueId: string; status: "resolved" | "skipped" | "queued" }) =>
       studioApi.patch(`/projects/${slug}/paywall-queue/${queueId}`, { status }),
     onSuccess: (_, vars) => {
       pushToast(`Marked paywall item as ${vars.status}`);
       void qc.invalidateQueries({ queryKey: ["studio", "paywall", slug] });
       void qc.invalidateQueries({ queryKey: ["studio", "live-status"] });
+      void qc.invalidateQueries({ queryKey: ["studio", "human-requests"] });
     },
     onError: (e: Error) => pushToast(e.message, "destructive"),
   });
@@ -339,46 +461,82 @@ export default function LiteraturePage() {
   };
 
   const papers = useMemo(() => papersQ.data?.papers ?? [], [papersQ.data?.papers]);
-  const libraryLookupPapers = useMemo(
-    () => (purposeFilter ? allPapersQ.data?.papers ?? papers : papers),
-    [purposeFilter, allPapersQ.data?.papers, papers]
-  );
+  const papersTotal = papersQ.data?.total ?? papersQ.data?.summary?.total ?? papers.length;
+  const papersTotalPages = Math.max(1, Math.ceil(papersTotal / papersPageSize));
+  const papersSummary = papersQ.data?.summary;
+
+  useEffect(() => {
+    if (!papersQ.isPlaceholderData && papersPage > papersTotalPages) {
+      setPapersPage(papersTotalPages);
+    }
+  }, [papersQ.isPlaceholderData, papersPage, papersTotalPages]);
+
   const paywallItems = useMemo(() => paywallQ.data?.items ?? [], [paywallQ.data?.items]);
+  const paywallTotal = paywallQ.data?.total ?? paywallItems.length;
+  const paywallTotalPages = Math.max(1, Math.ceil(paywallTotal / paywallPageSize));
+  const paywallCounts = paywallQ.data?.counts;
+
+  useEffect(() => {
+    if (!paywallQ.isPlaceholderData && paywallPage > paywallTotalPages) {
+      setPaywallPage(paywallTotalPages);
+    }
+  }, [paywallQ.isPlaceholderData, paywallPage, paywallTotalPages]);
 
   const savedSet = useMemo(() => {
     const s = new Set<string>();
-    for (const p of libraryLookupPapers) {
-      s.add(normKey(p.doi, p.title));
-      if (p.title) s.add(`title:${p.title.trim().toLowerCase()}`);
+    if (papersSummary?.saved_keys) {
+      for (const k of papersSummary.saved_keys) s.add(k);
+    } else {
+      for (const p of papers) {
+        s.add(normKey(p.doi, p.title));
+        if (p.title) s.add(`title:${p.title.trim().toLowerCase()}`);
+      }
     }
     return s;
-  }, [libraryLookupPapers]);
+  }, [papersSummary?.saved_keys, papers]);
 
   const queuedSet = useMemo(() => {
     const s = new Set<string>();
-    for (const q of paywallItems) {
-      if (q.status === "resolved" || q.status === "skipped") continue;
-      s.add(normKey(q.doi, q.title));
-      if (q.title) s.add(`title:${q.title.trim().toLowerCase()}`);
+    if (paywallQ.data?.queued_keys) {
+      for (const k of paywallQ.data.queued_keys) s.add(k);
+    } else {
+      for (const q of paywallItems) {
+        if (q.status === "resolved" || q.status === "skipped") continue;
+        s.add(normKey(q.doi, q.title));
+        if (q.title) s.add(`title:${q.title.trim().toLowerCase()}`);
+      }
     }
     return s;
-  }, [paywallItems]);
+  }, [paywallQ.data?.queued_keys, paywallItems]);
 
-  const openPaywallItems = useMemo(
-    () => paywallItems.filter((q) => q.status === "queued" || q.status === "opened"),
-    [paywallItems]
-  );
-  const resolvedPaywallItems = useMemo(
-    () => paywallItems.filter((q) => q.status === "resolved" || q.status === "skipped"),
-    [paywallItems]
-  );
-  const queuedCount = useMemo(
-    () => paywallItems.filter((q) => q.status === "queued").length,
-    [paywallItems]
-  );
+  const queuedCount = paywallCounts
+    ? paywallCounts.queued
+    : paywallItems.filter((q) => q.status === "queued").length;
+  const paywallOpenCount = paywallCounts
+    ? paywallCounts.open
+    : paywallItems.filter((q) => q.status === "queued" || q.status === "opened").length;
+  const paywallClosedCount = paywallCounts
+    ? paywallCounts.closed
+    : paywallItems.filter((q) => q.status === "resolved" || q.status === "skipped").length;
+  const paywallAllCount = paywallCounts ? paywallCounts.all : paywallItems.length;
 
   const landscape = useMemo(() => {
-    const all = libraryLookupPapers;
+    if (papersSummary) {
+      const years = papersSummary.year_counts ?? [];
+      const maxYearCount = Math.max(1, ...years.map((y) => y.count));
+      return {
+        total: papersSummary.total,
+        purposeCounts: {
+          "core-cited": papersSummary.purpose_counts["core-cited"] ?? 0,
+          "protocol-advisory": papersSummary.purpose_counts["protocol-advisory"] ?? 0,
+          background: papersSummary.purpose_counts.background ?? 0,
+          other: (papersSummary.purpose_counts.other ?? 0) + (papersSummary.purpose_counts.excluded ?? 0),
+        },
+        years,
+        maxYearCount,
+        paywallOpen: paywallOpenCount,
+      };
+    }
     const purposeCounts = {
       "core-cited": 0,
       "protocol-advisory": 0,
@@ -386,7 +544,7 @@ export default function LiteraturePage() {
       other: 0,
     };
     const yearMap = new Map<number, number>();
-    for (const p of all) {
+    for (const p of papers) {
       if (p.purpose === "core-cited") purposeCounts["core-cited"] += 1;
       else if (p.purpose === "protocol-advisory") purposeCounts["protocol-advisory"] += 1;
       else if (p.purpose === "background") purposeCounts.background += 1;
@@ -399,17 +557,24 @@ export default function LiteraturePage() {
       .sort((a, b) => a[0] - b[0])
       .map(([year, count]) => ({ year, count }));
     const maxYearCount = Math.max(1, ...years.map((y) => y.count));
-    const paywallOpen = paywallItems.filter(
-      (q) => q.status === "queued" || q.status === "opened"
-    ).length;
     return {
-      total: all.length,
+      total: papers.length,
       purposeCounts,
       years,
       maxYearCount,
-      paywallOpen,
+      paywallOpen: paywallOpenCount,
     };
-  }, [libraryLookupPapers, paywallItems]);
+  }, [papersSummary, papers, paywallOpenCount]);
+
+  const hasActivePaperFilters = Boolean(
+    purposeFilter || debouncedSavedSearch || pdfStatusFilter !== "all"
+  );
+  const papersDisplayOffset = papersQ.data?.offset ?? papersOffset;
+  const papersRangeStart = papersTotal === 0 || papers.length === 0 ? 0 : papersDisplayOffset + 1;
+  const papersRangeEnd = Math.min(papersDisplayOffset + papers.length, papersTotal);
+  const paywallDisplayOffset = paywallQ.data?.offset ?? paywallOffset;
+  const paywallRangeStart = paywallTotal === 0 || paywallItems.length === 0 ? 0 : paywallDisplayOffset + 1;
+  const paywallRangeEnd = Math.min(paywallDisplayOffset + paywallItems.length, paywallTotal);
 
   return (
     <div
@@ -541,6 +706,20 @@ export default function LiteraturePage() {
 
           {searchResults.length > 0 && (
             <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                <span className="tabular-nums">{plural(searchResults.length, "result")}</span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 gap-1 px-2 text-xs"
+                  onClick={() => setSearchResults([])}
+                >
+                  <X className="h-3 w-3" aria-hidden="true" />
+                  Clear results
+                </Button>
+              </div>
+              <div className="space-y-2 pr-1 lg:max-h-[380px] lg:overflow-y-auto">
               {searchResults.map((r, i) => {
                 const key = normKey(r.doi, r.title);
                 const isSaved =
@@ -647,6 +826,7 @@ export default function LiteraturePage() {
                   </div>
                 );
               })}
+              </div>
             </div>
           )}
         </CardContent>
@@ -811,15 +991,18 @@ export default function LiteraturePage() {
 
       {/* Linked Papers & Paywall Queue */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 space-y-0 pb-4">
-            <div className="flex items-center gap-2">
-              <BookOpen className="h-4 w-4 text-primary" aria-hidden="true" />
-              <CardTitle className="text-base">Linked Papers</CardTitle>
-              <InfoTooltip
-                title="Global Library Symlinks"
-                content="Shows papers registered to this project. PDF files live once in the global SHA-256 library and are symlinked into your project folder."
-              />
+        <Card className="flex flex-col">
+          <CardHeader className="space-y-3 pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <BookOpen className="h-4 w-4 text-primary" aria-hidden="true" />
+                <CardTitle className="text-base">Linked Papers</CardTitle>
+                <span className="text-xs text-muted-foreground tabular-nums">({papersTotal})</span>
+                <InfoTooltip
+                  title="Global Library Symlinks"
+                  content="Shows papers registered to this project. PDF files live once in the global SHA-256 library and are symlinked into your project folder."
+                />
+              </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Input
@@ -827,13 +1010,16 @@ export default function LiteraturePage() {
                 placeholder="Search saved papers / PDFs..."
                 value={savedSearch}
                 onChange={(e) => setSavedSearch(e.target.value)}
-                className="h-8 w-48 text-xs"
+                className="h-8 min-w-[160px] flex-1 text-xs"
               />
               <select
                 aria-label="Filter papers by purpose"
                 value={purposeFilter}
-                onChange={(e) => setPurposeFilter(e.target.value)}
-                className="h-8 rounded-md border border-input bg-background px-2.5 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                onChange={(e) => {
+                  setPurposeFilter(e.target.value);
+                  setPapersPage(1);
+                }}
+                className="h-8 rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               >
                 <option value="">All purposes</option>
                 <option value="core-cited">core-cited</option>
@@ -841,9 +1027,38 @@ export default function LiteraturePage() {
                 <option value="background">background</option>
                 <option value="excluded">excluded</option>
               </select>
+              <select
+                aria-label="Filter papers by PDF availability"
+                value={pdfStatusFilter}
+                onChange={(e) => {
+                  setPdfStatusFilter(e.target.value as PaperPdfFilter);
+                  setPapersPage(1);
+                }}
+                className="h-8 rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              >
+                <option value="all">All PDFs</option>
+                <option value="has_pdf">Has PDF</option>
+                <option value="oa_available">OA available</option>
+                <option value="no_pdf">No PDF</option>
+              </select>
+              <select
+                aria-label="Sort linked papers"
+                value={paperSort}
+                onChange={(e) => {
+                  setPaperSort(e.target.value as PaperSortOption);
+                  setPapersPage(1);
+                }}
+                className="h-8 rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              >
+                <option value="recent">Sort: Recently added</option>
+                <option value="year_desc">Sort: Year (newest)</option>
+                <option value="year_asc">Sort: Year (oldest)</option>
+                <option value="title_asc">Sort: Title (A–Z)</option>
+                <option value="purpose_asc">Sort: Purpose</option>
+              </select>
             </div>
           </CardHeader>
-          <CardContent className="space-y-2.5">
+          <CardContent className="flex flex-1 flex-col gap-3">
             {papersQ.isPending ? (
               <div className="space-y-2" aria-busy="true">
                 {Array.from({ length: 3 }).map((_, idx) => (
@@ -851,11 +1066,33 @@ export default function LiteraturePage() {
                 ))}
               </div>
             ) : papers.length === 0 ? (
-              <p className="rounded-lg border border-dashed border-border p-5 text-center text-xs text-muted-foreground">
-                No papers linked yet. Search above or ask your agent to screen and save verified open-access papers.
-              </p>
+              <div className="rounded-lg border border-dashed border-border p-5 text-center text-xs text-muted-foreground space-y-2">
+                <p>
+                  {hasActivePaperFilters && landscape.total > 0
+                    ? "No linked papers match your current search or filters."
+                    : "No papers linked yet. Search above or ask your agent to screen and save verified open-access papers."}
+                </p>
+                {hasActivePaperFilters && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-xs"
+                    onClick={() => {
+                      setSavedSearch("");
+                      setDebouncedSavedSearch("");
+                      setPurposeFilter("");
+                      setPdfStatusFilter("all");
+                      setPapersPage(1);
+                    }}
+                  >
+                    Clear filters
+                  </Button>
+                )}
+              </div>
             ) : (
-              papers.map((p) => {
+              <div className={cn("space-y-2.5 lg:max-h-[560px] lg:overflow-y-auto pr-1", papersQ.isPlaceholderData && "opacity-70 transition-opacity")}>
+                {papers.map((p) => {
                 const isExpanded = expandedPaperId === p.id;
                 const isConfirmUnlink = confirmUnlinkId === p.id;
                 const hasAbstract = Boolean(p.abstract && p.abstract.trim());
@@ -996,7 +1233,59 @@ export default function LiteraturePage() {
                     </div>
                   </div>
                 );
-              })
+              })}
+              </div>
+            )}
+            {papersTotal > 0 && (
+              <nav
+                aria-label="Linked papers pagination"
+                className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5 text-xs text-muted-foreground"
+              >
+                <span className="tabular-nums">
+                  Showing {papersRangeStart}–{papersRangeEnd} of {papersTotal}
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label="Linked papers per page"
+                    value={papersPageSize}
+                    onChange={(e) => {
+                      setPapersPageSize(Number(e.target.value));
+                      setPapersPage(1);
+                    }}
+                    className="h-7 rounded border border-input bg-background px-1.5 text-xs text-foreground"
+                  >
+                    <option value={10}>10 / page</option>
+                    <option value={15}>15 / page</option>
+                    <option value={25}>25 / page</option>
+                    <option value={50}>50 / page</option>
+                  </select>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 gap-1 px-2 text-xs"
+                    disabled={papersPage <= 1}
+                    onClick={() => setPapersPage((p) => Math.max(1, p - 1))}
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                    Prev
+                  </Button>
+                  <span className="tabular-nums">
+                    Page {papersPage} of {papersTotalPages}
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 gap-1 px-2 text-xs"
+                    disabled={papersPage >= papersTotalPages}
+                    onClick={() => setPapersPage((p) => Math.min(papersTotalPages, p + 1))}
+                  >
+                    Next
+                    <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Button>
+                </div>
+              </nav>
             )}
           </CardContent>
         </Card>
@@ -1017,7 +1306,7 @@ export default function LiteraturePage() {
             if (dropped.length > 0) void uploadMultiplePdfs(dropped);
           }}
           className={cn(
-            "relative transition-colors",
+            "relative flex flex-col transition-colors",
             paywallDragOver && "border-primary bg-primary/5 ring-2 ring-primary/30"
           )}
         >
@@ -1029,14 +1318,17 @@ export default function LiteraturePage() {
               </div>
             </div>
           )}
-          <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 space-y-0 pb-4">
-            <div className="flex items-center gap-2">
-              <CardTitle className="text-base">Paywalled Paper Queue</CardTitle>
-              <InfoTooltip
-                title="10-Tab Paywall Queue Batch Cap"
-                side="left"
-                content="To keep browser sessions manageable and comply with publisher rules, Open Next 10 opens at most 10 subscription publisher tabs per batch for manual institutional download — zero paywall bypassing. Uploaded PDFs are matched and SHA-256 deduplicated globally."
-              />
+          <CardHeader className="space-y-3 pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <CardTitle className="text-base">Paywalled Paper Queue</CardTitle>
+                <span className="text-xs text-muted-foreground tabular-nums">({paywallOpenCount} open)</span>
+                <InfoTooltip
+                  title="10-Tab Paywall Queue Batch Cap"
+                  side="left"
+                  content="To keep browser sessions manageable and comply with publisher rules, Open Next 10 opens at most 10 subscription publisher tabs per batch for manual institutional download — zero paywall bypassing. Uploaded PDFs are matched and SHA-256 deduplicated globally."
+                />
+              </div>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
               <Link
@@ -1088,8 +1380,57 @@ export default function LiteraturePage() {
                 </span>
               </label>
             </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-0.5 rounded-md border border-border bg-muted p-0.5 text-xs">
+                {(
+                  [
+                    { id: "open", label: `Open (${paywallOpenCount})` },
+                    { id: "closed", label: `Resolved (${paywallClosedCount})` },
+                    { id: "all", label: `All (${paywallAllCount})` },
+                  ] as Array<{ id: PaywallStatusFilter; label: string }>
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={paywallStatusFilter === opt.id}
+                    onClick={() => {
+                      setPaywallStatusFilter(opt.id);
+                      setPaywallPage(1);
+                    }}
+                    className={cn(
+                      "rounded px-2 py-1 text-xs font-medium transition-colors tabular-nums",
+                      paywallStatusFilter === opt.id
+                        ? "bg-card text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              <Input
+                aria-label="Search paywall queue"
+                placeholder="Search title or DOI..."
+                value={paywallSearch}
+                onChange={(e) => setPaywallSearch(e.target.value)}
+                className="h-8 min-w-[140px] flex-1 text-xs"
+              />
+              <select
+                aria-label="Sort paywall queue"
+                value={paywallSort}
+                onChange={(e) => {
+                  setPaywallSort(e.target.value as PaywallSortOption);
+                  setPaywallPage(1);
+                }}
+                className="h-8 rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              >
+                <option value="priority_asc">Sort: Priority</option>
+                <option value="recent">Sort: Newest</option>
+                <option value="title_asc">Sort: Title (A–Z)</option>
+              </select>
+            </div>
           </CardHeader>
-          <CardContent className="space-y-2.5">
+          <CardContent className="flex flex-1 flex-col gap-3">
             {paywallQ.isPending ? (
               <div className="space-y-2" aria-busy="true">
                 {Array.from({ length: 3 }).map((_, idx) => (
@@ -1098,19 +1439,29 @@ export default function LiteraturePage() {
               </div>
             ) : paywallItems.length === 0 ? (
               <p className="rounded-lg border border-dashed border-border p-5 text-center text-xs text-muted-foreground">
-                Queue is empty. High-priority subscription papers appear here for manual institutional download (capped at 10 tabs per batch, zero paywall bypassing). Drop PDFs anywhere on this card to upload.
+                {debouncedPaywallSearch
+                  ? "No paywalled papers match your search."
+                  : paywallStatusFilter === "open"
+                    ? paywallAllCount === 0
+                      ? "Queue is empty. High-priority subscription papers appear here for manual institutional download (capped at 10 tabs per batch, zero paywall bypassing). Drop PDFs anywhere on this card to upload."
+                      : "No open paywalled papers remaining."
+                    : paywallStatusFilter === "closed"
+                      ? "No resolved or skipped paywalled papers yet."
+                      : "Queue is empty."}
               </p>
             ) : (
-              <>
-                {openPaywallItems.length === 0 ? (
-                  <p className="rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
-                    No open paywalled papers remaining.
-                  </p>
-                ) : (
-                  openPaywallItems.map((item) => (
+              <div className={cn("space-y-2 lg:max-h-[560px] lg:overflow-y-auto pr-1", paywallQ.isPlaceholderData && "opacity-70 transition-opacity")}>
+                {paywallItems.map((item) => {
+                  const isClosed = item.status === "resolved" || item.status === "skipped";
+                  return (
                     <div
                       key={item.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-background px-3 py-2.5 text-xs"
+                      className={cn(
+                        "flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2.5 text-xs",
+                        isClosed
+                          ? "border-border/70 bg-muted/20 text-muted-foreground"
+                          : "border-border bg-background"
+                      )}
                     >
                       <div className="min-w-0 flex-1">
                         {safeExternalHref(item.publisher_url) ? (
@@ -1139,45 +1490,68 @@ export default function LiteraturePage() {
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
                         <Status
-                          tone={item.status === "opened" ? "warning" : "neutral"} className="capitalize"
+                          tone={
+                            item.status === "resolved"
+                              ? "success"
+                              : item.status === "opened"
+                                ? "warning"
+                                : "neutral"
+                          }
+                          className="capitalize"
                         >
                           {item.status}
                         </Status>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          className="h-6 gap-1 px-2 text-xs"
-                          disabled={uploadingPdfs}
-                          onClick={() => {
-                            setTargetQueueId(item.id);
-                            rowUploadRef.current?.click();
-                          }}
-                        >
-                          <Upload className="h-3 w-3" aria-hidden="true" />
-                          Add PDF
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          className="h-6 gap-1 px-2 text-xs"
-                          disabled={resolvePaywallM.isPending}
-                          onClick={() => resolvePaywallM.mutate({ queueId: item.id, status: "resolved" })}
-                        >
-                          <Check className="h-3 w-3" aria-hidden="true" />
-                          Resolve
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
-                          disabled={resolvePaywallM.isPending}
-                          onClick={() => resolvePaywallM.mutate({ queueId: item.id, status: "skipped" })}
-                        >
-                          Skip
-                        </Button>
+                        {!isClosed ? (
+                          <>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-6 gap-1 px-2 text-xs"
+                              disabled={uploadingPdfs}
+                              onClick={() => {
+                                setTargetQueueId(item.id);
+                                rowUploadRef.current?.click();
+                              }}
+                            >
+                              <Upload className="h-3 w-3" aria-hidden="true" />
+                              Add PDF
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-6 gap-1 px-2 text-xs"
+                              disabled={resolvePaywallM.isPending}
+                              onClick={() => resolvePaywallM.mutate({ queueId: item.id, status: "resolved" })}
+                            >
+                              <Check className="h-3 w-3" aria-hidden="true" />
+                              Resolve
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
+                              disabled={resolvePaywallM.isPending}
+                              onClick={() => resolvePaywallM.mutate({ queueId: item.id, status: "skipped" })}
+                            >
+                              Skip
+                            </Button>
+                          </>
+                        ) : (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-6 gap-1 px-2 text-xs"
+                            disabled={resolvePaywallM.isPending}
+                            onClick={() => resolvePaywallM.mutate({ queueId: item.id, status: "queued" })}
+                          >
+                            <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                            Reopen
+                          </Button>
+                        )}
                         <button
                           type="button"
                           aria-label={`Remove ${item.title} from paywall queue`}
@@ -1190,59 +1564,59 @@ export default function LiteraturePage() {
                         </button>
                       </div>
                     </div>
-                  ))
-                )}
-
-                {resolvedPaywallItems.length > 0 && (
-                  <div className="pt-1">
-                    <button
-                      type="button"
-                      aria-expanded={showResolvedPaywall}
-                      onClick={() => setShowResolvedPaywall((v) => !v)}
-                      className="flex w-full items-center gap-1.5 rounded-md px-1 py-1 text-left text-xs font-medium text-muted-foreground hover:text-foreground"
-                    >
-                      {showResolvedPaywall ? (
-                        <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                      ) : (
-                        <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                      )}
-                      <span>Resolved / skipped ({resolvedPaywallItems.length})</span>
-                    </button>
-                    {showResolvedPaywall && (
-                      <div className="mt-1.5 space-y-1.5">
-                        {resolvedPaywallItems.map((item) => (
-                          <div
-                            key={item.id}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/70 bg-muted/20 px-3 py-2 text-xs text-muted-foreground"
-                          >
-                            <div className="min-w-0 flex-1 truncate">
-                              <span>{item.title}</span>
-                              {item.doi && <span className="ml-2 font-mono text-xs">{item.doi}</span>}
-                            </div>
-                            <div className="flex shrink-0 items-center gap-1.5">
-                              <Status
-                                tone={item.status === "resolved" ? "success" : "neutral"} className="capitalize"
-                              >
-                                {item.status}
-                              </Status>
-                              <button
-                                type="button"
-                                aria-label={`Remove ${item.title} from paywall queue`}
-                                title="Remove from queue"
-                                disabled={deletePaywallM.isPending}
-                                onClick={() => deletePaywallM.mutate(item.id)}
-                                className="rounded p-1 text-muted-foreground transition-colors hover:bg-danger-fill/10 hover:text-danger"
-                              >
-                                <X className="h-3.5 w-3.5" aria-hidden="true" />
-                              </button>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </>
+                  );
+                })}
+              </div>
+            )}
+            {paywallTotal > 0 && (
+              <nav
+                aria-label="Paywall queue pagination"
+                className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5 text-xs text-muted-foreground"
+              >
+                <span className="tabular-nums">
+                  Showing {paywallRangeStart}–{paywallRangeEnd} of {paywallTotal}
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label="Paywall items per page"
+                    value={paywallPageSize}
+                    onChange={(e) => {
+                      setPaywallPageSize(Number(e.target.value));
+                      setPaywallPage(1);
+                    }}
+                    className="h-7 rounded border border-input bg-background px-1.5 text-xs text-foreground"
+                  >
+                    <option value={10}>10 / page</option>
+                    <option value={20}>20 / page</option>
+                    <option value={50}>50 / page</option>
+                  </select>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 gap-1 px-2 text-xs"
+                    disabled={paywallPage <= 1}
+                    onClick={() => setPaywallPage((p) => Math.max(1, p - 1))}
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                    Prev
+                  </Button>
+                  <span className="tabular-nums">
+                    Page {paywallPage} of {paywallTotalPages}
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 gap-1 px-2 text-xs"
+                    disabled={paywallPage >= paywallTotalPages}
+                    onClick={() => setPaywallPage((p) => Math.min(paywallTotalPages, p + 1))}
+                  >
+                    Next
+                    <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Button>
+                </div>
+              </nav>
             )}
           </CardContent>
         </Card>

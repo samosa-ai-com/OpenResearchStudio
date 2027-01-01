@@ -567,7 +567,24 @@ function OpenRequestCard({
                     }
                     className="w-full rounded-md border border-input bg-background px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-ring"
                   />
-                  <div className="flex justify-end">
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    {req.kind === "manual_action" && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={respondM.isPending}
+                        onClick={() =>
+                          respondM.mutate({
+                            status: "fulfilled",
+                            response_text: answerText.trim() || "Marked done by human",
+                          })
+                        }
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        Mark Done
+                      </Button>
+                    )}
                     <Button
                       type="button"
                       size="sm"
@@ -705,18 +722,39 @@ function OpenRequestCard({
           )}
         </div>
 
-        {/* Dismiss / Skip */}
+        {/* Mark Done (upload requests) + Dismiss / Skip */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           {!dismissOpen ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-7 px-2 text-xs text-muted-foreground"
-              onClick={() => setDismissOpen(true)}
-            >
-              Skip / Dismiss
-            </Button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {showUpload && req.kind !== "manual_action" && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 gap-1 px-2.5 text-xs"
+                  disabled={respondM.isPending || uploadM.isPending || localM.isPending}
+                  onClick={() =>
+                    respondM.mutate({
+                      status: "fulfilled",
+                      response_text: note.trim() || "Completed externally by human",
+                    })
+                  }
+                >
+                  <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                  Mark Done
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2 text-xs text-muted-foreground"
+                disabled={respondM.isPending || uploadM.isPending || localM.isPending}
+                onClick={() => setDismissOpen(true)}
+              >
+                Skip / Dismiss
+              </Button>
+            </div>
           ) : (
             <div className="flex flex-1 flex-wrap items-center gap-2">
               <Input
@@ -918,10 +956,24 @@ export default function ActionInboxPage() {
     void qc.invalidateQueries({ queryKey: ["studio", "live-status"] });
     void qc.invalidateQueries({ queryKey: ["studio", "tasks"] });
     void qc.invalidateQueries({ queryKey: ["studio", "datasets"] });
+    void qc.invalidateQueries({ queryKey: ["studio", "paywall"] });
     void qc.invalidateQueries({ queryKey: ["studio", "projects"] });
     void qc.invalidateQueries({ queryKey: ["studio", "project"] });
     void qc.invalidateQueries({ queryKey: ["studio", "comments"] });
   };
+
+  const resolvePaywallM = useMutation({
+    mutationFn: ({ slug, queueId }: { slug: string; queueId: string }) =>
+      studioApi.patch(
+        `/projects/${encodeURIComponent(slug)}/paywall-queue/${encodeURIComponent(queueId)}`,
+        { status: "resolved" }
+      ),
+    onSuccess: () => {
+      pushToast("Paywalled paper marked done");
+      refresh();
+    },
+    onError: (e: Error) => pushToast(e.message, "destructive"),
+  });
 
   const taskStatusM = useMutation({
     mutationFn: ({ id, status }: { id: string; status: string }) =>
@@ -1162,18 +1214,32 @@ export default function ActionInboxPage() {
                         )}
                       </div>
                     </div>
-                    <select
-                      aria-label={`Status for ${tk.title}`}
-                      value={tk.status}
-                      disabled={taskStatusM.isPending && taskStatusM.variables?.id === tk.id}
-                      onChange={(e) => taskStatusM.mutate({ id: tk.id, status: e.target.value })}
-                      className="h-7 rounded-md border border-input bg-background px-2 text-xs disabled:opacity-60"
-                    >
-                      <option value="pending">Pending</option>
-                      <option value="in_progress">In Progress</option>
-                      <option value="blocked">Blocked</option>
-                      <option value="done">Done</option>
-                    </select>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <select
+                        aria-label={`Status for ${tk.title}`}
+                        value={tk.status}
+                        disabled={taskStatusM.isPending && taskStatusM.variables?.id === tk.id}
+                        onChange={(e) => taskStatusM.mutate({ id: tk.id, status: e.target.value })}
+                        className="h-7 rounded-md border border-input bg-background px-2 text-xs disabled:opacity-60"
+                      >
+                        <option value="pending">Pending</option>
+                        <option value="in_progress">In Progress</option>
+                        <option value="blocked">Blocked</option>
+                        <option value="done">Done</option>
+                      </select>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-7 gap-1 px-2.5 text-xs"
+                        aria-label={`Mark "${tk.title}" done`}
+                        disabled={taskStatusM.isPending && taskStatusM.variables?.id === tk.id}
+                        onClick={() => taskStatusM.mutate({ id: tk.id, status: "done" })}
+                      >
+                        <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                        Done
+                      </Button>
+                    </div>
                   </div>
                 ))}
               </CardContent>
@@ -1221,14 +1287,37 @@ export default function ActionInboxPage() {
                     </CardHeader>
                     <CardContent className="space-y-2 text-xs">
                       {data.open_paywall_items.slice(0, 10).map((pw) => (
-                        <Link
+                        <div
                           key={pw.id}
-                          to={`/projects/${encodeURIComponent(pw.project_slug)}/literature`}
-                          className="block rounded border border-border p-2 hover:bg-muted/50"
+                          className="flex items-center justify-between gap-2 rounded border border-border p-2 hover:bg-muted/30"
                         >
-                          <div className="truncate font-medium text-foreground">{pw.title}</div>
-                          <div className="text-xs text-muted-foreground">{pw.project_name}</div>
-                        </Link>
+                          <Link
+                            to={`/projects/${encodeURIComponent(pw.project_slug)}/literature`}
+                            className="min-w-0 flex-1"
+                          >
+                            <div className="truncate font-medium text-foreground hover:text-primary hover:underline">
+                              {pw.title}
+                            </div>
+                            <div className="text-xs text-muted-foreground">{pw.project_name}</div>
+                          </Link>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-7 shrink-0 gap-1 px-2.5 text-xs"
+                            aria-label={`Mark paywall item "${pw.title}" done`}
+                            disabled={
+                              resolvePaywallM.isPending &&
+                              resolvePaywallM.variables?.queueId === pw.id
+                            }
+                            onClick={() =>
+                              resolvePaywallM.mutate({ slug: pw.project_slug, queueId: pw.id })
+                            }
+                          >
+                            <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                            Done
+                          </Button>
+                        </div>
                       ))}
                       {(data.counts.open_paywall ?? data.open_paywall_items.length) > 10 && (
                         <p className="text-xs text-muted-foreground">

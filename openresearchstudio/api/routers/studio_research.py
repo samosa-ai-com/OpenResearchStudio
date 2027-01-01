@@ -103,14 +103,21 @@ from openresearchstudio.studio.memory import (
     memory_set_status,
 )
 from openresearchstudio.studio.paper_library import (
+    PAPER_SORT_SQL,
+    PAYWALL_SORT_SQL,
+    VALID_PAPER_PDF_STATUSES,
+    VALID_PAYWALL_STATUS_FILTERS,
     VALID_PURPOSES,
+    count_project_papers,
     fetch_oa_pdf,
     get_next_paywall_batch,
     import_bibtex_or_ris,
+    list_paywall_queue,
     list_project_papers,
     queue_paywalled_papers,
     resolve_paywall_upload,
     resolve_paywalled_papers,
+    summarize_project_papers,
     sync_project_bibtex,
     upsert_paper_and_link,
 )
@@ -392,10 +399,29 @@ async def api_list_papers(
     request: Request,
     purpose: str | None = None,
     q: str = "",
+    sort: str = "recent",
+    pdf_status: str = "all",
     limit: int = 200,
     offset: int = 0,
+    include_summary: bool = False,
 ) -> dict[str, Any]:
     conn = request.app.state.db_conn
+    sort_clean = (sort or "recent").strip().lower()
+    if sort_clean not in PAPER_SORT_SQL:
+        raise ApiError(
+            400,
+            "VALIDATION_ERROR",
+            f"Invalid sort: {sort!r}. Must be one of {sorted(PAPER_SORT_SQL)}.",
+        )
+    pdf_clean = (pdf_status or "all").strip().lower()
+    if pdf_clean not in VALID_PAPER_PDF_STATUSES:
+        raise ApiError(
+            400,
+            "VALIDATION_ERROR",
+            f"Invalid pdf_status: {pdf_status!r}. Must be one of {sorted(VALID_PAPER_PDF_STATUSES)}.",
+        )
+    bounded_limit = max(1, min(5000, int(limit)))
+    bounded_offset = max(0, int(offset))
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
@@ -405,10 +431,27 @@ async def api_list_papers(
         proj["id"],
         purpose=purpose,
         query=q,
-        limit=limit,
-        offset=offset,
+        sort=sort_clean,
+        pdf_status=pdf_clean,
+        limit=bounded_limit,
+        offset=bounded_offset,
     )
-    return {"papers": papers}
+    total = await count_project_papers(
+        conn,
+        proj["id"],
+        purpose=purpose,
+        query=q,
+        pdf_status=pdf_clean,
+    )
+    payload: dict[str, Any] = {
+        "papers": papers,
+        "total": total,
+        "limit": bounded_limit,
+        "offset": bounded_offset,
+    }
+    if include_summary:
+        payload["summary"] = await summarize_project_papers(conn, proj["id"])
+    return payload
 
 
 @router.post("/projects/{project_ref}/papers/sync-bib")
@@ -438,6 +481,8 @@ async def api_import_bibtex(project_ref: str, body: ImportBibIn, request: Reques
         raise ApiError(404, "NOT_FOUND", str(exc))
     except ValueError as exc:
         raise ApiError(400, "VALIDATION_ERROR", str(exc))
+    await touch_project_updated_at(conn, proj["id"], commit=True)
+    _publish_studio_changed(request, kind="paper_saved", project_id=proj["id"])
     return res
 
 
@@ -459,6 +504,7 @@ async def api_fetch_oa_pdf(project_ref: str, paper_id: str, request: Request) ->
         raise ApiError(400, "FETCH_ERROR", str(exc))
     except Exception as exc:
         raise ApiError(502, "UPSTREAM_FETCH_ERROR", f"Failed downloading open-access PDF: {exc}")
+    _publish_studio_changed(request, kind="paper_updated", project_id=proj["id"])
     return res
 
 
@@ -489,6 +535,7 @@ async def api_save_paper(project_ref: str, body: SavePaperIn, request: Request) 
     except ValueError as exc:
         raise ApiError(400, "VALIDATION_ERROR", str(exc))
     await touch_project_updated_at(conn, proj["id"], commit=True)
+    _publish_studio_changed(request, kind="paper_saved", project_id=proj["id"])
     return {"paper": saved}
 
 
@@ -519,6 +566,7 @@ async def api_patch_paper_purpose(
     await conn.commit()
     if cur.rowcount == 0:
         raise ApiError(404, "NOT_FOUND", f"Paper link not found: {paper_id!r}")
+    _publish_studio_changed(request, kind="paper_updated", project_id=proj["id"])
     return {"paper_id": paper_id, "purpose": body.purpose}
 
 
@@ -538,25 +586,55 @@ async def api_unlink_paper(project_ref: str, paper_id: str, request: Request) ->
     await conn.commit()
     if cur.rowcount == 0:
         raise ApiError(404, "NOT_FOUND", f"Paper link not found: {paper_id!r}")
+    _publish_studio_changed(request, kind="paper_updated", project_id=proj["id"])
     return {"deleted": True, "paper_id": paper_id}
 
 
 @router.get("/projects/{project_ref}/paywall-queue")
-async def api_get_paywall_queue(project_ref: str, request: Request) -> dict[str, Any]:
+async def api_get_paywall_queue(
+    project_ref: str,
+    request: Request,
+    q: str = "",
+    status: str = "all",
+    sort: str = "priority_asc",
+    limit: int | None = None,
+    offset: int = 0,
+) -> dict[str, Any]:
     conn = request.app.state.db_conn
+    status_clean = (status or "all").strip().lower()
+    if status_clean not in VALID_PAYWALL_STATUS_FILTERS:
+        raise ApiError(
+            400,
+            "VALIDATION_ERROR",
+            f"Invalid status filter: {status!r}. Must be one of {sorted(VALID_PAYWALL_STATUS_FILTERS)}.",
+        )
+    sort_clean = (sort or "priority_asc").strip().lower()
+    if sort_clean not in PAYWALL_SORT_SQL:
+        raise ApiError(
+            400,
+            "VALIDATION_ERROR",
+            f"Invalid sort: {sort!r}. Must be one of {sorted(PAYWALL_SORT_SQL)}.",
+        )
+    bounded_limit = max(1, min(5000, int(limit))) if limit is not None else None
+    bounded_offset = max(0, int(offset))
     try:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
         raise ApiError(404, "NOT_FOUND", str(exc))
-    cur = await conn.execute(
-        "SELECT * FROM paywall_queue WHERE project_id = ? ORDER BY priority ASC, created_at ASC",
-        (proj["id"],),
+    res = await list_paywall_queue(
+        conn,
+        proj["id"],
+        query=q,
+        status=status_clean,
+        sort=sort_clean,
+        limit=bounded_limit,
+        offset=bounded_offset,
     )
-    rows = [dict(r) for r in await cur.fetchall()]
-    await cur.close()
-    for r in rows:
-        r["authors"] = json.loads(r.pop("authors_json") or "[]")
-    return {"items": rows}
+    return {
+        **res,
+        "limit": bounded_limit,
+        "offset": bounded_offset,
+    }
 
 
 @router.post("/projects/{project_ref}/paywall-queue", status_code=201)
@@ -580,7 +658,10 @@ async def api_next_paywall_batch(project_ref: str, request: Request, batch_size:
         proj = await get_project(conn, project_ref)
     except KeyError as exc:
         raise ApiError(404, "NOT_FOUND", str(exc))
-    return {"batch": await get_next_paywall_batch(conn, project_id=proj["id"], batch_size=batch_size, mark_opened=True)}
+    batch = await get_next_paywall_batch(conn, project_id=proj["id"], batch_size=batch_size, mark_opened=True)
+    if batch:
+        _publish_studio_changed(request, kind="paywall_updated", project_id=proj["id"])
+    return {"batch": batch}
 
 
 @router.post("/projects/{project_ref}/paywall-queue/resolve")

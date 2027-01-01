@@ -1501,6 +1501,7 @@ export default function PipelineGatesPage() {
                           <select
                             aria-label={`Status for ${t.title}`}
                             value={t.status}
+                            disabled={toggleTaskM.isPending && toggleTaskM.variables?.id === t.id}
                             onChange={(e) => toggleTaskM.mutate({ id: t.id, status: e.target.value })}
                             className={cn(
                               "h-7 rounded-md border px-2 text-xs font-medium",
@@ -1518,6 +1519,20 @@ export default function PipelineGatesPage() {
                             <option value="blocked">Blocked</option>
                             <option value="done">Done</option>
                           </select>
+                          {t.status !== "done" && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-7 gap-1 px-2 text-xs"
+                              aria-label={`Mark "${t.title}" done`}
+                              disabled={toggleTaskM.isPending && toggleTaskM.variables?.id === t.id}
+                              onClick={() => toggleTaskM.mutate({ id: t.id, status: "done" })}
+                            >
+                              <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                              Done
+                            </Button>
+                          )}
                           <button
                             type="button"
                             aria-label={`Delete task ${t.title}`}

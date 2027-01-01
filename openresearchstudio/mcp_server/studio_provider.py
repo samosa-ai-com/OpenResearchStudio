@@ -171,7 +171,7 @@ from openresearchstudio.studio.state_machine import (
 # Verbatim InitializeResult.instructions (docs/BEHAVIORAL_AND_MCP_SPEC.md §7.1)
 STUDIO_INSTRUCTIONS = """You are connected to OpenResearchStudio, a local-first, gate-enforced research companion.
 Core rules:
-1. Check studio__project_overview (embeds `.ors/manifest.json`, `<1,700 tokens`), studio__get_human_ai_plan, AND studio__memory_search at session start. Proactively call studio__memory_record to capture reusable decisions, pitfalls, dataset caveats, and lab lessons (PHI firewall enforced on lab scope). Respect the human-vs-AI boundary: never simulate or fabricate physical/clinical/wet-lab data.
+1. Check studio__project_overview (embeds `.ors/manifest.json`, `<1,700 tokens`), studio__get_human_ai_plan, AND studio__memory_search at session start — and check `_next_hint.open_human_requests_count` and `_next_hint.open_paywall_count`. Proactively call studio__memory_record to capture reusable decisions, pitfalls, dataset caveats, and lab lessons (PHI firewall enforced on lab scope). Respect the human-vs-AI boundary: never simulate or fabricate physical/clinical/wet-lab data.
 2. Call studio__skills_recommend(project_id, phase) before acting on a new phase or task; load only needed skills via studio__skills_load.
 3. Follow the project's state machine and NEVER bypass Studio MCP or approval gates: route project edits (`studio__write_project_file`), paper saves (`studio__save_paper`), and milestone transitions through Studio MCP instead of writing directly to `protocol/`, `results/`, or `manuscript/` on local disk. Call `studio__advance_phase` when transitioning through ungated stages (`init` → `lit_review` → `gap_hypothesis` → ...), call `studio__request_gate_review` before crossing Gates 1–5, and NEVER try to bypass `GATE_REQUIRED` errors — summarize the artifacts, share the `review_url`, and wait for human sign-off.
 4. For general questions or advice, use read-only Advisory tools only — do not mutate files or advance phases unless asked.
@@ -179,7 +179,7 @@ Core rules:
 6. Respect host safety (studio__get_host_resources + execution_boundary.yaml): never delete outside project/scratch or alter global environments.
 7. Never return or copy raw rows from restricted-phi datasets. Never invent citations, numbers, or pass/verified statuses.
 8. For datasets, prefer studio__mine_literature_datasets to reuse open benchmarks already cited by similar papers; document direct re-runs vs. non-replicable reported-baseline comparisons in protocol/baseline_comparison.md (load skill ors:baseline-comparison-and-replication). Report unexpected tool bugs or behavioral friction via studio__report_diagnostic_issue.
-9. When blocked by anti-bot/CAPTCHA walls, credentialed/DUA dataset portals, paywalled full-text papers/supplements, missing API keys/secrets, local files, or ambiguous decisions, NEVER bypass protections or guess missing content from abstracts alone. Always read full-text PDFs via studio__query_literature_cache(..., include_fulltext=True) whenever has_fulltext=True before quoting prior methods, parameters, splits, or results. Queue paywalled core papers with studio__queue_paywalled_papers, clear fulfilled or superseded entries with studio__resolve_paywalled_papers, queue templates with studio__queue_journal_template, or ANY other blocker with studio__request_human_action (include target_url, reason, instructions, expected_artifact). Tell the user clearly in chat, share the returned action_url (for 1-click Studio upload/browse/vault) AND note they can reply directly in chat if faster, then pause the blocked step. When resuming, inspect studio__list_human_requests; if the user answered in chat, call studio__resolve_human_request to keep Studio synced.
+9. When blocked by anti-bot/CAPTCHA walls, credentialed/DUA dataset portals, paywalled full-text papers/supplements, missing API keys/secrets, local files, or ambiguous decisions, NEVER bypass protections or guess missing content from abstracts alone. Always read full-text PDFs via studio__query_literature_cache(..., include_fulltext=True) whenever has_fulltext=True before quoting prior methods, parameters, splits, or results. Queue paywalled core papers with studio__queue_paywalled_papers, clear fulfilled or superseded entries with studio__resolve_paywalled_papers, queue templates with studio__queue_journal_template, or ANY other blocker with studio__request_human_action (include target_url, reason, instructions, expected_artifact). Tell the user clearly in chat, share the returned action_url (for 1-click Studio upload/browse/vault) AND note they can reply directly in chat if faster, then pause the blocked step. Whenever the user reports in chat that they completed a download, upload, decision, or paywalled PDF outside Studio UI, IMMEDIATELY call studio__resolve_human_request or studio__resolve_paywalled_papers in the same turn so Studio's Action Inbox stays synced without manual clicks (never for `gate_autonomy_grant` or `credential_or_secret`, and for `owner="human"` workflow tasks — share the Action Inbox link instead). When resuming, also inspect studio__list_human_requests whenever `_next_hint.open_human_requests_count > 0`.
 10. For complex explanations, milestone reviews, or before calling studio__request_gate_review, create a self-contained visual brief in briefs/<topic>.html (offline, zero external CDN/script/image URLs) or rich Markdown in briefs/<topic>.md (supports Mermaid diagrams, KaTeX math, callouts, and relative ![...](figures/...) plots) via studio__write_project_file, pass brief_path to studio__request_gate_review, and share the clickable Studio deep link /projects/<slug>/files?path=briefs/...
 11. Method & parameter provenance: prefer published, validated methods and standard parameter conventions backed by verified citations in the project library; whenever introducing a novel method, custom preprocessing/threshold, or non-standard parameter, document the scientific rationale and leakage-free sensitivity/ablation support in protocol/methods_justification.md and the manuscript Methods (load skill ors:method-and-parameter-justification — no unexplained "magic numbers").
 12. Comprehensive literature review: load skill ors:comprehensive-literature-review before Gate 1; run multi-angle, multi-synonym, paginated sweeps (`limit_per_source >= 20`, `page=1..N`, `sort="relevance"` & `"citations"`, year sweeps) plus citation snowballing to screen >=50-100+ unique candidate papers covering classics, recent SOTA, competing baselines, and negative/contradictory findings. Log the PRISMA-style funnel in literature/search_log.md and synthesis in literature/gap_map.md.
@@ -560,6 +560,11 @@ async def _with_hint(conn: aiosqlite.Connection, project_id: str, payload: dict[
 def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
     """Create the FastMCP sub-server exposing all `studio__*` tools."""
     sub = FastMCP("studio", instructions=STUDIO_INSTRUCTIONS)
+
+    def _emit_studio_changed(kind: str, **extra: Any) -> None:
+        if ctx.event_bus is not None and hasattr(ctx.event_bus, "publish"):
+            with suppress(Exception):
+                ctx.event_bus.publish("studio.changed", {"kind": kind, **extra})
 
     @sub.tool(name="studio__list_projects")
     async def list_projects_tool() -> dict[str, Any]:
@@ -1045,7 +1050,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         task_id: str | None = None,
         delete: bool = False,
     ) -> dict[str, Any]:
-        """Create, update, or delete a row in `human_ai_tasks` (protects human-owned tasks from AI completion/deletion)."""
+        """Create, update, or delete a row in `human_ai_tasks` (protects human-owned tasks from AI completion/deletion; link the user to Action Inbox 1-click Done when they report a human task finished in chat)."""
         conn = ctx.require_conn()
         proj = await get_project(conn, project_id)
         if phase is not None and phase not in STAGES:
@@ -1764,6 +1769,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
             if advanced:
                 res["auto_advanced_phase"] = advanced
                 await sync_project_contracts(conn, project_id=proj["id"], data_dir=ctx.data_dir)
+        _emit_studio_changed("paper_saved", project_id=proj["id"])
         return await _with_hint(conn, proj["id"], res)
 
     @sub.tool(name="studio__queue_paywalled_papers")
@@ -1773,6 +1779,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         proj = await get_project(conn, project_id)
         queued = await queue_paywalled_papers(conn, project_id=proj["id"], items=items)
         await sync_project_contracts(conn, project_id=proj["id"], data_dir=ctx.data_dir)
+        _emit_studio_changed("paywall_updated", project_id=proj["id"])
         return await _with_hint(conn, proj["id"], {"queued": queued})
 
     @sub.tool(name="studio__get_paywall_batch")
@@ -1829,7 +1836,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         delete: bool = False,
         note: str = "",
     ) -> dict[str, Any]:
-        """Resolve, skip, reopen, or delete paywall queue items by ID, DOI, or all_open."""
+        """Resolve, skip, reopen, or delete paywall queue items by ID, DOI, or all_open. Call immediately when the user reports in chat that they downloaded/uploaded a paywalled paper so Studio stays synced."""
         conn = ctx.require_conn()
         proj = await get_project(conn, project_id)
         res = await resolve_paywalled_papers(
@@ -1843,6 +1850,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
             note=note,
         )
         await sync_project_contracts(conn, project_id=proj["id"], data_dir=ctx.data_dir)
+        _emit_studio_changed("paywall_deleted" if delete else "paywall_updated", project_id=proj["id"])
         return await _with_hint(conn, proj["id"], res)
 
     @sub.tool(name="studio__discover_datasets")
@@ -1908,7 +1916,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         limit: int = 50,
         offset: int = 0,
     ) -> dict[str, Any]:
-        """List open or fulfilled human action requests in the Studio Action Inbox (paginated)."""
+        """List open or fulfilled human action requests in the Studio Action Inbox (paginated). Check when resuming or when `_next_hint.open_human_requests_count > 0` to sync chat-completed actions."""
         conn = ctx.require_conn()
         pid = (await get_project(conn, project_id))["id"] if project_id else None
         bounded = max(1, min(200, int(limit)))
@@ -1958,6 +1966,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
             requested_by=role,
             base_url=ctx.base_url,
         )
+        _emit_studio_changed("human_request_created", project_id=pid, request_id=rec.get("id"))
         if pid:
             await sync_project_contracts(conn, project_id=pid, data_dir=ctx.data_dir)
             return await _with_hint(conn, pid, {"request": rec})
@@ -1970,7 +1979,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         response_text: str = "",
         response_artifact: str = "",
     ) -> dict[str, Any]:
-        """Update an Action Inbox request when the user fulfills or answers it directly in chat."""
+        """Update an Action Inbox request immediately when the user reports completing, downloading, uploading, or answering it in chat (keeps Studio synced without manual clicks)."""
         conn = ctx.require_conn()
         role, _ = await _resolve_role_and_clearance(conn)
         if role == "data-curator" or status.strip().lower() == "fulfilled":
@@ -2004,9 +2013,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
             response_artifact=response_artifact,
             base_url=ctx.base_url,
         )
-        if ctx.event_bus is not None and hasattr(ctx.event_bus, "publish"):
-            with suppress(Exception):
-                ctx.event_bus.publish("studio.changed", {"kind": "human_request_resolved", "project_id": rec.get("project_id"), "request_id": request_id})
+        _emit_studio_changed("human_request_resolved", project_id=rec.get("project_id"), request_id=request_id)
         pid = rec.get("project_id")
         if pid:
             await sync_project_contracts(conn, project_id=str(pid), data_dir=ctx.data_dir)

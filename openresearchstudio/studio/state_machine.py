@@ -1690,15 +1690,18 @@ async def build_next_hint(conn: aiosqlite.Connection, project_id: str) -> dict[s
     await cur.close()
 
     nudges: list[str] = []
-    if phase in {"lit_review", "gap_hypothesis"}:
-        if papers_count < 50:
-            nudges.append(
-                f"Only {papers_count} paper(s) saved in library; load ors:comprehensive-literature-review and screen >=50-100+ unique papers with paginated multi-source sweeps before Gate 1."
-            )
-        if open_paywall_count > 0:
-            nudges.append(
-                f"{open_paywall_count} open paywall_queue item(s); review via studio__get_paywall_batch and clear fulfilled or superseded entries with studio__resolve_paywalled_papers."
-            )
+    if open_human_requests_count > 0:
+        nudges.append(
+            f"{open_human_requests_count} open human Action Inbox request(s); inspect via studio__list_human_requests — if the user already completed or answered any item in chat, call studio__resolve_human_request immediately to keep Action Inbox synced (never for gate_autonomy_grant or credential_or_secret; share the Action Inbox link instead)."
+        )
+    if open_paywall_count > 0:
+        nudges.append(
+            f"{open_paywall_count} open paywall_queue item(s); review via studio__get_paywall_batch and clear fulfilled or superseded entries with studio__resolve_paywalled_papers."
+        )
+    if phase in {"lit_review", "gap_hypothesis"} and papers_count < 50:
+        nudges.append(
+            f"Only {papers_count} paper(s) saved in library; load ors:comprehensive-literature-review and screen >=50-100+ unique papers with paginated multi-source sweeps before Gate 1."
+        )
     if phase in {"data_discovery", "live_data_collection"}:
         nudges.append(
             "Independently verify files, unique subject IDs, labels, duplicates, sentinels, and units into protocol/dataset_verification.md before Gate 2 or modeling (ors:dataset-independent-verification)."

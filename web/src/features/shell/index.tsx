@@ -372,6 +372,15 @@ export function AppShell() {
       void queryClient.invalidateQueries({ queryKey: ["studio", "live-status"] });
       void queryClient.invalidateQueries({ queryKey: ["studio", "human-requests"] });
       const kind = typeof payload?.kind === "string" ? payload.kind : "";
+      if (kind === "paywall_updated" || kind === "paywall_deleted") {
+        void queryClient.invalidateQueries({ queryKey: ["studio", "paywall"] });
+      }
+      if (kind === "paper_saved" || kind === "paper_updated") {
+        void queryClient.invalidateQueries({ queryKey: ["studio", "papers"] });
+      }
+      if (kind === "task_created" || kind === "task_updated" || kind === "task_deleted") {
+        void queryClient.invalidateQueries({ queryKey: ["studio", "tasks"] });
+      }
       if (
         kind === "project_created" ||
         kind === "project_pinned" ||

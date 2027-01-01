@@ -566,20 +566,49 @@ async def import_bibtex_or_ris(
     return {"imported_count": len(imported), "papers": imported, "bibtex": bib}
 
 
-async def list_project_papers(
+PAPER_SORT_SQL: dict[str, str] = {
+    "recent": "pp.added_at DESC, p.id ASC",
+    "year_desc": "(p.year IS NULL) ASC, p.year DESC, pp.added_at DESC, p.id ASC",
+    "year_asc": "(p.year IS NULL) ASC, p.year ASC, pp.added_at DESC, p.id ASC",
+    "title_asc": "LOWER(p.title) ASC, p.id ASC",
+    "purpose_asc": "CASE pp.purpose WHEN 'core-cited' THEN 0 WHEN 'protocol-advisory' THEN 1 WHEN 'background' THEN 2 ELSE 3 END, pp.added_at DESC, p.id ASC",
+}
+
+VALID_PAPER_PDF_STATUSES: frozenset[str] = frozenset({"all", "has_pdf", "oa_available", "no_pdf"})
+
+_PDF_STATUS_SQL: dict[str, str] = {
+    "has_pdf": "(COALESCE(pp.symlink_path, '') != '' OR COALESCE(p.local_file_path, '') != '' OR LENGTH(COALESCE(pf.extracted_text, '')) > 0)",
+    "oa_available": "(COALESCE(p.oa_pdf_url, '') != '' AND COALESCE(pp.symlink_path, '') = '' AND COALESCE(p.local_file_path, '') = '' AND LENGTH(COALESCE(pf.extracted_text, '')) = 0)",
+    "no_pdf": "(COALESCE(pp.symlink_path, '') = '' AND COALESCE(p.local_file_path, '') = '' AND LENGTH(COALESCE(pf.extracted_text, '')) = 0)",
+}
+
+VALID_PAYWALL_STATUS_FILTERS: frozenset[str] = frozenset(
+    {"all", "open", "closed", "queued", "opened", "resolved", "skipped"}
+)
+
+PAYWALL_SORT_SQL: dict[str, str] = {
+    "priority_asc": "priority ASC, created_at ASC, id ASC",
+    "recent": "created_at DESC, id ASC",
+    "title_asc": "LOWER(title) ASC, id ASC",
+}
+
+
+def _norm_paper_key(doi: Any, title: Any) -> str:
+    d = str(doi or "").strip().lower()
+    if d:
+        return f"doi:{d}"
+    return f"title:{str(title or '').strip().lower()}"
+
+
+async def _build_project_papers_where(
     conn: aiosqlite.Connection,
     project_id: str,
     *,
     purpose: str | None = None,
     query: str = "",
-    include_abstract: bool = True,
     paper_id: str | None = None,
-    include_fulltext: bool = False,
-    fulltext_offset: int = 0,
-    fulltext_max_chars: int = 12000,
-    limit: int | None = None,
-    offset: int = 0,
-) -> list[dict[str, Any]]:
+    pdf_status: str = "all",
+) -> tuple[str, list[Any]]:
     params: list[Any] = [project_id]
     clauses = ["pp.project_id = ?"]
     if paper_id:
@@ -588,34 +617,196 @@ async def list_project_papers(
     if purpose:
         clauses.append("pp.purpose = ?")
         params.append(purpose)
+    pdf_key = (pdf_status or "all").strip().lower()
+    if pdf_key not in VALID_PAPER_PDF_STATUSES:
+        raise ValueError(
+            f"Invalid pdf_status {pdf_status!r}; expected one of {sorted(VALID_PAPER_PDF_STATUSES)}."
+        )
+    if pdf_key != "all":
+        clauses.append(_PDF_STATUS_SQL[pdf_key])
 
     q_clean = (query or "").strip()
     if q_clean:
         fts_tokens = " ".join(re.findall(r"[A-Za-z0-9]+", q_clean))
+        fts_ok = False
         if fts_tokens:
             try:
                 cur_fts = await conn.execute(
-                    "SELECT paper_id FROM papers_fts WHERE papers_fts MATCH ?",
+                    "SELECT 1 FROM papers_fts WHERE papers_fts MATCH ? LIMIT 1",
                     (fts_tokens,),
                 )
-                matched_ids = [str(r["paper_id"]) for r in await cur_fts.fetchall()]
+                fts_ok = (await cur_fts.fetchone()) is not None
                 await cur_fts.close()
             except Exception:
-                matched_ids = []
-            like = f"%{q_clean.lower()}%"
-            if matched_ids:
-                ph = ",".join("?" for _ in matched_ids)
-                clauses.append(
-                    f"(p.id IN ({ph}) OR LOWER(p.title) LIKE ? OR LOWER(COALESCE(p.doi, '')) LIKE ? OR LOWER(COALESCE(pp.citation_key, '')) LIKE ?)"
-                )
-                params.extend([*matched_ids, like, like, like])
-            else:
-                clauses.append(
-                    "(LOWER(p.title) LIKE ? OR LOWER(p.abstract) LIKE ? OR LOWER(COALESCE(p.doi, '')) LIKE ? OR LOWER(COALESCE(pp.citation_key, '')) LIKE ?)"
-                )
-                params.extend([like, like, like, like])
+                fts_ok = False
+        like = f"%{q_clean.lower()}%"
+        if fts_ok:
+            clauses.append(
+                "(p.id IN (SELECT paper_id FROM papers_fts WHERE papers_fts MATCH ?) OR LOWER(p.title) LIKE ? OR LOWER(p.abstract) LIKE ? OR LOWER(COALESCE(p.doi, '')) LIKE ? OR LOWER(COALESCE(pp.citation_key, '')) LIKE ?)"
+            )
+            params.extend([fts_tokens, like, like, like, like])
+        else:
+            clauses.append(
+                "(LOWER(p.title) LIKE ? OR LOWER(p.abstract) LIKE ? OR LOWER(COALESCE(p.doi, '')) LIKE ? OR LOWER(COALESCE(pp.citation_key, '')) LIKE ?)"
+            )
+            params.extend([like, like, like, like])
 
-    where_sql = " AND ".join(clauses)
+    return " AND ".join(clauses), params
+
+
+async def count_project_papers(
+    conn: aiosqlite.Connection,
+    project_id: str,
+    *,
+    purpose: str | None = None,
+    query: str = "",
+    paper_id: str | None = None,
+    pdf_status: str = "all",
+) -> int:
+    """Count papers linked to `project_id` matching the same filters as `list_project_papers`."""
+    where_sql, params = await _build_project_papers_where(
+        conn,
+        project_id,
+        purpose=purpose,
+        query=query,
+        paper_id=paper_id,
+        pdf_status=pdf_status,
+    )
+    cur = await conn.execute(
+        f"""
+        SELECT COUNT(*) AS cnt
+        FROM project_papers pp
+        JOIN papers p ON p.id = pp.paper_id
+        LEFT JOIN paper_fulltext pf ON pf.paper_id = p.id
+        WHERE {where_sql}
+        """,
+        params,
+    )
+    row = await cur.fetchone()
+    await cur.close()
+    return int(row["cnt"]) if row else 0
+
+
+async def summarize_project_papers(
+    conn: aiosqlite.Connection,
+    project_id: str,
+) -> dict[str, Any]:
+    """Return unfiltered project-wide SQL aggregates and lightweight saved keys."""
+    purpose_counts: dict[str, int] = {
+        "core-cited": 0,
+        "protocol-advisory": 0,
+        "background": 0,
+        "excluded": 0,
+        "other": 0,
+    }
+    cur_p = await conn.execute(
+        "SELECT pp.purpose, COUNT(*) AS cnt FROM project_papers pp WHERE pp.project_id = ? GROUP BY pp.purpose",
+        (project_id,),
+    )
+    total = 0
+    for r in await cur_p.fetchall():
+        cnt = int(r["cnt"])
+        total += cnt
+        key = str(r["purpose"] or "")
+        if key in purpose_counts:
+            purpose_counts[key] += cnt
+        else:
+            purpose_counts["other"] += cnt
+    await cur_p.close()
+
+    cur_pdf = await conn.execute(
+        f"""
+        SELECT
+            COALESCE(SUM(CASE WHEN {_PDF_STATUS_SQL['has_pdf']} THEN 1 ELSE 0 END), 0) AS has_pdf,
+            COALESCE(SUM(CASE WHEN {_PDF_STATUS_SQL['oa_available']} THEN 1 ELSE 0 END), 0) AS oa_available,
+            COALESCE(SUM(CASE WHEN {_PDF_STATUS_SQL['no_pdf']} THEN 1 ELSE 0 END), 0) AS no_pdf
+        FROM project_papers pp
+        JOIN papers p ON p.id = pp.paper_id
+        LEFT JOIN paper_fulltext pf ON pf.paper_id = p.id
+        WHERE pp.project_id = ?
+        """,
+        (project_id,),
+    )
+    pdf_row = await cur_pdf.fetchone()
+    await cur_pdf.close()
+    pdf_counts = {
+        "has_pdf": int(pdf_row["has_pdf"]) if pdf_row else 0,
+        "oa_available": int(pdf_row["oa_available"]) if pdf_row else 0,
+        "no_pdf": int(pdf_row["no_pdf"]) if pdf_row else 0,
+    }
+
+    cur_y = await conn.execute(
+        """
+        SELECT p.year, COUNT(*) AS cnt
+        FROM project_papers pp
+        JOIN papers p ON p.id = pp.paper_id
+        WHERE pp.project_id = ? AND p.year IS NOT NULL AND p.year >= 1900 AND p.year <= 2100
+        GROUP BY p.year
+        ORDER BY p.year ASC
+        """,
+        (project_id,),
+    )
+    year_counts = [{"year": int(r["year"]), "count": int(r["cnt"])} for r in await cur_y.fetchall()]
+    await cur_y.close()
+
+    cur_k = await conn.execute(
+        """
+        SELECT p.doi, p.title
+        FROM project_papers pp
+        JOIN papers p ON p.id = pp.paper_id
+        WHERE pp.project_id = ?
+        """,
+        (project_id,),
+    )
+    saved_key_set: set[str] = set()
+    for r in await cur_k.fetchall():
+        doi_clean = str(r["doi"] or "").strip().lower()
+        title_clean = str(r["title"] or "").strip().lower()
+        if doi_clean:
+            saved_key_set.add(f"doi:{doi_clean}")
+        if title_clean:
+            saved_key_set.add(f"title:{title_clean}")
+    await cur_k.close()
+
+    return {
+        "total": total,
+        "purpose_counts": purpose_counts,
+        "pdf_counts": pdf_counts,
+        "year_counts": year_counts,
+        "saved_keys": sorted(saved_key_set),
+    }
+
+
+async def list_project_papers(
+    conn: aiosqlite.Connection,
+    project_id: str,
+    *,
+    purpose: str | None = None,
+    query: str = "",
+    sort: str = "recent",
+    pdf_status: str = "all",
+    include_abstract: bool = True,
+    paper_id: str | None = None,
+    include_fulltext: bool = False,
+    fulltext_offset: int = 0,
+    fulltext_max_chars: int = 12000,
+    limit: int | None = None,
+    offset: int = 0,
+) -> list[dict[str, Any]]:
+    sort_key = (sort or "recent").strip().lower()
+    if sort_key not in PAPER_SORT_SQL:
+        raise ValueError(
+            f"Invalid sort {sort!r}; expected one of {sorted(PAPER_SORT_SQL)}."
+        )
+    where_sql, params = await _build_project_papers_where(
+        conn,
+        project_id,
+        purpose=purpose,
+        query=query,
+        paper_id=paper_id,
+        pdf_status=pdf_status,
+    )
+    order_sql = PAPER_SORT_SQL[sort_key]
     ft_select = ", pf.extracted_text AS _extracted_text" if include_fulltext else ""
     sql = f"""
         SELECT p.*, pp.purpose, pp.reading_status, pp.citation_key, pp.symlink_path, pp.notes, pp.added_at,
@@ -624,7 +815,7 @@ async def list_project_papers(
         JOIN papers p ON p.id = pp.paper_id
         LEFT JOIN paper_fulltext pf ON pf.paper_id = p.id
         WHERE {where_sql}
-        ORDER BY pp.added_at DESC
+        ORDER BY {order_sql}
     """
     if limit is not None:
         sql += " LIMIT ? OFFSET ?"
@@ -742,6 +933,118 @@ async def queue_paywalled_papers(
         created.append({"id": qid, "title": raw.get("title"), "doi": doi, "publisher_url": url, "status": "queued"})
     await conn.commit()
     return created
+
+
+async def list_paywall_queue(
+    conn: aiosqlite.Connection,
+    project_id: str,
+    *,
+    query: str = "",
+    status: str = "all",
+    sort: str = "priority_asc",
+    limit: int | None = None,
+    offset: int = 0,
+) -> dict[str, Any]:
+    """List paywall queue entries with optional filtering, sorting, pagination, counts, and open keys."""
+    status_key = (status or "all").strip().lower()
+    if status_key not in VALID_PAYWALL_STATUS_FILTERS:
+        raise ValueError(
+            f"Invalid paywall status filter {status!r}; expected one of {sorted(VALID_PAYWALL_STATUS_FILTERS)}."
+        )
+    sort_key = (sort or "priority_asc").strip().lower()
+    if sort_key not in PAYWALL_SORT_SQL:
+        raise ValueError(
+            f"Invalid paywall sort {sort!r}; expected one of {sorted(PAYWALL_SORT_SQL)}."
+        )
+
+    clauses = ["project_id = ?"]
+    params: list[Any] = [project_id]
+    if status_key == "open":
+        clauses.append("status IN ('queued', 'opened')")
+    elif status_key == "closed":
+        clauses.append("status IN ('resolved', 'skipped')")
+    elif status_key != "all":
+        clauses.append("status = ?")
+        params.append(status_key)
+
+    q_clean = (query or "").strip()
+    if q_clean:
+        like = f"%{q_clean.lower()}%"
+        clauses.append(
+            "(LOWER(title) LIKE ? OR LOWER(COALESCE(doi, '')) LIKE ? OR LOWER(COALESCE(rationale, '')) LIKE ?)"
+        )
+        params.extend([like, like, like])
+
+    where_sql = " AND ".join(clauses)
+    cur_t = await conn.execute(
+        f"SELECT COUNT(*) AS cnt FROM paywall_queue WHERE {where_sql}",
+        params,
+    )
+    t_row = await cur_t.fetchone()
+    await cur_t.close()
+    total = int(t_row["cnt"]) if t_row else 0
+
+    sql = f"SELECT * FROM paywall_queue WHERE {where_sql} ORDER BY {PAYWALL_SORT_SQL[sort_key]}"
+    row_params = list(params)
+    if limit is not None:
+        bounded = max(1, min(5000, int(limit)))
+        off = max(0, int(offset))
+        sql += " LIMIT ? OFFSET ?"
+        row_params.extend([bounded, off])
+    cur = await conn.execute(sql, row_params)
+    rows = [dict(r) for r in await cur.fetchall()]
+    await cur.close()
+    for r in rows:
+        r["authors"] = json.loads(r.pop("authors_json") or "[]")
+
+    cur_cnt = await conn.execute(
+        """
+        SELECT
+            COALESCE(SUM(CASE WHEN status = 'queued' THEN 1 ELSE 0 END), 0) AS queued,
+            COALESCE(SUM(CASE WHEN status = 'opened' THEN 1 ELSE 0 END), 0) AS opened,
+            COALESCE(SUM(CASE WHEN status = 'resolved' THEN 1 ELSE 0 END), 0) AS resolved,
+            COALESCE(SUM(CASE WHEN status = 'skipped' THEN 1 ELSE 0 END), 0) AS skipped
+        FROM paywall_queue
+        WHERE project_id = ?
+        """,
+        (project_id,),
+    )
+    c_row = await cur_cnt.fetchone()
+    await cur_cnt.close()
+    queued_c = int(c_row["queued"]) if c_row else 0
+    opened_c = int(c_row["opened"]) if c_row else 0
+    resolved_c = int(c_row["resolved"]) if c_row else 0
+    skipped_c = int(c_row["skipped"]) if c_row else 0
+    counts = {
+        "queued": queued_c,
+        "opened": opened_c,
+        "resolved": resolved_c,
+        "skipped": skipped_c,
+        "open": queued_c + opened_c,
+        "closed": resolved_c + skipped_c,
+        "all": queued_c + opened_c + resolved_c + skipped_c,
+    }
+
+    cur_ok = await conn.execute(
+        "SELECT doi, title FROM paywall_queue WHERE project_id = ? AND status IN ('queued', 'opened')",
+        (project_id,),
+    )
+    queued_key_set: set[str] = set()
+    for r in await cur_ok.fetchall():
+        doi_clean = str(r["doi"] or "").strip().lower()
+        title_clean = str(r["title"] or "").strip().lower()
+        if doi_clean:
+            queued_key_set.add(f"doi:{doi_clean}")
+        if title_clean:
+            queued_key_set.add(f"title:{title_clean}")
+    await cur_ok.close()
+
+    return {
+        "items": rows,
+        "total": total,
+        "counts": counts,
+        "queued_keys": sorted(queued_key_set),
+    }
 
 
 async def get_next_paywall_batch(
