@@ -1,6 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, Eye, RefreshCw, Search, Sparkles, X } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowDown,
+  ArrowUp,
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  RefreshCw,
+  Search,
+  Sparkles,
+  X,
+} from "lucide-react";
 import { api, ApiClientError } from "@/lib/api";
 import { Status } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
@@ -54,6 +65,12 @@ export default function ToolsPage({
     useState<VisibilityFilter>("all");
   const [selected, setSelected] = useState<SelectedCatalogItem | null>(null);
   const [togglingKey, setTogglingKey] = useState<string | null>(null);
+  const [page, setPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(10);
+  const [sortBy, setSortBy] = useState<
+    "exposed_name" | "name" | "server_slug" | "estimated_tokens" | "last_seen_at"
+  >("exposed_name");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
 
   const serversQuery = useQuery({
     queryKey: ["servers"],
@@ -78,6 +95,34 @@ export default function ToolsPage({
   });
 
   const trimmedSearch = searchQuery.trim();
+  const offset = (page - 1) * pageSize;
+
+  useEffect(() => {
+    setPage(1);
+  }, [activeTab, serverFilter, trimmedSearch, previewAgentId, visibilityFilter, sortBy, sortDir, pageSize]);
+
+  useEffect(() => {
+    if (activeTab === "tools" && sortBy === "name") {
+      setSortBy("exposed_name");
+    } else if (activeTab === "resources" && sortBy === "estimated_tokens") {
+      setSortBy("exposed_name");
+    } else if (activeTab === "prompts" && (sortBy === "estimated_tokens" || sortBy === "name")) {
+      setSortBy("exposed_name");
+    }
+  }, [activeTab, sortBy]);
+
+  const toolsSortBy =
+    sortBy === "server_slug" || sortBy === "estimated_tokens" || sortBy === "last_seen_at"
+      ? sortBy
+      : "exposed_name";
+  const resourcesSortBy =
+    sortBy === "server_slug" || sortBy === "name" || sortBy === "last_seen_at"
+      ? sortBy
+      : "exposed_uri";
+  const promptsSortBy =
+    sortBy === "server_slug" || sortBy === "last_seen_at"
+      ? sortBy
+      : "exposed_name";
 
   const toolsQuery = useQuery({
     queryKey: [
@@ -86,6 +131,10 @@ export default function ToolsPage({
       trimmedSearch,
       previewAgentId,
       visibilityFilter,
+      toolsSortBy,
+      sortDir,
+      pageSize,
+      offset,
     ],
     enabled: activeTab === "tools",
     queryFn: () =>
@@ -96,7 +145,10 @@ export default function ToolsPage({
           include_builtin: true,
           preview_agent_id: previewAgentId || undefined,
           visibility: previewAgentId ? visibilityFilter : undefined,
-          limit: 500,
+          sort_by: toolsSortBy,
+          sort_dir: sortDir,
+          limit: pageSize,
+          offset,
         },
       }),
   });
@@ -108,6 +160,10 @@ export default function ToolsPage({
       trimmedSearch,
       previewAgentId,
       visibilityFilter,
+      resourcesSortBy,
+      sortDir,
+      pageSize,
+      offset,
     ],
     enabled: activeTab === "resources",
     queryFn: () =>
@@ -117,7 +173,10 @@ export default function ToolsPage({
           q: trimmedSearch || undefined,
           preview_agent_id: previewAgentId || undefined,
           visibility: previewAgentId ? visibilityFilter : undefined,
-          limit: 500,
+          sort_by: resourcesSortBy,
+          sort_dir: sortDir,
+          limit: pageSize,
+          offset,
         },
       }),
   });
@@ -129,6 +188,10 @@ export default function ToolsPage({
       trimmedSearch,
       previewAgentId,
       visibilityFilter,
+      promptsSortBy,
+      sortDir,
+      pageSize,
+      offset,
     ],
     enabled: activeTab === "prompts",
     queryFn: () =>
@@ -138,7 +201,10 @@ export default function ToolsPage({
           q: trimmedSearch || undefined,
           preview_agent_id: previewAgentId || undefined,
           visibility: previewAgentId ? visibilityFilter : undefined,
-          limit: 500,
+          sort_by: promptsSortBy,
+          sort_dir: sortDir,
+          limit: pageSize,
+          offset,
         },
       }),
   });
@@ -435,9 +501,54 @@ export default function ToolsPage({
     },
   });
 
-  const tools = toolsQuery.data?.items ?? [];
-  const resources = resourcesQuery.data?.items ?? [];
-  const prompts = promptsQuery.data?.items ?? [];
+  const rawTools = toolsQuery.data?.items ?? [];
+  const rawResources = resourcesQuery.data?.items ?? [];
+  const rawPrompts = promptsQuery.data?.items ?? [];
+
+  const totalItems =
+    activeTab === "tools"
+      ? (toolsQuery.data?.total ?? rawTools.length)
+      : activeTab === "resources"
+        ? (resourcesQuery.data?.total ?? rawResources.length)
+        : (promptsQuery.data?.total ?? rawPrompts.length);
+
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  const safePage = Math.min(page, totalPages);
+
+  const activeDataLoaded =
+    activeTab === "tools"
+      ? toolsQuery.data !== undefined
+      : activeTab === "resources"
+        ? resourcesQuery.data !== undefined
+        : promptsQuery.data !== undefined;
+
+  useEffect(() => {
+    if (activeDataLoaded && page > totalPages) {
+      setPage(totalPages);
+    }
+  }, [activeDataLoaded, page, totalPages]);
+
+  const sliceIfNeeded = <T,>(items: T[]): T[] =>
+    items.length > pageSize
+      ? items.slice((safePage - 1) * pageSize, safePage * pageSize)
+      : items;
+
+  const tools = sliceIfNeeded(rawTools);
+  const resources = sliceIfNeeded(rawResources);
+  const prompts = sliceIfNeeded(rawPrompts);
+
+  const activeCount =
+    activeTab === "tools"
+      ? tools.length
+      : activeTab === "resources"
+        ? resources.length
+        : prompts.length;
+  const startRow = totalItems === 0 ? 0 : (safePage - 1) * pageSize + 1;
+  const endRow =
+    totalItems === 0
+      ? 0
+      : Math.min((safePage - 1) * pageSize + activeCount, totalItems);
+  const useFlatList = sortBy === "estimated_tokens" || sortBy === "last_seen_at";
 
   const unsyncedEnabledServers = useMemo(() => {
     const items = serversQuery.data?.items ?? [];
@@ -452,13 +563,6 @@ export default function ToolsPage({
     }
     return items.filter((s) => s.enabled && isEmpty(s));
   }, [serversQuery.data?.items, serverFilter]);
-
-  const activeCount =
-    activeTab === "tools"
-      ? tools.length
-      : activeTab === "resources"
-        ? resources.length
-        : prompts.length;
 
   return (
     <div className="space-y-4">
@@ -589,7 +693,7 @@ export default function ToolsPage({
             <input
               type="search"
               aria-label="Search catalog"
-              placeholder="Search name or description…"
+              placeholder="Search name, description, or server…"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="h-9 w-full rounded-md border border-border bg-background pl-8 pr-8 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
@@ -624,6 +728,56 @@ export default function ToolsPage({
               </option>
             ))}
           </select>
+
+          <div className="inline-flex items-center gap-1">
+            <select
+              aria-label="Sort catalog"
+              value={
+                activeTab === "resources" && sortBy === "exposed_name"
+                  ? "exposed_name"
+                  : sortBy
+              }
+              onChange={(e) =>
+                setSortBy(
+                  e.target.value as
+                    | "exposed_name"
+                    | "name"
+                    | "server_slug"
+                    | "estimated_tokens"
+                    | "last_seen_at"
+                )
+              }
+              className="h-9 rounded-md border border-border bg-background px-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+            >
+              <option value="exposed_name">
+                {activeTab === "resources" ? "Sort: URI" : "Sort: Name"}
+              </option>
+              {activeTab === "resources" && (
+                <option value="name">Sort: Title / Name</option>
+              )}
+              <option value="server_slug">Sort: Server</option>
+              {activeTab === "tools" && (
+                <option value="estimated_tokens">Sort: Schema Tokens</option>
+              )}
+              <option value="last_seen_at">Sort: Last Seen</option>
+            </select>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label="Toggle sort direction"
+              title={sortDir === "asc" ? "Ascending (click for descending)" : "Descending (click for ascending)"}
+              onClick={() => setSortDir((d) => (d === "asc" ? "desc" : "asc"))}
+              className="h-9 w-9 shrink-0"
+              data-testid="toggle-sort-dir-btn"
+            >
+              {sortDir === "asc" ? (
+                <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+            </Button>
+          </div>
 
           <Button
             type="button"
@@ -753,32 +907,84 @@ export default function ToolsPage({
               </CardContent>
             </Card>
           ) : (
-            <CatalogList
-              activeTab={activeTab}
-              tools={tools}
-              resources={resources}
-              prompts={prompts}
-              selected={resolvedSelected}
-              onSelect={setSelected}
-              previewAgentId={previewAgentId}
-              togglingKey={togglingKey}
-              onToggleRule={(params) => {
-                if (!previewAgentId) return;
-                toggleRuleMutation.mutate({
-                  agentId: previewAgentId,
-                  ...params,
-                });
-              }}
-            />
-          )}
-          {activeQuery.data?.has_more && (
-            <p className="mt-2 px-1 text-xs text-muted-foreground">
-              Showing first {activeCount} of {activeQuery.data.total} {activeTab}. Narrow your search or filter by server to see the rest.
-            </p>
+            <>
+              <CatalogList
+                activeTab={activeTab}
+                tools={tools}
+                resources={resources}
+                prompts={prompts}
+                flatList={useFlatList}
+                selected={resolvedSelected}
+                onSelect={setSelected}
+                previewAgentId={previewAgentId}
+                togglingKey={togglingKey}
+                onToggleRule={(params) => {
+                  if (!previewAgentId) return;
+                  toggleRuleMutation.mutate({
+                    agentId: previewAgentId,
+                    ...params,
+                  });
+                }}
+              />
+
+              <div
+                data-testid="catalog-pagination-bar"
+                className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/20 px-3 py-2 text-xs text-muted-foreground"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="tabular-nums">
+                    Showing {startRow}–{endRow} of {totalItems}
+                  </span>
+                  <select
+                    aria-label="Items per page"
+                    value={pageSize}
+                    onChange={(e) => {
+                      setPageSize(Number(e.target.value));
+                      setPage(1);
+                    }}
+                    className="h-7 rounded-md border border-input bg-background px-1.5 text-xs text-foreground"
+                  >
+                    {[10, 25, 50].map((sz) => (
+                      <option key={sz} value={sz}>
+                        {sz} / page
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 gap-1 px-2 text-xs"
+                    disabled={safePage <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                    Prev
+                  </Button>
+                  <span className="px-1 font-mono tabular-nums">
+                    {safePage}/{totalPages}
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 gap-1 px-2 text-xs"
+                    disabled={safePage >= totalPages}
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  >
+                    Next
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </div>
+            </>
           )}
         </div>
 
-        <div className="lg:col-span-6">
+        <div className="lg:col-span-6 lg:sticky lg:top-4 lg:self-start">
           <ToolDetailPanel
             selected={resolvedSelected}
             previewAgentId={previewAgentId}

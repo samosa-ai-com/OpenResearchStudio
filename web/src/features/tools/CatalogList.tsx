@@ -18,6 +18,7 @@ interface CatalogListProps {
   tools: ToolCatalogItemDTO[];
   resources: ResourceCatalogItemDTO[];
   prompts: PromptCatalogItemDTO[];
+  flatList?: boolean;
   selected: SelectedCatalogItem | null;
   onSelect: (item: SelectedCatalogItem) => void;
   previewAgentId: string | null;
@@ -121,6 +122,7 @@ export function CatalogList({
   tools,
   resources,
   prompts,
+  flatList = false,
   selected,
   onSelect,
   previewAgentId,
@@ -128,24 +130,28 @@ export function CatalogList({
   togglingKey,
 }: CatalogListProps) {
   if (activeTab === "tools") {
-    const groups = groupByServer(tools);
+    const groups = flatList
+      ? [{ serverId: "__all__", serverDisplayName: "Sorted Tools", serverSlug: "", items: tools }]
+      : groupByServer(tools);
     return (
       <div className="space-y-4">
         {groups.map((group) => (
           <section key={group.serverId} className="space-y-1.5">
-            <div className="flex items-center justify-between px-1">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  {group.serverDisplayName}
-                </span>
-                <span className="font-mono text-xs text-muted-foreground">
-                  {group.serverSlug}
+            {!flatList && (
+              <div className="flex items-center justify-between px-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    {group.serverDisplayName}
+                  </span>
+                  <span className="font-mono text-xs text-muted-foreground">
+                    {group.serverSlug}
+                  </span>
+                </div>
+                <span className="text-xs text-muted-foreground">
+                  {group.items.length}
                 </span>
               </div>
-              <span className="text-xs text-muted-foreground">
-                {group.items.length}
-              </span>
-            </div>
+            )}
 
             <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
               {group.items.map((tool) => {
@@ -183,6 +189,9 @@ export function CatalogList({
                         <span className="truncate font-mono text-sm font-medium text-foreground">
                           {tool.exposed_name}
                         </span>
+                        {flatList && (
+                          <Tag className="font-mono">{tool.server_slug}</Tag>
+                        )}
                         {isBuiltinStudio && <Tag>Built-in</Tag>}
                         {over64 && (
                           <Status tone="warning">
@@ -249,24 +258,28 @@ export function CatalogList({
   }
 
   if (activeTab === "resources") {
-    const groups = groupByServer(resources);
+    const groups = flatList
+      ? [{ serverId: "__all__", serverDisplayName: "Sorted Resources", serverSlug: "", items: resources }]
+      : groupByServer(resources);
     return (
       <div className="space-y-4">
         {groups.map((group) => (
           <section key={group.serverId} className="space-y-1.5">
-            <div className="flex items-center justify-between px-1">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  {group.serverDisplayName}
-                </span>
-                <span className="font-mono text-xs text-muted-foreground">
-                  {group.serverSlug}
+            {!flatList && (
+              <div className="flex items-center justify-between px-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    {group.serverDisplayName}
+                  </span>
+                  <span className="font-mono text-xs text-muted-foreground">
+                    {group.serverSlug}
+                  </span>
+                </div>
+                <span className="text-xs text-muted-foreground">
+                  {group.items.length}
                 </span>
               </div>
-              <span className="text-xs text-muted-foreground">
-                {group.items.length}
-              </span>
-            </div>
+            )}
 
             <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
               {group.items.map((res) => {
@@ -298,6 +311,9 @@ export function CatalogList({
                         <span className="truncate font-mono text-sm font-medium text-foreground">
                           {res.exposed_uri}
                         </span>
+                        {flatList && (
+                          <Tag className="font-mono">{res.server_slug}</Tag>
+                        )}
                         {res.is_template && (
                           <Tag>
                             template
@@ -342,24 +358,28 @@ export function CatalogList({
     );
   }
 
-  const groups = groupByServer(prompts);
+  const groups = flatList
+    ? [{ serverId: "__all__", serverDisplayName: "Sorted Prompts", serverSlug: "", items: prompts }]
+    : groupByServer(prompts);
   return (
     <div className="space-y-4">
       {groups.map((group) => (
         <section key={group.serverId} className="space-y-1.5">
-          <div className="flex items-center justify-between px-1">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                {group.serverDisplayName}
-              </span>
-              <span className="font-mono text-xs text-muted-foreground">
-                {group.serverSlug}
+          {!flatList && (
+            <div className="flex items-center justify-between px-1">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  {group.serverDisplayName}
+                </span>
+                <span className="font-mono text-xs text-muted-foreground">
+                  {group.serverSlug}
+                </span>
+              </div>
+              <span className="text-xs text-muted-foreground">
+                {group.items.length}
               </span>
             </div>
-            <span className="text-xs text-muted-foreground">
-              {group.items.length}
-            </span>
-          </div>
+          )}
 
           <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
             {group.items.map((prompt) => {
@@ -391,6 +411,9 @@ export function CatalogList({
                       <span className="truncate font-mono text-sm font-medium text-foreground">
                         {prompt.exposed_name}
                       </span>
+                      {flatList && (
+                        <Tag className="font-mono">{prompt.server_slug}</Tag>
+                      )}
                       {prompt.arguments && prompt.arguments.length > 0 && (
                         <Tag>
                           {prompt.arguments.length} args

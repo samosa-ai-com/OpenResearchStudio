@@ -753,3 +753,104 @@ async def test_m9_review_fixes_reserved_slug_existing_agent_rules_and_sim_princi
                 assert not any(r.server_id == extra_srv.id for r in remote_rules)
     finally:
         await conn.close()
+
+
+@pytest.mark.asyncio
+async def test_catalog_pagination_sorting_and_server_search(tmp_path: Path) -> None:
+    from openresearchstudio.db.repositories import (
+        CatalogRepository,
+        UpstreamServerRepository,
+        UpstreamTransport,
+    )
+
+    db_path = tmp_path / "m9_catalog_paging.db"
+    await run_migrations(db_path)
+    conn = await open_connection(db_path)
+    try:
+        cfg = _make_env_cfg(tmp_path, host="127.0.0.1", port=8790, no_auth=True)
+        app = create_gateway_app(config=cfg, db_conn=conn, admin_password_set=True)
+        async with app.router.lifespan_context(app):
+            srv_repo = UpstreamServerRepository(conn)
+            cat_repo = CatalogRepository(conn)
+            srv_a = await srv_repo.create(
+                slug="alpha", display_name="Alpha Server", transport=UpstreamTransport.STDIO, command="true"
+            )
+            srv_b = await srv_repo.create(
+                slug="beta", display_name="Beta Server", transport=UpstreamTransport.STDIO, command="true"
+            )
+            await cat_repo.replace_resources_for_server(
+                srv_a.id,
+                [
+                    {
+                        "original_uri": "alpha://z",
+                        "exposed_uri": "alpha://z",
+                        "is_template": 0,
+                        "name": "zeta",
+                        "title": "Zeta Doc",
+                        "description": "Last URI",
+                        "mime_type": "text/plain",
+                        "last_seen_at": "2026-01-01T00:00:00Z",
+                    },
+                    {
+                        "original_uri": "alpha://a",
+                        "exposed_uri": "alpha://a",
+                        "is_template": 0,
+                        "name": "alpha-doc",
+                        "title": "Apple Doc",
+                        "description": "First URI",
+                        "mime_type": "text/plain",
+                        "last_seen_at": "2026-01-02T00:00:00Z",
+                    },
+                ],
+            )
+            await cat_repo.replace_prompts_for_server(
+                srv_b.id,
+                [
+                    {
+                        "original_name": "p_z",
+                        "exposed_name": "beta__p_z",
+                        "title": "Z Prompt",
+                        "description": "Desc Z",
+                        "arguments_json": "[]",
+                        "last_seen_at": "2026-01-01T00:00:00Z",
+                    },
+                    {
+                        "original_name": "p_a",
+                        "exposed_name": "beta__p_a",
+                        "title": "A Prompt",
+                        "description": "Desc A",
+                        "arguments_json": "[]",
+                        "last_seen_at": "2026-01-03T00:00:00Z",
+                    },
+                ],
+            )
+
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1:8790") as client:
+                # Tools sort_by=estimated_tokens desc + pagination
+                t_page1 = (
+                    await client.get("/api/v1/tools?include_builtin=true&sort_by=estimated_tokens&sort_dir=desc&limit=5&offset=0")
+                ).json()
+                t_page2 = (
+                    await client.get("/api/v1/tools?include_builtin=true&sort_by=estimated_tokens&sort_dir=desc&limit=5&offset=5")
+                ).json()
+                assert t_page1["has_more"] is True
+                assert len(t_page1["items"]) == 5
+                assert len(t_page2["items"]) == 5
+                assert t_page1["total"] == t_page2["total"]
+                toks = [t["estimated_tokens"] for t in t_page1["items"] + t_page2["items"]]
+                assert toks == sorted(toks, reverse=True)
+
+                # Resources sorting + server slug search + pagination
+                r_desc = (await client.get("/api/v1/resources?sort_by=exposed_uri&sort_dir=desc&limit=1&offset=0")).json()
+                assert r_desc["total"] == 2
+                assert r_desc["has_more"] is True
+                assert r_desc["items"][0]["exposed_uri"] == "alpha://z"
+
+                r_by_srv = (await client.get("/api/v1/resources?q=alpha&sort_by=name&sort_dir=asc")).json()
+                assert [r["title"] for r in r_by_srv["items"]] == ["Apple Doc", "Zeta Doc"]
+
+                # Prompts sorting + server slug search
+                p_desc = (await client.get("/api/v1/prompts?q=beta&sort_by=last_seen_at&sort_dir=desc")).json()
+                assert [p["exposed_name"] for p in p_desc["items"]] == ["beta__p_a", "beta__p_z"]
+    finally:
+        await conn.close()

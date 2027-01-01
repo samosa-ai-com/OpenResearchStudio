@@ -815,4 +815,97 @@ describe("ToolsPage (Screen 5)", () => {
     fireEvent.click(screen.getByTestId("sync-catalog-btn"));
     await waitFor(() => expect(syncAllCalled).toBe(true));
   });
+
+  it("paginates tools (10/page default), toggles sort order, and resets page on search", async () => {
+    const manyTools = Array.from({ length: 15 }, (_, i) =>
+      makeTool({
+        original_name: `tool_${String(i + 1).padStart(2, "0")}`,
+        exposed_name: `github__tool_${String(i + 1).padStart(2, "0")}`,
+        full_namespaced_name: `github__tool_${String(i + 1).padStart(2, "0")}`,
+        estimated_tokens: (i + 1) * 10,
+      })
+    );
+    const seenUrls: URL[] = [];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      const parsed = new URL(url, "http://localhost");
+      if (url.startsWith("/api/v1/servers")) {
+        return Promise.resolve(jsonResponse({ items: [makeServer()], total: 1 }));
+      }
+      if (url.startsWith("/api/v1/agents")) {
+        return Promise.resolve(jsonResponse({ items: [makeAgent()], total: 1 }));
+      }
+      if (url.startsWith("/api/v1/tools")) {
+        seenUrls.push(parsed);
+        const q = (parsed.searchParams.get("q") ?? "").toLowerCase();
+        const sortBy = parsed.searchParams.get("sort_by") ?? "exposed_name";
+        const sortDir = parsed.searchParams.get("sort_dir") ?? "asc";
+        const limit = Number(parsed.searchParams.get("limit") ?? "10");
+        const offset = Number(parsed.searchParams.get("offset") ?? "0");
+        let list = manyTools.filter((t) =>
+          q ? t.exposed_name.toLowerCase().includes(q) : true
+        );
+        list = [...list].sort((a, b) => {
+          const cmp =
+            sortBy === "estimated_tokens"
+              ? a.estimated_tokens - b.estimated_tokens
+              : a.exposed_name.localeCompare(b.exposed_name);
+          return sortDir === "desc" ? -cmp : cmp;
+        });
+        const pageItems = list.slice(offset, offset + limit);
+        return Promise.resolve(
+          jsonResponse({
+            items: pageItems,
+            total: list.length,
+            limit,
+            offset,
+            has_more: offset + pageItems.length < list.length,
+            preview_summary: null,
+          })
+        );
+      }
+      return Promise.resolve(jsonResponse({}));
+    });
+
+    renderWithQuery(<ToolsPage />);
+    expect(await screen.findByText("github__tool_01")).toBeInTheDocument();
+    expect(screen.queryByText("github__tool_11")).not.toBeInTheDocument();
+    expect(screen.getByText("Showing 1–10 of 15")).toBeInTheDocument();
+    expect(screen.getByText("1/2")).toBeInTheDocument();
+
+    // Go to page 2
+    fireEvent.click(screen.getByRole("button", { name: /Next/i }));
+    expect(await screen.findByText("github__tool_11")).toBeInTheDocument();
+    expect(screen.getByText("Showing 11–15 of 15")).toBeInTheDocument();
+
+    // Sort by schema tokens descending resets to page 1 and sends sort params
+    fireEvent.change(screen.getByLabelText("Sort catalog"), {
+      target: { value: "estimated_tokens" },
+    });
+    fireEvent.click(screen.getByTestId("toggle-sort-dir-btn"));
+    await waitFor(() => {
+      const last = seenUrls[seenUrls.length - 1];
+      expect(last.searchParams.get("sort_by")).toBe("estimated_tokens");
+      expect(last.searchParams.get("sort_dir")).toBe("desc");
+      expect(last.searchParams.get("offset")).toBe("0");
+    });
+    expect(await screen.findByText("github__tool_15")).toBeInTheDocument();
+
+    // Change page size to 25
+    fireEvent.change(screen.getByLabelText("Items per page"), {
+      target: { value: "25" },
+    });
+    await waitFor(() => {
+      expect(screen.getByText("Showing 1–15 of 15")).toBeInTheDocument();
+    });
+
+    // Search resets cleanly
+    fireEvent.change(screen.getByLabelText("Search catalog"), {
+      target: { value: "tool_03" },
+    });
+    await waitFor(() => {
+      expect(screen.getByText("Showing 1–1 of 1")).toBeInTheDocument();
+    });
+  });
 });

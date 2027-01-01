@@ -320,7 +320,7 @@ async def list_tools_catalog(
     visibility: Literal["all", "visible", "hidden"] = "all",
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
-    sort_by: Literal["exposed_name", "server_slug", "last_seen_at"] = "exposed_name",
+    sort_by: Literal["exposed_name", "server_slug", "estimated_tokens", "last_seen_at"] = "exposed_name",
     sort_dir: Literal["asc", "desc"] = "asc",
 ) -> ToolCatalogListResponse:
     """List discovered tools with optional agent visibility preview and token estimate."""
@@ -424,6 +424,8 @@ async def list_tools_catalog(
                 [
                     dto.exposed_name.lower(),
                     dto.original_name.lower(),
+                    dto.server_slug.lower(),
+                    dto.server_display_name.lower(),
                     (dto.description or "").lower(),
                 ]
             )
@@ -519,6 +521,8 @@ async def list_tools_catalog(
     reverse = sort_dir == "desc"
     if sort_by == "server_slug":
         all_items.sort(key=lambda x: (x.server_slug, x.exposed_name), reverse=reverse)
+    elif sort_by == "estimated_tokens":
+        all_items.sort(key=lambda x: (x.estimated_tokens, x.exposed_name), reverse=reverse)
     elif sort_by == "last_seen_at":
         all_items.sort(key=lambda x: (x.last_seen_at, x.exposed_name), reverse=reverse)
     else:
@@ -579,6 +583,8 @@ async def list_resources_catalog(
     visibility: Literal["all", "visible", "hidden"] = "all",
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
+    sort_by: Literal["exposed_uri", "name", "server_slug", "last_seen_at"] = "exposed_uri",
+    sort_dir: Literal["asc", "desc"] = "asc",
 ) -> ResourceCatalogListResponse:
     """List discovered resources and resource templates with optional agent visibility preview."""
     conn = get_db_conn(request)
@@ -651,6 +657,9 @@ async def list_resources_catalog(
                     dto.exposed_uri.lower(),
                     dto.original_uri.lower(),
                     dto.name.lower(),
+                    (dto.title or "").lower(),
+                    dto.server_slug.lower(),
+                    dto.server_display_name.lower(),
                     (dto.description or "").lower(),
                 ]
             )
@@ -664,6 +673,16 @@ async def list_resources_catalog(
                 continue
 
         all_items.append(dto)
+
+    reverse = sort_dir == "desc"
+    if sort_by == "server_slug":
+        all_items.sort(key=lambda x: (x.server_slug, x.exposed_uri), reverse=reverse)
+    elif sort_by == "name":
+        all_items.sort(key=lambda x: ((x.title or x.name).lower(), x.exposed_uri), reverse=reverse)
+    elif sort_by == "last_seen_at":
+        all_items.sort(key=lambda x: (x.last_seen_at, x.exposed_uri), reverse=reverse)
+    else:
+        all_items.sort(key=lambda x: x.exposed_uri, reverse=reverse)
 
     total = len(all_items)
     page = all_items[offset : offset + limit]
@@ -707,6 +726,8 @@ async def list_prompts_catalog(
     visibility: Literal["all", "visible", "hidden"] = "all",
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
+    sort_by: Literal["exposed_name", "server_slug", "last_seen_at"] = "exposed_name",
+    sort_dir: Literal["asc", "desc"] = "asc",
 ) -> PromptCatalogListResponse:
     """List discovered prompts with optional agent visibility preview."""
     conn = get_db_conn(request)
@@ -784,6 +805,8 @@ async def list_prompts_catalog(
                 [
                     dto.exposed_name.lower(),
                     dto.original_name.lower(),
+                    dto.server_slug.lower(),
+                    dto.server_display_name.lower(),
                     (dto.description or "").lower(),
                 ]
             )
@@ -797,6 +820,14 @@ async def list_prompts_catalog(
                 continue
 
         all_items.append(dto)
+
+    reverse = sort_dir == "desc"
+    if sort_by == "server_slug":
+        all_items.sort(key=lambda x: (x.server_slug, x.exposed_name), reverse=reverse)
+    elif sort_by == "last_seen_at":
+        all_items.sort(key=lambda x: (x.last_seen_at, x.exposed_name), reverse=reverse)
+    else:
+        all_items.sort(key=lambda x: x.exposed_name, reverse=reverse)
 
     total = len(all_items)
     page = all_items[offset : offset + limit]
