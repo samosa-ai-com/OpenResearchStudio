@@ -142,10 +142,10 @@ export function ServersTable({
           const srv = info.row.original;
           return (
             <div className="flex flex-wrap items-center gap-1.5">
-              <Tag className="font-mono">
+              <Tag className="whitespace-nowrap font-mono">
                 {formatTransportLabel(srv.transport)}
               </Tag>
-              <Tag>
+              <Tag className="whitespace-nowrap">
                 {formatSessionModeLabel(srv.session_mode)}
               </Tag>
             </div>

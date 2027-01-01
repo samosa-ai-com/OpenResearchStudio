@@ -376,7 +376,7 @@ TOOL_METADATA: dict[str, dict[str, str]] = {
     "commit_analysis_run": {"group": "project_research", "description": "Record an analysis run provenance snapshot with script/metrics SHA-256 digests."},
     "register_figure": {"group": "project_research", "description": "Verify, hash, and register a figure artifact in figures/figures_manifest.json."},
     "list_upstream_servers": {"group": "system_config", "description": "List configured upstream MCP servers and transports."},
-    "add_upstream_server": {"group": "system_config", "description": "Register a new remote HTTP/SSE upstream MCP server (using ${secret:NAME} / ${env:VAR} header refs)."},
+    "add_upstream_server": {"group": "system_config", "description": "Register a new remote HTTP/SSE upstream MCP server (using ${secret:NAME} header refs)."},
     "list_recommended_mcps": {"group": "system_config", "description": "List curated essential research & data MCP presets with runtime readiness."},
     "install_mcp_preset": {"group": "system_config", "description": "Install a curated research/data MCP preset with least-privilege RBAC rules."},
     "list_vault_secrets": {"group": "system_config", "description": "List vault secret names and server references (metadata only; never plaintext values)."},
@@ -3128,7 +3128,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         enabled: bool = True,
         grant_roles: list[str] | None = None,
     ) -> dict[str, Any]:
-        """Register a public remote HTTP/SSE upstream MCP server (arbitrary stdio blocked; auth headers must use ${secret:NAME} / ${env:VAR})."""
+        """Register a public remote HTTP/SSE upstream MCP server (arbitrary stdio blocked; auth headers must use ${secret:NAME})."""
         conn = ctx.require_conn()
         _, caller_machine_slug, _ = _current_principal_info()
         try:
