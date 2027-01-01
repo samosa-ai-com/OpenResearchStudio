@@ -679,24 +679,25 @@ export function KnowledgeGraphCanvas({
       ctx.stroke();
       ctx.globalAlpha = 1;
 
-      // 3. Obsidian haloed typography (no clunky opaque boxes for ambient labels)
+      // 3. Obsidian haloed typography (hide dimmed ghost labels for pure spotlight clarity)
       const showLabel =
-        isFocus ||
-        isHovered ||
-        isSelected ||
-        isNbr ||
-        n.kind === "project" ||
-        (n.kind === "gate" && !focusId) ||
-        (simById.size <= 30 && n.degree >= 1) ||
-        cam.zoom >= 1.25;
+        !dimmed &&
+        (isFocus ||
+          isHovered ||
+          isSelected ||
+          isNbr ||
+          n.kind === "project" ||
+          (n.kind === "gate" && !focusId) ||
+          (simById.size <= 30 && n.degree >= 1 && cam.zoom >= 1.1) ||
+          cam.zoom >= 1.35);
 
       if (showLabel) {
         const fontSize = Math.max(
           9.5,
-          Math.min(12.5, (isFocus || isHovered ? 12 : 10.5) / Math.pow(cam.zoom, 0.35))
+          Math.min(12.5, (isFocus || isHovered ? 12 : 10.2) / Math.pow(cam.zoom, 0.35))
         );
         ctx.font = `${isFocus || isHovered || n.kind === "project" ? "600" : "500"} ${fontSize}px ui-sans-serif, system-ui, -apple-system, sans-serif`;
-        const text = truncateText(n.label, isFocus || isHovered ? 34 : 22);
+        const text = truncateText(n.label, isFocus || isHovered ? 34 : 18);
         const lx = n.x;
         const ly = n.y + renderR + fontSize + 3.5;
 
