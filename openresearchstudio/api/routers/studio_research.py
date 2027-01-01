@@ -14,7 +14,7 @@ from typing import Any, Literal
 from urllib.parse import quote
 
 import structlog
-from fastapi import APIRouter, File, Form, Request, UploadFile
+from fastapi import APIRouter, File, Form, Query, Request, UploadFile
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
@@ -68,6 +68,7 @@ from openresearchstudio.studio.datasets import (
     list_datasets,
 )
 from openresearchstudio.studio.domain_inference import infer_project_domains
+from openresearchstudio.studio.global_search import global_studio_search
 from openresearchstudio.studio.host_resources import get_host_resources
 from openresearchstudio.studio.human_requests import (
     create_human_request,
@@ -1846,6 +1847,21 @@ async def api_delete_memory(entry_id: str, request: Request) -> dict[str, Any]:
             data_dir=request.app.state.studio_ctx.data_dir,
         )
     }
+
+
+@router.get("/search")
+async def api_global_studio_search(
+    request: Request,
+    q: str = Query(default="", max_length=200),
+    project_slug: str | None = Query(default=None, max_length=120),
+    limit: int = Query(default=8, ge=1, le=20),
+) -> dict[str, Any]:
+    return await global_studio_search(
+        request.app.state.db_conn,
+        q,
+        active_project_slug=project_slug,
+        limit_per_group=limit,
+    )
 
 
 @router.get("/preferences")

@@ -17,6 +17,8 @@ import {
   GitBranch,
   Inbox,
   Laptop,
+  Loader2,
+  MessageSquare,
   Palette,
   PenTool,
   RotateCw,
@@ -41,6 +43,66 @@ type UpstreamServerListResponse = ApiSchemas["UpstreamServerListResponse"];
 type ToolCatalogListResponse = ApiSchemas["ToolCatalogListResponse"];
 type MachineListResponse = ApiSchemas["MachineListResponse"];
 type AgentListResponse = ApiSchemas["AgentListResponse"];
+
+interface GlobalSearchResponse {
+  query: string;
+  files: Array<{
+    project_slug: string;
+    project_name: string;
+    path: string;
+    line?: number;
+    snippet?: string;
+    href: string;
+  }>;
+  papers: Array<{
+    id: string;
+    title: string;
+    year: number | null;
+    venue: string;
+    doi: string | null;
+    project_slug: string;
+    project_name: string;
+    href: string;
+  }>;
+  datasets: Array<{
+    id: string;
+    name: string;
+    privacy_tier: string;
+    project_slug: string | null;
+    project_name: string | null;
+    href: string;
+  }>;
+  memories: Array<{
+    id: string;
+    scope: string;
+    category: string;
+    title: string;
+    snippet: string;
+    project_slug: string | null;
+    project_name: string | null;
+    href: string;
+  }>;
+  comments: Array<{
+    id: string;
+    artifact_path: string;
+    snippet: string;
+    severity: string;
+    status: string;
+    project_slug: string;
+    project_name: string;
+    href: string;
+  }>;
+  tasks: Array<{
+    id: string;
+    kind: "task" | "request";
+    title: string;
+    status: string;
+    owner: string;
+    project_slug: string | null;
+    project_name: string | null;
+    href: string;
+  }>;
+}
 
 export interface CommandPaletteProps {
   open: boolean;
@@ -71,10 +133,31 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
   const queryClient = useQueryClient();
   const [restartingId, setRestartingId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   useEffect(() => {
-    if (!open) setSearch("");
-  }, [open]);
+    if (!open) {
+      setSearch("");
+      setDebouncedSearch("");
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search.trim());
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [open, search]);
   const hasQuery = search.trim().length > 0;
+  const globalSearchEnabled = enabled && open && debouncedSearch.length >= 2;
+  const globalSearchQuery = useQuery({
+    queryKey: ["cmdk", "global-search", activeSlug ?? "", debouncedSearch],
+    enabled: globalSearchEnabled,
+    staleTime: 10_000,
+    queryFn: () => {
+      const sp = new URLSearchParams({ q: debouncedSearch, limit: "6" });
+      if (activeSlug) sp.set("project_slug", activeSlug);
+      return studioApi.get<GlobalSearchResponse>(`/search?${sp.toString()}`);
+    },
+  });
+  const gs = globalSearchEnabled ? globalSearchQuery.data : undefined;
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -226,9 +309,12 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
               data-autofocus
               value={search}
               onValueChange={setSearch}
-              placeholder="Jump to project, studio page, server, tool, or device..."
+              placeholder="Search files, papers, datasets, memories, projects, or actions..."
               className="h-11 w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
             />
+            {globalSearchQuery.isFetching && (
+              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground" aria-label="Searching projects" />
+            )}
             <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
               ESC
             </kbd>
@@ -262,8 +348,136 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
               </div>
             )}
             <Command.Empty className="py-8 text-center text-sm text-muted-foreground">
-              No matching projects, pages, servers, tools, or devices.
+              {globalSearchQuery.isFetching
+                ? "Searching workspace files and research records…"
+                : "No matching files, papers, datasets, memories, projects, or actions."}
             </Command.Empty>
+
+            {gs && gs.files.length > 0 && (
+              <Command.Group heading="Project Files" className={headingClass}>
+                {gs.files.map((f) => (
+                  <Command.Item
+                    key={`file-${f.project_slug}-${f.path}`}
+                    value={`file ${f.path} ${f.project_name} ${f.snippet ?? ""} ${debouncedSearch}`}
+                    onSelect={() => goTo(f.href)}
+                    className={itemClass}
+                  >
+                    <span className="flex min-w-0 flex-col gap-0.5">
+                      <span className="flex min-w-0 items-center gap-2">
+                        <FileText className="h-4 w-4 shrink-0 text-primary" />
+                        <span className="truncate font-mono text-xs">{f.path}</span>
+                      </span>
+                      {f.snippet && (
+                        <span className="truncate pl-6 text-[11px] text-muted-foreground">
+                          {f.line ? `L${f.line}: ` : ""}
+                          {f.snippet}
+                        </span>
+                      )}
+                    </span>
+                    <Tag className="shrink-0 max-w-[140px] truncate">{f.project_slug}</Tag>
+                  </Command.Item>
+                ))}
+              </Command.Group>
+            )}
+
+            {gs && gs.papers.length > 0 && (
+              <Command.Group heading="Papers" className={headingClass}>
+                {gs.papers.map((p) => (
+                  <Command.Item
+                    key={`paper-${p.project_slug}-${p.id}`}
+                    value={`paper ${p.title} ${p.venue} ${p.doi ?? ""} ${p.year ?? ""} ${debouncedSearch}`}
+                    onSelect={() => goTo(p.href)}
+                    className={itemClass}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <BookOpen className="h-4 w-4 shrink-0 text-primary" />
+                      <span className="truncate">{p.title}</span>
+                    </span>
+                    <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                      {p.year ?? p.project_slug}
+                    </span>
+                  </Command.Item>
+                ))}
+              </Command.Group>
+            )}
+
+            {gs && gs.datasets.length > 0 && (
+              <Command.Group heading="Datasets" className={headingClass}>
+                {gs.datasets.map((d) => (
+                  <Command.Item
+                    key={`dataset-${d.id}`}
+                    value={`dataset ${d.name} ${d.privacy_tier} ${d.project_name ?? ""} ${debouncedSearch}`}
+                    onSelect={() => goTo(d.href)}
+                    className={itemClass}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Database className="h-4 w-4 shrink-0 text-primary" />
+                      <span className="truncate">{d.name}</span>
+                    </span>
+                    <Tag className="shrink-0">{d.privacy_tier}</Tag>
+                  </Command.Item>
+                ))}
+              </Command.Group>
+            )}
+
+            {gs && gs.memories.length > 0 && (
+              <Command.Group heading="Second-Brain Memory" className={headingClass}>
+                {gs.memories.map((m) => (
+                  <Command.Item
+                    key={`memory-${m.id}`}
+                    value={`memory ${m.title} ${m.snippet} ${m.category} ${debouncedSearch}`}
+                    onSelect={() => goTo(m.href)}
+                    className={itemClass}
+                  >
+                    <span className="flex min-w-0 flex-col gap-0.5">
+                      <span className="flex min-w-0 items-center gap-2">
+                        <Brain className="h-4 w-4 shrink-0 text-primary" />
+                        <span className="truncate">{m.title}</span>
+                      </span>
+                      <span className="truncate pl-6 text-[11px] text-muted-foreground">
+                        {m.snippet}
+                      </span>
+                    </span>
+                    <Tag className="shrink-0">{m.project_slug ?? "General"}</Tag>
+                  </Command.Item>
+                ))}
+              </Command.Group>
+            )}
+
+            {gs && (gs.comments.length > 0 || gs.tasks.length > 0) && (
+              <Command.Group heading="Comments & Tasks" className={headingClass}>
+                {gs.comments.map((c) => (
+                  <Command.Item
+                    key={`comment-${c.id}`}
+                    value={`comment ${c.artifact_path} ${c.snippet} ${debouncedSearch}`}
+                    onSelect={() => goTo(c.href)}
+                    className={itemClass}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <MessageSquare className="h-4 w-4 shrink-0 text-primary" />
+                      <span className="truncate">{c.snippet}</span>
+                    </span>
+                    <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
+                      {c.artifact_path}
+                    </span>
+                  </Command.Item>
+                ))}
+                {gs.tasks.map((t) => (
+                  <Command.Item
+                    key={`task-${t.kind}-${t.id}`}
+                    value={`task ${t.title} ${t.status} ${debouncedSearch}`}
+                    onSelect={() => goTo(t.href)}
+                    className={itemClass}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Inbox className="h-4 w-4 shrink-0 text-primary" />
+                      <span className="truncate">{t.title}</span>
+                    </span>
+                    <Tag className="shrink-0 capitalize">{t.status}</Tag>
+                  </Command.Item>
+                ))}
+              </Command.Group>
+            )}
 
             {(projects.length > 0 || activeProjectLinks.length > 0) && (
               <Command.Group heading="Research Projects" className={headingClass}>

@@ -425,7 +425,7 @@ describe("Dashboard & AppShell (T-M4-02)", () => {
 
     const dialog = await screen.findByRole("dialog", { name: /Command palette/i });
     const searchInput = within(dialog).getByPlaceholderText(
-      /Jump to project, studio page, server, tool, or device/i
+      /Search files, papers, datasets, memories, projects, or actions/i
     );
     expect(searchInput).toBeInTheDocument();
 
@@ -445,5 +445,128 @@ describe("Dashboard & AppShell (T-M4-02)", () => {
       expect(within(dialog).getByText("GitHub MCP")).toBeInTheDocument();
       expect(within(dialog).queryByText("Local Filesystem")).not.toBeInTheDocument();
     });
+  });
+
+  it("queries /api/v1/studio/search and renders project files, papers, and memories in Ctrl+K", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.startsWith("/api/v1/studio/search")) {
+        return Promise.resolve(
+          jsonResponse({
+            query: "kalman",
+            files: [
+              {
+                project_slug: "sleep-study",
+                project_name: "Sleep Study",
+                path: "notes/00_brief.md",
+                line: 14,
+                snippet: "Compare kalman baseline against HMM",
+                href: "/projects/sleep-study/files?path=notes%2F00_brief.md&line=14",
+              },
+            ],
+            papers: [
+              {
+                id: "p1",
+                title: "Kalman Smoothing in EEG",
+                year: 2025,
+                venue: "Nature Methods",
+                doi: null,
+                project_slug: "sleep-study",
+                project_name: "Sleep Study",
+                href: "/projects/sleep-study/literature",
+              },
+            ],
+            datasets: [],
+            memories: [
+              {
+                id: "m1",
+                scope: "project",
+                category: "lessons_learned",
+                title: "Window length caveat",
+                snippet: "Set kalman window to 4s",
+                project_slug: "sleep-study",
+                project_name: "Sleep Study",
+                href: "/projects/sleep-study/memory",
+              },
+            ],
+            comments: [],
+            tasks: [],
+          })
+        );
+      }
+      if (url.startsWith("/api/v1/auth/status")) {
+        return Promise.resolve(
+          jsonResponse({
+            authenticated: true,
+            auth_mode: "loopback_unlocked",
+            password_set: false,
+            csrf_token: null,
+          })
+        );
+      }
+      if (url.startsWith("/api/v1/gateway/overview")) {
+        return Promise.resolve(jsonResponse(makeOverview()));
+      }
+      if (url.startsWith("/api/v1/servers")) {
+        return Promise.resolve(jsonResponse({ items: [], total: 0 }));
+      }
+      if (url.startsWith("/api/v1/tools")) {
+        return Promise.resolve(jsonResponse({ items: [], total: 0, limit: 100, offset: 0, has_more: false }));
+      }
+      if (url.startsWith("/api/v1/machines")) {
+        return Promise.resolve(jsonResponse({ items: [], total: 0 }));
+      }
+      if (url.startsWith("/api/v1/agents")) {
+        return Promise.resolve(jsonResponse({ items: [], total: 0 }));
+      }
+      if (url.startsWith("/api/v1/studio/projects")) {
+        return Promise.resolve(jsonResponse({ projects: [] }));
+      }
+      if (url.startsWith("/api/v1/studio/live-status")) {
+        return Promise.resolve(
+          jsonResponse({
+            state: "idle",
+            active_project: null,
+            in_flight: [],
+            active_agents: [],
+            ongoing_tasks: [],
+            recent_activity: [],
+            attention: { open_human_requests: [], open_paywall_count: 0, pending_gates: [], open_comments: 0, proposed_memories: 0 },
+          })
+        );
+      }
+      if (url.startsWith("/api/v1/studio/hub/host-resources")) {
+        return Promise.resolve(
+          jsonResponse({
+            cpu_cores_logical: 8,
+            ram_free_gb: 16,
+            ram_total_gb: 32,
+            gpus: [],
+            disks: [],
+          })
+        );
+      }
+      if (url.startsWith("/api/v1/diagnostics/summary")) {
+        return Promise.resolve(jsonResponse({ open_count: 0, error_count: 0, warning_count: 0, info_count: 0, items: [] }));
+      }
+      if (url.startsWith("/healthz")) {
+        return Promise.resolve(jsonResponse({ status: "ok" }));
+      }
+      if (url.startsWith("/readyz")) {
+        return Promise.resolve(jsonResponse({ status: "ok" }));
+      }
+      return Promise.resolve(jsonResponse({}, 200));
+    });
+
+    renderWithShell("/");
+    await screen.findByRole("heading", { name: "Gateway Status" });
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    const dialog = await screen.findByRole("dialog", { name: /Command palette/i });
+    const searchInput = within(dialog).getByPlaceholderText(/Search files, papers, datasets/i);
+    fireEvent.change(searchInput, { target: { value: "kalman" } });
+
+    expect(await within(dialog).findByText("notes/00_brief.md")).toBeInTheDocument();
+    expect(within(dialog).getByText("Kalman Smoothing in EEG")).toBeInTheDocument();
+    expect(within(dialog).getByText("Window length caveat")).toBeInTheDocument();
   });
 });
