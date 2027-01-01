@@ -353,4 +353,83 @@ describe("Files & Comments Milestone 2 (Chrome compression, context menus, comme
     await new Promise((r) => window.requestAnimationFrame(() => window.requestAnimationFrame(r)));
     expect(preview.scrollTop).toBe(0);
   });
+
+  it("does not auto-expand collapsed folders when opening a nested file via hyperlink, but expands on Reveal in Explorer", async () => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1280);
+    window.localStorage.clear();
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/comments")) return jsonResp({ comments: [] });
+      if (url.includes("/file?path=root.md")) {
+        return jsonResp({
+          path: "root.md",
+          size: 60,
+          content: "# Root\n\n[Open nested](sub/deep/target.md)\n",
+          is_binary: false,
+        });
+      }
+      if (url.includes("/file?path=sub%2Fdeep%2Ftarget.md") || url.includes("/file?path=sub/deep/target.md")) {
+        return jsonResp({
+          path: "sub/deep/target.md",
+          size: 40,
+          content: "# Nested Target\n",
+          is_binary: false,
+        });
+      }
+      if (url.endsWith("/files")) {
+        return jsonResp({
+          files: [
+            { path: "root.md", size: 60, is_symlink: false, ext: ".md" },
+            { path: "sub/deep/target.md", size: 40, is_symlink: false, ext: ".md" },
+          ],
+          directories: [{ path: "sub" }, { path: "sub/deep" }],
+          root_path: "/tmp/no-auto-expand",
+        });
+      }
+      return jsonResp({});
+    });
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={["/projects/no-auto-expand/files?path=root.md"]}>
+          <Routes>
+            <Route path="/projects/:slug/files" element={<FilesCommentsPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    expect(await screen.findByText("Root")).toBeInTheDocument();
+
+    // Collapse all folders so `sub` and `sub/deep` start closed
+    const subFolder = screen.getByRole("treeitem", { name: /^sub$/i });
+    if (subFolder.getAttribute("aria-expanded") === "true") {
+      fireEvent.click(subFolder);
+    }
+    expect(screen.queryByRole("treeitem", { name: /deep/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("treeitem", { name: /target\.md/i })).not.toBeInTheDocument();
+
+    // Opening nested file via markdown hyperlink must NOT auto-expand folders
+    fireEvent.click(screen.getByRole("link", { name: "Open nested" }));
+    expect(await screen.findByText("Nested Target")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Close target.md" })).toBeInTheDocument();
+    expect(screen.queryByRole("treeitem", { name: /deep/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("treeitem", { name: /target\.md/i })).not.toBeInTheDocument();
+
+    // Right-clicking the tab and choosing "Reveal in Explorer" MUST expand ancestors
+    const targetTabBtn = screen.getByRole("button", { name: "target.md" });
+    fireEvent.contextMenu(targetTabBtn.parentElement!);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Reveal in Explorer" }));
+    expect(await screen.findByRole("treeitem", { name: /target\.md/i })).toBeInTheDocument();
+  });
 });

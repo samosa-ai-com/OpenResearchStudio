@@ -378,7 +378,7 @@ export function AuthorVoicePanel() {
       />
 
       {/* Sleek 1-Line Status Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-border bg-card px-3.5 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-border bg-card px-5 py-2.5 shadow-xs">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <ShieldCheck className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
           <h2 className="text-sm font-semibold text-foreground">
@@ -409,9 +409,9 @@ export function AuthorVoicePanel() {
         </div>
       </div>
 
-      {/* Row 1: Add Writing Sample (6) + Registered Samples & Edit-Diff Learning (6) */}
-      <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12">
-        <Card className="lg:col-span-6">
+      {/* Row 1: Add Writing Sample (50%) + Registered Samples (50%) */}
+      <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
+        <Card className="flex flex-col">
           <CardHeader className="pb-2.5 pt-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle className="flex items-center gap-1.5 text-sm">
@@ -443,7 +443,7 @@ export function AuthorVoicePanel() {
               </div>
             </div>
           </CardHeader>
-          <CardContent className="space-y-2.5 pb-3.5 text-xs">
+          <CardContent className="flex flex-1 flex-col space-y-2.5 pb-3.5 text-xs">
             <div className="space-y-1">
               <label htmlFor="voice-sample-title" className="text-xs font-medium text-muted-foreground">
                 Sample label
@@ -614,157 +614,71 @@ export function AuthorVoicePanel() {
           </CardContent>
         </Card>
 
-        {/* Right column: Registered Samples + Learn from Studio Edits */}
-        <div className="flex flex-col gap-3.5 lg:col-span-6">
-          <Card className="flex-1">
-            <CardHeader className="pb-2 pt-3.5">
-              <CardTitle className="flex items-center justify-between text-sm">
-                <span className="flex items-center gap-1.5">
-                  <FileText className="h-4 w-4 text-primary" aria-hidden="true" />
-                  Registered Samples
-                </span>
-                <Tag className="font-mono tabular-nums">
-                  {plural(profile.samples.length, "sample")}
-                </Tag>
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="ors-scroll max-h-[175px] space-y-1.5 overflow-auto pb-3.5 text-xs">
-              {profile.samples.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-border p-5 text-center text-muted-foreground">
-                  No samples yet — upload, browse, or paste an excerpt on the left.
-                </div>
-              ) : (
-                profile.samples.map((s) => (
-                  <div
-                    key={s.id}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background px-2.5 py-2"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="truncate font-semibold text-foreground">{s.title}</span>
-                        <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
-                          {s.weight}×
-                        </span>
-                      </div>
-                      <div className="truncate text-[11px] text-muted-foreground tabular-nums">
-                        {s.word_count}w · {s.authored_sections.join(", ") || "all"} · {s.source_name}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      aria-label={`Remove ${s.title}`}
-                      onClick={async () => {
-                        const ok = await askToConfirm({
-                          title: `Remove sample "${s.title}"?`,
-                          body: "Voice targets will be recomputed from your remaining samples.",
-                          confirmLabel: "Remove",
-                          danger: true,
-                        });
-                        if (ok) deleteSampleM.mutate(s.id);
-                      }}
-                      className="shrink-0 rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+        {/* Right column: Registered Samples */}
+        <Card className="flex flex-col">
+          <CardHeader className="pb-2 pt-3.5">
+            <CardTitle className="flex items-center justify-between text-sm">
+              <span className="flex items-center gap-1.5">
+                <FileText className="h-4 w-4 text-primary" aria-hidden="true" />
+                Registered Samples
+              </span>
+              <Tag className="font-mono tabular-nums">
+                {plural(profile.samples.length, "sample")}
+              </Tag>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-1 flex-col pb-3.5 text-xs">
+            {profile.samples.length === 0 ? (
+              <div className="flex min-h-[140px] flex-1 items-center justify-center rounded-lg border border-dashed border-border p-5 text-center text-muted-foreground">
+                No samples yet — upload, browse, or paste an excerpt on the left.
+              </div>
+            ) : (
+              <div className="relative min-h-[140px] flex-1">
+                <div className="ors-scroll max-h-[225px] space-y-1.5 overflow-auto lg:absolute lg:inset-0 lg:max-h-none lg:pr-1">
+                  {profile.samples.map((s) => (
+                    <div
+                      key={s.id}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background px-2.5 py-2"
                     >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
-                ))
-              )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="pb-2 pt-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <CardTitle className="flex items-center gap-1.5 text-sm">
-                  <GitCompareArrows className="h-4 w-4 text-primary" aria-hidden="true" />
-                  <span>Learn from Studio Edits</span>
-                  <InfoTooltip
-                    title="PRELUDE / CIPHER Human-Edit Diff Learning"
-                    content="Every manual save in Studio creates an ORS-Agent-Role: human git commit — pure single-author ground truth with zero co-author noise. Overclaim edits are ignored automatically."
-                  />
-                </CardTitle>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <select
-                    aria-label="Project for edit diff scan"
-                    value={learnProject}
-                    onChange={(e) => setLearnProject(e.target.value)}
-                    className="h-7 rounded-md border border-input bg-background px-2 text-xs"
-                  >
-                    <option value="">All projects</option>
-                    {projects.map((p) => (
-                      <option key={p.id} value={p.slug}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-7 gap-1 px-2 text-xs"
-                    disabled={learnM.isPending}
-                    onClick={() => learnM.mutate(false)}
-                    data-testid="scan-edit-diffs-btn"
-                  >
-                    <GitCompareArrows className="h-3 w-3" aria-hidden="true" />
-                    Scan My Edit Diffs
-                  </Button>
-                  {diffScan && diffScan.candidate_rules.length > 0 &&
-                    (diffScan.applied ? (
-                      <Status tone="success">
-                        <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                        Applied
-                      </Status>
-                    ) : (
-                      <Button
-                        size="sm"
-                        className="h-7 px-2 text-xs"
-                        disabled={learnM.isPending}
-                        onClick={() => learnM.mutate(true)}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="truncate font-semibold text-foreground">{s.title}</span>
+                          <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
+                            {s.weight}×
+                          </span>
+                        </div>
+                        <div className="truncate text-[11px] text-muted-foreground tabular-nums">
+                          {s.word_count}w · {s.authored_sections.join(", ") || "all"} · {s.source_name}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        aria-label={`Remove ${s.title}`}
+                        onClick={async () => {
+                          const ok = await askToConfirm({
+                            title: `Remove sample "${s.title}"?`,
+                            body: "Voice targets will be recomputed from your remaining samples.",
+                            confirmLabel: "Remove",
+                            danger: true,
+                          });
+                          if (ok) deleteSampleM.mutate(s.id);
+                        }}
+                        className="shrink-0 rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                       >
-                        Apply {plural(diffScan.candidate_rules.length, "Rule")}
-                      </Button>
-                    ))}
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  ))}
                 </div>
               </div>
-            </CardHeader>
-            {diffScan && (
-              <CardContent className="space-y-2 pb-3 text-xs">
-                <div className="text-[11px] font-medium tabular-nums text-muted-foreground">
-                  Scanned {plural(diffScan.commits_scanned, "human commit")} across {plural(diffScan.files_scanned, "prose file")}.
-                </div>
-                {diffScan.candidate_rules.length === 0 ? (
-                  <p className="text-muted-foreground">
-                    No repeated style shifts detected yet.
-                  </p>
-                ) : (
-                  <ul className="space-y-1">
-                    {diffScan.candidate_rules.map((r) => (
-                      <li key={r.id} className="flex items-start gap-2 rounded border border-border bg-muted/20 px-2 py-1">
-                        <Tag className="shrink-0">{r.kind.replace(/_/g, " ")}</Tag>
-                        <span className="text-foreground">{r.rule}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {diffScan.diff_snippets.slice(0, 2).map((sn, i) => (
-                  <div key={i} className="space-y-0.5 rounded border border-border bg-muted/15 p-2 font-mono text-[11px]">
-                    <div className="text-muted-foreground">
-                      {sn.project} /{" "}
-                      <ProjectFileLink slug={sn.project} path={sn.file} showMissingState={false} />
-                    </div>
-                    <div className="truncate text-danger">− {sn.before}</div>
-                    <div className="truncate text-success">+ {sn.after}</div>
-                  </div>
-                ))}
-              </CardContent>
             )}
-          </Card>
-        </div>
+          </CardContent>
+        </Card>
       </div>
 
-      {/* Row 2: Quantitative Stylometry (7) + Filtered Flaws (5) */}
-      <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12">
-        <Card className="lg:col-span-7">
+      {/* Row 2: Quantitative Stylometry (50%) + Filtered Flaws (50%) */}
+      <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
+        <Card className="flex flex-col">
           <CardHeader className="pb-2 pt-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
@@ -793,14 +707,14 @@ export function AuthorVoicePanel() {
               </div>
             </div>
           </CardHeader>
-          <CardContent className="space-y-2.5 pb-3.5 text-xs">
+          <CardContent className="flex flex-1 flex-col space-y-2.5 pb-3.5 text-xs">
             {!rawMetric.sentence_count ? (
-              <p className="py-5 text-center text-muted-foreground">
+              <div className="flex min-h-[96px] flex-1 items-center justify-center rounded-lg border border-dashed border-border px-4 py-5 text-center text-muted-foreground">
                 Add at least one writing sample to compute stylometric targets.
-              </p>
+              </div>
             ) : (
               <>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
                   <MetricTile
                     label="Median Sentence"
                     value={`${targetMetric.sentence_len_median ?? 0}w`}
@@ -857,7 +771,7 @@ export function AuthorVoicePanel() {
           </CardContent>
         </Card>
 
-        <Card className={cn("lg:col-span-5", profile.filtered_out_flaws.length > 0 && "border-warning-fill/40")}>
+        <Card className={cn("flex flex-col", profile.filtered_out_flaws.length > 0 && "border-warning-fill/40")}>
           <CardHeader className="pb-2 pt-3.5">
             <CardTitle className="flex items-center gap-2 text-sm">
               {profile.filtered_out_flaws.length > 0 ? (
@@ -871,37 +785,41 @@ export function AuthorVoicePanel() {
               </Status>
             </CardTitle>
           </CardHeader>
-          <CardContent className="ors-scroll max-h-[205px] space-y-1.5 overflow-auto pb-3.5 text-xs">
+          <CardContent className="flex flex-1 flex-col pb-3.5 text-xs">
             {profile.filtered_out_flaws.length === 0 ? (
-              <p className="py-5 text-center text-muted-foreground">
+              <div className="flex min-h-[96px] flex-1 items-center justify-center rounded-lg border border-dashed border-border px-4 py-5 text-center text-muted-foreground">
                 No overclaims, run-ons, or readability clamps triggered.
-              </p>
+              </div>
             ) : (
-              profile.filtered_out_flaws.map((f, idx) => (
-                <div
-                  key={`${f.kind}-${idx}`}
-                  className="rounded-md border border-warning-fill/30 bg-warning-fill/8 px-2.5 py-2"
-                >
-                  <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-warning">
-                    <span className="capitalize">{f.kind.replace(/_/g, " ")}</span>
-                    <span className="truncate font-normal">{f.scope}</span>
-                  </div>
-                  <p className="mt-0.5 text-xs text-foreground">{f.message}</p>
-                  {f.snippet && (
-                    <p className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground">
-                      “{f.snippet}”
-                    </p>
-                  )}
+              <div className="relative min-h-[96px] flex-1">
+                <div className="ors-scroll max-h-[210px] space-y-1.5 overflow-auto lg:absolute lg:inset-0 lg:max-h-none lg:pr-1">
+                  {profile.filtered_out_flaws.map((f, idx) => (
+                    <div
+                      key={`${f.kind}-${idx}`}
+                      className="rounded-md border border-warning-fill/30 bg-warning-fill/8 px-2.5 py-2"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-warning">
+                        <span className="capitalize">{f.kind.replace(/_/g, " ")}</span>
+                        <span className="truncate font-normal">{f.scope}</span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-foreground">{f.message}</p>
+                      {f.snippet && (
+                        <p className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground">
+                          “{f.snippet}”
+                        </p>
+                      )}
+                    </div>
+                  ))}
                 </div>
-              ))
+              </div>
             )}
           </CardContent>
         </Card>
       </div>
 
-      {/* Row 3: Verified Clean Exemplars (6) + Editable Voice Rules (6) */}
-      <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12">
-        <Card className="lg:col-span-6">
+      {/* Row 3: Verified Clean Exemplars (50%) + Editable Voice Rules (50%) */}
+      <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
+        <Card className="flex flex-col">
           <CardHeader className="pb-2 pt-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle className="flex items-center gap-2 text-sm">
@@ -929,68 +847,72 @@ export function AuthorVoicePanel() {
               )}
             </div>
           </CardHeader>
-          <CardContent className="ors-scroll max-h-[235px] space-y-2 overflow-auto pb-3.5 text-xs">
+          <CardContent className="flex flex-1 flex-col pb-3.5 text-xs">
             {visibleExemplars.length === 0 ? (
-              <p className="py-5 text-center text-muted-foreground">
+              <div className="flex min-h-[120px] flex-1 items-center justify-center rounded-lg border border-dashed border-border px-4 py-5 text-center text-muted-foreground">
                 No clean exemplars yet. Paragraphs passing Science-First filtering appear here.
-              </p>
+              </div>
             ) : (
-              visibleExemplars.map((ex) => {
-                const isExpanded = expandedExemplars.has(ex.id);
-                return (
-                  <div key={ex.id} className="space-y-1 rounded-lg border border-border bg-background p-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-1.5">
-                        <Tag className="capitalize">{ex.section}</Tag>
-                        <span className="truncate text-[11px] font-medium text-muted-foreground">
-                          {ex.sample_title} ({ex.weight}×)
-                        </span>
+              <div className="relative min-h-[120px] flex-1">
+                <div className="ors-scroll max-h-[245px] space-y-2 overflow-auto lg:absolute lg:inset-0 lg:max-h-none lg:pr-1">
+                  {visibleExemplars.map((ex) => {
+                    const isExpanded = expandedExemplars.has(ex.id);
+                    return (
+                      <div key={ex.id} className="space-y-1 rounded-lg border border-border bg-background p-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <Tag className="capitalize">{ex.section}</Tag>
+                            <span className="truncate text-[11px] font-medium text-muted-foreground">
+                              {ex.sample_title} ({ex.weight}×)
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            aria-label={`Disable exemplar ${ex.id}`}
+                            onClick={() =>
+                              patchPrefsM.mutate({
+                                disabled_exemplar_ids: [...profile.disabled_exemplar_ids, ex.id],
+                              })
+                            }
+                            className="shrink-0 rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                          >
+                            <Trash2 className="h-3 w-3" aria-hidden="true" />
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          aria-expanded={isExpanded}
+                          onClick={() =>
+                            setExpandedExemplars((prev) => {
+                              const next = new Set(prev);
+                              if (next.has(ex.id)) next.delete(ex.id);
+                              else next.add(ex.id);
+                              return next;
+                            })
+                          }
+                          className="block w-full rounded text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                        >
+                          <p className={cn("leading-relaxed text-foreground/90", !isExpanded && "line-clamp-3")}>
+                            {ex.text}
+                          </p>
+                          <span className="mt-0.5 inline-block text-[11px] font-medium text-primary hover:underline">
+                            {isExpanded ? "Show less" : "Show full excerpt"}
+                          </span>
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        aria-label={`Disable exemplar ${ex.id}`}
-                        onClick={() =>
-                          patchPrefsM.mutate({
-                            disabled_exemplar_ids: [...profile.disabled_exemplar_ids, ex.id],
-                          })
-                        }
-                        className="shrink-0 rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                      >
-                        <Trash2 className="h-3 w-3" aria-hidden="true" />
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      aria-expanded={isExpanded}
-                      onClick={() =>
-                        setExpandedExemplars((prev) => {
-                          const next = new Set(prev);
-                          if (next.has(ex.id)) next.delete(ex.id);
-                          else next.add(ex.id);
-                          return next;
-                        })
-                      }
-                      className="block w-full rounded text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                    >
-                      <p className={cn("leading-relaxed text-foreground/90", !isExpanded && "line-clamp-3")}>
-                        {ex.text}
-                      </p>
-                      <span className="mt-0.5 inline-block text-[11px] font-medium text-primary hover:underline">
-                        {isExpanded ? "Show less" : "Show full excerpt"}
-                      </span>
-                    </button>
-                  </div>
-                );
-              })
+                    );
+                  })}
+                </div>
+              </div>
             )}
           </CardContent>
         </Card>
 
-        <Card className="lg:col-span-6">
+        <Card className="flex flex-col">
           <CardHeader className="pb-2 pt-3.5">
             <CardTitle className="text-sm">Voice Rules, Terms &amp; Banned Clichés</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-2.5 pb-3.5 text-xs">
+          <CardContent className="flex flex-1 flex-col space-y-2.5 pb-3.5 text-xs">
             <div className="space-y-1">
               <label htmlFor="voice-custom-rules" className="text-xs font-medium text-muted-foreground">
                 Custom rules (one per line)
@@ -1030,7 +952,7 @@ export function AuthorVoicePanel() {
                 />
               </div>
             </div>
-            <div className="flex items-center justify-between gap-2 pt-0.5">
+            <div className="mt-auto flex items-center justify-between gap-2 pt-1">
               <span className="text-[11px] text-muted-foreground">
                 {rulesDirty
                   ? "Unsaved changes"
@@ -1066,6 +988,95 @@ export function AuthorVoicePanel() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Bottom Full-Width Strip: Learn from Studio Edits */}
+      <Card>
+        <CardHeader className="py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <CardTitle className="flex items-center gap-1.5 text-sm">
+              <GitCompareArrows className="h-4 w-4 text-primary" aria-hidden="true" />
+              <span>Learn from Studio Edits</span>
+              <InfoTooltip
+                title="PRELUDE / CIPHER Human-Edit Diff Learning"
+                content="Every manual save in Studio creates an ORS-Agent-Role: human git commit — pure single-author ground truth with zero co-author noise. Overclaim edits are ignored automatically."
+              />
+            </CardTitle>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <select
+                aria-label="Project for edit diff scan"
+                value={learnProject}
+                onChange={(e) => setLearnProject(e.target.value)}
+                className="h-7 rounded-md border border-input bg-background px-2 text-xs"
+              >
+                <option value="">All projects</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.slug}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 gap-1 px-2.5 text-xs"
+                disabled={learnM.isPending}
+                onClick={() => learnM.mutate(false)}
+                data-testid="scan-edit-diffs-btn"
+              >
+                <GitCompareArrows className="h-3 w-3" aria-hidden="true" />
+                Scan My Edit Diffs
+              </Button>
+              {diffScan && diffScan.candidate_rules.length > 0 &&
+                (diffScan.applied ? (
+                  <Status tone="success">
+                    <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                    Applied
+                  </Status>
+                ) : (
+                  <Button
+                    size="sm"
+                    className="h-7 px-2.5 text-xs"
+                    disabled={learnM.isPending}
+                    onClick={() => learnM.mutate(true)}
+                  >
+                    Apply {plural(diffScan.candidate_rules.length, "Rule")}
+                  </Button>
+                ))}
+            </div>
+          </div>
+        </CardHeader>
+        {diffScan && (
+          <CardContent className="space-y-2 border-t border-border/60 pb-3 pt-2.5 text-xs">
+            <div className="text-[11px] font-medium tabular-nums text-muted-foreground">
+              Scanned {plural(diffScan.commits_scanned, "human commit")} across {plural(diffScan.files_scanned, "prose file")}.
+            </div>
+            {diffScan.candidate_rules.length === 0 ? (
+              <p className="text-muted-foreground">
+                No repeated style shifts detected yet.
+              </p>
+            ) : (
+              <ul className="space-y-1">
+                {diffScan.candidate_rules.map((r) => (
+                  <li key={r.id} className="flex items-start gap-2 rounded border border-border bg-muted/20 px-2 py-1">
+                    <Tag className="shrink-0">{r.kind.replace(/_/g, " ")}</Tag>
+                    <span className="text-foreground">{r.rule}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {diffScan.diff_snippets.slice(0, 2).map((sn, i) => (
+              <div key={i} className="space-y-0.5 rounded border border-border bg-muted/15 p-2 font-mono text-[11px]">
+                <div className="text-muted-foreground">
+                  {sn.project} /{" "}
+                  <ProjectFileLink slug={sn.project} path={sn.file} showMissingState={false} />
+                </div>
+                <div className="truncate text-danger">− {sn.before}</div>
+                <div className="truncate text-success">+ {sn.after}</div>
+              </div>
+            ))}
+          </CardContent>
+        )}
+      </Card>
     </div>
   );
 }

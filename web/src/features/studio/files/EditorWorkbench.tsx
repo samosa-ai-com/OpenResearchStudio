@@ -419,7 +419,8 @@ export function EditorWorkbench({
 
   // Deterministic per-file scroll restoration (immune to async loading, typing & tab-switch clamping).
   useLayoutEffect(() => {
-    scrollReadyKeysRef.current.clear();
+    const readyKeys = scrollReadyKeysRef.current;
+    readyKeys.clear();
     if (!isCurrentFileReady || !hasFileContent || !selectedPath) return;
 
     const activePanes: Array<{ key: string; el: HTMLDivElement | null; skipRestore?: boolean }> = [];
@@ -462,7 +463,7 @@ export function EditorWorkbench({
       const savedTop = scrollPositionsRef.current.get(fullKey) ?? 0;
       pane.el.scrollTop = savedTop;
       initialHeights.set(fullKey, pane.el.scrollHeight);
-      scrollReadyKeysRef.current.add(fullKey);
+      readyKeys.add(fullKey);
       pane.el.addEventListener("wheel", markInteracted, { passive: true, once: true });
       pane.el.addEventListener("touchstart", markInteracted, { passive: true, once: true });
       pane.el.addEventListener("pointerdown", markInteracted, { passive: true, once: true });
@@ -483,7 +484,7 @@ export function EditorWorkbench({
       // Also allow subsequent manual scrolls on line-highlighted editors to persist.
       for (const pane of validPanes) {
         if (pane.skipRestore) {
-          scrollReadyKeysRef.current.add(`${projectSlug}::${selectedPath}::${pane.key}`);
+          readyKeys.add(`${projectSlug}::${selectedPath}::${pane.key}`);
         }
       }
     });
@@ -496,7 +497,7 @@ export function EditorWorkbench({
         pane.el.removeEventListener("touchstart", markInteracted);
         pane.el.removeEventListener("pointerdown", markInteracted);
       }
-      scrollReadyKeysRef.current.clear();
+      readyKeys.clear();
     };
   }, [
     projectSlug,
@@ -1279,6 +1280,17 @@ export function EditorWorkbench({
         onSelect: () => setWordWrap((w) => !w),
       }
     );
+    if (onRevealInExplorer && selectedPath) {
+      editorMenuItems.push(
+        { type: "separator", id: "ed-sep-reveal" },
+        {
+          id: "ed-reveal",
+          label: "Reveal in Explorer",
+          icon: <FolderOpen className="h-3.5 w-3.5 text-muted-foreground" />,
+          onSelect: () => onRevealInExplorer(selectedPath),
+        }
+      );
+    }
   }
 
   const imageMenuItems: ContextMenuItem[] = imageMenu
@@ -1305,6 +1317,17 @@ export function EditorWorkbench({
           label: "Reset Zoom (Fit)",
           onSelect: () => setImageZoom("fit"),
         },
+        ...(onRevealInExplorer && selectedPath
+          ? [
+              { type: "separator" as const, id: "img-sep-reveal" },
+              {
+                id: "img-reveal",
+                label: "Reveal in Explorer",
+                icon: <FolderOpen className="h-3.5 w-3.5 text-muted-foreground" />,
+                onSelect: () => onRevealInExplorer(selectedPath),
+              },
+            ]
+          : []),
       ]
     : [];
 
@@ -1327,6 +1350,17 @@ export function EditorWorkbench({
           icon: <Copy className="h-3.5 w-3.5 text-muted-foreground" />,
           onSelect: () => onCopyText(csvRowMenu.rowText, `Row ${csvRowMenu.rowNum}`),
         },
+        ...(onRevealInExplorer && selectedPath
+          ? [
+              { type: "separator" as const, id: "csv-sep-reveal" },
+              {
+                id: "csv-reveal",
+                label: "Reveal in Explorer",
+                icon: <FolderOpen className="h-3.5 w-3.5 text-muted-foreground" />,
+                onSelect: () => onRevealInExplorer(selectedPath),
+              },
+            ]
+          : []),
       ]
     : [];
 
@@ -1387,6 +1421,16 @@ export function EditorWorkbench({
         icon: <Copy className="h-3.5 w-3.5 text-muted-foreground" />,
         onSelect: () => onCopyText(fullFsPath, "File path"),
       },
+      ...(onRevealInExplorer
+        ? [
+            {
+              id: "more-reveal",
+              label: "Reveal in Explorer",
+              icon: <FolderOpen className="h-3.5 w-3.5 text-muted-foreground" />,
+              onSelect: () => onRevealInExplorer(selectedPath),
+            },
+          ]
+        : []),
       {
         id: "more-download",
         label: "Download File",

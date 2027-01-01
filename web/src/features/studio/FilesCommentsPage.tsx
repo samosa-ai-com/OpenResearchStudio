@@ -515,15 +515,12 @@ export default function FilesCommentsPage() {
           ? prunedTabs
           : [...prunedTabs, queryPath];
         const parent = getParentDir(queryPath);
-        const finalExpanded = parent
-          ? expandWithAncestors(nextExpandedBase, parent)
-          : nextExpandedBase;
         latestWorkspaceRef.current = {
           ownerSlug: slug,
           openTabs: mergedTabs,
           selectedPath: queryPath,
           activeFolder: parent || "",
-          expanded: Array.from(finalExpanded),
+          expanded: Array.from(nextExpandedBase),
         };
         setOpenTabs(mergedTabs);
         setSelectedPath(queryPath);
@@ -537,7 +534,7 @@ export default function FilesCommentsPage() {
         }
         setPane("file");
         if (parent) setActiveFolder(parent);
-        setExpanded(finalExpanded);
+        setExpanded(nextExpandedBase);
         return;
       }
 
@@ -588,19 +585,16 @@ export default function FilesCommentsPage() {
           : saved.activeFolder && knownFolderPaths.has(saved.activeFolder)
             ? saved.activeFolder
             : "";
-        const finalExpanded = parent
-          ? expandWithAncestors(nextExpandedBase, parent)
-          : nextExpandedBase;
         latestWorkspaceRef.current = {
           ownerSlug: slug,
           openTabs: mergedTabs,
           selectedPath: validSelected,
           activeFolder: validFolder,
-          expanded: Array.from(finalExpanded),
+          expanded: Array.from(nextExpandedBase),
         };
         setOpenTabs(mergedTabs);
         setSelectedPath(validSelected);
-        setExpanded(finalExpanded);
+        setExpanded(nextExpandedBase);
         setActiveFolder(validFolder);
         if (validSelected) {
           setPane("file");
@@ -616,21 +610,18 @@ export default function FilesCommentsPage() {
         const initial = pickInitialFile(files);
         if (initial) {
           const parent = getParentDir(initial);
-          const finalExpanded = parent
-            ? expandWithAncestors(nextExpandedBase, parent)
-            : nextExpandedBase;
           latestWorkspaceRef.current = {
             ownerSlug: slug,
             openTabs: [initial],
             selectedPath: initial,
             activeFolder: parent || "",
-            expanded: Array.from(finalExpanded),
+            expanded: Array.from(nextExpandedBase),
           };
           setSelectedPath(initial);
           setOpenTabs([initial]);
           setPane("file");
           if (parent) setActiveFolder(parent);
-          setExpanded(finalExpanded);
+          setExpanded(nextExpandedBase);
           return;
         }
       }
@@ -696,7 +687,6 @@ export default function FilesCommentsPage() {
       const parent = getParentDir(queryPath);
       if (parent) {
         setActiveFolder(parent);
-        setExpanded((prev) => expandWithAncestors(prev, parent));
       }
       return;
     }
@@ -793,9 +783,6 @@ export default function FilesCommentsPage() {
       setJumpToPage(null);
       setActiveCommentId(null);
       setOpenTabs((tabs) => (tabs.includes(relPath) ? tabs : [...tabs, relPath]));
-      if (parent) {
-        setExpanded((prev) => expandWithAncestors(prev, parent));
-      }
     },
     [selectedPath, syncPathParam]
   );
@@ -858,10 +845,11 @@ export default function FilesCommentsPage() {
     setSidebarOpen(true);
     setPane("files");
     const parent = getParentDir(relPath);
+    setActiveFolder(parent);
     if (parent) {
-      setActiveFolder(parent);
       setExpanded((prev) => expandWithAncestors(prev, parent));
     }
+    setArtifactFilter("all");
     setSearchQuery("");
   }, []);
 
