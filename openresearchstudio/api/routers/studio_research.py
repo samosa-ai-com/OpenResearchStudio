@@ -124,6 +124,7 @@ from openresearchstudio.studio.projects import (
     rmtree_force,
     save_uploaded_project_file,
     sync_project_contracts,
+    touch_project_updated_at,
 )
 from openresearchstudio.studio.review_packets import create_review_packet, list_review_packets
 from openresearchstudio.studio.skill_librarian import (
@@ -322,6 +323,7 @@ class StudioPreferencesIn(BaseModel):
     fields_onboarding_completed: bool | None = None
     allow_remote_job_exec: bool | None = None
     allowed_data_roots: list[str] | None = None
+    projects_layout: str | None = None
 
 
 class TelemetryConsentIn(BaseModel):
@@ -485,6 +487,7 @@ async def api_save_paper(project_ref: str, body: SavePaperIn, request: Request) 
         raise ApiError(404, "NOT_FOUND", str(exc))
     except ValueError as exc:
         raise ApiError(400, "VALIDATION_ERROR", str(exc))
+    await touch_project_updated_at(conn, proj["id"], commit=True)
     return {"paper": saved}
 
 
@@ -510,6 +513,8 @@ async def api_patch_paper_purpose(
         "UPDATE project_papers SET purpose = ? WHERE project_id = ? AND paper_id = ?",
         (body.purpose, proj["id"], paper_id),
     )
+    if cur.rowcount > 0:
+        await touch_project_updated_at(conn, proj["id"], commit=False)
     await conn.commit()
     if cur.rowcount == 0:
         raise ApiError(404, "NOT_FOUND", f"Paper link not found: {paper_id!r}")
@@ -527,6 +532,8 @@ async def api_unlink_paper(project_ref: str, paper_id: str, request: Request) ->
         "DELETE FROM project_papers WHERE project_id = ? AND paper_id = ?",
         (proj["id"], paper_id),
     )
+    if cur.rowcount > 0:
+        await touch_project_updated_at(conn, proj["id"], commit=False)
     await conn.commit()
     if cur.rowcount == 0:
         raise ApiError(404, "NOT_FOUND", f"Paper link not found: {paper_id!r}")
@@ -559,6 +566,7 @@ async def api_add_paywall(project_ref: str, body: PaywallQueueIn, request: Reque
     except KeyError as exc:
         raise ApiError(404, "NOT_FOUND", str(exc))
     queued = await queue_paywalled_papers(conn, project_id=proj["id"], items=body.items)
+    await touch_project_updated_at(conn, proj["id"], commit=True)
     await sync_project_contracts(conn, project_id=proj["id"], data_dir=request.app.state.studio_ctx.data_dir)
     _publish_studio_changed(request, kind="paywall_updated", project_id=proj["id"])
     return {"queued": queued}
@@ -597,6 +605,7 @@ async def api_resolve_paywall_queue(
         raise ApiError(404, "NOT_FOUND", str(exc))
     except ValueError as exc:
         raise ApiError(400, "VALIDATION_ERROR", str(exc))
+    await touch_project_updated_at(conn, proj["id"], commit=True)
     await sync_project_contracts(conn, project_id=proj["id"], data_dir=request.app.state.studio_ctx.data_dir)
     _publish_studio_changed(request, kind="paywall_updated", project_id=proj["id"])
     tel = getattr(request.app.state, "telemetry", None)
@@ -629,6 +638,7 @@ async def api_patch_paywall_item(
         raise ApiError(400, "VALIDATION_ERROR", str(exc))
     if res["updated_count"] == 0:
         raise ApiError(404, "NOT_FOUND", f"Paywall queue item not found: {queue_id!r}")
+    await touch_project_updated_at(conn, proj["id"], commit=True)
     await sync_project_contracts(conn, project_id=proj["id"], data_dir=request.app.state.studio_ctx.data_dir)
     _publish_studio_changed(request, kind="paywall_updated", project_id=proj["id"])
     tel = getattr(request.app.state, "telemetry", None)
@@ -653,6 +663,8 @@ async def api_delete_paywall_item(
         "DELETE FROM paywall_queue WHERE project_id = ? AND id = ?",
         (proj["id"], queue_id),
     )
+    if cur.rowcount > 0:
+        await touch_project_updated_at(conn, proj["id"], commit=False)
     await conn.commit()
     if cur.rowcount == 0:
         raise ApiError(404, "NOT_FOUND", f"Paywall queue item not found: {queue_id!r}")
@@ -683,6 +695,7 @@ async def api_upload_paywall_pdf(
         filename=file.filename or "paper.pdf",
         pdf_bytes=raw,
     )
+    await touch_project_updated_at(conn, proj["id"], commit=True)
     await sync_project_contracts(conn, project_id=proj["id"], data_dir=request.app.state.studio_ctx.data_dir)
     _publish_studio_changed(request, kind="paywall_updated", project_id=proj["id"])
     tel = getattr(request.app.state, "telemetry", None)
@@ -1152,6 +1165,7 @@ async def api_patch_checklist_item(
     if body.note is not None:
         upd["note"] = body.note
     applied = await update_project_checklist_items(conn, project_id=proj["id"], updates=[upd])
+    await touch_project_updated_at(conn, proj["id"], commit=True)
     return {"ok": True, **applied[0]}
 
 

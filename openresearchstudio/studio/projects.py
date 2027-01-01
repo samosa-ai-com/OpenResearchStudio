@@ -35,10 +35,10 @@ from openresearchstudio.studio.path_security import (
 )
 from openresearchstudio.studio.preferences import get_studio_preferences
 from openresearchstudio.studio.state_machine import (
+    GATES,
     build_next_hint,
     compute_project_phase_drift,
     ensure_project_gates,
-    get_gates,
     parse_delegated_gates,
 )
 
@@ -86,7 +86,38 @@ def _hydrate_project_row(row: dict[str, Any]) -> dict[str, Any]:
         row.get("delegated_gates_json"),
         autonomy_mode,
     )
+    row["pinned"] = bool(row.get("pinned") or 0)
+    row["pinned_at"] = row.get("pinned_at") or None
     return row
+
+
+async def touch_project_updated_at(
+    conn: aiosqlite.Connection,
+    project_id: str,
+    *,
+    commit: bool = False,
+) -> str:
+    """Bump a project's `updated_at` timestamp to reflect real workspace activity."""
+    now = _utc_now_iso()
+    await conn.execute("UPDATE projects SET updated_at = ? WHERE id = ?", (now, project_id))
+    if commit:
+        await conn.commit()
+    return now
+
+
+async def set_project_pinned(
+    conn: aiosqlite.Connection,
+    id_or_slug: str,
+    pinned: bool,
+) -> dict[str, Any]:
+    """Pin or unpin a project without changing its `updated_at` activity timestamp."""
+    proj = await get_project(conn, id_or_slug)
+    await conn.execute(
+        "UPDATE projects SET pinned = ?, pinned_at = ? WHERE id = ?",
+        (1 if pinned else 0, _utc_now_iso() if pinned else None, proj["id"]),
+    )
+    await conn.commit()
+    return await get_project(conn, proj["id"])
 
 
 def _run_git(project_root: Path, args: list[str], *, check: bool = False) -> subprocess.CompletedProcess[str]:
@@ -677,87 +708,145 @@ async def delete_project(
     }
 
 
-async def list_projects(conn: aiosqlite.Connection) -> list[dict[str, Any]]:
-    cur = await conn.execute("SELECT * FROM projects ORDER BY updated_at DESC")
+async def list_projects(
+    conn: aiosqlite.Connection,
+    *,
+    light: bool = False,
+) -> list[dict[str, Any]]:
+    """List all projects with constant O(1) batched SQL aggregation (no N+1)."""
+    cur = await conn.execute(
+        "SELECT * FROM projects ORDER BY pinned DESC, pinned_at DESC, updated_at DESC"
+    )
     rows = await cur.fetchall()
     await cur.close()
-    drift_acks = await list_alert_acknowledgements(conn, "phase_drift")
+    if not rows:
+        return []
+
+    # Q2: Open comments count per project
+    comments_by_pid: dict[str, int] = {}
+    c1 = await conn.execute(
+        "SELECT project_id, COUNT(*) AS cnt FROM comments WHERE status = 'open' GROUP BY project_id"
+    )
+    for r in await c1.fetchall():
+        comments_by_pid[str(r["project_id"])] = int(r["cnt"])
+    await c1.close()
+
+    # Q3: Gates grouped per project + highest-priority pending gate
+    gate_meta_by_key = {g["gate_key"]: g for g in GATES}
+    gates_by_pid: dict[str, list[dict[str, Any]]] = {}
+    c2 = await conn.execute("SELECT * FROM gates ORDER BY project_id, gate_key ASC")
+    for r in await c2.fetchall():
+        item_g = dict(r)
+        gk = str(item_g["gate_key"])
+        meta = gate_meta_by_key.get(gk, {})
+        item_g["title"] = meta.get("title", gk)
+        item_g["unlocks_stage"] = meta.get("unlocks_stage")
+        item_g["required_artifacts"] = json.loads(item_g["required_artifacts"] or "[]")
+        item_g["missing_checks"] = json.loads(item_g["missing_checks_json"] or "[]")
+        item_g["brief_path"] = item_g.get("brief_path") or ""
+        gates_by_pid.setdefault(str(item_g["project_id"]), []).append(item_g)
+    await c2.close()
+
+    # Q4: Proposed protocol revisions (pivots) per project
+    pivots_by_pid: dict[str, int] = {}
+    cpv = await conn.execute(
+        "SELECT project_id, COUNT(*) AS cnt FROM protocol_revisions WHERE status = 'proposed' GROUP BY project_id"
+    )
+    for r in await cpv.fetchall():
+        pivots_by_pid[str(r["project_id"])] = int(r["cnt"])
+    await cpv.close()
+
+    # Q5: Data privacy tiers per project
+    tiers_by_pid: dict[str, set[str]] = {}
+    c3 = await conn.execute(
+        """
+        SELECT pd.project_id, d.privacy_tier FROM project_datasets pd
+        JOIN datasets d ON d.id = pd.dataset_id
+        """
+    )
+    for r in await c3.fetchall():
+        tiers_by_pid.setdefault(str(r["project_id"]), set()).add(str(r["privacy_tier"]))
+    await c3.close()
+
+    # Q6: Incomplete task counts per project, owner & status
+    tasks_by_pid: dict[str, dict[str, int]] = {}
+    c4 = await conn.execute(
+        """
+        SELECT project_id, owner, status, COUNT(*) AS cnt
+        FROM human_ai_tasks
+        WHERE status != 'done'
+        GROUP BY project_id, owner, status
+        """
+    )
+    for r in await c4.fetchall():
+        pid_k = str(r["project_id"])
+        owner_k = str(r["owner"])
+        status_k = str(r["status"])
+        cnt_v = int(r["cnt"])
+        bucket = tasks_by_pid.setdefault(
+            pid_k, {"human": 0, "joint": 0, "ai": 0, "blocked": 0}
+        )
+        if owner_k in {"human", "joint", "ai"}:
+            bucket[owner_k] += cnt_v
+        if status_k == "blocked":
+            bucket["blocked"] += cnt_v
+    await c4.close()
+
+    # Q7: Paper counts per project
+    papers_by_pid: dict[str, int] = {}
+    try:
+        cp = await conn.execute(
+            "SELECT project_id, COUNT(*) AS cnt FROM project_papers GROUP BY project_id"
+        )
+        for r in await cp.fetchall():
+            papers_by_pid[str(r["project_id"])] = int(r["cnt"])
+        await cp.close()
+    except Exception:
+        papers_by_pid = {}
+
+    drift_acks = {} if light else await list_alert_acknowledgements(conn, "phase_drift")
+    gate_priority = {"revision_requested": 0, "rejected": 1, "pending": 2}
+
     results: list[dict[str, Any]] = []
     for row in rows:
         item = _hydrate_project_row(dict(row))
-        pid = item["id"]
-        c1 = await conn.execute(
-            "SELECT COUNT(*) AS cnt FROM comments WHERE project_id = ? AND status = 'open'", (pid,)
+        pid = str(item["id"])
+        item["open_comments_count"] = comments_by_pid.get(pid, 0)
+
+        p_gates = gates_by_pid.get(pid, [])
+        actionable_gates = [g for g in p_gates if g.get("status") in gate_priority]
+        actionable_gates.sort(
+            key=lambda g: (gate_priority[str(g["status"])], str(g["gate_key"]))
         )
-        cnt_row = await c1.fetchone()
-        item["open_comments_count"] = int(cnt_row["cnt"]) if cnt_row else 0
-        await c1.close()
-        c2 = await conn.execute(
-            """
-            SELECT gate_key, status FROM gates
-            WHERE project_id = ? AND status IN ('pending', 'revision_requested', 'rejected')
-            ORDER BY CASE status WHEN 'revision_requested' THEN 0 WHEN 'rejected' THEN 1 ELSE 2 END, gate_key ASC
-            LIMIT 1
-            """,
-            (pid,),
-        )
-        pr = await c2.fetchone()
-        item["pending_gate"] = pr["gate_key"] if pr else None
-        item["pending_gate_status"] = pr["status"] if pr else None
-        await c2.close()
-        cpv = await conn.execute(
-            "SELECT COUNT(*) AS cnt FROM protocol_revisions WHERE project_id = ? AND status = 'proposed'",
-            (pid,),
-        )
-        pvrow = await cpv.fetchone()
-        item["pending_pivots_count"] = int(pvrow["cnt"]) if pvrow else 0
-        await cpv.close()
-        c3 = await conn.execute(
-            """
-            SELECT d.privacy_tier FROM project_datasets pd
-            JOIN datasets d ON d.id = pd.dataset_id
-            WHERE pd.project_id = ?
-            """,
-            (pid,),
-        )
-        tiers = sorted({r["privacy_tier"] for r in await c3.fetchall()})
-        await c3.close()
-        item["data_tiers"] = tiers
-        c4 = await conn.execute(
-            "SELECT owner, COUNT(*) AS cnt FROM human_ai_tasks WHERE project_id = ? AND status != 'done' GROUP BY owner",
-            (pid,),
-        )
-        task_counts = {r["owner"]: int(r["cnt"]) for r in await c4.fetchall()}
-        await c4.close()
-        cb = await conn.execute(
-            "SELECT COUNT(*) AS cnt FROM human_ai_tasks WHERE project_id = ? AND status = 'blocked'",
-            (pid,),
-        )
-        brow = await cb.fetchone()
-        await cb.close()
-        item["pending_human_tasks"] = task_counts.get("human", 0)
-        item["pending_joint_tasks"] = task_counts.get("joint", 0)
-        item["pending_ai_tasks"] = task_counts.get("ai", 0)
-        item["blocked_tasks_count"] = int(brow["cnt"]) if brow else 0
-        papers_count = 0
-        try:
-            cp = await conn.execute(
-                "SELECT COUNT(*) AS cnt FROM project_papers WHERE project_id = ?", (pid,)
-            )
-            prow = await cp.fetchone()
-            papers_count = int(prow["cnt"]) if prow else 0
-            await cp.close()
-        except Exception:
-            papers_count = 0
+        if actionable_gates:
+            item["pending_gate"] = actionable_gates[0]["gate_key"]
+            item["pending_gate_status"] = actionable_gates[0]["status"]
+        else:
+            item["pending_gate"] = None
+            item["pending_gate_status"] = None
+
+        item["pending_pivots_count"] = pivots_by_pid.get(pid, 0)
+        item["data_tiers"] = sorted(tiers_by_pid.get(pid, set()))
+
+        tcounts = tasks_by_pid.get(pid, {})
+        item["pending_human_tasks"] = tcounts.get("human", 0)
+        item["pending_joint_tasks"] = tcounts.get("joint", 0)
+        item["pending_ai_tasks"] = tcounts.get("ai", 0)
+        item["blocked_tasks_count"] = tcounts.get("blocked", 0)
+
+        papers_count = papers_by_pid.get(pid, 0)
         item["papers_count"] = papers_count
-        gates = await get_gates(conn, pid)
-        item["phase_drift"] = await compute_project_phase_drift(
-            conn,
-            item,
-            ack_row=drift_acks.get(("phase_drift", pid)),
-            gates=gates,
-            papers_count=papers_count,
-        )
+        if light:
+            item["phase_drift"] = None
+        else:
+            item["phase_drift"] = await compute_project_phase_drift(
+                conn,
+                item,
+                ack_row=drift_acks.get(("phase_drift", pid)),
+                ack_loaded=True,
+                gates=p_gates,
+                papers_count=papers_count,
+            )
         results.append(item)
     return results
 

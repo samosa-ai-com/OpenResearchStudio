@@ -53,8 +53,11 @@ export interface ProjectSummary {
   pending_ai_tasks: number;
   blocked_tasks_count?: number;
   papers_count?: number;
-  phase_drift?: PhaseDriftSummary;
+  phase_drift?: PhaseDriftSummary | null;
+  created_at?: string;
   updated_at: string;
+  pinned?: boolean;
+  pinned_at?: string | null;
 }
 
 export interface PhiFindingItem {

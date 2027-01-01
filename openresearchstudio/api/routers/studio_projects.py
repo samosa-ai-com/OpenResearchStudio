@@ -59,7 +59,9 @@ from openresearchstudio.studio.projects import (
     revert_git_commit,
     safe_read_project_file,
     save_uploaded_project_file,
+    set_project_pinned,
     sync_project_contracts,
+    touch_project_updated_at,
     update_project,
     write_project_file_guarded,
 )
@@ -133,6 +135,10 @@ class ProjectPatchIn(BaseModel):
     current_phase: str | None = None
     domain_pack: str | None = None
     secondary_domain_packs: list[str] | None = None
+
+
+class ProjectPinIn(BaseModel):
+    pinned: bool | None = None
 
 
 class DiscoverDatasetsIn(BaseModel):
@@ -264,8 +270,34 @@ class BatchQcIn(BaseModel):
 
 
 @router.get("/projects")
-async def api_list_projects(request: Request) -> dict[str, Any]:
-    return {"projects": await list_projects(request.app.state.db_conn)}
+async def api_list_projects(request: Request, light: bool = False) -> dict[str, Any]:
+    return {"projects": await list_projects(request.app.state.db_conn, light=light)}
+
+
+@router.post("/projects/{project_ref}/pin")
+async def api_pin_project(
+    project_ref: str,
+    request: Request,
+    body: ProjectPinIn | None = None,
+) -> dict[str, Any]:
+    conn = request.app.state.db_conn
+    try:
+        current = await get_project(conn, project_ref)
+        target_pinned = (
+            (not bool(current.get("pinned")))
+            if body is None or body.pinned is None
+            else bool(body.pinned)
+        )
+        proj = await set_project_pinned(conn, current["id"], target_pinned)
+    except KeyError as exc:
+        raise ApiError(404, "NOT_FOUND", str(exc))
+    _publish_studio_changed(
+        request,
+        kind="project_pinned",
+        project_id=proj["id"],
+        detail={"pinned": proj["pinned"]},
+    )
+    return {"project": proj}
 
 
 @router.post("/projects", status_code=201)
@@ -575,6 +607,7 @@ async def api_create_folder(project_ref: str, body: FolderIn, request: Request) 
         raise ApiError(404, "NOT_FOUND", str(exc))
     except PathAccessError as exc:
         raise ApiError(403, "PATH_DENIED", str(exc))
+    await touch_project_updated_at(conn, proj["id"], commit=True)
     return res
 
 
@@ -610,6 +643,7 @@ async def api_move_file(project_ref: str, body: MovePathIn, request: Request) ->
         "UPDATE comments SET artifact_path = ? || substr(artifact_path, ?) WHERE project_id = ? AND artifact_path LIKE ?",
         (new_p + "/", len(prefix) + 1, proj["id"], prefix + "%"),
     )
+    await touch_project_updated_at(conn, proj["id"], commit=False)
     await conn.commit()
     await sync_project_contracts(conn, project_id=proj["id"], data_dir=request.app.state.studio_ctx.data_dir)
     return res
@@ -639,6 +673,7 @@ async def api_delete_file(
     except ValueError as exc:
         raise ApiError(400, "VALIDATION_ERROR", str(exc))
     await mark_deleted_file_comments_stale(conn, project_id=proj["id"], artifact_path=str(res.get("deleted") or path))
+    await touch_project_updated_at(conn, proj["id"], commit=True)
     await sync_project_contracts(conn, project_id=proj["id"], data_dir=request.app.state.studio_ctx.data_dir)
     _publish_studio_changed(request, kind="file_deleted", project_id=proj["id"])
     return res
@@ -670,6 +705,7 @@ async def api_upload_project_file(
                 filename=fname,
                 pdf_bytes=raw,
             )
+            await touch_project_updated_at(conn, proj["id"], commit=True)
             await sync_project_contracts(conn, project_id=proj["id"], data_dir=request.app.state.studio_ctx.data_dir)
             _publish_studio_changed(request, kind="file_uploaded", project_id=proj["id"], detail={"dir_path": norm_dir})
             return {
@@ -733,6 +769,7 @@ async def api_upload_project_file(
             "integrity hashes, assign a privacy tier, and run PHI scanning."
         )
 
+    await touch_project_updated_at(conn, proj["id"], commit=True)
     await sync_project_contracts(conn, project_id=proj["id"], data_dir=request.app.state.studio_ctx.data_dir)
     _publish_studio_changed(request, kind="file_uploaded", project_id=proj["id"], detail={"dir_path": canon_dir})
     return {**res, **extra}
@@ -757,6 +794,7 @@ async def api_write_file(project_ref: str, body: WriteFileIn, request: Request) 
     except PathAccessError as exc:
         raise ApiError(403, "PATH_DENIED", str(exc))
     request.app.state.studio_ctx.collision_guard.release(proj["id"], body.rel_path)
+    await touch_project_updated_at(conn, proj["id"], commit=True)
     await sync_project_contracts(conn, project_id=proj["id"], data_dir=request.app.state.studio_ctx.data_dir)
     return res
 
@@ -787,11 +825,13 @@ async def api_inspect_commit(project_ref: str, commit_sha: str, request: Request
 async def api_revert_commit(project_ref: str, commit_sha: str, request: Request) -> dict[str, Any]:
     try:
         proj = await get_project(request.app.state.db_conn, project_ref)
-        return revert_git_commit(Path(proj["root_path"]), commit_sha)
+        res = revert_git_commit(Path(proj["root_path"]), commit_sha)
     except KeyError as exc:
         raise ApiError(404, "NOT_FOUND", str(exc))
     except (ValueError, RuntimeError) as exc:
         raise ApiError(400, "REVERT_ERROR", str(exc))
+    await touch_project_updated_at(request.app.state.db_conn, proj["id"], commit=True)
+    return res
 
 
 @router.post("/projects/{project_ref}/gates/{gate_key}/decide")
@@ -845,6 +885,11 @@ async def api_decide_gate(project_ref: str, gate_key: str, body: GateDecisionIn,
                     "UPDATE projects SET current_phase = ?, updated_at = ? WHERE id = ?",
                     (advanced_to, now, proj["id"]),
                 )
+    if not advanced_to:
+        await conn.execute(
+            "UPDATE projects SET updated_at = ? WHERE id = ?",
+            (now, proj["id"]),
+        )
     await conn.commit()
     if body.decision in {"rejected", "revision_requested"}:
         await revoke_delegated_gates(conn, proj["id"], [gate_key])
@@ -1078,6 +1123,7 @@ async def api_add_task(project_ref: str, body: TaskIn, request: Request) -> dict
         """,
         (tid, proj["id"], body.title.strip(), body.description, body.owner, use_phase, body.category, body.status, json.dumps(body.checklist), now),
     )
+    await touch_project_updated_at(conn, proj["id"], commit=False)
     await conn.commit()
     await sync_project_contracts(conn, project_id=proj["id"], data_dir=request.app.state.studio_ctx.data_dir)
     _publish_studio_changed(request, kind="task_created", project_id=proj["id"], detail={"task_id": tid})
@@ -1126,8 +1172,9 @@ async def api_update_task(task_id: str, body: TaskPatchIn, request: Request) -> 
         """,
         (new_title, new_desc, new_owner, new_phase, new_cat, new_status, json.dumps(new_checklist), now, task_id),
     )
-    await conn.commit()
     pid = str(existing["project_id"])
+    await touch_project_updated_at(conn, pid, commit=False)
+    await conn.commit()
     await sync_project_contracts(conn, project_id=pid, data_dir=request.app.state.studio_ctx.data_dir)
     _publish_studio_changed(request, kind="task_updated", project_id=pid, detail={"task_id": task_id, "status": new_status})
     return {
@@ -1152,6 +1199,7 @@ async def api_delete_task(task_id: str, request: Request) -> dict[str, Any]:
         raise ApiError(404, "NOT_FOUND", f"Task not found: {task_id!r}")
     project_id = str(row["project_id"])
     await conn.execute("DELETE FROM human_ai_tasks WHERE id = ?", (task_id,))
+    await touch_project_updated_at(conn, project_id, commit=False)
     await conn.commit()
     await sync_project_contracts(conn, project_id=project_id, data_dir=request.app.state.studio_ctx.data_dir)
     _publish_studio_changed(request, kind="task_deleted", project_id=project_id, detail={"task_id": task_id})
@@ -1178,6 +1226,7 @@ async def api_propose_pivot(project_ref: str, body: PivotIn, request: Request) -
         )
     except ValueError as exc:
         raise ApiError(400, "VALIDATION_ERROR", str(exc))
+    await touch_project_updated_at(conn, proj["id"], commit=True)
     await sync_project_contracts(conn, project_id=proj["id"], data_dir=request.app.state.studio_ctx.data_dir)
     _publish_studio_changed(request, kind="pivot_proposed", project_id=proj["id"], detail={"revision_id": rev["id"]})
     return {"revision": rev}
@@ -1211,6 +1260,7 @@ async def api_decide_pivot(project_ref: str, revision_id: str, body: PivotDecisi
         """,
         (str(uuid.uuid4()), proj["id"], revision_id, body.actor, json.dumps(res), sig, att.key_fingerprint, now),
     )
+    await touch_project_updated_at(conn, proj["id"], commit=False)
     await conn.commit()
     await append_decision_log(
         Path(proj["root_path"]),
@@ -1239,6 +1289,7 @@ async def api_log_batch(project_ref: str, body: BatchQcIn, request: Request) -> 
         advice_markdown=body.advice_markdown,
         dataset_id=body.dataset_id,
     )
+    await touch_project_updated_at(conn, proj["id"], commit=True)
     _publish_studio_changed(request, kind="batch_logged", project_id=proj["id"])
     return {"batch": b}
 
@@ -1417,6 +1468,7 @@ async def api_upload_dataset(
         if tmp_path is not None and tmp_path.exists():
             tmp_path.unlink(missing_ok=True)
     if pid:
+        await touch_project_updated_at(conn, pid, commit=True)
         await sync_project_contracts(conn, project_id=pid, data_dir=request.app.state.studio_ctx.data_dir)
     tel = getattr(request.app.state, "telemetry", None)
     if tel is not None:
@@ -1449,6 +1501,7 @@ async def api_link_dataset(body: LinkDatasetIn, request: Request) -> dict[str, A
     except (FileNotFoundError, ValueError) as exc:
         raise ApiError(400, "DATASET_ERROR", str(exc))
     if pid:
+        await touch_project_updated_at(conn, pid, commit=True)
         await sync_project_contracts(conn, project_id=pid, data_dir=request.app.state.studio_ctx.data_dir)
     tel = getattr(request.app.state, "telemetry", None)
     if tel is not None:
@@ -1495,6 +1548,7 @@ async def api_ingest_local_dataset(body: IngestLocalDatasetIn, request: Request)
     except (FileNotFoundError, ValueError) as exc:
         raise ApiError(400, "DATASET_ERROR", str(exc))
     if pid:
+        await touch_project_updated_at(conn, pid, commit=True)
         await sync_project_contracts(conn, project_id=pid, data_dir=request.app.state.studio_ctx.data_dir)
     return {"dataset": ds}
 
@@ -1677,6 +1731,7 @@ async def api_attach_dataset_project(
         ds = await get_dataset(conn, dataset_id, allow_raw_rows=True)
     except KeyError as exc:
         raise ApiError(404, "NOT_FOUND", str(exc))
+    await touch_project_updated_at(conn, proj["id"], commit=True)
     await sync_project_contracts(conn, project_id=proj["id"], data_dir=request.app.state.studio_ctx.data_dir)
     return {"dataset": ds}
 
@@ -1694,6 +1749,7 @@ async def api_detach_dataset_project(
         ds = await get_dataset(conn, dataset_id, allow_raw_rows=True)
     except KeyError as exc:
         raise ApiError(404, "NOT_FOUND", str(exc))
+    await touch_project_updated_at(conn, proj["id"], commit=True)
     await sync_project_contracts(conn, project_id=proj["id"], data_dir=request.app.state.studio_ctx.data_dir)
     return {**res, "dataset": ds}
 
@@ -1712,6 +1768,9 @@ async def api_move_dataset(dataset_id: str, body: MoveDatasetIn, request: Reques
         )
     except KeyError as exc:
         raise ApiError(404, "NOT_FOUND", str(exc))
+    if from_pid:
+        await touch_project_updated_at(conn, from_pid, commit=False)
+    await touch_project_updated_at(conn, to_pid, commit=True)
     if from_pid:
         await sync_project_contracts(conn, project_id=from_pid, data_dir=request.app.state.studio_ctx.data_dir)
     await sync_project_contracts(conn, project_id=to_pid, data_dir=request.app.state.studio_ctx.data_dir)

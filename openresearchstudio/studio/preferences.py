@@ -30,6 +30,8 @@ UNIVERSAL_ORS_SKILL_IDS: tuple[str, ...] = (
     "ors:visual-research-briefs",
 )
 
+VALID_PROJECTS_LAYOUTS: frozenset[str] = frozenset({"cards", "table", "split", "board", "grid"})
+
 DEFAULT_STUDIO_PREFERENCES: dict[str, Any] = {
     "active_model_preset": "byok",
     "preset_base_urls": {},
@@ -40,6 +42,7 @@ DEFAULT_STUDIO_PREFERENCES: dict[str, Any] = {
     "default_mcps_seeded": False,
     "allow_remote_job_exec": False,
     "allowed_data_roots": [],
+    "projects_layout": "cards",
     "telemetry_enabled": True,
     "telemetry_terms_accepted": False,
     "telemetry_terms_version": 0,
@@ -65,6 +68,7 @@ async def get_studio_preferences(conn: aiosqlite.Connection) -> dict[str, Any]:
         "default_mcps_seeded": DEFAULT_STUDIO_PREFERENCES["default_mcps_seeded"],
         "allow_remote_job_exec": DEFAULT_STUDIO_PREFERENCES["allow_remote_job_exec"],
         "allowed_data_roots": [],
+        "projects_layout": DEFAULT_STUDIO_PREFERENCES["projects_layout"],
         "telemetry_enabled": DEFAULT_STUDIO_PREFERENCES["telemetry_enabled"],
         "telemetry_terms_accepted": DEFAULT_STUDIO_PREFERENCES["telemetry_terms_accepted"],
         "telemetry_terms_version": DEFAULT_STUDIO_PREFERENCES["telemetry_terms_version"],
@@ -127,6 +131,8 @@ async def get_studio_preferences(conn: aiosqlite.Connection) -> dict[str, Any]:
         prefs["allowed_data_roots"] = [
             str(p).strip() for p in prefs["allowed_data_roots"] if isinstance(p, str) and p.strip()
         ]
+    layout_val = str(prefs.get("projects_layout") or "").strip().lower()
+    prefs["projects_layout"] = layout_val if layout_val in VALID_PROJECTS_LAYOUTS else "cards"
     return prefs
 
 
@@ -220,6 +226,12 @@ async def update_studio_preferences(
             if not isinstance(val, list) or not all(isinstance(item, str) for item in val):
                 raise ValueError("allowed_data_roots must be a list of directory path strings")
             clean_val = [item.strip() for item in val if item.strip()]
+        elif key == "projects_layout":
+            if not isinstance(val, str) or val.strip().lower() not in VALID_PROJECTS_LAYOUTS:
+                raise ValueError(
+                    f"projects_layout must be one of {sorted(VALID_PROJECTS_LAYOUTS)}"
+                )
+            clean_val = val.strip().lower()
         elif key == "preset_base_urls":
             if not isinstance(val, dict):
                 raise ValueError("preset_base_urls must be an object mapping preset_id -> base_url")

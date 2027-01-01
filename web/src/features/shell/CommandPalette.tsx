@@ -87,7 +87,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
 
   const projectsQuery = useQuery({
     queryKey: ["cmdk", "projects"],
-    queryFn: () => studioApi.get<{ projects: ProjectSummary[] }>("/projects"),
+    queryFn: () => studioApi.get<{ projects: ProjectSummary[] }>("/projects?light=true"),
     enabled: enabled && open,
     staleTime: 15_000,
   });

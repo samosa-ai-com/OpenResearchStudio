@@ -15,7 +15,9 @@ import {
   KeyRound,
   LayoutDashboard,
   LogOut,
+  Maximize2,
   Menu,
+  Minimize2,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
@@ -51,6 +53,7 @@ import { CommandPalette } from "./CommandPalette";
 import { FirstRunPrivacyDialog } from "./FirstRunPrivacyDialog";
 import { LiveStatusWidget } from "./LiveStatusWidget";
 import { LoginGate } from "./LoginGate";
+import { ProjectTabBar } from "./ProjectTabBar";
 
 type AuthStatusResponse = ApiSchemas["AuthStatusResponse"];
 type ReadyzResponse = ApiSchemas["ReadyzResponse"];
@@ -162,6 +165,7 @@ function getGatewayHealthSummary(
 }
 
 const NAV_COLLAPSED_KEY = "ors.nav.collapsed";
+const FOCUS_CHROME_KEY = "ors.chrome.focus";
 
 export function AppShell() {
   const location = useLocation();
@@ -182,8 +186,27 @@ export function AppShell() {
       return false;
     }
   });
+  const [focusChrome, setFocusChrome] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(FOCUS_CHROME_KEY) === "true";
+    } catch {
+      return false;
+    }
+  });
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+
+  const toggleFocusChrome = useCallback(() => {
+    setFocusChrome((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(FOCUS_CHROME_KEY, String(next));
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  }, []);
 
   const toggleDesktopNav = useCallback(() => {
     setDesktopNavCollapsed((prev) => {
@@ -228,7 +251,10 @@ export function AppShell() {
   }, [mobileNavOpen]);
 
   const activeProjectSlug = extractProjectSlug(location.pathname);
+  const activeSubTabMatch = /^\/projects\/[^/]+\/([^/]+)/.exec(location.pathname);
+  const currentProjectSubTab = activeSubTabMatch ? activeSubTabMatch[1] : "pipeline";
   const isWorkbenchRoute = /^\/projects\/[^/]+\/files\/?$/.test(location.pathname);
+  const inFocusMode = focusChrome && Boolean(activeProjectSlug);
 
   const authQuery = useQuery({
     queryKey: ["auth", "status"],
@@ -241,9 +267,9 @@ export function AppShell() {
   const liveStatusQuery = useLiveStudioStatus(isAuthenticated);
   const liveStatus = liveStatusQuery.data;
   const projectsListQ = useQuery({
-    queryKey: ["studio", "projects"],
-    enabled: isAuthenticated && Boolean(activeProjectSlug),
-    queryFn: () => studioApi.get<{ projects: ProjectSummary[] }>("/projects"),
+    queryKey: ["studio", "projects", "light"],
+    enabled: isAuthenticated,
+    queryFn: () => studioApi.get<{ projects: ProjectSummary[] }>("/projects?light=true"),
     staleTime: 15_000,
   });
   const currentNavLabel =
@@ -340,6 +366,29 @@ export function AppShell() {
     (payload: Record<string, unknown>) => {
       void queryClient.invalidateQueries({ queryKey: ["studio", "live-status"] });
       void queryClient.invalidateQueries({ queryKey: ["studio", "human-requests"] });
+      const kind = typeof payload?.kind === "string" ? payload.kind : "";
+      if (
+        kind === "project_created" ||
+        kind === "project_pinned" ||
+        kind === "project_updated" ||
+        kind === "project_deleted" ||
+        kind === "file_uploaded" ||
+        kind === "file_deleted" ||
+        kind === "gate_decided" ||
+        kind === "pivot_proposed" ||
+        kind === "pivot_decided" ||
+        kind === "batch_logged" ||
+        kind === "paywall_updated" ||
+        kind === "paywall_deleted" ||
+        kind === "comment_added" ||
+        kind === "comment_updated" ||
+        kind === "comment_deleted" ||
+        kind === "task_created" ||
+        kind === "task_updated" ||
+        kind === "task_deleted"
+      ) {
+        void queryClient.invalidateQueries({ queryKey: ["studio", "projects"] });
+      }
       if (
         payload &&
         (payload.kind === "gate_decided" ||
@@ -440,7 +489,7 @@ export function AppShell() {
     <>
       <div
         className={cn(
-          "flex h-14 items-center border-b border-border",
+          "flex h-12 items-center border-b border-border",
           collapsed ? "justify-center px-2" : "justify-between px-4"
         )}
       >
@@ -631,6 +680,7 @@ export function AppShell() {
       <aside
         className={cn(
           "hidden shrink-0 border-r border-border bg-sidebar transition-[width] duration-150 md:sticky md:top-0 md:flex md:h-screen md:flex-col",
+          inFocusMode && "md:hidden",
           desktopNavCollapsed ? "w-14" : "w-60"
         )}
       >
@@ -664,8 +714,13 @@ export function AppShell() {
         )}
       >
         {/* Top status bar */}
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-border bg-sidebar px-4 md:px-6">
-          <div className="flex min-w-0 items-center gap-2">
+        <header
+          className={cn(
+            "sticky top-0 z-20 flex h-12 items-center justify-between gap-2 border-b border-border bg-sidebar px-3 md:px-5",
+            inFocusMode && "md:hidden"
+          )}
+        >
+          <div className="flex min-w-0 shrink-0 items-center gap-2">
             <Button
               variant="ghost"
               size="icon"
@@ -713,6 +768,13 @@ export function AppShell() {
 
             <LiveStatusWidget enabled={isAuthenticated} />
           </div>
+
+          <ProjectTabBar
+            projects={projectsListQ.data?.projects ?? []}
+            loaded={projectsListQ.isSuccess}
+            activeProjectSlug={activeProjectSlug}
+            currentSubTab={currentProjectSubTab}
+          />
 
           <div className="flex shrink-0 items-center gap-1.5">
             <Button
@@ -766,10 +828,10 @@ export function AppShell() {
             <div
               className={cn(
                 "flex w-full flex-wrap items-center justify-between gap-3 px-4 md:px-6",
-                isWorkbenchRoute
+                isWorkbenchRoute || inFocusMode
                   ? "py-1.5"
                   : cn(
-                      "mx-auto py-2.5",
+                      "mx-auto py-1.5",
                       desktopNavCollapsed ? "max-w-[1680px]" : "max-w-[1440px]"
                     )
               )}
@@ -840,6 +902,36 @@ export function AppShell() {
                     <span>{label}</span>
                   </NavLink>
                 ))}
+                <button
+                  type="button"
+                  data-testid="toggle-focus-chrome"
+                  onClick={toggleFocusChrome}
+                  title={
+                    inFocusMode
+                      ? "Exit focus mode (restore header & sidebar)"
+                      : "Focus mode — hide app header & sidebar"
+                  }
+                  aria-label={inFocusMode ? "Exit focus mode" : "Enter focus mode"}
+                  aria-pressed={inFocusMode}
+                  className={cn(
+                    "ml-1 hidden shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:inline-flex",
+                    inFocusMode
+                      ? "border-primary/45 bg-primary/10 text-primary hover:bg-primary/15"
+                      : "border-border bg-background/70 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  )}
+                >
+                  {inFocusMode ? (
+                    <>
+                      <Minimize2 className="h-3 w-3" aria-hidden="true" />
+                      <span>Exit Focus</span>
+                    </>
+                  ) : (
+                    <>
+                      <Maximize2 className="h-3 w-3" aria-hidden="true" />
+                      <span>Focus</span>
+                    </>
+                  )}
+                </button>
               </nav>
             </div>
           </div>

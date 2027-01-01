@@ -1189,6 +1189,7 @@ async def compute_project_phase_drift(
     project: dict[str, Any],
     *,
     ack_row: dict[str, Any] | None = None,
+    ack_loaded: bool = False,
     gates: list[dict[str, Any]] | None = None,
     papers_count: int | None = None,
 ) -> dict[str, Any]:
@@ -1236,7 +1237,7 @@ async def compute_project_phase_drift(
         pending_gate=pending_g,
         gates=gates_list,
     )
-    if ack_row is None:
+    if ack_row is None and not ack_loaded:
         acks = await list_alert_acknowledgements(conn, "phase_drift")
         ack_row = acks.get(("phase_drift", pid))
     return attach_drift_ack_state(raw_drift, ack_row)

@@ -76,6 +76,10 @@ async def add_comment(
             now,
         ),
     )
+    await conn.execute(
+        "UPDATE projects SET updated_at = ? WHERE id = ?",
+        (now, project_id),
+    )
     await conn.commit()
     return await get_comment_thread(conn, comment_id, project_root=project_root, project_id=project_id)
 
@@ -190,6 +194,7 @@ async def reply_to_comment(
         (reply_id, comment_id, author_role, body, now),
     )
     await conn.execute("UPDATE comments SET updated_at = ? WHERE id = ?", (now, comment_id))
+    await conn.execute("UPDATE projects SET updated_at = ? WHERE id = ?", (now, resolved_project_id))
     await conn.commit()
     return {
         "id": reply_id,
@@ -275,6 +280,8 @@ async def update_comment_body(
         )
     rc = cur.rowcount
     await cur.close()
+    if rc > 0:
+        await conn.execute("UPDATE projects SET updated_at = ? WHERE id = ?", (now, resolved_project_id))
     await conn.commit()
     if rc == 0:
         raise KeyError(f"Comment not found: {comment_id!r}")
@@ -297,6 +304,8 @@ async def delete_comment(conn: aiosqlite.Connection, *, comment_id: str) -> dict
     cur = await conn.execute("DELETE FROM comments WHERE id = ?", (comment_id,))
     rc = cur.rowcount
     await cur.close()
+    if rc > 0:
+        await conn.execute("UPDATE projects SET updated_at = ? WHERE id = ?", (_utc_now_iso(), resolved_project_id))
     await conn.commit()
     if rc == 0:
         raise KeyError(f"Comment not found: {comment_id!r}")
@@ -337,6 +346,8 @@ async def set_comment_status(
         )
     rc = cur.rowcount
     await cur.close()
+    if rc > 0:
+        await conn.execute("UPDATE projects SET updated_at = ? WHERE id = ?", (now, resolved_project_id))
     await conn.commit()
     if rc == 0:
         raise KeyError(f"Comment not found: {comment_id!r}")

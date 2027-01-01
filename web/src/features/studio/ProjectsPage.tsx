@@ -1,24 +1,27 @@
-import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   Archive,
   ArchiveRestore,
-  BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  Columns3,
   Compass,
   Copy,
   Cpu,
-  Database,
-  FileText,
   FolderGit2,
-  GitBranch,
+  Grid2x2,
   HardDrive,
+  Kanban,
+  LayoutGrid,
+  List,
   MessageSquare,
   Pencil,
+  Pin,
   Plus,
   Search,
-  Send,
   Trash2,
   X,
 } from "lucide-react";
@@ -39,7 +42,55 @@ import {
   DomainPacksPicker,
 } from "./DomainPacksPicker";
 import { LiveStatusBanner } from "./LiveStatusBanner";
+import {
+  filterAndSortProjects,
+  formatRelativeTime,
+  getLifecycleIndex,
+  LIFECYCLE_BUCKETS,
+  PAGE_SIZE_OPTIONS,
+  paginateItems,
+  PHASE_FILTER_OPTIONS,
+  QUICK_ACTIONS,
+  SORT_OPTIONS,
+  TIER_DESCRIPTIONS,
+  VALID_PROJECTS_LAYOUTS,
+  type ProjectSortKey,
+  type ProjectsLayout,
+} from "./projects/projectHelpers";
+import {
+  CompactTableView,
+  FocusGridView,
+  PhaseBoardView,
+  SplitWorkbenchView,
+  type SharedLayoutProps,
+} from "./projects/ProjectsLayoutViews";
 import { studioApi, type DomainPackInfo, type ProjectSummary } from "./studioApi";
+
+const PROJECTS_LAYOUT_KEY = "ors.projects.layout";
+
+const LAYOUT_BUTTONS: ReadonlyArray<{
+  id: ProjectsLayout;
+  label: string;
+  Icon: typeof LayoutGrid;
+}> = [
+  { id: "cards", label: "Classic Cards", Icon: LayoutGrid },
+  { id: "table", label: "Compact Table", Icon: List },
+  { id: "split", label: "Split Workbench", Icon: Columns3 },
+  { id: "board", label: "Phase Board", Icon: Kanban },
+  { id: "grid", label: "Focus Grid", Icon: Grid2x2 },
+];
+
+function readSavedLayout(): ProjectsLayout {
+  try {
+    const raw = window.localStorage.getItem(PROJECTS_LAYOUT_KEY);
+    if (raw && (VALID_PROJECTS_LAYOUTS as readonly string[]).includes(raw)) {
+      return raw as ProjectsLayout;
+    }
+  } catch {
+    /* ignore */
+  }
+  return "cards";
+}
 
 const FALLBACK_DOMAIN_PACKS: DomainPackInfo[] = [
   { id: "biomedical-engineering", label: "Biomedical Engineering & Clinical AI", short_label: "Biomedical", description: "" },
@@ -48,58 +99,9 @@ const FALLBACK_DOMAIN_PACKS: DomainPackInfo[] = [
   { id: "physics-and-engineering", label: "Physics & Applied Engineering", short_label: "Physics & Eng", description: "" },
 ];
 
-const TIER_DESCRIPTIONS: Record<string, string> = {
-  public:
-    "Cloud and local models may read metadata and approved rows. Safe for open-access or synthetic data.",
-  deidentified:
-    "Leak-scanned de-identified data. Safe for Zero Data Retention (ZDR) cloud endpoints and local models.",
-  "restricted-phi":
-    "Hard MCP egress block enforced. Only local models or BAA-covered environments may touch this data.",
-};
-
-const QUICK_ACTIONS = [
-  { key: "data", label: "Data", title: "Data Organizer", Icon: Database },
-  { key: "files", label: "Files", title: "Files & Comments", Icon: FileText },
-  { key: "pipeline", label: "Pipeline", title: "Pipeline & Gates", Icon: GitBranch },
-  { key: "literature", label: "Lit", title: "Literature & PDF Library", Icon: BookOpen },
-  { key: "submission", label: "Submit", title: "Journal & Submission", Icon: Send },
-] as const;
-
-const LIFECYCLE_BUCKETS = [
-  { label: "Init", phases: ["init"] },
-  { label: "Lit", phases: ["lit_review", "gap_hypothesis"] },
-  { label: "Protocol", phases: ["study_and_protocol_design", "data_discovery", "live_data_collection"] },
-  { label: "Analysis", phases: ["full_analysis"] },
-  { label: "Journal", phases: ["journal_match"] },
-  { label: "Draft", phases: ["drafting"] },
-  { label: "Review", phases: ["peer_review"] },
-  { label: "Bundle", phases: ["submission_bundle"] },
-] as const;
-
-function getLifecycleIndex(phase: string): number {
-  const idx = LIFECYCLE_BUCKETS.findIndex((b) =>
-    (b.phases as readonly string[]).includes(phase)
-  );
-  return idx >= 0 ? idx : 0;
-}
-
-const PHASE_FILTER_OPTIONS = [
-  { value: "", label: "All phases" },
-  { value: "init", label: "Init" },
-  { value: "lit_review", label: "Lit review" },
-  { value: "gap_hypothesis", label: "Gap / hypothesis" },
-  { value: "study_and_protocol_design", label: "Protocol design" },
-  { value: "data_discovery", label: "Data discovery" },
-  { value: "live_data_collection", label: "Data collection" },
-  { value: "full_analysis", label: "Full analysis" },
-  { value: "journal_match", label: "Journal match" },
-  { value: "drafting", label: "Drafting" },
-  { value: "peer_review", label: "Peer review" },
-  { value: "submission_bundle", label: "Submission bundle" },
-] as const;
-
 export default function ProjectsPage() {
   const qc = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [showCreate, setShowCreate] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -112,7 +114,28 @@ export default function ProjectsPage() {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [phaseFilter, setPhaseFilter] = useState("");
+  const [domainFilter, setDomainFilter] = useState("");
+  const [pinnedOnly, setPinnedOnly] = useState(false);
+  const [sortKey, setSortKey] = useState<ProjectSortKey>("updated_desc");
   const [showArchived, setShowArchived] = useState(false);
+  const [layout, setLayout] = useState<ProjectsLayout>(readSavedLayout);
+  const userChoseLayoutRef = useRef(false);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(12);
+
+  useEffect(() => {
+    if (searchParams.get("create") === "1") {
+      setShowCreate(true);
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete("create");
+          return next;
+        },
+        { replace: true }
+      );
+    }
+  }, [searchParams, setSearchParams]);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
@@ -173,9 +196,43 @@ export default function ProjectsPage() {
         preferences?: {
           enabled_domain_packs?: string[];
           fields_onboarding_completed?: boolean;
+          projects_layout?: ProjectsLayout;
         };
       }>("/preferences"),
   });
+
+  useEffect(() => {
+    if (userChoseLayoutRef.current) return;
+    const remoteLayout = prefsQ.data?.preferences?.projects_layout;
+    if (
+      remoteLayout &&
+      (VALID_PROJECTS_LAYOUTS as readonly string[]).includes(remoteLayout)
+    ) {
+      setLayout(remoteLayout);
+      try {
+        window.localStorage.setItem(PROJECTS_LAYOUT_KEY, remoteLayout);
+      } catch {
+        /* ignore */
+      }
+    }
+  }, [prefsQ.data?.preferences?.projects_layout]);
+
+  const saveLayoutM = useMutation({
+    mutationFn: (nextLayout: ProjectsLayout) =>
+      studioApi.put("/preferences", { projects_layout: nextLayout }),
+    onError: (err: Error) => pushToast(err.message, "destructive"),
+  });
+
+  const handleSelectLayout = (nextLayout: ProjectsLayout) => {
+    userChoseLayoutRef.current = true;
+    setLayout(nextLayout);
+    try {
+      window.localStorage.setItem(PROJECTS_LAYOUT_KEY, nextLayout);
+    } catch {
+      /* ignore */
+    }
+    saveLayoutM.mutate(nextLayout);
+  };
 
   const saveFieldsM = useMutation({
     mutationFn: (ids: string[]) =>
@@ -292,6 +349,19 @@ export default function ProjectsPage() {
     onError: (err: Error) => pushToast(err.message, "destructive"),
   });
 
+  const pinM = useMutation({
+    mutationFn: ({ slug, pinned }: { slug: string; pinned: boolean }) =>
+      studioApi.post<{ project: ProjectSummary }>(
+        `/projects/${encodeURIComponent(slug)}/pin`,
+        { pinned }
+      ),
+    onSuccess: (data) => {
+      pushToast(data.project.pinned ? `Pinned ${data.project.name}` : `Unpinned ${data.project.name}`);
+      void qc.invalidateQueries({ queryKey: ["studio", "projects"] });
+    },
+    onError: (err: Error) => pushToast(err.message, "destructive"),
+  });
+
   const deleteM = useMutation({
     mutationFn: ({ slug, deleteFiles }: { slug: string; deleteFiles: boolean }) =>
       studioApi.del<{ deleted: string; files_deleted: boolean }>(
@@ -319,19 +389,52 @@ export default function ProjectsPage() {
     [projects]
   );
 
-  const filteredProjects = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return projects.filter((p) => {
-      if (!showArchived && p.workflow_status === "archived") return false;
-      if (phaseFilter && p.current_phase !== phaseFilter) return false;
-      if (!q) return true;
-      return (
-        p.name.toLowerCase().includes(q) ||
-        p.slug.toLowerCase().includes(q) ||
-        (p.description ?? "").toLowerCase().includes(q)
-      );
-    });
-  }, [projects, searchQuery, phaseFilter, showArchived]);
+  const pinnedCount = useMemo(
+    () => projects.filter((p) => p.pinned).length,
+    [projects]
+  );
+
+  const filteredProjects = useMemo(
+    () =>
+      filterAndSortProjects(projects, {
+        searchQuery,
+        phaseFilter,
+        domainFilter,
+        pinnedOnly,
+        showArchived,
+        sortKey,
+      }),
+    [projects, searchQuery, phaseFilter, domainFilter, pinnedOnly, showArchived, sortKey]
+  );
+
+  useEffect(() => {
+    setPage(1);
+  }, [searchQuery, phaseFilter, domainFilter, pinnedOnly, showArchived, sortKey, pageSize]);
+
+  const { pageItems, totalPages, safePage, startIdx, endIdx } = useMemo(
+    () => paginateItems(filteredProjects, page, pageSize),
+    [filteredProjects, page, pageSize]
+  );
+
+  useEffect(() => {
+    if (page !== safePage) setPage(safePage);
+  }, [page, safePage]);
+
+  const sharedLayoutProps: SharedLayoutProps = {
+    projects: layout === "board" ? filteredProjects : pageItems,
+    packShortLabel,
+    onTogglePin: (proj) => pinM.mutate({ slug: proj.slug, pinned: !proj.pinned }),
+    onToggleArchive: (proj) =>
+      updateM.mutate({
+        slug: proj.slug,
+        payload: { workflow_status: proj.workflow_status === "archived" ? "active" : "archived" },
+      }),
+    onUpdateProject: (slug, payload) => updateM.mutate({ slug, payload }),
+    onDeleteProject: (slug, deleteFiles) => deleteM.mutate({ slug, deleteFiles }),
+    isUpdating: updateM.isPending,
+    isDeleting: deleteM.isPending,
+    isPinning: pinM.isPending,
+  };
 
   return (
     <div className="space-y-6">
@@ -754,8 +857,8 @@ export default function ProjectsPage() {
       )}
 
       {projects.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="relative min-w-[220px] flex-1 max-w-sm">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-[200px] flex-1 max-w-xs">
             <Search
               className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
               aria-hidden="true"
@@ -765,7 +868,7 @@ export default function ProjectsPage() {
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Filter projects by title, slug, or brief..."
               aria-label="Filter projects"
-              className="h-9 pl-8 pr-7 text-xs"
+              className="h-8 pl-8 pr-7 text-xs"
             />
             {searchQuery && (
               <button
@@ -779,10 +882,23 @@ export default function ProjectsPage() {
             )}
           </div>
           <select
+            aria-label="Sort projects"
+            data-testid="projects-sort-select"
+            value={sortKey}
+            onChange={(e) => setSortKey(e.target.value as ProjectSortKey)}
+            className="h-8 rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          >
+            {SORT_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                Sort: {opt.label}
+              </option>
+            ))}
+          </select>
+          <select
             aria-label="Filter projects by phase"
             value={phaseFilter}
             onChange={(e) => setPhaseFilter(e.target.value)}
-            className="h-9 rounded-md border border-input bg-background px-2.5 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            className="h-8 rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
             {PHASE_FILTER_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
@@ -790,21 +906,81 @@ export default function ProjectsPage() {
               </option>
             ))}
           </select>
+          <select
+            aria-label="Filter projects by field"
+            data-testid="projects-domain-filter"
+            value={domainFilter}
+            onChange={(e) => setDomainFilter(e.target.value)}
+            className="h-8 rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          >
+            <option value="">All fields</option>
+            {allInstalledPacks.map((dp) => (
+              <option key={dp.id} value={dp.id}>
+                {dp.short_label || dp.label}
+              </option>
+            ))}
+            <option value="general">General</option>
+          </select>
+          <Button
+            type="button"
+            size="sm"
+            variant={pinnedOnly ? "secondary" : "outline"}
+            className="h-8 gap-1 px-2.5 text-xs"
+            data-testid="projects-pinned-only-btn"
+            aria-pressed={pinnedOnly}
+            onClick={() => setPinnedOnly((v) => !v)}
+          >
+            <Pin className={cn("h-3 w-3", pinnedOnly && "fill-primary/25 text-primary")} />
+            <span>Pinned{pinnedCount > 0 ? ` (${pinnedCount})` : ""}</span>
+          </Button>
           {archivedCount > 0 && (
             <Button
               type="button"
               size="sm"
               variant={showArchived ? "secondary" : "outline"}
-              className="h-9 text-xs"
+              className="h-8 text-xs"
               onClick={() => setShowArchived((v) => !v)}
             >
               <Archive className="h-3.5 w-3.5" />
-              {showArchived ? "Hide archived" : `Show archived (${archivedCount})`}
+              {showArchived ? "Hide archived" : `Archived (${archivedCount})`}
             </Button>
           )}
-          <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-            {filteredProjects.length}/{projects.length} shown
-          </span>
+
+          <div
+            className="ml-auto flex items-center gap-2"
+          >
+            <span className="hidden text-xs text-muted-foreground tabular-nums sm:inline">
+              {filteredProjects.length}/{projects.length}
+            </span>
+            <div
+              role="group"
+              aria-label="Projects layout"
+              className="inline-flex items-center rounded-md border border-border bg-muted/40 p-0.5"
+            >
+              {LAYOUT_BUTTONS.map(({ id, label, Icon }) => {
+                const active = layout === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    data-testid={`layout-btn-${id}`}
+                    title={label}
+                    aria-label={label}
+                    aria-pressed={active}
+                    onClick={() => handleSelectLayout(id)}
+                    className={cn(
+                      "inline-flex h-6 w-7 items-center justify-center rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      active
+                        ? "bg-background text-foreground shadow-2xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       )}
 
@@ -885,6 +1061,8 @@ export default function ProjectsPage() {
               onClick={() => {
                 setSearchQuery("");
                 setPhaseFilter("");
+                setDomainFilter("");
+                setPinnedOnly(false);
                 setShowArchived(true);
               }}
             >
@@ -893,59 +1071,85 @@ export default function ProjectsPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-          {filteredProjects.map((p) => {
-            const activeStageIdx = getLifecycleIndex(p.current_phase);
-            const detectedStageIdx = p.phase_drift?.out_of_sync
-              ? Math.max(activeStageIdx, getLifecycleIndex(p.phase_drift.detected_stage))
-              : activeStageIdx;
-            const isArchived = p.workflow_status === "archived";
-            const isEditing = editingId === p.id;
-            const isConfirmDelete = confirmDeleteId === p.id;
+        <div className="space-y-4">
+          {layout === "table" ? (
+            <CompactTableView {...sharedLayoutProps} />
+          ) : layout === "split" ? (
+            <SplitWorkbenchView {...sharedLayoutProps} />
+          ) : layout === "board" ? (
+            <PhaseBoardView {...sharedLayoutProps} />
+          ) : layout === "grid" ? (
+            <FocusGridView {...sharedLayoutProps} />
+          ) : (
+            <div data-testid="projects-layout-cards" className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+              {pageItems.map((p) => {
+                const activeStageIdx = getLifecycleIndex(p.current_phase);
+                const detectedStageIdx = p.phase_drift?.out_of_sync
+                  ? Math.max(activeStageIdx, getLifecycleIndex(p.phase_drift.detected_stage))
+                  : activeStageIdx;
+                const isArchived = p.workflow_status === "archived";
+                const isEditing = editingId === p.id;
+                const isConfirmDelete = confirmDeleteId === p.id;
 
-            return (
-              <Card
-                key={p.id}
-                className={cn(
-                  "flex flex-col justify-between transition-colors hover:border-primary/50",
-                  isArchived && "bg-muted/35"
-                )}
-              >
-                <CardHeader className="pb-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <CardTitle className="truncate text-base leading-snug">
-                        <Link
-                          to={`/projects/${encodeURIComponent(p.slug)}/files`}
-                          className="transition-colors hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
-                        >
-                          {p.name}
-                        </Link>
-                      </CardTitle>
-                      <div className="mt-1 flex flex-wrap items-center gap-2">
-                        <p className="font-mono text-xs text-muted-foreground">{p.slug}</p>
-                        {p.domain_pack && (
-                          <Tag data-testid={`project-domain-badge-${p.slug}`}>
-                            {packShortLabel.get(p.domain_pack) ?? p.domain_pack.replace(/-/g, " ")}
-                          </Tag>
-                        )}
-                        {(p.secondary_domain_packs ?? []).map((sp) => (
-                          <Tag key={sp} data-testid={`project-secondary-badge-${p.slug}-${sp}`}>
-                            + {packShortLabel.get(sp) ?? sp.replace(/-/g, " ")}
-                          </Tag>
-                        ))}
-                        {isArchived && (
-                          <Tag>
-                            archived
-                          </Tag>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <Tag className="font-medium text-foreground">{humanizeStage(p.current_phase)}</Tag>
-                      <button
-                        type="button"
-                        aria-label={`Edit ${p.name}`}
+                return (
+                  <Card
+                    key={p.id}
+                    className={cn(
+                      "flex flex-col justify-between transition-colors hover:border-primary/50",
+                      p.pinned && "border-primary/45 bg-primary/[0.015]",
+                      isArchived && "bg-muted/35"
+                    )}
+                  >
+                    <CardHeader className="pb-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <CardTitle className="truncate text-base leading-snug">
+                            <Link
+                              to={`/projects/${encodeURIComponent(p.slug)}/files`}
+                              className="transition-colors hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+                            >
+                              {p.name}
+                            </Link>
+                          </CardTitle>
+                          <div className="mt-1 flex flex-wrap items-center gap-2">
+                            <p className="font-mono text-xs text-muted-foreground">{p.slug}</p>
+                            {p.domain_pack && (
+                              <Tag data-testid={`project-domain-badge-${p.slug}`}>
+                                {packShortLabel.get(p.domain_pack) ?? p.domain_pack.replace(/-/g, " ")}
+                              </Tag>
+                            )}
+                            {(p.secondary_domain_packs ?? []).map((sp) => (
+                              <Tag key={sp} data-testid={`project-secondary-badge-${p.slug}-${sp}`}>
+                                + {packShortLabel.get(sp) ?? sp.replace(/-/g, " ")}
+                              </Tag>
+                            ))}
+                            {isArchived && (
+                              <Tag>
+                                archived
+                              </Tag>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <Tag className="font-medium text-foreground">{humanizeStage(p.current_phase)}</Tag>
+                          <button
+                            type="button"
+                            data-testid={`pin-project-${p.slug}`}
+                            aria-label={p.pinned ? `Unpin ${p.name}` : `Pin ${p.name}`}
+                            aria-pressed={Boolean(p.pinned)}
+                            title={p.pinned ? "Unpin project" : "Pin project to top & header tabs"}
+                            disabled={pinM.isPending}
+                            onClick={() => pinM.mutate({ slug: p.slug, pinned: !p.pinned })}
+                            className={cn(
+                              "rounded p-1 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                              p.pinned ? "text-primary" : "text-muted-foreground hover:text-foreground"
+                            )}
+                          >
+                            <Pin className={cn("h-3.5 w-3.5", p.pinned && "fill-primary/25")} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Edit ${p.name}`}
                         title="Edit project details"
                         onClick={() => {
                           if (isEditing) {
@@ -1269,6 +1473,9 @@ export default function ProjectsPage() {
                         Blocked: <strong>{p.blocked_tasks_count}</strong>
                       </span>
                     )}
+                    <span className="ml-auto text-[11px] text-muted-foreground" title={p.updated_at}>
+                      Updated {formatRelativeTime(p.updated_at)}
+                    </span>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -1288,6 +1495,61 @@ export default function ProjectsPage() {
               </Card>
             );
           })}
+            </div>
+          )}
+
+          {filteredProjects.length > 0 && layout !== "board" && (
+            <div
+              data-testid="projects-pagination"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-3.5 py-2 text-xs text-muted-foreground"
+            >
+              <div className="flex items-center gap-2 tabular-nums">
+                <span>
+                  Showing <strong className="text-foreground">{startIdx + 1}–{endIdx}</strong> of{" "}
+                  <strong className="text-foreground">{filteredProjects.length}</strong>
+                </span>
+                <select
+                  aria-label="Projects per page"
+                  value={pageSize}
+                  onChange={(e) => setPageSize(Number(e.target.value))}
+                  className="h-7 rounded border border-input bg-background px-1.5 text-xs text-foreground"
+                >
+                  {PAGE_SIZE_OPTIONS.map((sz) => (
+                    <option key={sz} value={sz}>
+                      {sz} / page
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex items-center gap-1.5 tabular-nums">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 gap-1 px-2 text-xs"
+                  disabled={safePage <= 1}
+                  onClick={() => setPage(Math.max(1, safePage - 1))}
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                  Prev
+                </Button>
+                <span className="px-1.5 text-foreground">
+                  Page {safePage} of {totalPages}
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 gap-1 px-2 text-xs"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setPage(Math.min(totalPages, safePage + 1))}
+                >
+                  Next
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>
