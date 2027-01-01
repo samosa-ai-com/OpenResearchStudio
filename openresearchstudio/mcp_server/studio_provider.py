@@ -211,11 +211,11 @@ from openresearchstudio.studio.workspace_links import (
 STUDIO_INSTRUCTIONS = """You are connected to OpenResearchStudio, a local-first, gate-enforced research companion.
 Core rules:
 1. Session start: call studio__project_overview, studio__get_human_ai_plan, and studio__memory_search; check `_next_hint` counts and call studio__list_comments(status='open') or studio__list_human_requests when non-zero. Call studio__skills_recommend before a new phase and load only needed skills via studio__skills_load. Capture reusable pitfalls/decisions via studio__memory_record (PHI firewall enforced). Report unexpected tool bugs via studio__report_diagnostic_issue.
-2. Governance & rigor: before creating a study, ask the user for `rigor_mode`, gate autonomy preference (`supervised` vs G1–G4 delegation; G5 is human-only), and PHI/clearance tier. Never silently downgrade rigor (`HUMAN_SIGN_OFF_REQUIRED`). Route writes (`studio__write_project_file`), paper saves (`studio__save_paper`), and phase changes (`studio__advance_phase`) through Studio MCP instead of writing directly to `protocol/`, `results/`, or `manuscript/` on disk. Request Gate 1–5 sign-off via studio__request_gate_review and STOP on `GATE_REQUIRED` (share `review_url`). For general questions, stay read-only.
-3. Scientific integrity & literature: never fabricate data, citations, or verified statuses, and never return raw rows from `restricted-phi` datasets. Load `ors:comprehensive-literature-review` before Gate 1 (multi-angle sweeps in `literature/search_log.md` and `literature/gap_map.md`), `ors:baseline-comparison-and-replication` (prefer `studio__mine_literature_datasets`), `ors:method-and-parameter-justification` (`protocol/methods_justification.md`), and `ors:dataset-independent-verification` before Gate 2/modeling (`protocol/dataset_verification.md`, `studio__run_pilot_dry_run`; pause with `studio__request_human_action(kind='decision_or_input')` on corruption). Read full-text PDFs (`include_fulltext=True`) before quoting prior methods/results.
+2. Governance & rigor: before creating a study, ask the user for `rigor_mode`, gate autonomy preference (`supervised` vs G1–G4 delegation via `requested_autonomy_mode` or `studio__request_human_action(kind='gate_autonomy_grant')`; G5 is human-only), and PHI/clearance tier. Never silently downgrade rigor (`HUMAN_SIGN_OFF_REQUIRED`). Route writes (`studio__write_project_file`), paper saves (`studio__save_paper`), and phase changes (`studio__advance_phase`) through Studio MCP instead of writing directly to `protocol/`, `results/`, or `manuscript/` on disk. Request Gate 1–5 sign-off via studio__request_gate_review and STOP on `GATE_REQUIRED` (share `review_url`). For general questions, stay read-only.
+3. Scientific integrity & literature: never fabricate data, citations, or verified statuses, and never return raw rows from `restricted-phi` datasets. Load `ors:comprehensive-literature-review` before Gate 1 (multi-angle sweeps in `literature/search_log.md` and `literature/gap_map.md`), `ors:baseline-comparison-and-replication` (`protocol/baseline_comparison.md`; prefer `studio__mine_literature_datasets`), `ors:method-and-parameter-justification` (`protocol/methods_justification.md`), and `ors:dataset-independent-verification` before Gate 2/modeling (`protocol/dataset_verification.md`, `studio__run_pilot_dry_run`; pause with `studio__request_human_action(kind='decision_or_input')` on corruption). Read full-text PDFs via `studio__query_literature_cache(..., include_fulltext=True)` before quoting prior methods/results.
 4. Blockers & human sync: never bypass CAPTCHA, paywalls, or DUA gates. Queue paywalled papers with studio__queue_paywalled_papers, templates with studio__queue_journal_template, or other blockers with studio__request_human_action (share `action_url` and pause). When the user finishes a download/upload/decision outside Studio UI, sync immediately via studio__resolve_human_request or studio__resolve_paywalled_papers (never for `gate_autonomy_grant`, `credential_or_secret`, or `owner="human"` tasks).
 5. Visual briefs & delegation: for complex reviews or before gate reviews, create `briefs/<topic>.html` (offline) or `briefs/<topic>.md`, pass `brief_path` to studio__request_gate_review, and share its Studio link. Delegate independent read-only sweeps to sibling sub-agents while serializing writes/saves/commits through the lead coordinator.
-6. Host safety, remote & links: `studio__get_host_resources` / `studio__check_preflight_budget` measure the Studio host only, not remote machines. Never delete outside project/scratch or alter global environments. Write canonical outputs through Studio MCP (never raw `ln -s`); register external datasets via studio__link_local_dataset (`data/`) and external read-only artifacts via studio__link_workspace_artifact. Detailed tool recovery hints are returned automatically on errors."""
+6. Host safety, remote & links: `studio__get_host_resources` / `studio__check_preflight_budget` measure the Studio host only, not remote machines. Never delete outside project/scratch or alter global environments. Use `studio__read_artifact` (text/PDF/DOCX/XLSX/ZIP + visual `mode='image'`) and `studio__write_project_file(edits=[...])` for remote-safe file ops. Write canonical outputs through Studio MCP (never raw `ln -s`); register external datasets via studio__link_local_dataset (`data/`) and external read-only artifacts via studio__link_workspace_artifact. Detailed tool recovery hints are returned automatically on errors."""
 
 # Deny-by-default tool allowlists per role agent slug
 ADVISORY_TOOLS: frozenset[str] = frozenset(
@@ -1549,7 +1549,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
 
     @sub.tool(name="studio__get_host_resources")
     async def host_resources_tool() -> dict[str, Any]:
-        """Report live CPU, RAM, GPU VRAM, disk, and tools on the OpenResearchStudio host machine only."""
+        """Report live CPU, RAM, GPU VRAM, disk, and tools on the Studio host machine (host-side tools only; remote agents must inspect their own machine)."""
         _, caller_machine_slug, _ = _current_principal_info()
         is_remote = _caller_is_remote(caller_machine_slug)
         res = get_host_resources(ctx.data_dir)
@@ -1568,7 +1568,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
 
     @sub.tool(name="studio__check_preflight_budget")
     async def preflight_tool(required_disk_gb: float = 0.0, required_ram_gb: float = 0.0, required_vram_gb: float = 0.0) -> dict[str, Any]:
-        """Check disk, RAM, and VRAM headroom on the OpenResearchStudio host machine only."""
+        """Check disk, RAM, and VRAM headroom on the Studio host machine (host-side tools only; remote agents must inspect their own machine)."""
         _, caller_machine_slug, _ = _current_principal_info()
         is_remote = _caller_is_remote(caller_machine_slug)
         res = check_preflight_budget(
@@ -2306,7 +2306,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         delete: bool = False,
         note: str = "",
     ) -> dict[str, Any]:
-        """Resolve, skip, reopen, or delete paywall queue items by ID, DOI, or `all_open`."""
+        """Resolve, skip, reopen, or delete paywall queue items by ID, DOI, or `all_open` (call when the user reports completing one in chat)."""
         conn = ctx.require_conn()
         proj = await get_project(conn, project_id)
         res = await resolve_paywalled_papers(
@@ -3006,7 +3006,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         include_results: bool = False,
         target_paths: list[str] | None = None,
     ) -> dict[str, Any]:
-        """Run all 6 deterministic auditors (citations, numeric diff, integrity, PHI, style, dual consistency)."""
+        """Run all 6 deterministic auditors (citations, numeric diff, integrity, PHI, style, dual consistency); pass `include_results=True` or `target_paths=[...]` for `results/` reports."""
         from openresearchstudio.studio.auditors import run_all_auditors
 
         conn = ctx.require_conn()
@@ -3317,7 +3317,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         requested_delegated_gates: list[str] | None = None,
         autonomy_rationale: str = "",
     ) -> dict[str, Any]:
-        """Scaffold a new project workspace with git repo, rigor mode, and Gates 1–5."""
+        """Scaffold a new project workspace with git repo, rigor mode, and Gates 1–5 (starts in `supervised`; pass `requested_autonomy_mode`/`requested_delegated_gates` for G1–G4 approval requests)."""
         conn = ctx.require_conn()
         caller_role, _, _ = _current_principal_info()
         clean_rigor = (rigor_mode or "standard").strip().lower()
