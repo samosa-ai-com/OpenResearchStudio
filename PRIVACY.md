@@ -53,7 +53,7 @@ Official prebuilt releases (GitHub release installers and official container ima
 
 ### What IS Collected (Closed Vocabulary Only)
 
-Every event is validated locally and server-side against [`openresearchstudio/telemetry/schema-1/vocab.v1.json`](openresearchstudio/telemetry/schema-1/vocab.v1.json). Every property is strictly a boolean, bounded integer count, or word from a fixed enum list — **free-text strings and regex patterns are forbidden**:
+Every event is validated locally and server-side against [`openresearchstudio/telemetry/schema-1/vocab.v2.json`](openresearchstudio/telemetry/schema-1/vocab.v2.json). Every property is strictly a boolean, bounded integer count, or word from a fixed enum list — **free-text strings and regex patterns are forbidden**:
 
 - `consent` — your choice (`accepted` or `declined`), `policy_version`, and surface (`first_run` or `settings`).
 - `app_start` — OS family (`linux`, `macos`, `windows`), runtime (`wheel`, `container`, `source`), bind scope (`loopback`, `lan_tailnet`), and whether at least one project exists (`bool`).
@@ -63,6 +63,17 @@ Every event is validated locally and server-side against [`openresearchstudio/te
 - `project_created` — domain pack slug (from the 12 built-in packs or `other`), privacy tier enum, and rigor mode enum.
 - `phase_transition`, `gate_decision`, `dataset_registered`, `auditor_run`, `comment_created`, `submission_exported`, `setting_changed` — strictly enum categories and coarse counters.
 - `endpoint_interest_requested` — sent only when you click **Request ZDR** or **Request HIPAA/BAA Endpoint** in **Settings → Model Endpoints & AIR**, recording only the requested tier enum and coarse primary domain pack slug.
+- `ui_feedback` — sent only when you click a quick thumbs-up or thumbs-down control, recording only the UI `surface` enum, `sentiment` (`up` or `down`), and optional closed-vocabulary `reason` (`bug`, `clear`, `confusing`, `helpful`, `missing_feature`, `slow`).
+
+### Explicit User-Initiated Feedback (`POST /v1/feedback`)
+
+When you explicitly open **Send Feedback** (sidebar footer or **Settings → Privacy**) and click **Submit Feedback**, your browser sends that single form directly to `POST /v1/feedback` — never through the background `/v1/events` stream. It contains only:
+
+- Your typed feedback message (3–2,000 characters — please do not paste PHI, secrets, or unpublished research data).
+- The selected category (`bug`, `feature_request`, `ux`, `praise`, `other`), optional sentiment (`up`, `down`, `neutral`), current UI surface slug, OS family, and app version.
+- Never your project names, files, papers, comments, datasets, API keys, or IP address.
+
+If you have opted out of background usage telemetry, submitting the feedback form does **not** enable telemetry or register an install ID.
 
 Install registration assigns a **random install ID** (not derived from hardware IDs, MAC addresses, usernames, or hostnames). The telemetry edge derives at most a coarse country/region code transiently in memory; **IP addresses are never logged or stored**.
 

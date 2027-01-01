@@ -131,8 +131,8 @@ def main() -> int:
         if "openresearchstudio/_data/skill_index/catalog.json" not in names:
             print("[build] ERROR: wheel missing openresearchstudio/_data/skill_index/catalog.json", file=sys.stderr)
             return 1
-        if "openresearchstudio/telemetry/schema-1/vocab.v1.json" not in names:
-            print("[build] ERROR: wheel missing openresearchstudio/telemetry/schema-1/vocab.v1.json", file=sys.stderr)
+        if "openresearchstudio/telemetry/schema-1/vocab.v2.json" not in names:
+            print("[build] ERROR: wheel missing openresearchstudio/telemetry/schema-1/vocab.v2.json", file=sys.stderr)
             return 1
         whl_bundled = [n for n in names if n.startswith("openresearchstudio/_data/bundled_skills/") and n.endswith("/SKILL.md")]
         if len(whl_bundled) < 1250:

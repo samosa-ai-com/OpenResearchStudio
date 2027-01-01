@@ -368,6 +368,29 @@ class TelemetrySetupStepIn(BaseModel):
     action: Literal["shown", "completed", "skipped"]
 
 
+class TelemetryUiFeedbackIn(BaseModel):
+    surface: Literal[
+        "files_viewer",
+        "knowledge_graph",
+        "literature_map",
+        "other",
+        "pipeline_gates",
+        "projects_home",
+        "second_brain",
+        "setup_wizard",
+        "submission_bundle",
+    ]
+    sentiment: Literal["up", "down"]
+    reason: Literal["bug", "clear", "confusing", "helpful", "missing_feature", "slow"] | None = None
+
+
+class TelemetryFeedbackIn(BaseModel):
+    category: Literal["bug", "feature_request", "other", "praise", "ux"]
+    message: str
+    surface: str = "global_dialog"
+    sentiment: Literal["up", "down", "neutral"] | None = None
+
+
 # --- Literature & Shared PDF Library ---
 @router.post("/literature/search")
 async def api_lit_search(body: LitSearchIn, request: Request) -> dict[str, Any]:
@@ -1966,6 +1989,43 @@ async def api_telemetry_setup_step(body: TelemetrySetupStepIn, request: Request)
         {"step": body.step, "action": body.action},
     )
     return {"recorded": recorded}
+
+
+@router.post("/telemetry/ui-feedback")
+async def api_telemetry_ui_feedback(
+    body: TelemetryUiFeedbackIn,
+    request: Request,
+) -> dict[str, Any]:
+    tel = getattr(request.app.state, "telemetry", None)
+    if tel is None:
+        raise ApiError(503, "TELEMETRY_UNAVAILABLE", "Telemetry service is not initialized.")
+    try:
+        return await tel.record_ui_feedback(
+            surface=body.surface,
+            sentiment=body.sentiment,
+            reason=body.reason,
+        )
+    except ValueError as exc:
+        raise ApiError(400, "VALIDATION_ERROR", str(exc))
+
+
+@router.post("/telemetry/feedback")
+async def api_telemetry_feedback(
+    body: TelemetryFeedbackIn,
+    request: Request,
+) -> dict[str, Any]:
+    tel = getattr(request.app.state, "telemetry", None)
+    if tel is None:
+        raise ApiError(503, "TELEMETRY_UNAVAILABLE", "Telemetry service is not initialized.")
+    try:
+        return await tel.submit_feedback(
+            category=body.category,
+            message=body.message,
+            surface=body.surface,
+            sentiment=body.sentiment,
+        )
+    except ValueError as exc:
+        raise ApiError(400, "VALIDATION_ERROR", str(exc))
 
 
 @router.get("/role-tools")

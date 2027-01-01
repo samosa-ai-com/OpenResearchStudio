@@ -14,8 +14,8 @@ from typing import Any
 PRODUCT_SLUG = "openresearchstudio"
 SCHEMA_VERSION = 1
 POLICY_VERSION = 1
-GENERATED_FROM = "openresearchstudio-v1"
-VOCAB_PATH = Path(__file__).resolve().parent / "schema-1" / "vocab.v1.json"
+GENERATED_FROM = "openresearchstudio-v2"
+VOCAB_PATH = Path(__file__).resolve().parent / "schema-1" / "vocab.v2.json"
 
 PLATFORMS: tuple[str, ...] = ("linux", "macos", "windows")
 
@@ -82,6 +82,37 @@ AUTONOMY_WORDS: tuple[str, ...] = (
 )
 
 ENDPOINT_INTEREST_TIERS: tuple[str, ...] = ("hipaa_baa", "standard", "zdr")
+
+UI_FEEDBACK_SURFACES: tuple[str, ...] = (
+    "files_viewer",
+    "knowledge_graph",
+    "literature_map",
+    "other",
+    "pipeline_gates",
+    "projects_home",
+    "second_brain",
+    "setup_wizard",
+    "submission_bundle",
+)
+
+UI_FEEDBACK_SENTIMENTS: tuple[str, ...] = ("down", "up")
+
+UI_FEEDBACK_REASONS: tuple[str, ...] = (
+    "bug",
+    "clear",
+    "confusing",
+    "helpful",
+    "missing_feature",
+    "slow",
+)
+
+FEEDBACK_CATEGORIES: tuple[str, ...] = (
+    "bug",
+    "feature_request",
+    "other",
+    "praise",
+    "ux",
+)
 
 
 def _words(values: tuple[str, ...] | list[str], *, optional: bool = False) -> dict[str, Any]:
@@ -250,9 +281,18 @@ def build_vocab_dict() -> dict[str, Any]:
                 }
             )
         },
+        "ui_feedback": {
+            "props": _with_platform(
+                {
+                    "reason": _words(UI_FEEDBACK_REASONS, optional=True),
+                    "sentiment": _words(UI_FEEDBACK_SENTIMENTS),
+                    "surface": _words(UI_FEEDBACK_SURFACES),
+                }
+            )
+        },
     }
     return {
-        "app_version_code": 1,
+        "app_version_code": 2,
         "events": {key: events[key] for key in sorted(events)},
         "generated_from": GENERATED_FROM,
         "product": PRODUCT_SLUG,

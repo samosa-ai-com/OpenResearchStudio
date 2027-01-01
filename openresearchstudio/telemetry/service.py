@@ -38,9 +38,13 @@ from openresearchstudio.studio.preferences import (
     update_studio_preferences,
 )
 from openresearchstudio.telemetry.vocab import (
+    FEEDBACK_CATEGORIES,
     POLICY_VERSION,
     PRODUCT_SLUG,
     SCHEMA_VERSION,
+    UI_FEEDBACK_REASONS,
+    UI_FEEDBACK_SENTIMENTS,
+    UI_FEEDBACK_SURFACES,
     detect_platform,
     normalize_domain_pack,
     schema_summary,
@@ -48,6 +52,9 @@ from openresearchstudio.telemetry.vocab import (
 )
 
 log = logging.getLogger(__name__)
+
+_FEEDBACK_SURFACE_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
+_VALID_FEEDBACK_SENTIMENTS = frozenset({"up", "down", "neutral"})
 
 MAX_QUEUE_EVENTS = 1000
 MAX_SENT_HISTORY = 20
@@ -540,6 +547,173 @@ class TelemetryService:
             "already_requested": already_requested,
             "telemetry_event_queued": sent_telemetry,
             "telemetry_active": effective_active,
+        }
+
+    async def record_ui_feedback(
+        self,
+        *,
+        surface: str,
+        sentiment: str,
+        reason: str | None = None,
+        flush_now: bool = True,
+    ) -> dict[str, Any]:
+        """Record a closed-vocabulary thumbs up/down UI feedback signal."""
+        conn = await self._require_conn()
+        if conn is None:
+            raise RuntimeError("Telemetry database connection is not ready")
+        if surface not in UI_FEEDBACK_SURFACES:
+            raise ValueError(
+                f"surface must be one of {', '.join(UI_FEEDBACK_SURFACES)}"
+            )
+        if sentiment not in UI_FEEDBACK_SENTIMENTS:
+            raise ValueError("sentiment must be 'up' or 'down'")
+        if reason is not None and reason not in UI_FEEDBACK_REASONS:
+            raise ValueError(
+                f"reason must be one of {', '.join(UI_FEEDBACK_REASONS)}"
+            )
+
+        prefs = await get_studio_preferences(conn)
+        state = await self._ensure_state_row(conn)
+        effective_active = self._is_effectively_active(prefs, state)
+        props: dict[str, Any] = {"surface": surface, "sentiment": sentiment}
+        if reason is not None:
+            props["reason"] = reason
+
+        sent = False
+        if effective_active:
+            sent = await self.record_event("ui_feedback", props)
+            if sent and flush_now:
+                self._spawn(self.flush_once(allow_register=True))
+
+        return {
+            "recorded": sent,
+            "telemetry_active": effective_active,
+            "configured_in_build": self.configured_in_build,
+            "surface": surface,
+            "sentiment": sentiment,
+            "reason": reason,
+        }
+
+    async def submit_feedback(
+        self,
+        *,
+        category: str,
+        message: str,
+        surface: str = "global_dialog",
+        sentiment: str | None = None,
+    ) -> dict[str, Any]:
+        """Submit explicit user-initiated feedback to POST /v1/feedback.
+
+        Never registers an install or enables background telemetry; when no active
+        install token exists (e.g. telemetry opted out), submits once with the
+        product enrollment key and install_id omitted.
+        """
+        if category not in FEEDBACK_CATEGORIES:
+            raise ValueError(
+                f"category must be one of {', '.join(FEEDBACK_CATEGORIES)}"
+            )
+        if sentiment is not None and sentiment not in _VALID_FEEDBACK_SENTIMENTS:
+            raise ValueError("sentiment must be 'up', 'down', 'neutral', or null")
+        norm_surface = (surface or "global_dialog").strip().lower()
+        if not _FEEDBACK_SURFACE_RE.fullmatch(norm_surface):
+            raise ValueError(
+                "surface must match ^[a-z0-9][a-z0-9_.-]{0,63}$"
+            )
+        if not isinstance(message, str) or "\x00" in message:
+            raise ValueError("message must be a valid text string")
+        cleaned = message.strip()
+        if len(cleaned) < 3 or len(cleaned) > 2000:
+            raise ValueError("message must be between 3 and 2000 characters")
+
+        if not self.configured_in_build:
+            return {
+                "sent": False,
+                "reason": "unconfigured",
+                "detail": (
+                    "Feedback server is only configured in release builds "
+                    "(set ORS_TELEMETRY_URL and ORS_TELEMETRY_KEY to test locally)."
+                ),
+            }
+
+        url = self._config.telemetry_url.rstrip("/") + "/v1/feedback"
+        base_payload: dict[str, Any] = {
+            "product": PRODUCT_SLUG,
+            "category": category,
+            "sentiment": sentiment,
+            "surface": norm_surface,
+            "message": cleaned,
+            "app_version": self._app_version,
+            "platform": self._platform,
+        }
+
+        install_id: str | None = None
+        install_token: str | None = None
+        conn = await self._require_conn()
+        if conn is not None:
+            with suppress(Exception):
+                state = await self._ensure_state_row(conn)
+                if (
+                    state.get("install_id")
+                    and state.get("install_token")
+                    and state.get("token_dead_version") != self._app_version
+                ):
+                    install_id = str(state["install_id"])
+                    install_token = str(state["install_token"])
+
+        client = self._get_client()
+
+        async def _post(bearer: str, include_install_id: bool) -> httpx.Response:
+            payload = dict(base_payload)
+            if include_install_id and install_id:
+                payload["install_id"] = install_id
+            return await client.post(
+                url,
+                json=payload,
+                headers={"Authorization": f"Bearer {bearer}"},
+            )
+
+        try:
+            if install_id and install_token:
+                resp = await _post(install_token, include_install_id=True)
+                if resp.status_code == 403:
+                    resp = await _post(self._config.telemetry_key, include_install_id=False)
+            else:
+                resp = await _post(self._config.telemetry_key, include_install_id=False)
+        except Exception as exc:
+            log.debug("explicit feedback submission failed: %s", exc)
+            return {
+                "sent": False,
+                "reason": "network_error",
+                "detail": (
+                    "Could not reach the feedback server. Check your internet "
+                    "connection or report on GitHub."
+                ),
+            }
+
+        if resp.status_code == 200:
+            feedback_id: Any = None
+            with suppress(Exception):
+                parsed = resp.json()
+                if isinstance(parsed, dict):
+                    feedback_id = parsed.get("id")
+            return {"sent": True, "feedback_id": feedback_id}
+
+        if resp.status_code == 429:
+            return {
+                "sent": False,
+                "reason": "rate_limited",
+                "detail": "Too many feedback submissions recently. Please try again later.",
+            }
+
+        detail = f"Feedback server returned HTTP {resp.status_code}."
+        with suppress(Exception):
+            parsed = resp.json()
+            if isinstance(parsed, dict) and isinstance(parsed.get("reason"), str):
+                detail = f"Feedback rejected ({parsed['reason']})."
+        return {
+            "sent": False,
+            "reason": "server_rejected",
+            "detail": detail,
         }
 
     def _is_effectively_active(self, prefs: dict[str, Any], state: dict[str, Any]) -> bool:
