@@ -254,3 +254,58 @@ async def test_api_core_protection_and_reset_overrides(tmp_path: Path) -> None:
             )
             assert preset_reset.status_code == 200
             assert preset_reset.json()["counts"]["overrides"] == 0
+
+
+@pytest.mark.asyncio
+async def test_memory_pagination_endpoint(tmp_path: Path) -> None:
+    cfg = EnvConfig(
+        data_dir=tmp_path,
+        master_key_file=tmp_path / "master.key",
+        env_file=tmp_path / ".env",
+        host="127.0.0.1",
+        port=8790,
+        no_auth=True,
+    )
+    app = create_gateway_app(config=cfg)
+    async with app.router.lifespan_context(app):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            for idx in range(10):
+                res = await client.post(
+                    "/api/v1/studio/memory",
+                    json={
+                        "category": "lessons_learned",
+                        "scope": "lab",
+                        "title": f"Lesson {idx:02d}" if idx != 3 else "UniqueAlpha Lesson",
+                        "lesson": f"Always verify metric {idx} before concluding.",
+                        "tags": ["qa"],
+                    },
+                )
+                assert res.status_code == 201
+
+            p1 = await client.get("/api/v1/studio/memory?limit=4&offset=0")
+            assert p1.status_code == 200
+            b1 = p1.json()
+            assert b1["total"] == 10
+            assert b1["limit"] == 4
+            assert b1["offset"] == 0
+            assert len(b1["entries"]) == 4
+
+            p2 = await client.get("/api/v1/studio/memory?limit=4&offset=8")
+            assert p2.status_code == 200
+            b2 = p2.json()
+            assert b2["total"] == 10
+            assert b2["offset"] == 8
+            assert len(b2["entries"]) == 2
+            assert b2["counts"]["total"] == 10
+
+            fq = await client.get("/api/v1/studio/memory?query=UniqueAlpha&limit=4&offset=0")
+            assert fq.status_code == 200
+            assert fq.json()["total"] == 1
+            assert fq.json()["entries"][0]["title"] == "UniqueAlpha Lesson"
+
+            # FTS5 reserved keywords and punctuation-only queries must never return 500
+            for tricky_q in ("OR", "AND", "NOT", "do NOT skip", "---"):
+                tq = await client.get(f"/api/v1/studio/memory?query={tricky_q}&limit=4&offset=0")
+                assert tq.status_code == 200, f"Query {tricky_q!r} returned {tq.status_code}"
+            assert (await client.get("/api/v1/studio/memory?query=---&limit=4&offset=0")).json()["total"] == 0
+

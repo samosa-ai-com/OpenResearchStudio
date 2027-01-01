@@ -7,10 +7,8 @@ import {
   Bot,
   Brain,
   Check,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ChevronUp,
   FilePlus2,
   Languages,
   LayoutGrid,
@@ -21,6 +19,7 @@ import {
   Plus,
   RotateCcw,
   Search,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   User,
@@ -39,11 +38,14 @@ import { moveAndSelect } from "@/lib/moveFocus";
 import { cn } from "@/lib/utils";
 import { agentPrompts } from "./agentPrompts";
 import { AuthorVoicePanel } from "./AuthorVoicePanel";
+import { DEFAULT_ENABLED_FIELD_IDS, DomainPacksPicker } from "./DomainPacksPicker";
+import { MemoryDetailDrawer } from "./MemoryDetailDrawer";
 import { SkillDetailDrawer, type SkillDetailMeta } from "./SkillDetailDrawer";
-import { studioApi } from "./studioApi";
+import { studioApi, type DomainPackInfo } from "./studioApi";
 
 type HubTab = "skills" | "memory" | "custom" | "voice";
 type SkillsViewMode = "grid" | "table";
+type MemoryViewMode = "cards" | "table";
 type LanguageFilter = "en" | "all" | "non_en" | "zh";
 type EnabledFilter = "all" | "enabled" | "disabled";
 type SkillSort = "precedence" | "name_asc" | "name_desc" | "domain" | "enabled";
@@ -143,6 +145,9 @@ interface MemoryCounts {
 
 interface MemoryResponse {
   entries: MemoryRow[];
+  total?: number;
+  limit?: number;
+  offset?: number;
   counts: MemoryCounts;
 }
 
@@ -154,7 +159,10 @@ interface CustomSkillCreateResponse {
 
 const GRID_PAGE_SIZE = 12;
 const TABLE_PAGE_SIZE = 15;
+const MEMORY_CARDS_PAGE_SIZE = 8;
+const MEMORY_TABLE_PAGE_SIZE = 12;
 const SKILLS_VIEW_STORAGE_KEY = "ors:hub:skillsView";
+const MEMORY_VIEW_STORAGE_KEY = "ors:hub:memoryView";
 
 function readStoredSkillsView(): SkillsViewMode {
   try {
@@ -168,6 +176,23 @@ function readStoredSkillsView(): SkillsViewMode {
 function writeStoredSkillsView(mode: SkillsViewMode): void {
   try {
     window.localStorage.setItem(SKILLS_VIEW_STORAGE_KEY, mode);
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
+function readStoredMemoryView(): MemoryViewMode {
+  try {
+    const val = window.localStorage.getItem(MEMORY_VIEW_STORAGE_KEY);
+    return val === "table" ? "table" : "cards";
+  } catch {
+    return "cards";
+  }
+}
+
+function writeStoredMemoryView(mode: MemoryViewMode): void {
+  try {
+    window.localStorage.setItem(MEMORY_VIEW_STORAGE_KEY, mode);
   } catch {
     // Ignore storage quota / privacy mode errors
   }
@@ -237,15 +262,6 @@ const QUICK_CURATE_PRESETS = [
   },
 ] as const;
 
-function useDebouncedValue<T>(value: T, delayMs: number): T {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const id = window.setTimeout(() => setDebounced(value), delayMs);
-    return () => window.clearTimeout(id);
-  }, [value, delayMs]);
-  return debounced;
-}
-
 function formatCategoryLabel(value: string): string {
   const match = MEMORY_CATEGORIES.find((c) => c.value === value);
   if (match) return match.label;
@@ -294,11 +310,13 @@ function toSkillMeta(skill: SkillRow): SkillDetailMeta {
   };
 }
 
-interface SkillsPaginationBarProps {
+interface CatalogPaginationBarProps {
+  ariaLabel: string;
+  itemLabel: string;
   rangeStart: number;
   rangeEnd: number;
-  totalSkills: number;
-  skillPage: number;
+  totalItems: number;
+  page: number;
   totalPages: number;
   isFetching: boolean;
   onPrev: () => void;
@@ -306,20 +324,22 @@ interface SkillsPaginationBarProps {
   compact?: boolean;
 }
 
-function SkillsPaginationBar({
+function CatalogPaginationBar({
+  ariaLabel,
+  itemLabel,
   rangeStart,
   rangeEnd,
-  totalSkills,
-  skillPage,
+  totalItems,
+  page,
   totalPages,
   isFetching,
   onPrev,
   onNext,
   compact = false,
-}: SkillsPaginationBarProps) {
+}: CatalogPaginationBarProps) {
   return (
     <nav
-      aria-label="Skills catalog pagination"
+      aria-label={ariaLabel}
       className={cn(
         "flex flex-wrap items-center gap-2 text-xs text-muted-foreground",
         compact ? "justify-end" : "justify-between border-t border-border pt-3"
@@ -327,15 +347,15 @@ function SkillsPaginationBar({
     >
       <span className="tabular-nums">
         {compact
-          ? `${rangeStart}–${rangeEnd} of ${totalSkills}`
-          : `Showing ${rangeStart}–${rangeEnd} of ${totalSkills} skills`}
+          ? `${rangeStart}–${rangeEnd} of ${totalItems}`
+          : `Showing ${rangeStart}–${rangeEnd} of ${totalItems} ${itemLabel}`}
       </span>
       <div className="flex items-center gap-1.5">
         <Button
           type="button"
           variant="outline"
           size="sm"
-          disabled={skillPage === 0 || isFetching}
+          disabled={page === 0 || isFetching}
           onClick={onPrev}
           className={cn("gap-1 px-2 text-xs", compact ? "h-7" : "h-8 px-2.5")}
         >
@@ -343,13 +363,13 @@ function SkillsPaginationBar({
           <span>{compact ? "Prev" : "Previous"}</span>
         </Button>
         <span className="px-1 font-medium tabular-nums text-foreground">
-          Page {skillPage + 1} of {totalPages}
+          Page {page + 1} of {totalPages}
         </span>
         <Button
           type="button"
           variant="outline"
           size="sm"
-          disabled={skillPage + 1 >= totalPages || isFetching}
+          disabled={page + 1 >= totalPages || isFetching}
           onClick={onNext}
           className={cn("gap-1 px-2 text-xs", compact ? "h-7" : "h-8 px-2.5")}
         >
@@ -418,12 +438,16 @@ export default function HubPage() {
   const [skillDomain, setSkillDomain] = useState("all");
   const [skillCategory, setSkillCategory] = useState("all");
   const [skillLanguage, setSkillLanguage] = useState<LanguageFilter>("en");
-  const [skillEnabledFilter, setSkillEnabledFilter] = useState<EnabledFilter>("all");
+  const [skillEnabledFilter, setSkillEnabledFilter] = useState<EnabledFilter>("enabled");
   const [skillSort, setSkillSort] = useState<SkillSort>("precedence");
   const [skillPage, setSkillPage] = useState(0);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [togglingSkillId, setTogglingSkillId] = useState<string | null>(null);
   const [activePreset, setActivePreset] = useState<string | null>(null);
+  const [showFieldsEditor, setShowFieldsEditor] = useState(false);
+  const [draftEnabledPacks, setDraftEnabledPacks] = useState<string[]>([
+    ...DEFAULT_ENABLED_FIELD_IDS,
+  ]);
   const selectPageRef = useRef<HTMLInputElement | null>(null);
 
   const pageSize = skillsView === "table" ? TABLE_PAGE_SIZE : GRID_PAGE_SIZE;
@@ -490,15 +514,57 @@ export default function HubPage() {
   const [drawerMeta, setDrawerMeta] = useState<SkillDetailMeta | undefined>(undefined);
 
   // --- Memory state ---
+  const [memoryView, setMemoryView] = useState<MemoryViewMode>(() => readStoredMemoryView());
   const [showAddMemory, setShowAddMemory] = useState(false);
   const [memQuery, setMemQuery] = useState("");
-  const debouncedMemQuery = useDebouncedValue(memQuery, 150);
+  const [debouncedMemQuery, setDebouncedMemQuery] = useState("");
   const [memScope, setMemScope] = useState<MemoryScope>("all");
   const [memCategoryFilter, setMemCategoryFilter] = useState("all");
   const [memStatusFilter, setMemStatusFilter] = useState<MemoryStatus>("all");
   const [memAuthorFilter, setMemAuthorFilter] = useState<MemoryAuthor>("all");
   const [memSort, setMemSort] = useState<MemorySort>("newest");
-  const [expandedMemoryIds, setExpandedMemoryIds] = useState<Set<string>>(() => new Set());
+  const [memPage, setMemPage] = useState(0);
+  const [drawerMemory, setDrawerMemory] = useState<MemoryRow | null>(null);
+
+  const memPageSize = memoryView === "table" ? MEMORY_TABLE_PAGE_SIZE : MEMORY_CARDS_PAGE_SIZE;
+
+  const debouncedMemQueryRef = useRef(debouncedMemQuery);
+  debouncedMemQueryRef.current = debouncedMemQuery;
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      if (debouncedMemQueryRef.current === memQuery) return;
+      debouncedMemQueryRef.current = memQuery;
+      setDebouncedMemQuery(memQuery);
+      setMemPage(0);
+    }, 150);
+    return () => window.clearTimeout(id);
+  }, [memQuery]);
+
+  const handleMemScopeChange = (next: MemoryScope) => {
+    setMemScope(next);
+    setMemPage(0);
+  };
+  const handleMemCategoryChange = (next: string) => {
+    setMemCategoryFilter(next);
+    setMemPage(0);
+  };
+  const handleMemStatusChange = (next: MemoryStatus) => {
+    setMemStatusFilter(next);
+    setMemPage(0);
+  };
+  const handleMemAuthorChange = (next: MemoryAuthor) => {
+    setMemAuthorFilter(next);
+    setMemPage(0);
+  };
+  const handleMemSortChange = (next: MemorySort) => {
+    setMemSort(next);
+    setMemPage(0);
+  };
+  const handleMemoryViewChange = (next: MemoryViewMode) => {
+    setMemoryView(next);
+    writeStoredMemoryView(next);
+    setMemPage(0);
+  };
 
   // Add memory form
   const [memFormCategory, setMemFormCategory] = useState("lessons_learned");
@@ -543,6 +609,69 @@ export default function HubPage() {
     queryFn: () => studioApi.get<SkillsResponse>("/skills?limit=100&enabled_filter=all"),
   });
 
+  const domainPacksQ = useQuery({
+    queryKey: ["studio", "domain-packs"],
+    queryFn: () =>
+      studioApi.get<{ domain_packs: DomainPackInfo[]; enabled_domain_packs?: string[] }>(
+        "/domain-packs"
+      ),
+  });
+
+  const prefsQ = useQuery({
+    queryKey: ["studio", "preferences"],
+    queryFn: () =>
+      studioApi.get<{ preferences: { enabled_domain_packs?: string[]; default_domain_pack?: string } }>(
+        "/preferences"
+      ),
+  });
+
+  const allDomainPacks = useMemo(
+    () => domainPacksQ.data?.domain_packs ?? [],
+    [domainPacksQ.data?.domain_packs]
+  );
+  const enabledDomainPacks = useMemo(() => {
+    const fromPrefs = prefsQ.data?.preferences?.enabled_domain_packs;
+    if (Array.isArray(fromPrefs)) return fromPrefs;
+    const fromPacks = domainPacksQ.data?.enabled_domain_packs;
+    if (Array.isArray(fromPacks)) return fromPacks;
+    return [...DEFAULT_ENABLED_FIELD_IDS];
+  }, [prefsQ.data?.preferences?.enabled_domain_packs, domainPacksQ.data?.enabled_domain_packs]);
+  const enabledDomainPackSet = useMemo(() => new Set(enabledDomainPacks), [enabledDomainPacks]);
+  const domainLabelById = useMemo(() => {
+    const map = new Map<string, string>();
+    map.set("general", "General");
+    map.set("lab", "Lab Overlay");
+    map.set("project", "Project Overlay");
+    for (const dp of allDomainPacks) {
+      map.set(dp.id, dp.short_label || dp.label);
+    }
+    return map;
+  }, [allDomainPacks]);
+
+  const prefsLoaded = Boolean(prefsQ.data?.preferences) && !prefsQ.isError;
+  const saveFieldsM = useMutation({
+    mutationFn: (nextPacks: string[]) =>
+      studioApi.put<{ preferences: { enabled_domain_packs?: string[]; default_domain_pack?: string } }>(
+        "/preferences",
+        {
+          enabled_domain_packs: nextPacks,
+          fields_onboarding_completed: true,
+        }
+      ),
+    onSuccess: (res) => {
+      qc.setQueryData(["studio", "preferences"], res);
+      setShowFieldsEditor(false);
+      setSkillPage(0);
+      setSelectedIds(new Set());
+      void qc.invalidateQueries({ queryKey: ["studio", "preferences"] });
+      void qc.invalidateQueries({ queryKey: ["studio", "domain-packs"] });
+      void qc.invalidateQueries({ queryKey: ["studio", "skills"] });
+      void qc.invalidateQueries({ queryKey: ["studio", "journals"] });
+      pushToast("Active research fields updated");
+    },
+    onError: (e: Error) => pushToast(e.message, "destructive"),
+  });
+
   const memorySearchParams = useMemo(() => {
     const params = new URLSearchParams();
     if (debouncedMemQuery.trim()) params.set("query", debouncedMemQuery.trim());
@@ -552,14 +681,27 @@ export default function HubPage() {
     params.set("author", memAuthorFilter);
     params.set("sort", memSort);
     params.set("include_proposed", "true");
-    params.set("limit", "100");
+    params.set("limit", String(memPageSize));
+    params.set("offset", String(memPage * memPageSize));
     return params.toString();
-  }, [debouncedMemQuery, memScope, memCategoryFilter, memStatusFilter, memAuthorFilter, memSort]);
+  }, [
+    debouncedMemQuery,
+    memScope,
+    memCategoryFilter,
+    memStatusFilter,
+    memAuthorFilter,
+    memSort,
+    memPageSize,
+    memPage,
+  ]);
 
   const memQ = useQuery({
-    queryKey: ["studio", "memory", memorySearchParams],
+    queryKey: ["studio", "memory", memPageSize, memorySearchParams],
     queryFn: () => studioApi.get<MemoryResponse>(`/memory?${memorySearchParams}`),
-    placeholderData: (prev) => prev,
+    placeholderData: (prev, prevQuery) => {
+      const prevSize = prevQuery?.queryKey?.[2];
+      return prevSize === memPageSize ? prev : undefined;
+    },
   });
 
   const skills = useMemo(() => skillsQ.data?.skills ?? [], [skillsQ.data?.skills]);
@@ -589,6 +731,7 @@ export default function HubPage() {
   );
 
   const memEntries = memQ.data?.entries ?? [];
+  const totalMemories = memQ.data?.total ?? memEntries.length;
   const memCounts: MemoryCounts = memQ.data?.counts ?? {
     total: 0,
     active: 0,
@@ -597,6 +740,13 @@ export default function HubPage() {
     agent_authored: 0,
     human_authored: 0,
   };
+
+  useEffect(() => {
+    if (memQ.isFetching || memQ.isError) return;
+    if (memPage > 0 && memPage * memPageSize >= totalMemories) {
+      setMemPage(Math.max(0, Math.ceil(totalMemories / memPageSize) - 1));
+    }
+  }, [memPage, totalMemories, memPageSize, memQ.isFetching, memQ.isError]);
 
   // Clamp page if total shrunk after filtering/bulk-toggling
   useEffect(() => {
@@ -744,8 +894,20 @@ export default function HubPage() {
 
   const patchMemM = useMutation({
     mutationFn: ({ id, status }: { id: string; status: "active" | "archived" }) =>
-      studioApi.patch(`/memory/${encodeURIComponent(id)}`, { status }),
-    onSuccess: (_data, vars) => {
+      studioApi.patch<{ id: string; status: string; updated_at?: string }>(
+        `/memory/${encodeURIComponent(id)}`,
+        { status }
+      ),
+    onSuccess: (res, vars) => {
+      setDrawerMemory((prev) =>
+        prev && prev.id === vars.id
+          ? {
+              ...prev,
+              status: vars.status,
+              updated_at: res?.updated_at ?? prev.updated_at,
+            }
+          : prev
+      );
       void qc.invalidateQueries({ queryKey: ["studio", "memory"] });
       pushToast(vars.status === "active" ? "Memory approved & active" : "Memory archived");
     },
@@ -754,7 +916,8 @@ export default function HubPage() {
 
   const delMemM = useMutation({
     mutationFn: (id: string) => studioApi.del(`/memory/${encodeURIComponent(id)}`),
-    onSuccess: () => {
+    onSuccess: (_data, deletedId) => {
+      setDrawerMemory((prev) => (prev && prev.id === deletedId ? null : prev));
       void qc.invalidateQueries({ queryKey: ["studio", "memory"] });
       pushToast("Memory deleted");
     },
@@ -787,7 +950,7 @@ export default function HubPage() {
     skillDomain !== "all" ||
     skillCategory !== "all" ||
     skillLanguage !== "en" ||
-    skillEnabledFilter !== "all" ||
+    skillEnabledFilter !== "enabled" ||
     skillSort !== "precedence";
 
   const hasMemoryFilters =
@@ -804,7 +967,7 @@ export default function HubPage() {
     setSkillDomain("all");
     setSkillCategory("all");
     setSkillLanguage("en");
-    setSkillEnabledFilter("all");
+    setSkillEnabledFilter("enabled");
     setSkillSort("precedence");
     setSkillPage(0);
     setSelectedIds(new Set());
@@ -812,11 +975,13 @@ export default function HubPage() {
 
   const resetMemoryFilters = () => {
     setMemQuery("");
+    setDebouncedMemQuery("");
     setMemScope("all");
     setMemCategoryFilter("all");
     setMemStatusFilter("all");
     setMemAuthorFilter("all");
     setMemSort("newest");
+    setMemPage(0);
   };
 
   const toggleSelectOne = (skillId: string) => {
@@ -841,20 +1006,35 @@ export default function HubPage() {
     setDrawerMeta(toSkillMeta(skill));
   };
 
-  const toggleExpandMemory = (id: string) => {
-    setExpandedMemoryIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
-
   const rangeStart = totalSkills === 0 ? 0 : skillPage * pageSize + 1;
   const rangeEnd = totalSkills === 0 ? 0 : Math.min(totalSkills, skillPage * pageSize + skills.length);
   const totalPages = Math.max(1, Math.ceil(totalSkills / pageSize));
+  const memRangeStart = totalMemories === 0 ? 0 : memPage * memPageSize + 1;
+  const memRangeEnd =
+    totalMemories === 0 ? 0 : Math.min(totalMemories, memPage * memPageSize + memEntries.length);
+  const memTotalPages = Math.max(1, Math.ceil(totalMemories / memPageSize));
   const overridesCount = counts.overrides ?? 0;
   const coreCount = counts.core_protected ?? 7;
+
+  const activeDomainFacets = useMemo(
+    () =>
+      facets.domains.filter(
+        (f) => f.value === "general" || f.value === "lab" || f.value === "project" || enabledDomainPackSet.has(f.value)
+      ),
+    [facets.domains, enabledDomainPackSet]
+  );
+  const inactiveDomainFacets = useMemo(
+    () =>
+      facets.domains.filter(
+        (f) => f.value !== "general" && f.value !== "lab" && f.value !== "project" && !enabledDomainPackSet.has(f.value)
+      ),
+    [facets.domains, enabledDomainPackSet]
+  );
+
+  const openFieldsEditor = () => {
+    setDraftEnabledPacks([...enabledDomainPacks]);
+    setShowFieldsEditor((v) => !v);
+  };
 
   return (
     <div className="space-y-6">
@@ -983,34 +1163,88 @@ export default function HubPage() {
       {/* TAB 1: SKILLS CATALOG */}
       {activeTab === "skills" && (
         <div role="tabpanel" aria-label="Skills Catalog" className="space-y-3">
-          {/* How Auto-Selection Works Explainer */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/35 px-3.5 py-2 text-xs text-muted-foreground">
-            <div className="flex min-w-0 items-start gap-2">
-              <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
-              <p className="leading-relaxed">
-                <strong className="font-medium text-foreground">How skill auto-selection works:</strong>{" "}
-                Projects automatically receive skills from your enabled fields in{" "}
-                <Link to="/settings?tab=defaults" className="font-medium text-primary hover:underline">
-                  Settings → Research Fields
+          {/* Active Research Fields Bar (single source of truth synced with Settings) */}
+          <div className="space-y-2 rounded-lg border border-border bg-muted/25 px-3 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 font-medium text-foreground">
+                  Active fields:
+                  <InfoTooltip
+                    title="Synced With Settings → Studio Defaults"
+                    content={`These fields automatically control which skills are active across your projects. The ${coreCount} built-in Core skills always stay on. Changes here update Settings → Studio Defaults directly.`}
+                  />
+                </span>
+                <Tag className="gap-1">
+                  <Lock className="h-3 w-3 text-primary" aria-hidden="true" />
+                  General
+                </Tag>
+                {enabledDomainPacks.map((id) => (
+                  <Tag key={id} data-testid={`hub-active-field-${id}`}>
+                    {domainLabelById.get(id) ?? id}
+                  </Tag>
+                ))}
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  data-testid="hub-edit-fields-btn"
+                  disabled={!prefsLoaded}
+                  onClick={openFieldsEditor}
+                  className="h-7 gap-1 px-2 text-xs"
+                >
+                  <SlidersHorizontal className="h-3 w-3" aria-hidden="true" />
+                  <span>{showFieldsEditor ? "Close" : "Edit Fields"}</span>
+                </Button>
+                <Link
+                  to="/settings?tab=defaults"
+                  className="text-xs font-medium text-muted-foreground hover:text-primary hover:underline"
+                >
+                  Settings →
                 </Link>
-                , and the{" "}
-                <span className="font-medium text-foreground">{coreCount} built-in Core skills</span>{" "}
-                always stay active. Manual toggles below are only needed for exceptions.
-              </p>
+              </div>
             </div>
-            <Link
-              to="/settings?tab=defaults"
-              className="shrink-0 text-xs font-medium text-primary hover:underline"
-            >
-              Manage 12 Fields →
-            </Link>
+
+            {showFieldsEditor && allDomainPacks.length > 0 && (
+              <div className="space-y-2.5 border-t border-border pt-2.5">
+                <DomainPacksPicker
+                  packs={allDomainPacks}
+                  selected={draftEnabledPacks}
+                  onChange={setDraftEnabledPacks}
+                  disabled={saveFieldsM.isPending}
+                />
+                <div className="flex items-center justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={saveFieldsM.isPending}
+                    onClick={() => setShowFieldsEditor(false)}
+                    className="h-7 px-2.5 text-xs"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    data-testid="hub-save-fields-btn"
+                    disabled={!prefsLoaded || saveFieldsM.isPending}
+                    onClick={() => saveFieldsM.mutate(draftEnabledPacks)}
+                    className="h-7 px-3 text-xs"
+                  >
+                    {saveFieldsM.isPending ? "Saving…" : "Save Fields"}
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
 
-          {/* Quick Curate Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-border bg-card px-3.5 py-2">
+          {/* Quick Curate & Counts Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-1.5">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="mr-1 text-xs font-medium text-muted-foreground">
-                Quick curate:
+              <span className="mr-0.5 text-xs font-medium text-muted-foreground">
+                Curate:
               </span>
               {QUICK_CURATE_PRESETS.map(({ preset, label, confirmTitle, confirmBody, confirmLabel }) => {
                 const isRunning = bulkToggleM.isPending && activePreset === preset;
@@ -1021,7 +1255,7 @@ export default function HubPage() {
                     variant="outline"
                     size="sm"
                     disabled={bulkToggleM.isPending || resetOverridesM.isPending}
-                    className="h-7 px-2.5 text-xs"
+                    className="h-7 px-2 text-xs"
                     onClick={async () => {
                       const ok = await askToConfirm({
                         title: confirmTitle,
@@ -1040,14 +1274,14 @@ export default function HubPage() {
                 variant="outline"
                 size="sm"
                 disabled={bulkToggleM.isPending || resetOverridesM.isPending}
-                className="h-7 gap-1.5 px-2.5 text-xs"
+                className="h-7 gap-1 px-2 text-xs"
                 onClick={async () => {
                   const ok = await askToConfirm({
                     title: "Reset manual overrides to active fields?",
                     body:
                       overridesCount > 0
-                        ? `This clears ${overridesCount} manual per-skill override${overridesCount === 1 ? "" : "s"} so the catalog follows your enabled fields in Settings → Research Fields plus the ${coreCount} Core skills.`
-                        : `Re-applies your enabled fields in Settings → Research Fields plus the ${coreCount} Core skills.`,
+                        ? `This clears ${overridesCount} manual per-skill override${overridesCount === 1 ? "" : "s"} so the catalog follows your active fields plus the ${coreCount} Core skills.`
+                        : `Re-applies your active fields plus the ${coreCount} Core skills.`,
                     confirmLabel: "Reset Overrides",
                   });
                   if (ok) resetOverridesM.mutate();
@@ -1058,60 +1292,48 @@ export default function HubPage() {
                   {resetOverridesM.isPending
                     ? "Resetting…"
                     : overridesCount > 0
-                      ? `Reset Overrides to Active Fields (${overridesCount})`
-                      : "Reset Overrides to Active Fields"}
+                      ? `Reset Overrides (${overridesCount})`
+                      : "Reset Overrides"}
                 </span>
               </Button>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex flex-wrap items-center gap-1 text-xs tabular-nums">
-                <Tag>{counts.enabled} active</Tag>
-                <Tag>{counts.disabled} ignored</Tag>
+            <div className="flex flex-wrap items-center gap-1.5 text-xs tabular-nums">
+              <Tag>{counts.enabled} active</Tag>
+              <Tag>{counts.disabled} ignored</Tag>
+              <Tag>
+                <Lock className="h-3 w-3 text-primary" aria-hidden="true" />
+                {coreCount} core
+              </Tag>
+              {counts.patched > 0 && (
                 <Tag>
-                  <Lock className="h-3 w-3 text-primary" aria-hidden="true" />
-                  {coreCount} core locked
-                </Tag>
-                {overridesCount > 0 && (
-                  <Tag>
-                    {overridesCount} override{overridesCount === 1 ? "" : "s"}
-                  </Tag>
-                )}
-                <Tag>
-                  {counts.patched} audit warnings
+                  {counts.patched} warnings
                   <InfoTooltip
-                    title="Skill audit"
-                    content="Every skill is audited before it ships. Only the ones with a warning are marked below; the rest passed. Open a skill to read its audit result."
+                    title="Skill audit warnings"
+                    content="Every skill is audited before shipping. Open a marked skill to read its audit note."
                   />
                 </Tag>
-                <Tag>
-                  {counts.non_english} non-EN
-                  <InfoTooltip
-                    title="Optional Non-English Skills"
-                    content="Non-English skills (such as Mandarin) are disabled by default to keep agent prompts focused in English. Switch the Language filter to Non-English (Optional) to enable specific ones or open any skill to ask your agent to translate it into an English custom lab overlay."
-                  />
-                </Tag>
-              </div>
+              )}
               <AgentPromptButton
                 prompt={agentPrompts.curateSkills()}
-                label="Ask Agent to Curate"
+                label="Curate via Agent"
                 size="xs"
               />
             </div>
           </div>
 
-          {/* Filter, Sort & View Bar */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative min-w-[200px] flex-1">
+          {/* Filter, Sort & View Bar (single horizontal row on desktop 1440px) */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div className="relative min-w-[160px] flex-1">
               <Search
-                className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
                 aria-hidden="true"
               />
               <Input
                 value={skillQuery}
                 onChange={(e) => setSkillQuery(e.target.value)}
-                placeholder="Search skills (e.g., stats, neuro, voice, tripod)..."
-                className="h-8 pl-8 pr-8 text-xs"
+                placeholder="Search skills..."
+                className="h-8 pl-7 pr-7 text-xs"
                 data-testid="skills-search-input"
                 aria-label="Search skills"
               />
@@ -1125,7 +1347,7 @@ export default function HubPage() {
                     setSkillPage(0);
                     setSelectedIds(new Set());
                   }}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -1136,21 +1358,34 @@ export default function HubPage() {
               value={skillDomain}
               onChange={(e) => handleDomainChange(e.target.value)}
               aria-label="Filter by domain"
-              className={cn(SELECT_CLS, "h-8")}
+              className={cn(SELECT_CLS, "h-8 max-w-[185px] px-2")}
             >
-              <option value="all">All Domains</option>
-              {facets.domains.map((f) => (
-                <option key={f.value} value={f.value}>
-                  {f.value} ({f.count})
-                </option>
-              ))}
+              <option value="all">All Fields</option>
+              {activeDomainFacets.length > 0 && (
+                <optgroup label="Active Fields">
+                  {activeDomainFacets.map((f) => (
+                    <option key={f.value} value={f.value}>
+                      {domainLabelById.get(f.value) ?? f.value} ({f.count})
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {inactiveDomainFacets.length > 0 && (
+                <optgroup label="Inactive Fields">
+                  {inactiveDomainFacets.map((f) => (
+                    <option key={f.value} value={f.value}>
+                      {domainLabelById.get(f.value) ?? f.value} ({f.count})
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </select>
 
             <select
               value={skillCategory}
               onChange={(e) => handleCategoryChange(e.target.value)}
               aria-label="Filter by category"
-              className={cn(SELECT_CLS, "h-8")}
+              className={cn(SELECT_CLS, "h-8 px-2")}
             >
               <option value="all">All Categories</option>
               {facets.categories.map((f) => (
@@ -1164,22 +1399,22 @@ export default function HubPage() {
               value={skillLanguage}
               onChange={(e) => handleLanguageChange(e.target.value as LanguageFilter)}
               aria-label="Filter by language"
-              className={cn(SELECT_CLS, "h-8")}
+              className={cn(SELECT_CLS, "h-8 px-2")}
             >
-              <option value="en">English Only (Default)</option>
+              <option value="en">English Only</option>
               <option value="all">All Languages</option>
-              <option value="non_en">Non-English (Optional)</option>
-              <option value="zh">Chinese / Mandarin</option>
+              <option value="non_en">Non-English</option>
+              <option value="zh">Chinese</option>
             </select>
 
             <select
               value={skillEnabledFilter}
               onChange={(e) => handleEnabledFilterChange(e.target.value as EnabledFilter)}
               aria-label="Filter by catalog status"
-              className={cn(SELECT_CLS, "h-8")}
+              className={cn(SELECT_CLS, "h-8 px-2")}
             >
-              <option value="all">Active &amp; Ignored</option>
               <option value="enabled">Active Only</option>
+              <option value="all">Active &amp; Ignored</option>
               <option value="disabled">Ignored Only</option>
             </select>
 
@@ -1187,12 +1422,12 @@ export default function HubPage() {
               value={skillSort}
               onChange={(e) => handleSortChange(e.target.value as SkillSort)}
               aria-label="Sort skills"
-              className={cn(SELECT_CLS, "h-8")}
+              className={cn(SELECT_CLS, "h-8 px-2")}
             >
               <option value="precedence">Recommended</option>
               <option value="name_asc">Name A → Z</option>
               <option value="name_desc">Name Z → A</option>
-              <option value="domain">Domain</option>
+              <option value="domain">Field</option>
               <option value="enabled">Active First</option>
             </select>
 
@@ -1243,7 +1478,7 @@ export default function HubPage() {
                 variant="ghost"
                 size="sm"
                 onClick={resetSkillFilters}
-                className="h-8 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground"
+                className="h-8 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                 Reset
@@ -1332,12 +1567,14 @@ export default function HubPage() {
                 )}
               </div>
               {!skillsQ.isPending && !skillsQ.isError && totalSkills > 0 && (
-                <SkillsPaginationBar
+                <CatalogPaginationBar
+                  ariaLabel="Skills catalog pagination"
+                  itemLabel="skills"
                   compact
                   rangeStart={rangeStart}
                   rangeEnd={rangeEnd}
-                  totalSkills={totalSkills}
-                  skillPage={skillPage}
+                  totalItems={totalSkills}
+                  page={skillPage}
                   totalPages={totalPages}
                   isFetching={skillsQ.isFetching}
                   onPrev={() => handlePageChange(skillPage - 1)}
@@ -1347,26 +1584,19 @@ export default function HubPage() {
             </div>
           )}
 
-          {/* Skills Grid or Compact Table */}
+          {/* Skills Grid or Compact Table (name-only items; click to open full details) */}
           {skillsQ.isPending ? (
-            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3" aria-busy="true">
+            <div className="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3" aria-busy="true">
               {Array.from({ length: 6 }).map((_, idx) => (
                 <div
                   key={idx}
-                  className="flex h-32 flex-col justify-between rounded-xl border border-border bg-card p-3"
+                  className="flex h-20 flex-col justify-between rounded-xl border border-border bg-card p-2.5"
                 >
-                  <div className="space-y-2">
-                    <div className="flex items-center gap-2">
-                      <Skeleton className="h-4 w-4 rounded" />
-                      <Skeleton className="h-4 w-1/2" />
-                    </div>
-                    <Skeleton className="h-3 w-full" />
-                    <Skeleton className="h-3 w-4/5" />
-                  </div>
                   <div className="flex items-center justify-between">
-                    <Skeleton className="h-5 w-24 rounded-full" />
-                    <Skeleton className="h-4 w-14" />
+                    <Skeleton className="h-4 w-16 rounded-full" />
+                    <Skeleton className="h-4 w-12" />
                   </div>
+                  <Skeleton className="h-4 w-2/3" />
                 </div>
               ))}
             </div>
@@ -1391,9 +1621,9 @@ export default function HubPage() {
                 No skills match your current filters
               </h2>
               <p className="mx-auto mt-1 max-w-md text-xs text-muted-foreground">
-                {skillLanguage === "en" && counts.non_english > 0
-                  ? "Try clearing your search or switching Language to All Languages to include optional non-English skills."
-                  : "Adjust your search terms or reset filters to browse the full catalog."}
+                {skillEnabledFilter === "enabled"
+                  ? "Switch the status filter to Active & Ignored to browse inactive fields or manually ignored skills."
+                  : "Adjust your search terms or reset filters to browse the catalog."}
               </p>
               <div className="mt-4 flex items-center justify-center gap-2">
                 {hasSkillFilters && (
@@ -1401,31 +1631,30 @@ export default function HubPage() {
                     Reset Filters
                   </Button>
                 )}
-                {skillLanguage === "en" && (
+                {skillEnabledFilter === "enabled" && (
                   <Button
                     type="button"
                     variant="secondary"
                     size="sm"
-                    onClick={() => handleLanguageChange("all")}
+                    onClick={() => handleEnabledFilterChange("all")}
                   >
-                    Show All Languages
+                    Show Active &amp; Ignored
                   </Button>
                 )}
               </div>
             </div>
           ) : skillsView === "table" ? (
             <div className="overflow-x-auto rounded-lg border border-border bg-card">
-              <table className="w-full min-w-[760px] text-left text-xs">
+              <table className="w-full min-w-[680px] text-left text-xs">
                 <thead className="border-b border-border bg-muted/40 text-xs font-medium text-muted-foreground">
                   <tr>
                     <th className="w-9 px-3 py-2">
                       <span className="sr-only">Select</span>
                     </th>
                     <th className="w-36 px-2 py-2">Status</th>
-                    <th className="px-2 py-2">Skill</th>
-                    <th className="w-52 px-2 py-2">Domain · Phase</th>
-                    <th className="w-40 px-2 py-2">Tags</th>
-                    <th className="w-36 px-3 py-2">Origin</th>
+                    <th className="px-2 py-2">Skill Name</th>
+                    <th className="w-56 px-2 py-2">Field · Phase</th>
+                    <th className="w-36 px-3 py-2">Category</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/70">
@@ -1434,6 +1663,7 @@ export default function HubPage() {
                     const isSelected = selectedIds.has(skill.id);
                     const isToggling = togglingSkillId === skill.id;
                     const isCore = Boolean(skill.is_core);
+                    const domainLabel = domainLabelById.get(skill.domain) ?? skill.domain;
                     return (
                       <tr
                         key={skill.id}
@@ -1505,17 +1735,17 @@ export default function HubPage() {
                           >
                             {skill.name}
                           </button>
-                          <p className="truncate text-muted-foreground">
-                            {skill.description || "No description provided."}
-                          </p>
                         </td>
-                        <td className="px-2 py-2 font-mono text-muted-foreground">
-                          <span className="block truncate">{skill.domain}</span>
-                          <span className="block truncate opacity-80">{skill.phase}</span>
+                        <td className="px-2 py-2 text-muted-foreground">
+                          <span className="block truncate">
+                            {domainLabel} · {skill.phase}
+                          </span>
                         </td>
-                        <td className="px-2 py-2">
+                        <td className="px-3 py-2">
                           <div className="flex flex-wrap items-center gap-1">
-                            {skill.category && <Tag>{skill.category}</Tag>}
+                            {skill.category && skill.category !== "domain" && (
+                              <Tag>{skill.category}</Tag>
+                            )}
                             {langInfo.isNonEnglish && (
                               <Tag>
                                 <Languages className="h-3 w-3" aria-hidden="true" />
@@ -1523,11 +1753,12 @@ export default function HubPage() {
                               </Tag>
                             )}
                             <AuditStatus status={skill.audit_status} notes={skill.audit_notes} />
+                            {(!skill.category || skill.category === "domain") &&
+                              !langInfo.isNonEnglish &&
+                              skill.audit_status === "verified" && (
+                                <span className="text-muted-foreground">domain</span>
+                              )}
                           </div>
-                        </td>
-                        <td className="px-3 py-2 text-muted-foreground">
-                          <span className="block truncate">{skill.origin}</span>
-                          <span className="block truncate opacity-80">{skill.license}</span>
                         </td>
                       </tr>
                     );
@@ -1536,12 +1767,13 @@ export default function HubPage() {
               </table>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+            <div className="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
               {skills.map((skill) => {
                 const langInfo = formatLanguagePill(skill.language);
                 const isSelected = selectedIds.has(skill.id);
                 const isToggling = togglingSkillId === skill.id;
                 const isCore = Boolean(skill.is_core);
+                const domainLabel = domainLabelById.get(skill.domain) ?? skill.domain;
                 return (
                   <article
                     key={skill.id}
@@ -1554,115 +1786,99 @@ export default function HubPage() {
                       isSelected && "border-primary/60 ring-2 ring-primary/25"
                     )}
                   >
-                    <div className="space-y-1.5">
-                      {/* Card Header */}
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between gap-2">
-                          {isCore ? (
-                            <span
-                              title={CORE_SKILL_TOOLTIP}
-                              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary"
-                            >
-                              <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
-                              Core · Always On
-                            </span>
-                          ) : (
-                            <label
-                              onClick={(e) => e.stopPropagation()}
-                              title="Check to keep active in MCP catalog; uncheck to ignore"
-                              className={cn(
-                                "inline-flex shrink-0 cursor-pointer items-center gap-1.5 text-xs font-medium hover:text-foreground",
-                                skill.enabled ? "text-foreground" : "text-muted-foreground"
-                              )}
-                            >
-                              <input
-                                type="checkbox"
-                                checked={skill.enabled}
-                                disabled={isToggling}
-                                aria-label={`Toggle ${skill.name} ${skill.enabled ? "ignored" : "active"} in catalog`}
-                                onChange={(e) => {
-                                  e.stopPropagation();
-                                  toggleSkillM.mutate({
-                                    skillId: skill.id,
-                                    enabled: !skill.enabled,
-                                  });
-                                }}
-                                className="h-3 w-3 shrink-0 cursor-pointer rounded border-input accent-primary disabled:cursor-wait"
-                              />
-                              <span>{skill.enabled ? "Active" : "Ignored"}</span>
-                            </label>
+                    <div className="flex items-center justify-between gap-2">
+                      {isCore ? (
+                        <span
+                          title={CORE_SKILL_TOOLTIP}
+                          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary"
+                        >
+                          <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          Core · Always On
+                        </span>
+                      ) : (
+                        <label
+                          onClick={(e) => e.stopPropagation()}
+                          title="Check to keep active in MCP catalog; uncheck to ignore"
+                          className={cn(
+                            "inline-flex shrink-0 cursor-pointer items-center gap-1.5 text-xs font-medium hover:text-foreground",
+                            skill.enabled ? "text-foreground" : "text-muted-foreground"
                           )}
-
-                          <AuditStatus status={skill.audit_status} notes={skill.audit_notes} />
-                        </div>
-
-                        <div className="min-w-0">
-                          <button
-                            type="button"
-                            onClick={(e) => {
+                        >
+                          <input
+                            type="checkbox"
+                            checked={skill.enabled}
+                            disabled={isToggling}
+                            aria-label={`Toggle ${skill.name} ${skill.enabled ? "ignored" : "active"} in catalog`}
+                            onChange={(e) => {
                               e.stopPropagation();
-                              openSkillDrawer(skill);
+                              toggleSkillM.mutate({
+                                skillId: skill.id,
+                                enabled: !skill.enabled,
+                              });
                             }}
-                            className="block w-full truncate text-left text-sm font-semibold text-foreground transition-colors group-hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                          >
-                            {skill.name}
-                          </button>
-                          <span className="block truncate font-mono text-xs text-muted-foreground">
-                            {skill.domain} · {skill.phase}
-                          </span>
-                        </div>
+                            className="h-3 w-3 shrink-0 cursor-pointer rounded border-input accent-primary disabled:cursor-wait"
+                          />
+                          <span>{skill.enabled ? "Active" : "Ignored"}</span>
+                        </label>
+                      )}
+
+                      <div className="flex items-center gap-1.5">
+                        <AuditStatus status={skill.audit_status} notes={skill.audit_notes} />
+                        <label
+                          onClick={(e) => e.stopPropagation()}
+                          className={cn(
+                            "inline-flex shrink-0 items-center gap-1 rounded px-1 py-0.5 text-xs text-muted-foreground transition-colors",
+                            isCore
+                              ? "cursor-not-allowed opacity-45"
+                              : "cursor-pointer hover:bg-accent hover:text-foreground",
+                            isSelected && "bg-primary/10 font-medium text-primary"
+                          )}
+                          title={
+                            isCore
+                              ? "Core skills stay active and cannot be bulk-ignored"
+                              : "Select for bulk Enable / Ignore actions"
+                          }
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            disabled={isCore}
+                            aria-label={`Select ${skill.name} for bulk action`}
+                            onChange={() => toggleSelectOne(skill.id)}
+                            className="h-3.5 w-3.5 rounded border-input accent-primary disabled:cursor-not-allowed"
+                          />
+                          <span>Select</span>
+                        </label>
                       </div>
+                    </div>
 
-                      {/* Description */}
-                      <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
-                        {skill.description || "No description provided."}
-                      </p>
-
-                      {/* Badges */}
-                      {(langInfo.isNonEnglish || skill.category) && (
-                        <div className="flex flex-wrap items-center gap-1">
+                    <div className="min-w-0 space-y-1">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openSkillDrawer(skill);
+                        }}
+                        className="block w-full truncate text-left text-sm font-semibold text-foreground transition-colors group-hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        {skill.name}
+                      </button>
+                      <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                        <span className="truncate">
+                          {domainLabel} · {skill.phase}
+                        </span>
+                        <div className="flex shrink-0 items-center gap-1">
+                          {skill.category && skill.category !== "domain" && (
+                            <Tag>{skill.category}</Tag>
+                          )}
                           {langInfo.isNonEnglish && (
                             <Tag>
                               <Languages className="h-3 w-3" aria-hidden="true" />
                               {langInfo.label}
                             </Tag>
                           )}
-                          {skill.category && <Tag>{skill.category}</Tag>}
                         </div>
-                      )}
-                    </div>
-
-                    {/* Footer */}
-                    <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-2 text-xs text-muted-foreground">
-                      <span className="min-w-0 truncate">
-                        {skill.origin} · {skill.license}
-                      </span>
-
-                      <label
-                        onClick={(e) => e.stopPropagation()}
-                        className={cn(
-                          "inline-flex shrink-0 items-center gap-1.5 rounded px-1.5 py-0.5 transition-colors",
-                          isCore
-                            ? "cursor-not-allowed opacity-50"
-                            : "cursor-pointer hover:bg-accent hover:text-foreground",
-                          isSelected && "bg-primary/10 font-medium text-primary"
-                        )}
-                        title={
-                          isCore
-                            ? "Core skills stay active and cannot be bulk-ignored"
-                            : "Select for bulk Enable / Ignore actions"
-                        }
-                      >
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          disabled={isCore}
-                          aria-label={`Select ${skill.name} for bulk action`}
-                          onChange={() => toggleSelectOne(skill.id)}
-                          className="h-3.5 w-3.5 rounded border-input accent-primary disabled:cursor-not-allowed"
-                        />
-                        <span>Select</span>
-                      </label>
+                      </div>
                     </div>
                   </article>
                 );
@@ -1672,11 +1888,13 @@ export default function HubPage() {
 
           {/* Pagination Footer */}
           {!skillsQ.isPending && !skillsQ.isError && totalSkills > 0 && (
-            <SkillsPaginationBar
+            <CatalogPaginationBar
+              ariaLabel="Skills catalog pagination"
+              itemLabel="skills"
               rangeStart={rangeStart}
               rangeEnd={rangeEnd}
-              totalSkills={totalSkills}
-              skillPage={skillPage}
+              totalItems={totalSkills}
+              page={skillPage}
               totalPages={totalPages}
               isFetching={skillsQ.isFetching}
               onPrev={() => handlePageChange(skillPage - 1)}
@@ -1688,28 +1906,29 @@ export default function HubPage() {
 
       {/* TAB 2: SECOND-BRAIN MEMORY */}
       {activeTab === "memory" && (
-        <div role="tabpanel" aria-label="Second-Brain Memory" className="space-y-4">
-          {/* Info Banner */}
-          <div className="flex flex-wrap items-start justify-between gap-4 rounded-lg border border-border bg-card px-4 py-3.5">
-            <div className="flex min-w-0 items-start gap-3">
-              <Brain className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
-              <p className="max-w-[75ch] text-xs leading-relaxed text-muted-foreground">
-                Both lessons recorded automatically by AI agents over MCP (
-                <code className="rounded border border-border bg-muted px-1 py-0.5 font-mono text-xs text-foreground">
-                  studio__memory_record
-                </code>
-                ) and entries you add manually appear here. Lab-wide memories run a PHI firewall
-                automatically; agent proposals wait for your approval.
-              </p>
+        <div role="tabpanel" aria-label="Second-Brain Memory" className="space-y-3">
+          {/* Compact 1-Line Toolbar */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-border bg-card px-3.5 py-2">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs tabular-nums">
+              <InfoTooltip
+                title="How Second-Brain Memory works"
+                content="Stores durable lessons recorded by you or AI agents via studio__memory_record. Lab-wide entries pass an automatic PHI firewall; agent proposals wait for your approval."
+              />
+              <Tag>{memCounts.active} active</Tag>
+              <Tag>{memCounts.proposed} proposed</Tag>
+              <Tag>{memCounts.agent_authored} agents</Tag>
+              <Tag>{memCounts.human_authored} you</Tag>
             </div>
             <div className="flex shrink-0 flex-wrap items-center gap-2">
               <AgentPromptButton
                 prompt={agentPrompts.recordMemory()}
                 label="Ask Agent to Record"
+                size="xs"
               />
               <Button
                 type="button"
                 size="sm"
+                className="h-7 gap-1 px-2.5 text-xs"
                 onClick={() => {
                   setMemFormError(null);
                   setShowAddMemory((v) => !v);
@@ -1891,34 +2110,31 @@ export default function HubPage() {
             </Card>
           )}
 
-          {/* Counts */}
-          <div className="flex flex-wrap items-center gap-x-1 gap-y-1.5 tabular-nums">
-            <Tag>{memCounts.active} active</Tag>
-            <Tag>{memCounts.proposed} proposed</Tag>
-            <Tag>{memCounts.agent_authored} written by agents</Tag>
-            <Tag>{memCounts.human_authored} written by you</Tag>
-          </div>
-
-          {/* Memory Filter & Sort Bar */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative min-w-[220px] flex-1">
+          {/* Memory Filter, Sort & View Bar */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div className="relative min-w-[180px] flex-1">
               <Search
-                className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
                 aria-hidden="true"
               />
               <Input
                 value={memQuery}
                 onChange={(e) => setMemQuery(e.target.value)}
-                placeholder="Search titles, lessons, triggers, or tags..."
-                className="pl-8 pr-8 text-xs"
+                placeholder="Search memories..."
+                className="h-8 pl-7 pr-7 text-xs"
+                data-testid="memory-search-input"
                 aria-label="Search memory entries"
               />
               {memQuery && (
                 <button
                   type="button"
                   aria-label="Clear memory search"
-                  onClick={() => setMemQuery("")}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  onClick={() => {
+                    setMemQuery("");
+                    setDebouncedMemQuery("");
+                    setMemPage(0);
+                  }}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -1927,9 +2143,9 @@ export default function HubPage() {
 
             <select
               value={memScope}
-              onChange={(e) => setMemScope(e.target.value as MemoryScope)}
+              onChange={(e) => handleMemScopeChange(e.target.value as MemoryScope)}
               aria-label="Filter memory by scope"
-              className={SELECT_CLS}
+              className={cn(SELECT_CLS, "h-8 px-2")}
             >
               <option value="all">All Scopes</option>
               <option value="lab">Lab-wide</option>
@@ -1938,9 +2154,9 @@ export default function HubPage() {
 
             <select
               value={memCategoryFilter}
-              onChange={(e) => setMemCategoryFilter(e.target.value)}
+              onChange={(e) => handleMemCategoryChange(e.target.value)}
               aria-label="Filter memory by category"
-              className={SELECT_CLS}
+              className={cn(SELECT_CLS, "h-8 px-2")}
             >
               <option value="all">All Categories</option>
               {MEMORY_CATEGORIES.map((c) => (
@@ -1952,9 +2168,9 @@ export default function HubPage() {
 
             <select
               value={memStatusFilter}
-              onChange={(e) => setMemStatusFilter(e.target.value as MemoryStatus)}
+              onChange={(e) => handleMemStatusChange(e.target.value as MemoryStatus)}
               aria-label="Filter memory by status"
-              className={SELECT_CLS}
+              className={cn(SELECT_CLS, "h-8 px-2")}
             >
               <option value="all">All Statuses</option>
               <option value="active">Active</option>
@@ -1964,9 +2180,9 @@ export default function HubPage() {
 
             <select
               value={memAuthorFilter}
-              onChange={(e) => setMemAuthorFilter(e.target.value as MemoryAuthor)}
+              onChange={(e) => handleMemAuthorChange(e.target.value as MemoryAuthor)}
               aria-label="Filter memory by author"
-              className={SELECT_CLS}
+              className={cn(SELECT_CLS, "h-8 px-2")}
             >
               <option value="all">All Authors</option>
               <option value="agent">AI Agents</option>
@@ -1975,14 +2191,55 @@ export default function HubPage() {
 
             <select
               value={memSort}
-              onChange={(e) => setMemSort(e.target.value as MemorySort)}
+              onChange={(e) => handleMemSortChange(e.target.value as MemorySort)}
               aria-label="Sort memory entries"
-              className={SELECT_CLS}
+              className={cn(SELECT_CLS, "h-8 px-2")}
             >
               <option value="newest">Newest</option>
               <option value="oldest">Oldest</option>
               <option value="title_asc">Title A → Z</option>
             </select>
+
+            <div
+              role="group"
+              aria-label="Memory view mode"
+              className="inline-flex h-8 shrink-0 items-center rounded-md border border-input bg-background p-0.5"
+            >
+              <button
+                type="button"
+                data-testid="memory-view-cards"
+                aria-pressed={memoryView === "cards"}
+                aria-label="Cards view (8 per page)"
+                title="Cards view (8 per page)"
+                onClick={() => handleMemoryViewChange("cards")}
+                className={cn(
+                  "inline-flex h-full items-center gap-1 rounded px-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  memoryView === "cards"
+                    ? "bg-primary/15 text-primary"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Cards</span>
+              </button>
+              <button
+                type="button"
+                data-testid="memory-view-table"
+                aria-pressed={memoryView === "table"}
+                aria-label="Compact table view (12 per page)"
+                title="Compact table view (12 per page)"
+                onClick={() => handleMemoryViewChange("table")}
+                className={cn(
+                  "inline-flex h-full items-center gap-1 rounded px-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  memoryView === "table"
+                    ? "bg-primary/15 text-primary"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <List className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Table</span>
+              </button>
+            </div>
 
             {hasMemoryFilters && (
               <Button
@@ -1990,7 +2247,7 @@ export default function HubPage() {
                 variant="ghost"
                 size="sm"
                 onClick={resetMemoryFilters}
-                className="h-9 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+                className="h-8 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                 Reset
@@ -1998,18 +2255,36 @@ export default function HubPage() {
             )}
           </div>
 
-          {/* Memory Cards */}
+          {/* Top Memory Pagination Row */}
+          {!memQ.isPending && !memQ.isError && totalMemories > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-muted-foreground">
+              <span>
+                {memQ.isFetching ? "Refreshing…" : "Click any memory to read full lesson"}
+              </span>
+              <CatalogPaginationBar
+                ariaLabel="Memory pagination"
+                itemLabel="memories"
+                compact
+                rangeStart={memRangeStart}
+                rangeEnd={memRangeEnd}
+                totalItems={totalMemories}
+                page={memPage}
+                totalPages={memTotalPages}
+                isFetching={memQ.isFetching}
+                onPrev={() => setMemPage((p) => Math.max(0, p - 1))}
+                onNext={() => setMemPage((p) => p + 1)}
+              />
+            </div>
+          )}
+
+          {/* Memory Cards or Compact Table */}
           {memQ.isPending ? (
-            <div className="grid grid-cols-1 gap-3 xl:grid-cols-2" aria-busy="true">
+            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2" aria-busy="true">
               {Array.from({ length: 4 }).map((_, idx) => (
-                <div key={idx} className="space-y-3 rounded-xl border border-border bg-card p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <Skeleton className="h-4 w-1/2" />
-                    <Skeleton className="h-5 w-20 rounded-full" />
-                  </div>
+                <div key={idx} className="space-y-2.5 rounded-xl border border-border bg-card p-3.5">
+                  <Skeleton className="h-4 w-2/3" />
                   <Skeleton className="h-3 w-full" />
-                  <Skeleton className="h-3 w-5/6" />
-                  <Skeleton className="h-5 w-40 rounded-full" />
+                  <Skeleton className="h-3 w-4/5" />
                 </div>
               ))}
             </div>
@@ -2057,19 +2332,153 @@ export default function HubPage() {
                 )}
               </div>
             </div>
+          ) : memoryView === "table" ? (
+            <div className="overflow-x-auto rounded-lg border border-border bg-card">
+              <table className="w-full min-w-[740px] text-left text-xs">
+                <thead className="border-b border-border bg-muted/40 text-xs font-medium text-muted-foreground">
+                  <tr>
+                    <th className="px-3 py-2">Title</th>
+                    <th className="w-24 px-2 py-2">Scope</th>
+                    <th className="w-32 px-2 py-2">Category</th>
+                    <th className="w-32 px-2 py-2">Author</th>
+                    <th className="w-24 px-2 py-2">Status</th>
+                    <th className="w-28 px-2 py-2">Updated</th>
+                    <th className="w-28 px-3 py-2 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/70">
+                  {memEntries.map((m) => {
+                    const isAgent = m.created_by !== "human";
+                    const timestamp = m.updated_at || m.created_at;
+                    return (
+                      <tr
+                        key={m.id}
+                        onClick={() => setDrawerMemory(m)}
+                        className={cn(
+                          "cursor-pointer transition-colors hover:bg-accent/25",
+                          m.status === "archived" && "bg-muted/25"
+                        )}
+                      >
+                        <td className="max-w-[340px] px-3 py-2">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setDrawerMemory(m);
+                            }}
+                            className="block w-full truncate text-left font-semibold text-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            {m.title}
+                          </button>
+                        </td>
+                        <td className="px-2 py-2 text-muted-foreground">
+                          {m.scope === "lab" ? "Lab-wide" : "Project"}
+                        </td>
+                        <td className="px-2 py-2 text-muted-foreground">
+                          {formatCategoryLabel(m.category)}
+                        </td>
+                        <td className="px-2 py-2 text-muted-foreground">
+                          <span className="inline-flex items-center gap-1">
+                            {isAgent ? (
+                              <Bot className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            ) : (
+                              <User className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            )}
+                            <span className="truncate">{isAgent ? m.created_by : "You"}</span>
+                          </span>
+                        </td>
+                        <td className="px-2 py-2">
+                          <MemoryStatus status={m.status} />
+                        </td>
+                        <td className="px-2 py-2 tabular-nums text-muted-foreground">
+                          <time dateTime={timestamp} title={formatFullTimestamp(timestamp)}>
+                            {formatTimestamp(timestamp)}
+                          </time>
+                        </td>
+                        <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
+                          <div className="flex items-center justify-end gap-1">
+                            {m.status === "proposed" && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                disabled={patchMemM.isPending}
+                                aria-label={`Approve memory ${m.title}`}
+                                title="Approve"
+                                onClick={() => patchMemM.mutate({ id: m.id, status: "active" })}
+                                className="h-7 w-7 p-0 text-success hover:bg-success-fill/10"
+                              >
+                                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                              </Button>
+                            )}
+                            {m.status === "active" && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                disabled={patchMemM.isPending}
+                                aria-label={`Archive memory ${m.title}`}
+                                title="Archive"
+                                onClick={() => patchMemM.mutate({ id: m.id, status: "archived" })}
+                                className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+                              >
+                                <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+                              </Button>
+                            )}
+                            {m.status === "archived" && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                disabled={patchMemM.isPending}
+                                aria-label={`Restore memory ${m.title}`}
+                                title="Restore"
+                                onClick={() => patchMemM.mutate({ id: m.id, status: "active" })}
+                                className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+                              >
+                                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                              </Button>
+                            )}
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              disabled={delMemM.isPending}
+                              aria-label={`Delete memory ${m.title}`}
+                              title="Delete"
+                              onClick={async () => {
+                                const ok = await askToConfirm({
+                                  title: `Delete memory "${m.title}"?`,
+                                  body: "This removes the memory entry permanently.",
+                                  confirmLabel: "Delete",
+                                  danger: true,
+                                });
+                                if (ok) delMemM.mutate(m.id);
+                              }}
+                              className="h-7 w-7 p-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           ) : (
-            <div className="grid grid-cols-1 items-start gap-3 xl:grid-cols-2">
+            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
               {memEntries.map((m) => {
                 const isAgent = m.created_by !== "human";
-                const isLong = m.lesson.length > 220 || m.lesson.split("\n").length > 3;
-                const isExpanded = expandedMemoryIds.has(m.id);
                 const timestamp = m.updated_at || m.created_at;
 
                 return (
                   <article
                     key={m.id}
+                    onClick={() => setDrawerMemory(m)}
                     className={cn(
-                      "flex flex-col gap-3 rounded-xl border bg-card p-4 transition-colors",
+                      "group flex h-full cursor-pointer flex-col justify-between gap-2 rounded-xl border bg-card p-3 transition-colors hover:border-primary/40 hover:bg-accent/15",
                       m.status === "proposed"
                         ? "border-warning-fill/40"
                         : m.status === "archived"
@@ -2077,32 +2486,53 @@ export default function HubPage() {
                           : "border-border"
                     )}
                   >
-                    {/* Top meta row */}
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="min-w-0 space-y-1.5">
-                        <h3 className="text-sm font-semibold leading-snug text-foreground">
+                    <div className="space-y-1.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDrawerMemory(m);
+                          }}
+                          className="min-w-0 flex-1 truncate text-left text-sm font-semibold text-foreground group-hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
                           {m.title}
-                        </h3>
-                        <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                          <Tag>
-                            {isAgent ? (
-                              <Bot className="h-3 w-3" aria-hidden="true" />
-                            ) : (
-                              <User className="h-3 w-3" aria-hidden="true" />
-                            )}
-                            {isAgent ? `AI Agent · ${m.created_by}` : "You"}
-                          </Tag>
-                          <Tag>
-                            {m.scope === "lab" ? "Lab-wide" : "Project"}
-                          </Tag>
-                          <Tag>
-                            {formatCategoryLabel(m.category)}
-                          </Tag>
-                          <MemoryStatus status={m.status} />
-                        </div>
+                        </button>
+                        <MemoryStatus status={m.status} />
+                      </div>
+                      <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+                        {m.lesson}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2 text-xs text-muted-foreground">
+                      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                        <span>{m.scope === "lab" ? "Lab-wide" : "Project"}</span>
+                        <span>·</span>
+                        <span>{formatCategoryLabel(m.category)}</span>
+                        <span>·</span>
+                        <span className="inline-flex items-center gap-1">
+                          {isAgent ? (
+                            <Bot className="h-3 w-3" aria-hidden="true" />
+                          ) : (
+                            <User className="h-3 w-3" aria-hidden="true" />
+                          )}
+                          {isAgent ? m.created_by : "You"}
+                        </span>
+                        <span>·</span>
+                        <time
+                          dateTime={timestamp}
+                          title={formatFullTimestamp(timestamp)}
+                          className="tabular-nums"
+                        >
+                          {formatTimestamp(timestamp)}
+                        </time>
                       </div>
 
-                      <div className="flex shrink-0 items-center gap-1">
+                      <div
+                        className="flex shrink-0 items-center gap-1"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         {m.status === "proposed" && (
                           <Button
                             type="button"
@@ -2111,9 +2541,9 @@ export default function HubPage() {
                             disabled={patchMemM.isPending}
                             title="Approve and activate this memory entry"
                             onClick={() => patchMemM.mutate({ id: m.id, status: "active" })}
-                            className="h-7 gap-1 border-success-fill/40 px-2 text-xs text-success hover:bg-success-fill/10 hover:text-success"
+                            className="h-6 gap-1 border-success-fill/40 px-1.5 text-[11px] text-success hover:bg-success-fill/10 hover:text-success"
                           >
-                            <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                            <Check className="h-3 w-3" aria-hidden="true" />
                             Approve
                           </Button>
                         )}
@@ -2123,12 +2553,12 @@ export default function HubPage() {
                             variant="ghost"
                             size="sm"
                             disabled={patchMemM.isPending}
-                            title="Archive this memory entry"
+                            aria-label={`Archive memory ${m.title}`}
+                            title="Archive"
                             onClick={() => patchMemM.mutate({ id: m.id, status: "archived" })}
-                            className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+                            className="h-6 w-6 p-0 text-muted-foreground hover:text-foreground"
                           >
                             <Archive className="h-3.5 w-3.5" aria-hidden="true" />
-                            Archive
                           </Button>
                         )}
                         {m.status === "archived" && (
@@ -2137,12 +2567,12 @@ export default function HubPage() {
                             variant="ghost"
                             size="sm"
                             disabled={patchMemM.isPending}
-                            title="Restore to active memory"
+                            aria-label={`Restore memory ${m.title}`}
+                            title="Restore"
                             onClick={() => patchMemM.mutate({ id: m.id, status: "active" })}
-                            className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+                            className="h-6 w-6 p-0 text-muted-foreground hover:text-foreground"
                           >
                             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                            Restore
                           </Button>
                         )}
                         <Button
@@ -2151,7 +2581,7 @@ export default function HubPage() {
                           size="sm"
                           disabled={delMemM.isPending}
                           aria-label={`Delete memory ${m.title}`}
-                          title="Delete memory entry permanently"
+                          title="Delete"
                           onClick={async () => {
                             const ok = await askToConfirm({
                               title: `Delete memory "${m.title}"?`,
@@ -2161,75 +2591,32 @@ export default function HubPage() {
                             });
                             if (ok) delMemM.mutate(m.id);
                           }}
-                          className="h-7 w-7 p-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                          className="h-6 w-6 p-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         </Button>
                       </div>
                     </div>
-
-                    {/* Lesson body */}
-                    <div className="space-y-1.5">
-                      <p
-                        className={cn(
-                          "max-w-[72ch] whitespace-pre-wrap text-xs leading-relaxed text-foreground/90",
-                          isLong && !isExpanded && "line-clamp-3"
-                        )}
-                      >
-                        {m.lesson}
-                      </p>
-                      {isLong && (
-                        <button
-                          type="button"
-                          onClick={() => toggleExpandMemory(m.id)}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        >
-                          {isExpanded ? (
-                            <>
-                              <ChevronUp className="h-3 w-3" aria-hidden="true" />
-                              Show less
-                            </>
-                          ) : (
-                            <>
-                              <ChevronDown className="h-3 w-3" aria-hidden="true" />
-                              Show full lesson
-                            </>
-                          )}
-                        </button>
-                      )}
-                    </div>
-
-                    {/* Applies when */}
-                    {m.applies_when && (
-                      <div className="rounded-md border border-border/70 bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground">
-                        <span className="font-medium text-foreground">Applies when:</span>{" "}
-                        {m.applies_when}
-                      </div>
-                    )}
-
-                    {/* Footer: tags + timestamp */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2 text-xs text-muted-foreground">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        {m.tags && m.tags.length > 0 ? (
-                          m.tags.map((tag) => (
-                            <span key={tag}>#{tag}</span>
-                          ))
-                        ) : (
-                          <span className="text-xs text-muted-foreground">No tags</span>
-                        )}
-                      </div>
-                      <time
-                        dateTime={timestamp}
-                        title={formatFullTimestamp(timestamp)}
-                        className="shrink-0 tabular-nums"
-                      >
-                        {formatTimestamp(timestamp)}
-                      </time>
-                    </div>
                   </article>
                 );
               })}
             </div>
+          )}
+
+          {/* Bottom Memory Pagination Footer */}
+          {!memQ.isPending && !memQ.isError && totalMemories > 0 && (
+            <CatalogPaginationBar
+              ariaLabel="Memory pagination"
+              itemLabel="memories"
+              rangeStart={memRangeStart}
+              rangeEnd={memRangeEnd}
+              totalItems={totalMemories}
+              page={memPage}
+              totalPages={memTotalPages}
+              isFetching={memQ.isFetching}
+              onPrev={() => setMemPage((p) => Math.max(0, p - 1))}
+              onNext={() => setMemPage((p) => p + 1)}
+            />
           )}
         </div>
       )}
@@ -2520,6 +2907,18 @@ export default function HubPage() {
         }
         togglingEnabled={togglingSkillId === drawerSkillId}
         initialMeta={drawerMeta}
+      />
+
+      {/* Memory Detail Drawer */}
+      <MemoryDetailDrawer
+        entry={drawerMemory}
+        open={Boolean(drawerMemory)}
+        onClose={() => setDrawerMemory(null)}
+        formatCategory={formatCategoryLabel}
+        formatFullDate={formatFullTimestamp}
+        onSetStatus={(id, status) => patchMemM.mutate({ id, status })}
+        onDelete={(id) => delMemM.mutate(id)}
+        isBusy={patchMemM.isPending || delMemM.isPending}
       />
     </div>
   );

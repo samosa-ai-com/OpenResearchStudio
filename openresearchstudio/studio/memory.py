@@ -167,19 +167,15 @@ async def memory_counts(conn: aiosqlite.Connection) -> dict[str, int]:
     }
 
 
-async def memory_search(
-    conn: aiosqlite.Connection,
+def _build_memory_where(
     *,
-    query: str = "",
     scope: str = "all",
     project_id: str | None = None,
     category: str | None = None,
     status: str | None = None,
     author: str | None = None,
-    sort: str = "newest",
     include_proposed: bool = False,
-    limit: int = 15,
-) -> list[dict[str, Any]]:
+) -> tuple[str, list[Any]]:
     clauses: list[str] = []
     params: list[Any] = []
 
@@ -221,27 +217,79 @@ async def memory_search(
             raise ValueError(f"Invalid memory author filter: {author!r}")
 
     where_sql = " AND ".join(clauses) if clauses else "1=1"
+    return where_sql, params
+
+
+def _memory_query_clause(query: str) -> tuple[str, str, list[Any]] | None:
+    """Return (mode, sql_fragment, params) for a memory search query, or None when blank."""
+    raw = (query or "").strip()
+    if not raw:
+        return None
+    q_tokens = re.findall(r"[A-Za-z0-9]+", raw)
+    if q_tokens:
+        # Double-quote tokens so FTS5 reserved keywords (AND/OR/NOT) never raise OperationalError.
+        fts_query = " OR ".join(f'"{tok}"*' for tok in q_tokens[:12])
+        return ("fts", "memory_fts MATCH ?", [fts_query])
+    like_pat = f"%{raw}%"
+    return (
+        "like",
+        "(m.title LIKE ? OR m.lesson LIKE ? OR m.applies_when LIKE ? OR m.tags_json LIKE ?)",
+        [like_pat, like_pat, like_pat, like_pat],
+    )
+
+
+async def memory_search(
+    conn: aiosqlite.Connection,
+    *,
+    query: str = "",
+    scope: str = "all",
+    project_id: str | None = None,
+    category: str | None = None,
+    status: str | None = None,
+    author: str | None = None,
+    sort: str = "newest",
+    include_proposed: bool = False,
+    limit: int = 15,
+    offset: int = 0,
+) -> list[dict[str, Any]]:
+    where_sql, params = _build_memory_where(
+        scope=scope,
+        project_id=project_id,
+        category=category,
+        status=status,
+        author=author,
+        include_proposed=include_proposed,
+    )
     order_sql = _MEMORY_SORT_SQL.get(sort, _MEMORY_SORT_SQL["newest"])
     bounded_limit = max(1, min(200, limit))
+    bounded_offset = max(0, offset)
 
-    q_tokens = re.findall(r"[A-Za-z0-9]+", query or "")
-    if q_tokens:
-        fts_query = " OR ".join(f"{tok}*" for tok in q_tokens[:12])
+    q_clause = _memory_query_clause(query)
+    if q_clause and q_clause[0] == "fts":
+        _, q_sql, q_params = q_clause
         fts_order = "rank, m.updated_at DESC" if sort == "newest" else order_sql
         sql = f"""
             SELECT m.* FROM memory_fts f
             JOIN memory_entries m ON m.id = f.id
-            WHERE memory_fts MATCH ? AND {where_sql}
-            ORDER BY {fts_order} LIMIT ?
+            WHERE {q_sql} AND {where_sql}
+            ORDER BY {fts_order} LIMIT ? OFFSET ?
         """
-        exec_params = [fts_query, *params, bounded_limit]
+        exec_params = [*q_params, *params, bounded_limit, bounded_offset]
+    elif q_clause and q_clause[0] == "like":
+        _, q_sql, q_params = q_clause
+        sql = f"""
+            SELECT m.* FROM memory_entries m
+            WHERE {q_sql} AND {where_sql}
+            ORDER BY {order_sql} LIMIT ? OFFSET ?
+        """
+        exec_params = [*q_params, *params, bounded_limit, bounded_offset]
     else:
         sql = f"""
             SELECT m.* FROM memory_entries m
             WHERE {where_sql}
-            ORDER BY {order_sql} LIMIT ?
+            ORDER BY {order_sql} LIMIT ? OFFSET ?
         """
-        exec_params = [*params, bounded_limit]
+        exec_params = [*params, bounded_limit, bounded_offset]
 
     cur = await conn.execute(sql, exec_params)
     rows = await cur.fetchall()
@@ -252,6 +300,79 @@ async def memory_search(
         item["tags"] = json.loads(item.pop("tags_json") or "[]")
         out.append(item)
     return out
+
+
+async def memory_search_paginated(
+    conn: aiosqlite.Connection,
+    *,
+    query: str = "",
+    scope: str = "all",
+    project_id: str | None = None,
+    category: str | None = None,
+    status: str | None = None,
+    author: str | None = None,
+    sort: str = "newest",
+    include_proposed: bool = False,
+    limit: int = 100,
+    offset: int = 0,
+) -> dict[str, Any]:
+    """Paginated memory search returning matching entries, filtered total, and global counts."""
+    where_sql, params = _build_memory_where(
+        scope=scope,
+        project_id=project_id,
+        category=category,
+        status=status,
+        author=author,
+        include_proposed=include_proposed,
+    )
+    bounded_limit = max(1, min(200, limit))
+    bounded_offset = max(0, offset)
+
+    q_clause = _memory_query_clause(query)
+    if q_clause and q_clause[0] == "fts":
+        _, q_sql, q_params = q_clause
+        cnt_sql = f"""
+            SELECT COUNT(*) AS cnt FROM memory_fts f
+            JOIN memory_entries m ON m.id = f.id
+            WHERE {q_sql} AND {where_sql}
+        """
+        cnt_params = [*q_params, *params]
+    elif q_clause and q_clause[0] == "like":
+        _, q_sql, q_params = q_clause
+        cnt_sql = f"""
+            SELECT COUNT(*) AS cnt FROM memory_entries m
+            WHERE {q_sql} AND {where_sql}
+        """
+        cnt_params = [*q_params, *params]
+    else:
+        cnt_sql = f"SELECT COUNT(*) AS cnt FROM memory_entries m WHERE {where_sql}"
+        cnt_params = list(params)
+
+    cur = await conn.execute(cnt_sql, cnt_params)
+    cnt_row = await cur.fetchone()
+    await cur.close()
+    total = int(cnt_row["cnt"]) if cnt_row else 0
+
+    entries = await memory_search(
+        conn,
+        query=query,
+        scope=scope,
+        project_id=project_id,
+        category=category,
+        status=status,
+        author=author,
+        sort=sort,
+        include_proposed=include_proposed,
+        limit=bounded_limit,
+        offset=bounded_offset,
+    )
+    return {
+        "entries": entries,
+        "total": total,
+        "limit": bounded_limit,
+        "offset": bounded_offset,
+        "counts": await memory_counts(conn),
+    }
 
 
 async def memory_set_status(conn: aiosqlite.Connection, entry_id: str, status: str) -> dict[str, Any]:

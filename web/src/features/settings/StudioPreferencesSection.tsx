@@ -133,6 +133,13 @@ export function StudioPreferencesSection() {
       parsedRoots.join("\n") !== savedRoots.join("\n")
     : false;
 
+  const handleEnabledDomainPacksChange = (next: string[]) => {
+    setEnabledDomainPacks(next);
+    if (domainPack !== "general" && !next.includes(domainPack)) {
+      setDomainPack(next[0] ?? "general");
+    }
+  };
+
   const hasCustomDomainPack =
     domainPack && !domainPackOptions.some((o) => o.value === domainPack);
 
@@ -150,31 +157,26 @@ export function StudioPreferencesSection() {
 
   return (
     <Card>
-      <CardHeader className="pb-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex items-start gap-2.5">
+      <CardHeader className="pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-secondary text-foreground">
-              <SlidersHorizontal className="h-4 w-4" />
+              <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <CardTitle className="text-base">Studio Defaults</CardTitle>
-                <InfoTooltip
-                  title="Workspace Defaults"
-                  content="Sets default skill catalog visibility and the pre-selected domain pack for new research projects. Changes take effect immediately across the workspace."
-                  side="top"
-                />
-              </div>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                Control default language visibility for skills and the default
-                domain pack for new projects.
-              </p>
+            <div className="flex items-center gap-1.5">
+              <CardTitle className="text-base">Studio Defaults</CardTitle>
+              <InfoTooltip
+                title="Workspace Defaults"
+                content="Shared source of truth for active research fields, default new-project field, skill language visibility, and remote agent execution permissions. Changes apply immediately in Skills & Memory."
+                side="top"
+              />
             </div>
           </div>
 
           <AgentPromptButton
             prompt={agentPrompts.configureStudioDefaults()}
             label="Ask Agent to Configure"
+            size="xs"
             testId="ask-agent-studio-defaults"
           />
         </div>
@@ -207,24 +209,81 @@ export function StudioPreferencesSection() {
             </Button>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="space-y-6">
-            {/* Skill Catalog Language Default */}
-            <div className="space-y-2.5">
+          <form onSubmit={handleSubmit} className="space-y-5">
+            {/* 1. Research Fields + Default for New Projects */}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-sm font-semibold text-foreground">
+                    Research Fields
+                  </span>
+                  <InfoTooltip
+                    title="Active Research Fields"
+                    content="Controls which specialized skills are enabled globally, which fields auto-detection considers for new projects, and which venue packs appear by default. Existing projects assigned to an inactive field still keep their own skills and checklists."
+                    side="top"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex items-center gap-1">
+                    <label
+                      htmlFor="default-domain-pack"
+                      className="text-xs font-medium text-muted-foreground whitespace-nowrap"
+                    >
+                      Default for new projects
+                    </label>
+                    <InfoTooltip
+                      title="Default New-Project Field"
+                      content="Pre-selects workflow templates, checklists, and recommended skills for newly created projects. Individual projects can override it during creation."
+                      side="top"
+                    />
+                  </div>
+                  <select
+                    id="default-domain-pack"
+                    value={domainPack}
+                    onChange={(e) => setDomainPack(e.target.value)}
+                    className="h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {domainPackOptions.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                    {hasCustomDomainPack && (
+                      <option value={domainPack}>{domainPack}</option>
+                    )}
+                  </select>
+                </div>
+              </div>
+
+              {allPacks.length > 0 && (
+                <DomainPacksPicker
+                  packs={allPacks}
+                  selected={enabledDomainPacks}
+                  onChange={handleEnabledDomainPacksChange}
+                  disabled={saveMutation.isPending}
+                />
+              )}
+            </div>
+
+            {/* 2. Skill Language (compact single row) */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
               <div className="flex items-center gap-1.5">
-                <span className="text-sm font-medium text-foreground">
-                  Skill Catalog Language Default
+                <span className="text-sm font-semibold text-foreground">
+                  Skill Language
                 </span>
                 <InfoTooltip
                   title="Non-English Skill Visibility"
-                  content="Switching this immediately enables or disables non-English skills that do not have an explicit per-skill override in the Skills & Memory Hub."
+                  content="Switching this immediately enables or disables optional non-English skills (such as Mandarin) that do not have a manual per-skill override. You can still translate individual skills into English lab overlays."
                   side="top"
                 />
               </div>
 
               <div
-                role="radiogroup" onKeyDown={moveAndSelect}
+                role="radiogroup"
+                onKeyDown={moveAndSelect}
                 aria-label="Skill catalog language default"
-                className="grid grid-cols-1 gap-3 md:grid-cols-2"
+                className="inline-flex items-center rounded-lg border border-input bg-muted/30 p-0.5"
               >
                 <button
                   type="button"
@@ -233,32 +292,14 @@ export function StudioPreferencesSection() {
                   tabIndex={!includeNonEnglish ? 0 : -1}
                   onClick={() => setIncludeNonEnglish(false)}
                   className={cn(
-                    "flex flex-col gap-1 rounded-xl border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    "rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     !includeNonEnglish
-                      ? "border-primary bg-primary/[0.04] ring-1 ring-primary/40"
-                      : "border-border bg-card hover:bg-accent/25"
+                      ? "bg-background text-foreground shadow-xs ring-1 ring-border"
+                      : "text-muted-foreground hover:text-foreground"
                   )}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-foreground">
-                      English Only (Recommended)
-                    </span>
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "h-4 w-4 rounded-full border-2 transition-colors",
-                        !includeNonEnglish
-                          ? "border-primary bg-primary shadow-[inset_0_0_0_3px_var(--background)]"
-                          : "border-muted-foreground/50"
-                      )}
-                    />
-                  </div>
-                  <p className="text-xs leading-relaxed text-muted-foreground">
-                    Hides Mandarin and other non-English skills by default for a
-                    cleaner, focused skill search and recommendation feed.
-                  </p>
+                  English Only
                 </button>
-
                 <button
                   type="button"
                   role="radio"
@@ -266,157 +307,74 @@ export function StudioPreferencesSection() {
                   tabIndex={includeNonEnglish ? 0 : -1}
                   onClick={() => setIncludeNonEnglish(true)}
                   className={cn(
-                    "flex flex-col gap-1 rounded-xl border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    "rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     includeNonEnglish
-                      ? "border-primary bg-primary/[0.04] ring-1 ring-primary/40"
-                      : "border-border bg-card hover:bg-accent/25"
+                      ? "bg-background text-foreground shadow-xs ring-1 ring-border"
+                      : "text-muted-foreground hover:text-foreground"
                   )}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-foreground">
-                      Include Non-English Skills
-                    </span>
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "h-4 w-4 rounded-full border-2 transition-colors",
-                        includeNonEnglish
-                          ? "border-primary bg-primary shadow-[inset_0_0_0_3px_var(--background)]"
-                          : "border-muted-foreground/50"
-                      )}
-                    />
-                  </div>
-                  <p className="text-xs leading-relaxed text-muted-foreground">
-                    Shows all audited skills across languages in Skills &amp;
-                    Memory Hub. You can still translate individual skills into
-                    English lab overlays.
-                  </p>
+                  Include Non-English
                 </button>
               </div>
             </div>
 
-            {/* Active Research Fields (Domain Packs) */}
-            {allPacks.length > 0 && (
-              <div className="space-y-2.5 border-t border-border pt-5">
+            {/* 3. Remote Agent Controls (Tailscale / LAN) */}
+            <div className="space-y-3 rounded-xl border border-border bg-muted/20 p-3.5">
+              <div className="flex items-center gap-1.5">
+                <span className="text-sm font-semibold text-foreground">
+                  Remote Agent Controls
+                </span>
+                <span className="text-xs text-muted-foreground">(Tailscale / LAN)</span>
+                <InfoTooltip
+                  title="Remote Execution & Host Path Safeguards"
+                  content="Local agents always run sandboxed project jobs inside the project workspace. Remote machine tokens require explicit opt-in before executing scripts or reading host dataset directories."
+                  side="top"
+                />
+              </div>
+
+              <div className="flex items-center gap-2">
+                <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-foreground">
+                  <input
+                    type="checkbox"
+                    checked={allowRemoteJobExec}
+                    onChange={(e) => setAllowRemoteJobExec(e.target.checked)}
+                    className="h-4 w-4 rounded border-input accent-primary"
+                  />
+                  <span>Allow remote sandboxed job execution</span>
+                </label>
+                <InfoTooltip
+                  title="Sandboxed Remote Jobs"
+                  content="Lets remote lead-researcher agents run shell-free project scripts (src/, tests/, scripts/), pytest, and .venv setup via studio__run_project_job while respecting PHI clearance and secret scrubbing."
+                  side="top"
+                />
+              </div>
+
+              <div className="space-y-1">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-sm font-medium text-foreground">
-                    Active Research Fields
-                  </span>
+                  <label
+                    htmlFor="allowed-data-roots"
+                    className="text-xs font-medium text-foreground"
+                  >
+                    Approved remote dataset roots
+                  </label>
                   <InfoTooltip
-                    title="Field Pack Activation"
-                    content="Controls which specialized skills are enabled globally, which fields auto-detection considers for new projects, and which venue packs appear by default. Existing projects assigned to an inactive field still keep their own skills and checklists."
+                    title="Host Dataset Directories"
+                    content="One absolute host directory per line. Leave blank to restrict remote agents to public dataset downloads via studio__download_open_dataset."
                     side="top"
                   />
                 </div>
-                <DomainPacksPicker
-                  packs={allPacks}
-                  selected={enabledDomainPacks}
-                  onChange={setEnabledDomainPacks}
-                  disabled={saveMutation.isPending}
-                />
-              </div>
-            )}
-
-            {/* Default Domain Pack */}
-            <div className="max-w-sm space-y-1.5">
-              <div className="flex items-center gap-1.5">
-                <label
-                  htmlFor="default-domain-pack"
-                  className="text-sm font-medium text-foreground"
-                >
-                  Default Domain Pack
-                </label>
-                <InfoTooltip
-                  title="Domain Pack"
-                  content="Sets the default workflow phase templates, checklists, and recommended skill domain for newly created research projects."
-                  side="top"
-                />
-              </div>
-              <select
-                id="default-domain-pack"
-                value={domainPack}
-                onChange={(e) => setDomainPack(e.target.value)}
-                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                {domainPackOptions.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-                {hasCustomDomainPack && (
-                  <option value={domainPack}>{domainPack}</option>
-                )}
-              </select>
-              <p className="text-xs text-muted-foreground">
-                Individual projects can override their domain pack during
-                creation.
-              </p>
-            </div>
-
-            {/* Remote Agent Controls (Tailscale / LAN) */}
-            <div className="space-y-4 rounded-xl border border-border bg-muted/20 p-4">
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-medium text-foreground">
-                  Remote Agent Controls (Tailscale / LAN)
-                </span>
-                <InfoTooltip
-                  title="Remote Execution & Host Path Safeguards"
-                  content="Local agents always run sandboxed project jobs inside the project workspace. Remote machine tokens connecting over Tailscale or LAN require explicit admin opt-in before executing scripts or linking host dataset directories."
-                  side="top"
-                />
-              </div>
-
-              <label className="flex cursor-pointer items-start gap-3">
-                <input
-                  type="checkbox"
-                  checked={allowRemoteJobExec}
-                  onChange={(e) => setAllowRemoteJobExec(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-input accent-primary"
-                />
-                <span className="space-y-0.5">
-                  <span className="block text-sm font-medium text-foreground">
-                    Allow Remote Sandboxed Job Execution
-                  </span>
-                  <span className="block text-xs text-muted-foreground">
-                    Lets remote lead-researcher agents run shell-free project
-                    scripts (<code className="text-xs">src/</code>,{" "}
-                    <code className="text-xs">tests/</code>,{" "}
-                    <code className="text-xs">scripts/</code>),{" "}
-                    <code className="text-xs">pytest</code>, and{" "}
-                    <code className="text-xs">.venv</code> setup via{" "}
-                    <code className="text-xs">studio__run_project_job</code>
-                    . Still respects PHI clearance and secret scrubbing.
-                  </span>
-                </span>
-              </label>
-
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="allowed-data-roots"
-                  className="block text-sm font-medium text-foreground"
-                >
-                  Approved Remote Dataset Roots
-                </label>
                 <textarea
                   id="allowed-data-roots"
-                  rows={3}
+                  rows={2}
                   value={allowedDataRootsText}
                   onChange={(e) => setAllowedDataRootsText(e.target.value)}
                   placeholder="/mnt/data/public-benchmarks"
-                  className="w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="w-full rounded-md border border-input bg-background px-3 py-1.5 font-mono text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
-                <p className="text-xs text-muted-foreground">
-                  One absolute host directory per line. Leave blank to restrict
-                  remote agents to public dataset downloads via{" "}
-                  <code className="text-xs">
-                    studio__download_open_dataset
-                  </code>
-                  .
-                </p>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
+            <div className="flex flex-wrap items-center gap-3 border-t border-border pt-3">
               <Button
                 type="submit"
                 size="sm"

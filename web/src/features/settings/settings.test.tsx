@@ -372,4 +372,91 @@ describe("SettingsPage (Screen 9)", () => {
       await screen.findByText(/rate limited: too many attempts \(retry in 30s\)/i)
     ).toBeInTheDocument();
   });
+
+  it("renders compact Studio Defaults with hidden descriptions toggle, inline default field, and compact language switcher", async () => {
+    let savedPayload: Record<string, unknown> | null = null;
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      const method = init?.method ?? "GET";
+      if (url === "/api/v1/studio/preferences" && method === "GET") {
+        return jsonResponse({
+          preferences: {
+            active_model_preset: "byok",
+            preset_base_urls: {},
+            include_non_english_skills: false,
+            default_domain_pack: "biomedical-engineering",
+            enabled_domain_packs: ["biomedical-engineering"],
+            allow_remote_job_exec: false,
+            allowed_data_roots: [],
+          },
+        });
+      }
+      if (url === "/api/v1/studio/preferences" && method === "PUT") {
+        savedPayload = JSON.parse(String(init?.body ?? "{}"));
+        return jsonResponse({ preferences: savedPayload });
+      }
+      if (url === "/api/v1/studio/domain-packs") {
+        return jsonResponse({
+          domain_packs: [
+            {
+              id: "biomedical-engineering",
+              label: "Biomedical Engineering & Clinical AI",
+              short_label: "Biomedical",
+              description: "Clinical studies and biosignals.",
+              group: "health_life",
+              skills_count: 563,
+              journals_count: 10,
+              checklists_count: 4,
+              enabled: true,
+            },
+            {
+              id: "mathematics",
+              label: "Mathematics & Computational Theory",
+              short_label: "Mathematics",
+              description: "Proofs and combinatorics.",
+              group: "math_computing",
+              skills_count: 8,
+              journals_count: 7,
+              checklists_count: 3,
+              enabled: false,
+            },
+          ],
+        });
+      }
+      if (url === "/api/v1/secrets") return jsonResponse(makeSecretsResponse());
+      if (url === "/api/v1/settings") return jsonResponse(makeSettingsResponse());
+      if (url === "/api/v1/auth/status") return jsonResponse(makeAuthStatus());
+      if (url === "/api/v1/studio/hub/air-presets") {
+        return jsonResponse({ active_preset_id: "byok", presets: [], snippets: {}, preferences: {} });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    renderWithQuery(<SettingsPage />);
+    fireEvent.click(screen.getByRole("tab", { name: /studio defaults/i }));
+
+    const biomedCard = await screen.findByTestId("toggle-field-pack-biomedical-engineering");
+    expect(biomedCard).toHaveTextContent("Biomedical Engineering & Clinical AI");
+    expect(biomedCard).toHaveTextContent("563 skills · 10 venues · 4 checklists");
+    // Descriptions hidden by default
+    expect(screen.queryByText("Clinical studies and biosignals.")).not.toBeInTheDocument();
+
+    // Toggling Show descriptions reveals them
+    fireEvent.click(screen.getByRole("button", { name: /show descriptions/i }));
+    expect(screen.getByText("Clinical studies and biosignals.")).toBeInTheDocument();
+
+    // Enable Mathematics, flip Skill Language to Include Non-English, and save
+    fireEvent.click(screen.getByTestId("toggle-field-pack-mathematics"));
+    fireEvent.click(screen.getByRole("radio", { name: "Include Non-English" }));
+    fireEvent.click(screen.getByRole("button", { name: /save defaults/i }));
+
+    await waitFor(() => {
+      expect(savedPayload).toMatchObject({
+        include_non_english_skills: true,
+        enabled_domain_packs: ["biomedical-engineering", "mathematics"],
+        default_domain_pack: "biomedical-engineering",
+      });
+    });
+  });
 });

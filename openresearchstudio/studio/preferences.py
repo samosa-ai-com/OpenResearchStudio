@@ -379,15 +379,34 @@ async def update_studio_preferences(
 
     if non_english_changed is not None:
         if non_english_changed:
+            if enabled_packs_changed is not None:
+                active_packs = list(enabled_packs_changed)
+            else:
+                cur_ep = await conn.execute(
+                    "SELECT value_json FROM studio_preferences WHERE key = 'enabled_domain_packs'"
+                )
+                ep_row = await cur_ep.fetchone()
+                await cur_ep.close()
+                if ep_row:
+                    try:
+                        parsed_ep = json.loads(ep_row["value_json"])
+                        active_packs = [str(p) for p in parsed_ep] if isinstance(parsed_ep, list) else list(DEFAULT_ENABLED_DOMAIN_PACKS)
+                    except json.JSONDecodeError:
+                        active_packs = list(DEFAULT_ENABLED_DOMAIN_PACKS)
+                else:
+                    active_packs = list(DEFAULT_ENABLED_DOMAIN_PACKS)
+            allowed_domains = ["general", "lab", "project", *active_packs]
+            dom_ph = ",".join("?" for _ in allowed_domains)
             await conn.execute(
-                """
+                f"""
                 UPDATE skills
                 SET enabled = 1, updated_at = ?
                 WHERE language != 'en'
                   AND audit_status != 'quarantined'
+                  AND (domain IN ({dom_ph}) OR origin IN ('lab_overlay', 'project_overlay'))
                   AND id NOT IN (SELECT skill_id FROM skill_preferences)
                 """,
-                (now,),
+                [now, *allowed_domains],
             )
         else:
             uni_ph = ",".join("?" for _ in UNIVERSAL_ORS_SKILL_IDS)

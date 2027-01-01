@@ -1,5 +1,5 @@
+import { useState } from "react";
 import { Check, Sparkles } from "lucide-react";
-import { Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { DomainPackInfo } from "./studioApi";
@@ -22,27 +22,11 @@ export const STEM_FIELD_IDS = [
   "statistics-and-data-science",
 ] as const;
 
-const GROUP_META: Array<{ id: string; title: string; subtitle: string }> = [
-  {
-    id: "health_life",
-    title: "Health & Life Sciences",
-    subtitle: "Clinical AI, biomedical engineering, biology, neuroscience & psychology",
-  },
-  {
-    id: "physical_earth",
-    title: "Physical & Earth Sciences",
-    subtitle: "Physics, engineering, chemistry, materials, climate & environment",
-  },
-  {
-    id: "math_computing",
-    title: "Math, Statistics & Computing",
-    subtitle: "Pure/applied math, CS & AI/ML, Bayesian/causal statistics & data science",
-  },
-  {
-    id: "social_humanities",
-    title: "Social Sciences & Humanities",
-    subtitle: "Economics, finance, sociology, policy, philosophy, law & STS",
-  },
+const GROUP_META: Array<{ id: string; title: string }> = [
+  { id: "health_life", title: "Health & Life Sciences" },
+  { id: "physical_earth", title: "Physical & Earth Sciences" },
+  { id: "math_computing", title: "Math, Statistics & Computing" },
+  { id: "social_humanities", title: "Social Sciences & Humanities" },
 ];
 
 interface DomainPacksPickerProps {
@@ -50,6 +34,15 @@ interface DomainPacksPickerProps {
   selected: string[];
   onChange: (next: string[]) => void;
   disabled?: boolean;
+  defaultShowDescriptions?: boolean;
+}
+
+function formatPackCounts(pack: DomainPackInfo): string {
+  const parts: string[] = [];
+  if (typeof pack.skills_count === "number") parts.push(`${pack.skills_count} skills`);
+  if (typeof pack.journals_count === "number") parts.push(`${pack.journals_count} venues`);
+  if (typeof pack.checklists_count === "number") parts.push(`${pack.checklists_count} checklists`);
+  return parts.join(" · ");
 }
 
 export function DomainPacksPicker({
@@ -57,7 +50,9 @@ export function DomainPacksPicker({
   selected,
   onChange,
   disabled = false,
+  defaultShowDescriptions = false,
 }: DomainPacksPickerProps) {
+  const [showDescriptions, setShowDescriptions] = useState(defaultShowDescriptions);
   const selectedSet = new Set(selected);
 
   const toggle = (packId: string) => {
@@ -86,23 +81,20 @@ export function DomainPacksPicker({
   if (ungrouped.length > 0) {
     grouped.push({
       id: "other",
-      title: "Other Installed Fields",
-      subtitle: "Additional custom or extension domain packs",
+      title: "Other Fields",
       items: ungrouped,
     });
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs">
-        <div className="flex flex-wrap items-center gap-2">
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-3 py-1.5 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5">
           <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-          <span className="font-medium text-foreground">
-            General Research is always active
+          <span className="font-medium tabular-nums text-foreground">
+            {selected.length} of {packs.length} active
           </span>
-          <span className="text-muted-foreground">
-            ({selected.length} of {packs.length} specialized field packs active)
-          </span>
+          <span className="text-muted-foreground">· General always on</span>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <Button
@@ -110,16 +102,18 @@ export function DomainPacksPicker({
             size="sm"
             variant="outline"
             disabled={disabled}
+            className="h-7 px-2 text-xs"
             onClick={() => applyIds(DEFAULT_ENABLED_FIELD_IDS)}
             data-testid="preset-core-3"
           >
-            Core 3 + General
+            Core 3
           </Button>
           <Button
             type="button"
             size="sm"
             variant="outline"
             disabled={disabled}
+            className="h-7 px-2 text-xs"
             onClick={() => applyIds(STEM_FIELD_IDS)}
             data-testid="preset-all-stem"
           >
@@ -130,26 +124,33 @@ export function DomainPacksPicker({
             size="sm"
             variant="outline"
             disabled={disabled}
+            className="h-7 px-2 text-xs"
             onClick={() => applyIds(packs.map((p) => p.id))}
             data-testid="preset-enable-all"
           >
-            Enable All {packs.length}
+            All {packs.length}
           </Button>
+          <button
+            type="button"
+            aria-pressed={showDescriptions}
+            onClick={() => setShowDescriptions((v) => !v)}
+            className="ml-1 rounded px-1.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {showDescriptions ? "Hide descriptions" : "Show descriptions"}
+          </button>
         </div>
       </div>
 
-      <div className="space-y-4">
+      <div className="space-y-3">
         {grouped.map((group) => (
-          <div key={group.id} className="space-y-2">
-            <div>
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-foreground">
-                {group.title}
-              </h3>
-              <p className="text-xs text-muted-foreground">{group.subtitle}</p>
-            </div>
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          <div key={group.id} className="space-y-1.5">
+            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              {group.title}
+            </h3>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {group.items.map((pack) => {
                 const isOn = selectedSet.has(pack.id);
+                const metaLine = formatPackCounts(pack);
                 return (
                   <button
                     key={pack.id}
@@ -157,55 +158,42 @@ export function DomainPacksPicker({
                     role="checkbox"
                     aria-checked={isOn}
                     disabled={disabled}
+                    title={pack.description || undefined}
                     data-testid={`toggle-field-pack-${pack.id}`}
                     onClick={() => toggle(pack.id)}
                     className={cn(
-                      "flex flex-col justify-between gap-2 rounded-xl border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+                      "flex flex-col gap-1 rounded-lg border p-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
                       isOn
-                        ? "border-primary bg-primary/[0.05] ring-1 ring-primary/30"
+                        ? "border-primary/80 bg-primary/[0.05] ring-1 ring-primary/25"
                         : "border-border bg-card hover:bg-accent/25"
                     )}
                   >
-                    <div className="space-y-1">
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="text-xs font-semibold leading-snug text-foreground">
-                          {pack.label}
-                        </span>
-                        <span
-                          aria-hidden="true"
-                          className={cn(
-                            "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors",
-                            isOn
-                              ? "border-primary bg-primary text-primary-foreground"
-                              : "border-muted-foreground/40 bg-background"
-                          )}
-                        >
-                          {isOn && <Check className="h-3 w-3" />}
-                        </span>
-                      </div>
-                      {pack.description && (
-                        <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
-                          {pack.description}
-                        </p>
-                      )}
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="text-xs font-semibold leading-snug text-foreground">
+                        {pack.label}
+                      </span>
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors",
+                          isOn
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-muted-foreground/40 bg-background"
+                        )}
+                      >
+                        {isOn && <Check className="h-3 w-3" />}
+                      </span>
                     </div>
-                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                      {typeof pack.skills_count === "number" && (
-                        <Tag className="tabular-nums">
-                          {pack.skills_count} skills
-                        </Tag>
-                      )}
-                      {typeof pack.journals_count === "number" && (
-                        <Tag className="tabular-nums">
-                          {pack.journals_count} venues
-                        </Tag>
-                      )}
-                      {typeof pack.checklists_count === "number" && (
-                        <Tag className="tabular-nums">
-                          {pack.checklists_count} checklists
-                        </Tag>
-                      )}
-                    </div>
+                    {metaLine && (
+                      <span className="text-[11px] tabular-nums text-muted-foreground">
+                        {metaLine}
+                      </span>
+                    )}
+                    {showDescriptions && pack.description && (
+                      <p className="pt-0.5 text-xs leading-relaxed text-muted-foreground">
+                        {pack.description}
+                      </p>
+                    )}
                   </button>
                 );
               })}

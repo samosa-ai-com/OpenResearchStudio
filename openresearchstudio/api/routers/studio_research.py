@@ -96,10 +96,9 @@ from openresearchstudio.studio.mcp_presets import (
     list_enriched_presets,
 )
 from openresearchstudio.studio.memory import (
-    memory_counts,
     memory_forget,
     memory_record,
-    memory_search,
+    memory_search_paginated,
     memory_set_status,
 )
 from openresearchstudio.studio.paper_library import (
@@ -1689,6 +1688,7 @@ async def api_list_memory(
     include_proposed: bool = True,
     project_id: str | None = None,
     limit: int = 100,
+    offset: int = 0,
 ) -> dict[str, Any]:
     conn = request.app.state.db_conn
     try:
@@ -1696,7 +1696,7 @@ async def api_list_memory(
     except KeyError as exc:
         raise ApiError(404, "NOT_FOUND", str(exc))
     try:
-        entries = await memory_search(
+        return await memory_search_paginated(
             conn,
             query=query,
             scope=scope,
@@ -1707,10 +1707,10 @@ async def api_list_memory(
             sort=sort,
             include_proposed=include_proposed,
             limit=limit,
+            offset=offset,
         )
     except ValueError as exc:
         raise ApiError(400, "VALIDATION_ERROR", str(exc))
-    return {"entries": entries, "counts": await memory_counts(conn)}
 
 
 @router.post("/memory", status_code=201)
