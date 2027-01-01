@@ -162,7 +162,8 @@ describe("ActionInboxPage", () => {
       "https://physionet.org/content/gaitpdb/1.0.0/"
     );
 
-    // Fulfill secret
+    // Expand secret & decision accordion cards and fulfill them
+    fireEvent.click(screen.getByRole("button", { name: "Expand Add Kaggle API Token" }));
     fireEvent.change(screen.getByLabelText("Secret value"), {
       target: { value: "tok_abc123" },
     });
@@ -174,6 +175,7 @@ describe("ActionInboxPage", () => {
     });
 
     // Submit decision response
+    fireEvent.click(screen.getByRole("button", { name: "Expand Choose primary CV split" }));
     fireEvent.change(screen.getByLabelText("Response or confirmation"), {
       target: { value: "Use Leave-One-Subject-Out CV." },
     });
@@ -389,6 +391,18 @@ describe("ActionInboxPage", () => {
         )
       ).toBe(true);
     });
+
+    // Expand all request cards so we can verify exactly which kinds expose Mark Done
+    for (const label of [
+      "Expand Confirm lab freezer label",
+      "Expand Download Cohort Archive",
+      "Expand Add Secret Key",
+      "Expand Grant Autonomy G1-G3",
+      "Expand Choose stratification variable",
+    ]) {
+      const btn = screen.queryByRole("button", { name: label });
+      if (btn) fireEvent.click(btn);
+    }
 
     // Exactly 2 Mark Done buttons exist: manual_action & dataset_download (NOT secret, autonomy grant, or decision!)
     const markDoneButtons = screen.getAllByRole("button", { name: /^Mark Done$/i });

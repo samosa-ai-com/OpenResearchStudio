@@ -4,6 +4,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Database,
   ExternalLink,
   FileText,
@@ -229,14 +231,20 @@ function suggestSecretName(req: HumanRequestDTO): string {
 function OpenRequestCard({
   req,
   highlighted,
+  defaultExpanded = false,
   onMutated,
 }: {
   req: HumanRequestDTO;
   highlighted: boolean;
+  defaultExpanded?: boolean;
   onMutated: () => void;
 }) {
   const qc = useQueryClient();
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const [expanded, setExpanded] = useState(defaultExpanded || highlighted);
+  useEffect(() => {
+    if (highlighted) setExpanded(true);
+  }, [highlighted]);
   const [tier, setTier] = useState<"public" | "deidentified" | "restricted-phi">(
     req.privacy_tier === "deidentified" || req.privacy_tier === "restricted-phi"
       ? req.privacy_tier
@@ -361,9 +369,22 @@ function OpenRequestCard({
         highlighted ? "border-warning-fill ring-2 ring-warning-fill/25" : "border-border"
       )}
     >
-      <CardHeader className="space-y-2 pb-3">
+      <CardHeader className={cn("space-y-2", expanded ? "pb-3" : "py-3")}>
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            <button
+              type="button"
+              aria-expanded={expanded}
+              aria-label={expanded ? `Collapse ${req.title}` : `Expand ${req.title}`}
+              onClick={() => setExpanded((v) => !v)}
+              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {expanded ? (
+                <ChevronDown className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <ChevronRight className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
             <Status tone={priorityBadgeVariant(req.priority)} className="capitalize">
               {req.priority}
             </Status>
@@ -397,9 +418,16 @@ function OpenRequestCard({
           )}
         </div>
 
-        <CardTitle className="text-base">{req.title}</CardTitle>
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          className="block w-full pl-8 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+        >
+          <CardTitle className="text-base">{req.title}</CardTitle>
+        </button>
       </CardHeader>
 
+      {expanded && (
       <CardContent className="space-y-3.5 text-xs">
         {req.reason && (
           <div className="rounded-md border border-warning-fill/30 bg-warning-fill/10 px-3 py-2 text-warning">
@@ -806,6 +834,7 @@ function OpenRequestCard({
           </span>
         </div>
       </CardContent>
+      )}
 
       <LocalFsBrowserModal
         open={fsOpen}
@@ -932,6 +961,7 @@ export default function ActionInboxPage() {
   const urlTab = searchParams.get("tab") as InboxSectionTab | null;
   const autoSwitchedForIdRef = useRef<string | null>(null);
   const [tab, setTab] = useState<InboxSectionTab>(urlTab && ["all", "requests", "gates", "pivots", "tasks", "media", "alerts", "resolved"].includes(urlTab) ? urlTab : "all");
+  const [showEmptyTabs, setShowEmptyTabs] = useState(false);
   const [projectFilter, setProjectFilter] = useState("");
 
   useEffect(() => {
@@ -1107,34 +1137,52 @@ export default function ActionInboxPage() {
         </select>
       </div>
 
-      {/* Filter Tabs */}
-      <div className="flex flex-wrap items-center gap-1 rounded-lg border border-border bg-muted p-0.5 text-xs w-fit">
-        {(
-          [
-            { id: "all", label: `All Actionable (${totalActionable})` },
-            { id: "requests", label: `Requests (${openRequests.length})` },
-            { id: "gates", label: `Gates (${data?.pending_gates.length ?? 0})` },
-            { id: "pivots", label: `Pivots (${openPivots.length})` },
-            { id: "tasks", label: `My Tasks (${openHumanTasks.length})` },
-            { id: "media", label: `PDFs & Templates (${mediaCount})` },
-            { id: "alerts", label: `Alerts (${alertsCount})` },
-            { id: "resolved", label: `Resolved (${resolvedRequests.length + dismissedAlerts.length})` },
-          ] as Array<{ id: InboxSectionTab; label: string }>
-        ).map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            aria-pressed={tab === item.id}
-            onClick={() => setActiveTab(item.id)}
-            className={cn(
-              "rounded-md px-2.5 py-1.5 font-medium transition-colors",
-              tab === item.id ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+      {/* Filter Tabs (empty section tabs tucked behind toggle) */}
+      {(() => {
+        const allTabs: Array<{ id: InboxSectionTab; label: string; count: number; alwaysShow?: boolean }> = [
+          { id: "all", label: `All Actionable (${totalActionable})`, count: totalActionable, alwaysShow: true },
+          { id: "requests", label: `Requests (${openRequests.length})`, count: openRequests.length },
+          { id: "gates", label: `Gates (${data?.pending_gates.length ?? 0})`, count: data?.pending_gates.length ?? 0 },
+          { id: "pivots", label: `Pivots (${openPivots.length})`, count: openPivots.length },
+          { id: "tasks", label: `My Tasks (${openHumanTasks.length})`, count: openHumanTasks.length },
+          { id: "media", label: `PDFs & Templates (${mediaCount})`, count: mediaCount },
+          { id: "alerts", label: `Alerts (${alertsCount})`, count: alertsCount },
+          { id: "resolved", label: `Resolved (${resolvedRequests.length + dismissedAlerts.length})`, count: resolvedRequests.length + dismissedAlerts.length, alwaysShow: true },
+        ];
+        const emptyCount = allTabs.filter((t) => !t.alwaysShow && t.count === 0 && tab !== t.id).length;
+        const visibleTabs = showEmptyTabs
+          ? allTabs
+          : allTabs.filter((t) => t.alwaysShow || t.count > 0 || tab === t.id);
+        return (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1 rounded-lg border border-border bg-muted p-0.5 text-xs w-fit">
+              {visibleTabs.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={tab === item.id}
+                  onClick={() => setActiveTab(item.id)}
+                  className={cn(
+                    "rounded-md px-2.5 py-1.5 font-medium transition-colors",
+                    tab === item.id ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            {emptyCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowEmptyTabs((v) => !v)}
+                className="text-xs font-medium text-muted-foreground hover:text-foreground"
+              >
+                {showEmptyTabs ? "Hide empty" : `Show empty (${emptyCount})`}
+              </button>
             )}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
+          </div>
+        );
+      })()}
 
       {/* Main Content */}
       {inboxQ.isPending ? (
@@ -1167,15 +1215,21 @@ export default function ActionInboxPage() {
           )}
 
           {/* Agent Requests */}
-          {(tab === "all" || tab === "requests") &&
-            openRequests.map((req) => (
+          {(tab === "all" || tab === "requests") && (() => {
+            const firstBlockingId = openRequests.find((r) => r.priority === "blocking")?.id;
+            return openRequests.map((req, idx) => (
               <OpenRequestCard
                 key={req.id}
                 req={req}
                 highlighted={highlightId === req.id}
+                defaultExpanded={
+                  openRequests.length === 1 ||
+                  (firstBlockingId ? req.id === firstBlockingId : idx === 0)
+                }
                 onMutated={refresh}
               />
-            ))}
+            ));
+          })()}
 
           {/* Proposed Study Pivots */}
           {(tab === "all" || tab === "pivots") && openPivots.length > 0 && (

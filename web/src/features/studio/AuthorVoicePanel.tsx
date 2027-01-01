@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   FileText,
   FileUp,
   FolderSearch,
@@ -157,6 +159,7 @@ export function AuthorVoicePanel() {
   const [dragActive, setDragActive] = useState(false);
   const [uploadingFiles, setUploadingFiles] = useState(false);
   const [expandedExemplars, setExpandedExemplars] = useState<Set<string>>(() => new Set());
+  const [showEmptyAnalytics, setShowEmptyAnalytics] = useState(false);
 
   const [rulesText, setRulesText] = useState<string | null>(null);
   const [bannedText, setBannedText] = useState<string | null>(null);
@@ -677,6 +680,36 @@ export function AuthorVoicePanel() {
         </Card>
       </div>
 
+      {/* Row 2 & 3: When 0 samples, keep Voice Rules prominent & collapse empty analytics cards */}
+      {profile.samples.length === 0 && !showEmptyAnalytics && (
+        <button
+          type="button"
+          aria-expanded={false}
+          onClick={() => setShowEmptyAnalytics(true)}
+          className="flex w-full items-center justify-between gap-2 rounded-lg border border-dashed border-border bg-muted/20 px-4 py-2.5 text-left text-xs text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground"
+        >
+          <span className="inline-flex items-center gap-1.5 font-medium">
+            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            Preview analytics &amp; edit-diff tools (populated after your 1st sample)
+          </span>
+          <span className="text-[11px]">Show</span>
+        </button>
+      )}
+
+      {(profile.samples.length > 0 || showEmptyAnalytics) && (
+      <div className="space-y-3.5">
+        {profile.samples.length === 0 && showEmptyAnalytics && (
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => setShowEmptyAnalytics(false)}
+              className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+            >
+              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+              Hide empty analytics preview
+            </button>
+          </div>
+        )}
       {/* Row 2: Quantitative Stylometry (50%) + Filtered Flaws (50%) */}
       <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
         <Card className="flex flex-col">
@@ -727,9 +760,9 @@ export function AuthorVoicePanel() {
                     clamped={rawMetric.sentence_len_median !== targetMetric.sentence_len_median}
                   />
                   <MetricTile
-                    label="Burstiness (SD)"
+                    label="Sentence Variation (SD)"
                     value={`${targetMetric.sentence_len_std ?? 0}w`}
-                    sub={`raw ${rawMetric.sentence_len_std ?? 0}w`}
+                    sub={`spread around median`}
                   />
                   <MetricTile
                     label="Active 'We'"
@@ -990,13 +1023,13 @@ export function AuthorVoicePanel() {
         </Card>
       </div>
 
-      {/* Bottom Full-Width Strip: Learn from Studio Edits */}
+      {/* Bottom Full-Width Strip: Learn from Your Edits */}
       <Card>
         <CardHeader className="py-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2.5">
             <CardTitle className="flex items-center gap-1.5 text-sm">
               <GitCompareArrows className="h-4 w-4 text-primary" aria-hidden="true" />
-              <span>Learn from Studio Edits</span>
+              <span>Learn from Your Edits</span>
               <InfoTooltip
                 title="PRELUDE / CIPHER Human-Edit Diff Learning"
                 content="Every manual save in Studio creates an ORS-Agent-Role: human git commit — pure single-author ground truth with zero co-author noise. Overclaim edits are ignored automatically."
@@ -1078,6 +1111,8 @@ export function AuthorVoicePanel() {
           </CardContent>
         )}
       </Card>
+      </div>
+      )}
     </div>
   );
 }

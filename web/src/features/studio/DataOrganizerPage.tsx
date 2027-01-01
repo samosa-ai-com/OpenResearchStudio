@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   AlertCircle,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -520,7 +521,7 @@ export default function DataOrganizerPage() {
                           });
                         }}
                         className={cn(
-                          "w-fit rounded border px-1 py-0 font-mono text-[10px] uppercase",
+                          "inline-flex w-fit items-center gap-0.5 rounded border px-1.5 py-0 font-mono text-[10px] uppercase transition-colors hover:brightness-95 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
                           tag === "phi"
                             ? "border-danger-fill/40 bg-danger-fill/10 text-danger"
                             : tag === "quasi-id"
@@ -528,7 +529,8 @@ export default function DataOrganizerPage() {
                               : "border-border bg-background text-muted-foreground"
                         )}
                       >
-                        {tag}
+                        <span>{tag}</span>
+                        <ChevronDown className="h-2.5 w-2.5 opacity-70" aria-hidden="true" />
                       </button>
                     </div>
                   </th>
@@ -967,7 +969,6 @@ export default function DataOrganizerPage() {
               <ul className="divide-y divide-border/60" role="listbox" aria-label="Datasets">
                 {pageItems.map((ds) => {
                   const isSelected = selectedDs?.id === ds.id;
-                  const isLinked = ds.storage_mode.toLowerCase().includes("link");
                   const unrevCount = ds.unreviewed_high_phi_count ?? 0;
                   const pilot = pilotReports[ds.id];
                   return (
@@ -1039,19 +1040,10 @@ export default function DataOrganizerPage() {
                             )}
                           </div>
                           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-muted-foreground tabular-nums">
-                            <span className="inline-flex items-center gap-1">
-                              {isLinked ? (
-                                <Link2 className="h-2.5 w-2.5" aria-hidden="true" />
-                              ) : (
-                                <Copy className="h-2.5 w-2.5" aria-hidden="true" />
-                              )}
-                              {ds.storage_mode}
-                            </span>
                             <span>
                               {ds.file_count} {ds.file_count === 1 ? "file" : "files"} ·{" "}
                               {formatBytes(ds.size_bytes)}
                             </span>
-                            <span className="font-mono">{ds.sha256_root.slice(0, 8)}</span>
                             {!isProjectScoped && (
                               <span>
                                 {ds.projects.length === 0

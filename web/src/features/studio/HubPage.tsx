@@ -426,6 +426,7 @@ export default function HubPage() {
   });
 
   // --- Custom Lab Skill form ---
+  const [showCustomForm, setShowCustomForm] = useState(false);
   const [csName, setCsName] = useState("");
   const [csDesc, setCsDesc] = useState("");
   const [csDomain, setCsDomain] = useState("lab");
@@ -680,6 +681,7 @@ export default function HubPage() {
       setCsDomain("lab");
       setCsPhase("any");
       setCsBody("");
+      setShowCustomForm(false);
       invalidateSkillQueries();
     },
     onError: (e: Error) => pushToast(e.message, "destructive"),
@@ -754,30 +756,25 @@ export default function HubPage() {
   };
 
   return (
-    <div className="space-y-6">
-      {/* Page Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0 space-y-1">
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-              Skills &amp; Memory Hub
-            </h1>
-            <InfoTooltip
-              side="bottom"
-              title="How Skills & Memory work"
-              content="The Skill Librarian indexes your canonical and custom lab skills, but only active (checked) skills are recommended and loaded on demand by AI agents. Second-Brain Memory stores durable lessons contributed by both you and agents over MCP; lab-wide entries pass an automatic PHI firewall."
-            />
-          </div>
-          <p className="max-w-[70ch] text-sm text-muted-foreground">
-            Curate active workflow skills, review cross-project memory entries, and author high-precedence lab overlays.
-          </p>
+    <div className="space-y-4">
+      {/* Page Header (compressed) */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">
+            Skills &amp; Memory Hub
+          </h1>
+          <InfoTooltip
+            side="bottom"
+            title="How Skills & Memory work"
+            content="The Skill Librarian indexes your canonical and custom lab skills, but only active skills are recommended and loaded on demand by AI agents. Second-Brain Memory stores durable lessons contributed by you and agents over MCP; lab-wide entries pass an automatic PHI firewall."
+          />
         </div>
 
         <Link
           to="/servers"
-          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-sm font-medium text-foreground shadow-xs transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground shadow-xs transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <Plug className="h-4 w-4 text-primary" aria-hidden="true" />
+          <Plug className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
           <span>MCP Servers</span>
         </Link>
       </div>
@@ -879,9 +876,9 @@ export default function HubPage() {
 
       {/* TAB 1: SKILLS CATALOG */}
       {activeTab === "skills" && (
-        <div role="tabpanel" aria-label="Skills Catalog" className="space-y-3">
-          {/* Active Research Fields Bar (single source of truth synced with Settings) */}
-          <div className="space-y-2 rounded-lg border border-border bg-muted/25 px-3 py-2">
+        <div role="tabpanel" aria-label="Skills Catalog" className="space-y-2.5">
+          {/* Combined Active Fields + Quick Curate Strip */}
+          <div className="space-y-1.5 rounded-lg border border-border bg-muted/25 px-3 py-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                 <span className="inline-flex items-center gap-1 font-medium text-foreground">
@@ -1416,29 +1413,39 @@ export default function HubPage() {
                               Core · Always On
                             </span>
                           ) : (
-                            <label
-                              title="Check to keep active in MCP catalog; uncheck to ignore"
-                              className={cn(
-                                "inline-flex cursor-pointer items-center gap-1.5 font-medium whitespace-nowrap",
-                                skill.enabled ? "text-foreground" : "text-muted-foreground"
-                              )}
-                            >
-                              <input
-                                type="checkbox"
-                                checked={skill.enabled}
+                            <div className="inline-flex items-center gap-2 whitespace-nowrap">
+                              <button
+                                type="button"
+                                role="switch"
+                                aria-checked={skill.enabled}
                                 disabled={isToggling}
+                                title={skill.enabled ? "Active in MCP catalog — click to ignore" : "Ignored — click to activate"}
                                 aria-label={`Toggle ${skill.name} ${skill.enabled ? "ignored" : "active"} in catalog`}
-                                onChange={(e) => {
-                                  e.stopPropagation();
+                                onClick={() =>
                                   toggleSkillM.mutate({
                                     skillId: skill.id,
                                     enabled: !skill.enabled,
-                                  });
-                                }}
-                                className="h-3 w-3 shrink-0 cursor-pointer rounded border-input accent-primary disabled:cursor-wait"
-                              />
-                              <span>{skill.enabled ? "Active" : "Ignored"}</span>
-                            </label>
+                                  })
+                                }
+                                className={cn(
+                                  "relative inline-flex h-4 w-7 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-wait",
+                                  skill.enabled
+                                    ? "border-primary bg-primary"
+                                    : "border-border bg-muted"
+                                )}
+                              >
+                                <span
+                                  aria-hidden="true"
+                                  className={cn(
+                                    "inline-block h-3 w-3 rounded-full bg-background shadow-2xs transition-transform",
+                                    skill.enabled ? "translate-x-3.5" : "translate-x-0.5"
+                                  )}
+                                />
+                              </button>
+                              <span className={cn("font-medium", skill.enabled ? "text-foreground" : "text-muted-foreground")}>
+                                {skill.enabled ? "Active" : "Ignored"}
+                              </span>
+                            </div>
                           )}
                         </td>
                         <td className="max-w-[340px] px-2 py-2">
@@ -1513,30 +1520,42 @@ export default function HubPage() {
                           Core · Always On
                         </span>
                       ) : (
-                        <label
+                        <div
                           onClick={(e) => e.stopPropagation()}
-                          title="Check to keep active in MCP catalog; uncheck to ignore"
-                          className={cn(
-                            "inline-flex shrink-0 cursor-pointer items-center gap-1.5 text-xs font-medium hover:text-foreground",
-                            skill.enabled ? "text-foreground" : "text-muted-foreground"
-                          )}
+                          className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium"
                         >
-                          <input
-                            type="checkbox"
-                            checked={skill.enabled}
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={skill.enabled}
                             disabled={isToggling}
+                            title={skill.enabled ? "Active in MCP catalog — click to ignore" : "Ignored — click to activate"}
                             aria-label={`Toggle ${skill.name} ${skill.enabled ? "ignored" : "active"} in catalog`}
-                            onChange={(e) => {
-                              e.stopPropagation();
+                            onClick={() =>
                               toggleSkillM.mutate({
                                 skillId: skill.id,
                                 enabled: !skill.enabled,
-                              });
-                            }}
-                            className="h-3 w-3 shrink-0 cursor-pointer rounded border-input accent-primary disabled:cursor-wait"
-                          />
-                          <span>{skill.enabled ? "Active" : "Ignored"}</span>
-                        </label>
+                              })
+                            }
+                            className={cn(
+                              "relative inline-flex h-4 w-7 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-wait",
+                              skill.enabled
+                                ? "border-primary bg-primary"
+                                : "border-border bg-muted"
+                            )}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className={cn(
+                                "inline-block h-3 w-3 rounded-full bg-background shadow-2xs transition-transform",
+                                skill.enabled ? "translate-x-3.5" : "translate-x-0.5"
+                              )}
+                            />
+                          </button>
+                          <span className={skill.enabled ? "text-foreground" : "text-muted-foreground"}>
+                            {skill.enabled ? "Active" : "Ignored"}
+                          </span>
+                        </div>
                       )}
 
                       <div className="flex items-center gap-1.5">
@@ -1630,25 +1649,43 @@ export default function HubPage() {
 
       {/* TAB 3: CUSTOM LAB SKILLS */}
       {activeTab === "custom" && (
-        <div role="tabpanel" aria-label="Custom Lab Skills" className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Left: Creation Form */}
+        <div role="tabpanel" aria-label="Custom Lab Skills" className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h2 className="text-base font-semibold tracking-tight text-foreground">
+                Your Lab Skills
+              </h2>
+              <Tag className="tabular-nums">{customSkills.length}</Tag>
+              <InfoTooltip
+                side="bottom"
+                title="Overlay Precedence"
+                content="Custom lab skills are indexed with origin lab_overlay and precedence 50, so they take priority over built-in catalog skills with matching names or workflows."
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <AgentPromptButton
+                prompt={agentPrompts.createCustomSkill()}
+                label="Ask Agent to Author"
+                size="xs"
+              />
+              <Button
+                type="button"
+                size="sm"
+                className="h-8 gap-1.5 text-xs"
+                onClick={() => setShowCustomForm((v) => !v)}
+              >
+                <FilePlus2 className="h-3.5 w-3.5" aria-hidden="true" />
+                {showCustomForm ? "Cancel" : "+ New Lab Skill"}
+              </Button>
+            </div>
+          </div>
+
+          <div className={cn("grid grid-cols-1 gap-6", showCustomForm && "lg:grid-cols-12")}>
+            {/* Collapsible Creation Form */}
+            {showCustomForm && (
           <Card className="lg:col-span-5">
-            <CardHeader className="space-y-2 pb-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5">
-                  <CardTitle className="text-base">Create Custom Skill</CardTitle>
-                  <InfoTooltip
-                    side="bottom"
-                    title="Overlay Precedence"
-                    content="Custom lab skills are indexed with origin lab_overlay and precedence 50, so they take priority over built-in catalog skills with matching names or workflows."
-                  />
-                </div>
-                <AgentPromptButton
-                  prompt={agentPrompts.createCustomSkill()}
-                  label="Ask Agent to Author"
-                  size="xs"
-                />
-              </div>
+            <CardHeader className="space-y-1.5 pb-3">
+              <CardTitle className="text-base">Create Custom Skill</CardTitle>
               <p className="text-xs text-muted-foreground">
                 Save reusable lab protocols, reporting checklists, or author voice overlays as Markdown skills.
               </p>
@@ -1752,16 +1789,11 @@ export default function HubPage() {
               </form>
             </CardContent>
           </Card>
+            )}
 
-          {/* Right: Existing Lab Skills List */}
-          <div className="space-y-3 lg:col-span-7">
+          {/* Existing Lab Skills List */}
+          <div className={cn("space-y-3", showCustomForm ? "lg:col-span-7" : "w-full")}>
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <h2 className="text-base font-semibold tracking-tight text-foreground">
-                  Your Lab Skills
-                </h2>
-                <Tag className="tabular-nums">{customSkills.length}</Tag>
-              </div>
               <span className="text-xs text-muted-foreground">
                 Click any skill to inspect or copy its agent prompt
               </span>
@@ -1822,21 +1854,32 @@ export default function HubPage() {
                       )}
                     >
                       <div className="flex min-w-0 items-start gap-2.5">
-                        <input
-                          type="checkbox"
-                          checked={skill.enabled}
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={skill.enabled}
                           disabled={isToggling}
                           aria-label={`Toggle ${skill.name} ${skill.enabled ? "ignored" : "active"}`}
-                          onClick={(e) => e.stopPropagation()}
-                          onChange={(e) => {
+                          onClick={(e) => {
                             e.stopPropagation();
                             toggleSkillM.mutate({
                               skillId: skill.id,
                               enabled: !skill.enabled,
                             });
                           }}
-                          className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded border-input accent-primary"
-                        />
+                          className={cn(
+                            "relative mt-0.5 inline-flex h-4 w-7 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-wait",
+                            skill.enabled ? "border-primary bg-primary" : "border-border bg-muted"
+                          )}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className={cn(
+                              "inline-block h-3 w-3 rounded-full bg-background shadow-2xs transition-transform",
+                              skill.enabled ? "translate-x-3.5" : "translate-x-0.5"
+                            )}
+                          />
+                        </button>
                         <div className="min-w-0 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <button
@@ -1893,6 +1936,7 @@ export default function HubPage() {
                 })}
               </div>
             )}
+          </div>
           </div>
         </div>
       )}
