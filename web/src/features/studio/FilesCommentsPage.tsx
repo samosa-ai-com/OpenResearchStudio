@@ -72,6 +72,7 @@ export default function FilesCommentsPage() {
   const appliedQueryPathRef = useRef<string>("");
   const appliedQueryDirRef = useRef<string>("");
   const appliedQueryCommentRef = useRef<string>("");
+  const appliedQueryPageRef = useRef<string>("");
   const pendingSyncedPathRef = useRef<string | null>(null);
   const pendingSyncedFromRef = useRef<string | null>(null);
   const jumpSeqRef = useRef<number>(0);
@@ -257,6 +258,7 @@ export default function FilesCommentsPage() {
     appliedQueryDirRef.current = "";
     appliedQueryPathRef.current = "";
     appliedQueryCommentRef.current = "";
+    appliedQueryPageRef.current = "";
     pendingSyncedPathRef.current = null;
     pendingSyncedFromRef.current = null;
     autoExpandedSlugRef.current = "";
@@ -526,6 +528,7 @@ export default function FilesCommentsPage() {
         setOpenTabs(mergedTabs);
         setSelectedPath(queryPath);
         setHighlightedLine(queryLine);
+        appliedQueryPageRef.current = queryPage ? `${slug}:${queryPath}:${queryPage}` : "";
         setJumpToPage(queryPage ? { page: queryPage, seq: ++jumpSeqRef.current } : null);
         if (queryCommentId && appliedQueryCommentRef.current !== `${slug}:${queryCommentId}`) {
           appliedQueryCommentRef.current = `${slug}:${queryCommentId}`;
@@ -680,6 +683,8 @@ export default function FilesCommentsPage() {
       appliedQueryPathRef.current = `${slug}:${queryPath}`;
       setSelectedPath(queryPath);
       setHighlightedLine(queryLine);
+      const pageKey = queryPage ? `${slug}:${queryPath}:${queryPage}` : "";
+      appliedQueryPageRef.current = pageKey;
       setJumpToPage(queryPage ? { page: queryPage, seq: ++jumpSeqRef.current } : null);
       if (queryCommentId && appliedQueryCommentRef.current !== `${slug}:${queryCommentId}`) {
         appliedQueryCommentRef.current = `${slug}:${queryCommentId}`;
@@ -697,7 +702,11 @@ export default function FilesCommentsPage() {
     }
     if (queryPath && selectedPath === queryPath) {
       setHighlightedLine(queryLine);
-      setJumpToPage(queryPage ? { page: queryPage, seq: ++jumpSeqRef.current } : null);
+      const pageKey = queryPage ? `${slug}:${queryPath}:${queryPage}` : "";
+      if (pageKey !== appliedQueryPageRef.current) {
+        appliedQueryPageRef.current = pageKey;
+        setJumpToPage(queryPage ? { page: queryPage, seq: ++jumpSeqRef.current } : null);
+      }
       if (queryCommentId && appliedQueryCommentRef.current !== `${slug}:${queryCommentId}`) {
         appliedQueryCommentRef.current = `${slug}:${queryCommentId}`;
         setActiveCommentId(queryCommentId);
@@ -770,6 +779,10 @@ export default function FilesCommentsPage() {
 
   const selectFile = useCallback(
     (relPath: string) => {
+      if (relPath === selectedPath) {
+        setPane("file");
+        return;
+      }
       setSelectedPath(relPath);
       setPane("file");
       const parent = getParentDir(relPath);
@@ -784,7 +797,7 @@ export default function FilesCommentsPage() {
         setExpanded((prev) => expandWithAncestors(prev, parent));
       }
     },
-    [syncPathParam]
+    [selectedPath, syncPathParam]
   );
 
   const closeTabBatch = useCallback(

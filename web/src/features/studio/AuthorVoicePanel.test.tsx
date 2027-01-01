@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import * as askModule from "@/components/ui/ask";
 import { AuthorVoicePanel } from "./AuthorVoicePanel";
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -110,6 +111,12 @@ describe("AuthorVoicePanel", () => {
       if (url === "/api/v1/studio/voice-profile/samples" && init?.method === "POST") {
         return Promise.resolve(jsonResponse({ sample: { id: "s2" }, ...profilePayload }, 201));
       }
+      if (url === "/api/v1/studio/voice-profile/samples/s1" && init?.method === "DELETE") {
+        return Promise.resolve(jsonResponse({ deleted: "s1", ...profilePayload }));
+      }
+      if (url === "/api/v1/studio/voice-profile" && init?.method === "PATCH") {
+        return Promise.resolve(jsonResponse(profilePayload));
+      }
       if (url === "/api/v1/studio/voice-profile/learn-from-edits" && init?.method === "POST") {
         return Promise.resolve(
           jsonResponse({
@@ -162,5 +169,31 @@ describe("AuthorVoicePanel", () => {
     // Scan edit diffs
     fireEvent.click(screen.getByTestId("scan-edit-diffs-btn"));
     expect(await screen.findByText(/Prefer 'use' over 'utilize'/i)).toBeInTheDocument();
+
+    // Dirty indicator on rules edit + Save & Sync Skill
+    fireEvent.change(screen.getByLabelText(/Custom rules/i), {
+      target: { value: "Use exact N before percentages.\nPrefer active verbs." },
+    });
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Save & Sync Skill/i }));
+    await waitFor(() => {
+      expect(
+        fetchMock.mock.calls.some(
+          ([u, init]) => String(u) === "/api/v1/studio/voice-profile" && (init as RequestInit)?.method === "PATCH"
+        )
+      ).toBe(true);
+    });
+
+    // Confirm-guarded sample removal
+    const confirmSpy = vi.spyOn(askModule, "askToConfirm").mockResolvedValue(true);
+    fireEvent.click(screen.getByRole("button", { name: "Remove Thesis Ch. 3" }));
+    await waitFor(() => {
+      expect(confirmSpy).toHaveBeenCalledTimes(1);
+      expect(
+        fetchMock.mock.calls.some(
+          ([u, init]) => String(u).includes("/voice-profile/samples/s1") && (init as RequestInit)?.method === "DELETE"
+        )
+      ).toBe(true);
+    });
   });
 });

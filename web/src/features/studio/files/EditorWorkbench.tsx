@@ -1,7 +1,9 @@
 import {
   lazy,
   Suspense,
+  useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -184,6 +186,15 @@ export function EditorWorkbench({
   const [wordWrap, setWordWrap] = useState(true);
   const [tableFilter, setTableFilter] = useState("");
   const editorContainerRef = useRef<HTMLDivElement | null>(null);
+  const previewScrollRef = useRef<HTMLDivElement | null>(null);
+  const csvScrollRef = useRef<HTMLDivElement | null>(null);
+  const jsonScrollRef = useRef<HTMLDivElement | null>(null);
+  const scrollPositionsRef = useRef<Map<string, number>>(new Map());
+  const scrollReadyKeysRef = useRef<Set<string>>(new Set());
+  const prevOpenTabsRef = useRef<{ slug: string; tabs: string[] }>({
+    slug: projectSlug,
+    tabs: openTabs,
+  });
   const appliedHighlightModeKeyRef = useRef<string>("");
   const appliedHighlightScrollKeyRef = useRef<string>("");
   const [imageZoom, setImageZoom] = useState<number | "fit">("fit");
@@ -366,9 +377,145 @@ export function EditorWorkbench({
     }
   };
 
+  const isCurrentFileReady =
+    Boolean(selectedPath) &&
+    !isLoadingFile &&
+    (!fileData?.path || fileData.path === selectedPath);
+  const hasFileContent =
+    !fileData ||
+    Boolean(fileData.is_binary) ||
+    fileData.content === "" ||
+    editorText.length > 0;
+
+  // Prune scroll memory for any closed tabs within the same project so reopening starts fresh at 0.
+  useEffect(() => {
+    const prev = prevOpenTabsRef.current;
+    if (prev.slug === projectSlug) {
+      const nextSet = new Set(openTabs);
+      for (const prevPath of prev.tabs) {
+        if (!nextSet.has(prevPath)) {
+          const prefix = `${projectSlug}::${prevPath}::`;
+          for (const key of Array.from(scrollPositionsRef.current.keys())) {
+            if (key.startsWith(prefix)) {
+              scrollPositionsRef.current.delete(key);
+            }
+          }
+        }
+      }
+    }
+    prevOpenTabsRef.current = { slug: projectSlug, tabs: openTabs };
+  }, [openTabs, projectSlug]);
+
+  const recordPaneScroll = useCallback(
+    (paneKey: string, scrollTop: number) => {
+      if (!selectedPath || !isCurrentFileReady) return;
+      const key = `${projectSlug}::${selectedPath}::${paneKey}`;
+      // Ignore browser clamp/reset events emitted before restoration completes.
+      if (!scrollReadyKeysRef.current.has(key)) return;
+      scrollPositionsRef.current.set(key, Math.max(0, scrollTop));
+    },
+    [projectSlug, selectedPath, isCurrentFileReady]
+  );
+
+  // Deterministic per-file scroll restoration (immune to async loading, typing & tab-switch clamping).
+  useLayoutEffect(() => {
+    scrollReadyKeysRef.current.clear();
+    if (!isCurrentFileReady || !hasFileContent || !selectedPath) return;
+
+    const activePanes: Array<{ key: string; el: HTMLDivElement | null; skipRestore?: boolean }> = [];
+    if (kind === "markdown" && mdMode === "preview") {
+      activePanes.push({ key: "md-preview", el: previewScrollRef.current });
+    } else if (kind === "markdown" && mdMode === "split") {
+      activePanes.push({
+        key: "editor",
+        el: editorContainerRef.current,
+        skipRestore: Boolean(highlightedLine && highlightedLine > 0),
+      });
+      activePanes.push({ key: "md-split-preview", el: previewScrollRef.current });
+    } else if (kind === "csv" && tableMode === "table") {
+      activePanes.push({ key: "csv-table", el: csvScrollRef.current });
+    } else if (kind === "json" && jsonMode === "formatted") {
+      activePanes.push({ key: "json-formatted", el: jsonScrollRef.current });
+    } else if (isTextEditable) {
+      activePanes.push({
+        key: "editor",
+        el: editorContainerRef.current,
+        skipRestore: Boolean(highlightedLine && highlightedLine > 0),
+      });
+    }
+
+    const validPanes = activePanes.filter(
+      (p): p is { key: string; el: HTMLDivElement; skipRestore?: boolean } => Boolean(p.el)
+    );
+    if (validPanes.length === 0) return;
+
+    const restorablePanes = validPanes.filter((p) => !p.skipRestore);
+    const initialHeights = new Map<string, number>();
+    let userInteracted = false;
+
+    const markInteracted = () => {
+      userInteracted = true;
+    };
+
+    for (const pane of restorablePanes) {
+      const fullKey = `${projectSlug}::${selectedPath}::${pane.key}`;
+      const savedTop = scrollPositionsRef.current.get(fullKey) ?? 0;
+      pane.el.scrollTop = savedTop;
+      initialHeights.set(fullKey, pane.el.scrollHeight);
+      scrollReadyKeysRef.current.add(fullKey);
+      pane.el.addEventListener("wheel", markInteracted, { passive: true, once: true });
+      pane.el.addEventListener("touchstart", markInteracted, { passive: true, once: true });
+      pane.el.addEventListener("pointerdown", markInteracted, { passive: true, once: true });
+    }
+
+    let cancelled = false;
+    const rafId = window.requestAnimationFrame(() => {
+      if (cancelled) return;
+      if (!userInteracted) {
+        for (const pane of restorablePanes) {
+          const fullKey = `${projectSlug}::${selectedPath}::${pane.key}`;
+          const prevHeight = initialHeights.get(fullKey) ?? 0;
+          if (pane.el.scrollHeight !== prevHeight) {
+            pane.el.scrollTop = scrollPositionsRef.current.get(fullKey) ?? 0;
+          }
+        }
+      }
+      // Also allow subsequent manual scrolls on line-highlighted editors to persist.
+      for (const pane of validPanes) {
+        if (pane.skipRestore) {
+          scrollReadyKeysRef.current.add(`${projectSlug}::${selectedPath}::${pane.key}`);
+        }
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(rafId);
+      for (const pane of restorablePanes) {
+        pane.el.removeEventListener("wheel", markInteracted);
+        pane.el.removeEventListener("touchstart", markInteracted);
+        pane.el.removeEventListener("pointerdown", markInteracted);
+      }
+      scrollReadyKeysRef.current.clear();
+    };
+  }, [
+    projectSlug,
+    selectedPath,
+    kind,
+    mdMode,
+    jsonMode,
+    tableMode,
+    isTextEditable,
+    isCurrentFileReady,
+    hasFileContent,
+    fullscreenOpen,
+    highlightedLine,
+  ]);
+
   const renderLineNumberedEditor = (extraClass?: string) => (
     <div
       ref={editorContainerRef}
+      onScroll={(e) => recordPaneScroll("editor", e.currentTarget.scrollTop)}
       className={cn("ors-scroll flex min-h-0 flex-1 overflow-auto bg-background", extraClass)}
     >
       <div
@@ -872,7 +1019,12 @@ export function EditorWorkbench({
 
     if (kind === "markdown" && mdMode === "preview") {
       return (
-        <div className="ors-scroll min-h-0 flex-1 overflow-auto bg-background px-7 py-5 in-data-narrow:px-4 in-data-narrow:py-4">
+        <div
+          ref={previewScrollRef}
+          data-testid="md-preview-scroll"
+          onScroll={(e) => recordPaneScroll("md-preview", e.currentTarget.scrollTop)}
+          className="ors-scroll min-h-0 flex-1 overflow-auto bg-background px-7 py-5 in-data-narrow:px-4 in-data-narrow:py-4"
+        >
           <RichMarkdownViewer
             content={editorText}
             projectSlug={projectSlug}
@@ -888,7 +1040,12 @@ export function EditorWorkbench({
       return (
         <div className="grid min-h-0 flex-1 grid-cols-2 divide-x divide-border overflow-hidden in-data-narrow:grid-cols-1 in-data-narrow:grid-rows-2 in-data-narrow:divide-x-0 in-data-narrow:divide-y">
           {renderLineNumberedEditor()}
-          <div className="ors-scroll min-h-0 overflow-auto bg-background px-6 py-4">
+          <div
+            ref={previewScrollRef}
+            data-testid="md-split-preview-scroll"
+            onScroll={(e) => recordPaneScroll("md-split-preview", e.currentTarget.scrollTop)}
+            className="ors-scroll min-h-0 overflow-auto bg-background px-6 py-4"
+          >
             <RichMarkdownViewer
               content={editorText}
               projectSlug={projectSlug}
@@ -948,7 +1105,11 @@ export function EditorWorkbench({
               {csvData.totalRows > 300 ? " (preview capped at 300)" : ""}
             </span>
           </div>
-          <div className="ors-scroll min-h-0 flex-1 overflow-auto">
+          <div
+            ref={csvScrollRef}
+            onScroll={(e) => recordPaneScroll("csv-table", e.currentTarget.scrollTop)}
+            className="ors-scroll min-h-0 flex-1 overflow-auto"
+          >
             <table className="w-full border-collapse text-left font-mono text-xs">
               <thead className="sticky top-0 z-10 bg-muted">
                 <tr>
@@ -1007,7 +1168,11 @@ export function EditorWorkbench({
 
     if (kind === "json" && jsonMode === "formatted") {
       return (
-        <div className="ors-scroll min-h-0 flex-1 overflow-auto bg-background p-4">
+        <div
+          ref={jsonScrollRef}
+          onScroll={(e) => recordPaneScroll("json-formatted", e.currentTarget.scrollTop)}
+          className="ors-scroll min-h-0 flex-1 overflow-auto bg-background p-4"
+        >
           <pre className="font-mono text-xs leading-[1.6] text-foreground">
             {formattedJson}
           </pre>

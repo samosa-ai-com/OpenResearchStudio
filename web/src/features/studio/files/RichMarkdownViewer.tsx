@@ -183,6 +183,24 @@ export function RichMarkdownViewer({
     const href = anchor.getAttribute("href");
     if (href && href.startsWith("/projects/") && !href.startsWith("//") && navRef.current) {
       e.preventDefault();
+      if (projectSlug && filePath) {
+        try {
+          const parsed = new URL(href, window.location.origin);
+          const expectedPathname = `/projects/${encodeURIComponent(projectSlug)}/files`;
+          const targetPath = parsed.searchParams.get("path") ?? "";
+          const hasJumpParam =
+            parsed.searchParams.has("line") ||
+            parsed.searchParams.has("page") ||
+            parsed.searchParams.has("comment") ||
+            Boolean(parsed.hash);
+          if (parsed.pathname === expectedPathname && targetPath === filePath && !hasJumpParam) {
+            // Clicking a link to the currently active file with no jump anchor is a strict no-op.
+            return;
+          }
+        } catch {
+          // Fall through to router navigation
+        }
+      }
       navRef.current(href);
     }
   };

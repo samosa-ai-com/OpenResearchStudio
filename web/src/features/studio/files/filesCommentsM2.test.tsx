@@ -250,4 +250,107 @@ describe("Files & Comments Milestone 2 (Chrome compression, context menus, comme
     expect(await screen.findByRole("button", { name: "Close b.md" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Close x.md" })).not.toBeInTheDocument();
   });
+
+  it("preserves per-file scroll position across hyperlink navigation, ignores same-file links, and resets on tab close", async () => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1280);
+    window.localStorage.clear();
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/comments")) return jsonResp({ comments: [] });
+      if (url.includes("/file?path=a.md")) {
+        return jsonResp({
+          path: "a.md",
+          size: 80,
+          content: "# Doc A\n\n[Open B](b.md)\n\n[Self A](a.md)\n",
+          is_binary: false,
+        });
+      }
+      if (url.includes("/file?path=b.md")) {
+        return jsonResp({
+          path: "b.md",
+          size: 80,
+          content: "# Doc B\n\n[Back to A](a.md)\n",
+          is_binary: false,
+        });
+      }
+      if (url.endsWith("/files")) {
+        return jsonResp({
+          files: [
+            { path: "a.md", size: 80, is_symlink: false, ext: ".md" },
+            { path: "b.md", size: 80, is_symlink: false, ext: ".md" },
+          ],
+          directories: [],
+          root_path: "/tmp/scroll-demo",
+        });
+      }
+      return jsonResp({});
+    });
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={["/projects/scroll-demo/files?path=a.md"]}>
+          <Routes>
+            <Route path="/projects/:slug/files" element={<FilesCommentsPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    const preview = await screen.findByTestId("md-preview-scroll");
+    expect(await screen.findByText("Doc A")).toBeInTheDocument();
+    await new Promise((r) => window.requestAnimationFrame(() => window.requestAnimationFrame(r)));
+
+    // Scroll a.md to 420px
+    preview.scrollTop = 420;
+    fireEvent.scroll(preview);
+
+    // Click self-link to a.md -> strict no-op, scroll stays 420
+    fireEvent.click(screen.getByRole("link", { name: "Self A" }));
+    await new Promise((r) => window.requestAnimationFrame(() => window.requestAnimationFrame(r)));
+    expect(preview.scrollTop).toBe(420);
+
+    // Click hyperlink to b.md -> opens b.md in new tab at scrollTop = 0
+    fireEvent.click(screen.getByRole("link", { name: "Open B" }));
+    expect(await screen.findByText("Doc B")).toBeInTheDocument();
+    await new Promise((r) => window.requestAnimationFrame(() => window.requestAnimationFrame(r)));
+    expect(preview.scrollTop).toBe(0);
+
+    // Scroll b.md to 180px
+    preview.scrollTop = 180;
+    fireEvent.scroll(preview);
+
+    // Switch back to a.md via hyperlink -> restores a.md's scrollTop = 420
+    fireEvent.click(screen.getByRole("link", { name: "Back to A" }));
+    expect(await screen.findByText("Doc A")).toBeInTheDocument();
+    await new Promise((r) => window.requestAnimationFrame(() => window.requestAnimationFrame(r)));
+    expect(preview.scrollTop).toBe(420);
+
+    // Click hyperlink to already-open b.md -> focuses existing tab (no dupes) & restores 180px
+    fireEvent.click(screen.getByRole("link", { name: "Open B" }));
+    expect(await screen.findByText("Doc B")).toBeInTheDocument();
+    await new Promise((r) => window.requestAnimationFrame(() => window.requestAnimationFrame(r)));
+    expect(screen.getAllByRole("button", { name: "Close b.md" })).toHaveLength(1);
+    expect(preview.scrollTop).toBe(180);
+
+    // Close b.md and reopen it -> starts fresh at 0
+    fireEvent.click(screen.getByRole("button", { name: "Close b.md" }));
+    expect(await screen.findByText("Doc A")).toBeInTheDocument();
+    await new Promise((r) => window.requestAnimationFrame(() => window.requestAnimationFrame(r)));
+    expect(preview.scrollTop).toBe(420);
+
+    fireEvent.click(screen.getByRole("link", { name: "Open B" }));
+    expect(await screen.findByText("Doc B")).toBeInTheDocument();
+    await new Promise((r) => window.requestAnimationFrame(() => window.requestAnimationFrame(r)));
+    expect(preview.scrollTop).toBe(0);
+  });
 });
