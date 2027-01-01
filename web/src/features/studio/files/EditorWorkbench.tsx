@@ -1804,7 +1804,7 @@ export function EditorWorkbench({
 
       {/* Slim Bottom Status Bar (with relocated clickable breadcrumb & selection-comment button) */}
       <footer className="flex min-h-[26px] shrink-0 items-center justify-between gap-3 border-t border-border bg-muted/35 px-3 text-xs text-muted-foreground">
-        <div className="flex min-w-0 items-center gap-x-2.5">
+        <div className="flex shrink-0 items-center gap-x-2.5">
           <span className="whitespace-nowrap font-medium text-foreground/85">
             {fileKindLabel(kind)}
           </span>
@@ -1816,16 +1816,11 @@ export function EditorWorkbench({
               {lines.length} ln · {wordCount} words
             </span>
           )}
-          {fileData?.truncated && <Tag className="text-warning">Truncated</Tag>}
-          {effectiveLinkedExternal ? (
-            <Tag
-              className="border-primary/30 bg-primary/10 text-primary"
-              title="Read-only external artifact linked via studio__link_workspace_artifact"
-            >
-              Read-only external link
-            </Tag>
-          ) : (
-            isSymlink && <Tag>symlink</Tag>
+          {fileData?.truncated && (
+            <Tag className="whitespace-nowrap text-warning">Truncated</Tag>
+          )}
+          {!effectiveLinkedExternal && isSymlink && (
+            <Tag className="whitespace-nowrap">symlink</Tag>
           )}
         </div>
 
@@ -1835,7 +1830,7 @@ export function EditorWorkbench({
             type="button"
             title={`${fullFsPath} — click to copy relative path`}
             onClick={() => onCopyText(selectedPath, "Relative path")}
-            className="hidden min-w-0 items-center gap-0.5 truncate font-mono text-[11px] text-muted-foreground hover:text-foreground md:flex"
+            className="hidden min-w-0 flex-1 items-center justify-center gap-0.5 overflow-hidden font-mono text-[11px] text-muted-foreground hover:text-foreground md:flex"
           >
             {breadcrumbs.map((seg, i) => (
               <span key={`${seg}-${i}`} className="flex min-w-0 items-center gap-0.5">
@@ -1876,9 +1871,12 @@ export function EditorWorkbench({
             </span>
           )}
           {effectiveLinkedExternal ? (
-            <span className="hidden items-center gap-1 whitespace-nowrap text-muted-foreground sm:inline-flex">
-              <Lock className="h-3 w-3" aria-hidden="true" />
-              Read-only
+            <span
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap font-medium text-primary"
+              title="Read-only external artifact linked via studio__link_workspace_artifact"
+            >
+              <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+              Read-only external link
             </span>
           ) : (
             canEditFile && (
