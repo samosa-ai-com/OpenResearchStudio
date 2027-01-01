@@ -606,4 +606,46 @@ describe("SettingsPage (Screen 9)", () => {
       "/settings?tab=security"
     );
   });
+
+  it("renders dedicated Send Feedback sub-setting tab and submits feedback inline", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      const method = init?.method ?? "GET";
+      if (url === "/api/v1/studio/telemetry/feedback" && method === "POST") {
+        return jsonResponse({ sent: true, feedback_id: 42 });
+      }
+      if (url === "/api/v1/settings") return jsonResponse(makeSettingsResponse());
+      if (url === "/api/v1/secrets") return jsonResponse(makeSecretsResponse());
+      if (url === "/api/v1/auth/status") return jsonResponse(makeAuthStatus());
+      if (url === "/api/v1/studio/hub/air-presets") {
+        return jsonResponse({ active_preset_id: "byok", presets: [], snippets: {}, preferences: {} });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    renderWithQuery(<SettingsPage />);
+    fireEvent.click(screen.getByRole("tab", { name: /send feedback/i }));
+
+    expect(await screen.findByTestId("feedback-settings-section")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("feedback-category-feature_request"));
+    fireEvent.change(screen.getByTestId("feedback-message-input"), {
+      target: { value: "Loving the new dedicated feedback tab!" },
+    });
+    fireEvent.click(screen.getByTestId("feedback-submit-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("feedback-success")).toBeInTheDocument();
+    });
+
+    const feedbackCall = fetchMock.mock.calls.find(
+      ([u, i]) => u === "/api/v1/studio/telemetry/feedback" && i?.method === "POST"
+    );
+    expect(feedbackCall).toBeDefined();
+    expect(JSON.parse(String(feedbackCall?.[1]?.body))).toEqual({
+      category: "feature_request",
+      sentiment: "neutral",
+      surface: "settings",
+      message: "Loving the new dedicated feedback tab!",
+    });
+  });
 });

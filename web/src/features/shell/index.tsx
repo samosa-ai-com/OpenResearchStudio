@@ -728,7 +728,7 @@ export function AppShell() {
             aria-label="Send Feedback"
             data-testid="sidebar-feedback-btn"
             onClick={() => setFeedbackOpen(true)}
-            className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex h-7 w-7 items-center justify-center rounded-md border border-teal-700/35 bg-teal-700 text-white shadow-2xs transition-colors hover:bg-teal-800 dark:border-teal-300/40 dark:bg-teal-400/18 dark:text-teal-200 dark:hover:bg-teal-400/28 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -739,7 +739,19 @@ export function AppShell() {
               <Status tone="warning">Live updates lost, reconnecting</Status>
             )}
             {authQuery.data && <p>{reach}</p>}
-            <p className="flex flex-wrap items-center gap-1 tabular-nums">
+            <button
+              type="button"
+              data-testid="sidebar-feedback-btn"
+              onClick={() => {
+                setMobileNavOpen(false);
+                setFeedbackOpen(true);
+              }}
+              className="mt-1.5 flex w-full items-center justify-center gap-1.5 rounded-lg border border-teal-700/35 bg-teal-700 px-2.5 py-1.5 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-teal-800 dark:border-teal-300/40 dark:bg-teal-400/18 dark:text-teal-200 dark:hover:bg-teal-400/28 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <MessageSquarePlus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Send Feedback</span>
+            </button>
+            <p className="flex flex-wrap items-center gap-1 pt-0.5 tabular-nums">
               <a
                 href="https://github.com/samosa-ai-com/OpenResearchStudio"
                 target="_blank"
@@ -756,18 +768,6 @@ export function AppShell() {
               >
                 Legal &amp; Terms
               </Link>
-              <span aria-hidden="true">·</span>
-              <button
-                type="button"
-                data-testid="sidebar-feedback-btn"
-                onClick={() => {
-                  setMobileNavOpen(false);
-                  setFeedbackOpen(true);
-                }}
-                className="hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-xs"
-              >
-                Feedback
-              </button>
               {appVersion && (
                 <>
                   <span aria-hidden="true">·</span>

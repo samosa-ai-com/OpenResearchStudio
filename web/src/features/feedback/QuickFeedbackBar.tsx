@@ -165,7 +165,7 @@ export function QuickFeedbackBar({
             <button
               type="button"
               onClick={() => setDialogOpen(true)}
-              className="inline-flex items-center gap-1 hover:text-foreground hover:underline"
+              className="inline-flex items-center gap-1 rounded-full bg-teal-700/12 px-2 py-0.5 font-medium text-teal-800 transition-colors hover:bg-teal-700/20 dark:bg-teal-400/15 dark:text-teal-200 dark:hover:bg-teal-400/25"
             >
               <MessageSquarePlus className="h-3 w-3" aria-hidden="true" />
               <span>Feedback</span>

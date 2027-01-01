@@ -4,6 +4,7 @@ import {
   Eye,
   KeyRound,
   Lock,
+  MessageSquarePlus,
   Palette,
   Scale,
   Server,
@@ -15,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { AdminPasswordSection } from "./AdminPasswordSection";
 import { AppearanceSection } from "./AppearanceSection";
 import { BackupSection } from "./BackupSection";
+import { FeedbackSettingsSection } from "./FeedbackSettingsSection";
 import { GatewaySettingsSection } from "./GatewaySettingsSection";
 import { LegalSettingsSection } from "./LegalSettingsSection";
 import { ModelPresetsSection } from "./ModelPresetsSection";
@@ -31,7 +33,8 @@ type SettingsTabId =
   | "network"
   | "security"
   | "backups"
-  | "legal";
+  | "legal"
+  | "feedback";
 
 interface SettingsTabDef {
   id: SettingsTabId;
@@ -69,6 +72,12 @@ const SETTINGS_GROUPS: SettingsGroupDef[] = [
       { id: "legal", label: "Legal & Terms", icon: Scale },
     ],
   },
+  {
+    heading: "Support & Feedback",
+    items: [
+      { id: "feedback", label: "Send Feedback", icon: MessageSquarePlus },
+    ],
+  },
 ];
 
 const SETTINGS_TABS: SettingsTabDef[] = SETTINGS_GROUPS.flatMap((g) => g.items);
@@ -94,7 +103,7 @@ export default function SettingsPage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Configure model endpoints, Studio defaults, security, backups, privacy, and legal terms.
+          Configure model endpoints, Studio defaults, security, backups, privacy, legal terms, and feedback.
         </p>
       </div>
 
@@ -131,7 +140,12 @@ export default function SettingsPage() {
                       )}
                     >
                       <Icon
-                        className={cn("h-4 w-4 shrink-0", active && "text-primary")}
+                        className={cn(
+                          "h-4 w-4 shrink-0",
+                          tab.id === "feedback"
+                            ? "text-teal-700 dark:text-teal-300"
+                            : active && "text-primary"
+                        )}
                         aria-hidden="true"
                       />
                       <span className="truncate">{tab.label}</span>
@@ -157,6 +171,7 @@ export default function SettingsPage() {
           {activeTab === "security" && <AdminPasswordSection />}
           {activeTab === "backups" && <BackupSection />}
           {activeTab === "legal" && <LegalSettingsSection />}
+          {activeTab === "feedback" && <FeedbackSettingsSection />}
         </div>
       </div>
     </div>

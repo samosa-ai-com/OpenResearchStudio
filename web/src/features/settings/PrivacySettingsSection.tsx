@@ -401,9 +401,8 @@ export function PrivacySettingsSection() {
               <div className="flex flex-wrap items-center gap-2">
                 <Button
                   type="button"
-                  variant="outline"
                   size="sm"
-                  className="h-8 gap-1.5 px-2.5 text-xs"
+                  className="h-8 gap-1.5 border border-transparent bg-teal-700 px-2.5 text-xs font-semibold text-white hover:bg-teal-800 hover:opacity-100 dark:bg-teal-400 dark:text-slate-950 dark:hover:bg-teal-300"
                   data-testid="privacy-send-feedback-btn"
                   onClick={() => setFeedbackOpen(true)}
                 >
