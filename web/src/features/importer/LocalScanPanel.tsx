@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -37,6 +38,9 @@ export function LocalScanPanel({
   onScan,
   onParseSource,
 }: LocalScanPanelProps) {
+  const [showNotFound, setShowNotFound] = useState(false);
+  const foundSources = (sources ?? []).filter((src) => src.exists || Boolean(src.error));
+  const missingSources = (sources ?? []).filter((src) => !src.exists && !src.error);
   const discoveredCount =
     sources?.filter((s) => s.exists && s.readable).length ?? 0;
 
@@ -116,7 +120,7 @@ export function LocalScanPanel({
             </div>
 
             <div className="divide-y divide-border rounded-md border border-border">
-              {sources.map((src) => {
+              {(showNotFound ? [...foundSources, ...missingSources] : foundSources).map((src) => {
                 const isActive = activeSourceId === src.source_id;
                 const isParsing = parsingSourceId === src.source_id;
                 const canParse = src.exists && src.readable && !src.error;
@@ -191,6 +195,18 @@ export function LocalScanPanel({
                 );
               })}
             </div>
+            {missingSources.length > 0 && (
+              <button
+                type="button"
+                aria-expanded={showNotFound}
+                onClick={() => setShowNotFound((v) => !v)}
+                className="text-xs font-medium text-muted-foreground hover:text-foreground"
+              >
+                {showNotFound
+                  ? `▾ Hide ${missingSources.length} not-found ${missingSources.length === 1 ? "app" : "apps"}`
+                  : `▸ Show ${missingSources.length} not-found ${missingSources.length === 1 ? "app" : "apps"}`}
+              </button>
+            )}
           </div>
         )}
       </CardContent>

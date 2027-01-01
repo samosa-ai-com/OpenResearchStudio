@@ -20,6 +20,7 @@ interface AuditDetailDrawerProps {
 
 export function AuditDetailDrawer({ entry, onClose }: AuditDetailDrawerProps) {
   const [expanded, setExpanded] = useState(false);
+  const [metaOpen, setMetaOpen] = useState(false);
 
   useEffect(() => {
     setExpanded(false);
@@ -95,10 +96,6 @@ export function AuditDetailDrawer({ entry, onClose }: AuditDetailDrawerProps) {
         <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-lg border border-border bg-muted/20 p-4 text-xs">
             <div>
-              <dt className="text-muted-foreground">MCP Method</dt>
-              <dd className="mt-0.5 font-mono font-medium">{entry.mcp_method}</dd>
-            </div>
-            <div>
               <dt className="text-muted-foreground">Tool Name</dt>
               <dd className="mt-0.5 font-mono font-medium">
                 {entry.tool_name ?? "—"}
@@ -109,40 +106,62 @@ export function AuditDetailDrawer({ entry, onClose }: AuditDetailDrawerProps) {
               <dd className="mt-0.5 font-mono">{entry.server_slug ?? "—"}</dd>
             </div>
             <div>
-              <dt className="text-muted-foreground">Actor Type</dt>
-              <dd className="mt-0.5 font-mono">{entry.actor_type}</dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Machine</dt>
+              <dt className="text-muted-foreground">Device</dt>
               <dd className="mt-0.5">
                 {entry.machine_display_name ?? entry.machine_id ?? "—"}
               </dd>
             </div>
             <div>
-              <dt className="text-muted-foreground">Agent</dt>
+              <dt className="text-muted-foreground">Agent / Role</dt>
               <dd className="mt-0.5">
                 {entry.agent_display_name ?? entry.agent_id ?? "—"}
               </dd>
             </div>
-            <div>
-              <dt className="text-muted-foreground">Token Prefix</dt>
-              <dd className="mt-0.5 font-mono">{entry.token_prefix ?? "—"}</dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Client IP</dt>
-              <dd className="mt-0.5 font-mono">{entry.client_ip ?? "—"}</dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Error Code</dt>
-              <dd className="mt-0.5 font-mono text-status-failed">
-                {entry.error_code ?? "—"}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Timestamp (UTC)</dt>
-              <dd className="mt-0.5 font-mono">{entry.ts}</dd>
-            </div>
+            {entry.error_code && (
+              <div className="col-span-2">
+                <dt className="text-muted-foreground">Error Code</dt>
+                <dd className="mt-0.5 font-mono text-status-failed">
+                  {entry.error_code}
+                </dd>
+              </div>
+            )}
           </dl>
+
+          <div className="overflow-hidden rounded-lg border border-border bg-muted/10">
+            <button
+              type="button"
+              aria-expanded={metaOpen}
+              onClick={() => setMetaOpen((v) => !v)}
+              className="flex w-full items-center justify-between px-4 py-2.5 text-left text-xs font-medium text-muted-foreground hover:text-foreground"
+            >
+              <span>{metaOpen ? "▾" : "▸"} Technical Metadata</span>
+              <span className="font-mono">{entry.mcp_method}</span>
+            </button>
+            {metaOpen && (
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-border p-4 text-xs">
+                <div>
+                  <dt className="text-muted-foreground">MCP Method</dt>
+                  <dd className="mt-0.5 font-mono font-medium">{entry.mcp_method}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">Actor Type</dt>
+                  <dd className="mt-0.5 font-mono">{entry.actor_type}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">Token Prefix</dt>
+                  <dd className="mt-0.5 font-mono">{entry.token_prefix ?? "—"}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">Client IP</dt>
+                  <dd className="mt-0.5 font-mono">{entry.client_ip ?? "—"}</dd>
+                </div>
+                <div className="col-span-2">
+                  <dt className="text-muted-foreground">Timestamp (UTC)</dt>
+                  <dd className="mt-0.5 font-mono">{entry.ts}</dd>
+                </div>
+              </dl>
+            )}
+          </div>
 
           <div className="space-y-2">
             <div className="flex items-center justify-between">

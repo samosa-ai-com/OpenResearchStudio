@@ -230,10 +230,10 @@ export function DiagnosticsPanel({ className }: DiagnosticsPanelProps) {
             onChange={(e) => setReportCategory(e.target.value)}
             className="h-8 rounded-md border border-input bg-background px-2 text-xs"
           >
-            <option value="behavioral_issue">behavioral_issue</option>
-            <option value="bug_report">bug_report</option>
-            <option value="missing_feature">missing_feature</option>
-            <option value="reproducibility_blocker">reproducibility_blocker</option>
+            <option value="behavioral_issue">Behavioral Issue</option>
+            <option value="bug_report">Bug Report</option>
+            <option value="missing_feature">Missing Feature</option>
+            <option value="reproducibility_blocker">Reproducibility Blocker</option>
           </select>
           <select
             aria-label="Issue severity"
@@ -376,7 +376,7 @@ export function DiagnosticsPanel({ className }: DiagnosticsPanelProps) {
           <div className="flex min-w-0 items-center gap-2">
             <Bug className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
             <CardTitle className="truncate text-sm font-semibold">
-              Forensic Diagnostics
+              Diagnostics &amp; Issues
             </CardTitle>
             <InfoTooltip
               title="Automatic Failure & Behavior Logging"

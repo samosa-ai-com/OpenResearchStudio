@@ -121,7 +121,7 @@ export function RecentCallsFeed({ initialCalls }: RecentCallsFeedProps) {
             No recent tool calls recorded yet.
           </div>
         ) : (
-          <div className="divide-y divide-border rounded-lg border border-border bg-background/50">
+          <div className="max-h-[340px] divide-y divide-border overflow-y-auto rounded-lg border border-border bg-background/50">
             {mergedCalls.map((call) => {
               const targetName =
                 call.server_slug && call.tool_name

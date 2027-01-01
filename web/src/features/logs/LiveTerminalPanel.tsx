@@ -237,14 +237,14 @@ export function LiveTerminalPanel({ servers, className }: LiveTerminalPanelProps
           <div className="flex min-w-0 items-center gap-2">
             <Terminal className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
             <CardTitle className="truncate text-sm font-semibold">
-              Live SSE Stream
+              Live Activity Stream
             </CardTitle>
             <InfoTooltip
-              title="Live SSE Stream (Stderr & Lifecycle)"
+              title="Live Activity Stream"
               content="Real-time merged stream of upstream stderr, health transitions, client handshakes, and policy updates."
             />
-            <Status tone={sseBadgeVariant} className="shrink-0 font-mono text-xs">
-              {sseState}
+            <Status tone={sseBadgeVariant} className="shrink-0 text-xs">
+              {sseState === "open" ? "Connected" : sseState === "connecting" ? "Connecting…" : "Reconnecting"}
             </Status>
             {paused && (
               <Status tone="warning" className="shrink-0 text-xs">

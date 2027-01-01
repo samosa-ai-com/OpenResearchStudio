@@ -140,15 +140,17 @@ describe("LogsPage (Screen 8)", () => {
 
     renderWithQuery(<LogsPage />);
 
+    fireEvent.click(screen.getByRole("button", { name: /export ▾/i }));
     expect(
-      screen.getByRole("button", { name: /export jsonl/i })
+      screen.getByRole("menuitem", { name: /export jsonl/i })
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /export csv/i })
+      screen.getByRole("menuitem", { name: /export csv/i })
     ).toBeInTheDocument();
     expect(screen.getByLabelText("Search audit logs")).toBeInTheDocument();
     expect(screen.getByLabelText("Filter by server")).toBeInTheDocument();
     expect(screen.getByLabelText("Filter by status")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /more filters/i }));
     expect(screen.getByLabelText("Filter by MCP method")).toBeInTheDocument();
     expect(screen.getByLabelText("Filter since date")).toBeInTheDocument();
     expect(screen.getByLabelText("Filter until date")).toBeInTheDocument();
@@ -227,6 +229,7 @@ describe("LogsPage (Screen 8)", () => {
 
     renderWithQuery(<LogsPage />);
 
+    fireEvent.click(screen.getByRole("tab", { name: "Live Activity Stream" }));
     expect(screen.getByTestId("live-sse-terminal")).toBeInTheDocument();
     expect(
       screen.getByLabelText("Filter live stream output")
@@ -353,6 +356,7 @@ describe("LogsPage (Screen 8)", () => {
     expect(screen.getByTestId("logs-cockpit")).toBeInTheDocument();
     expect(screen.getByTestId("expand-audit-log-btn")).toBeInTheDocument();
     expect(await screen.findByTestId("expand-diagnostics-btn")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Live Activity Stream" }));
     expect(screen.getByTestId("expand-live-terminal-btn")).toBeInTheDocument();
   });
 
@@ -470,6 +474,7 @@ describe("LogsPage (Screen 8)", () => {
 
     renderWithQuery(<LogsPage />);
 
+    fireEvent.click(screen.getByRole("tab", { name: "Live Activity Stream" }));
     fireEvent.click(screen.getByTestId("expand-live-terminal-btn"));
     const fsTerminal = await screen.findByTestId("live-sse-terminal-fullscreen");
     Object.defineProperty(fsTerminal, "scrollHeight", {

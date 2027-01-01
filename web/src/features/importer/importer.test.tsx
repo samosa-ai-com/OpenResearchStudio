@@ -152,6 +152,7 @@ describe("ImporterPage (Screen 4)", () => {
 
     renderImporter();
 
+    fireEvent.click(screen.getByRole("tab", { name: "Paste or Upload Config" }));
     const textarea = screen.getByLabelText("Config content");
     fireEvent.change(textarea, { target: { value: pastedJson } });
 
@@ -282,6 +283,7 @@ describe("ImporterPage (Screen 4)", () => {
 
     renderImporter();
 
+    fireEvent.click(screen.getByRole("tab", { name: "Paste or Upload Config" }));
     fireEvent.change(screen.getByLabelText("Config content"), {
       target: { value: '[mcp_servers.good]\ncommand = "node"' },
     });
@@ -416,6 +418,7 @@ describe("ImporterPage (Screen 4)", () => {
     });
 
     // Trigger inline parse error
+    fireEvent.click(screen.getByRole("tab", { name: "Paste or Upload Config" }));
     fireEvent.change(screen.getByLabelText("Config content"), {
       target: { value: "{bad json" },
     });
@@ -492,13 +495,14 @@ describe("ImporterPage (Screen 4)", () => {
 
     renderImporter();
 
+    fireEvent.click(screen.getByRole("tab", { name: "Paste or Upload Config" }));
     fireEvent.change(screen.getByLabelText("Config content"), {
       target: { value: pastedJson },
     });
     fireEvent.click(screen.getByRole("button", { name: "Parse Config" }));
 
     const row = await screen.findByTestId("importer-row-existing");
-    expect(within(row).getByText("Collision")).toBeInTheDocument();
+    expect(within(row).getByText("Name already exists")).toBeInTheDocument();
     expect(screen.getByText("Parser Warnings")).toBeInTheDocument();
     expect(screen.getByText("Deprecated field ignored")).toBeInTheDocument();
     expect(document.body.textContent).not.toContain(rawKey);

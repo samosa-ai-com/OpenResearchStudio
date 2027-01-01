@@ -205,7 +205,9 @@ describe("Dashboard & AppShell (T-M4-02)", () => {
     expect(screen.getByText("4")).toBeInTheDocument();
     expect(screen.getByText("Gateway Healthy")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /24-hour tool calls/i })).toBeInTheDocument();
-    expect(screen.getByText(/Always-on gateway host locality \(ADR-004\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Host-local filesystem scope/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Details \(ADR-004\)/i }));
+    expect(screen.getByText(/gateway host's files \(ADR-004\)/i)).toBeInTheDocument();
     expect(screen.getByText("MacBook Pro")).toBeInTheDocument();
     expect(screen.getByText("filesystem__read_file")).toBeInTheDocument();
   });
@@ -237,7 +239,7 @@ describe("Dashboard & AppShell (T-M4-02)", () => {
 
     renderWithShell("/");
 
-    expect(await screen.findByText("Active Sessions")).toBeInTheDocument();
+    expect(await screen.findByText("Active Connections")).toBeInTheDocument();
     expect(screen.getByText("—")).toBeInTheDocument();
   });
 
@@ -417,7 +419,7 @@ describe("Dashboard & AppShell (T-M4-02)", () => {
 
     renderWithShell("/");
 
-    await screen.findByText("Overview");
+    await screen.findByRole("heading", { name: "Gateway Status" });
 
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
 

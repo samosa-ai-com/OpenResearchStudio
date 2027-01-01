@@ -66,6 +66,9 @@ function toIsoEndOrNull(dateStr: string): string | undefined {
 export default function LogsPage() {
   const queryClient = useQueryClient();
   const [filters, setFilters] = useState<AuditFilters>(INITIAL_FILTERS);
+  const [moreFiltersOpen, setMoreFiltersOpen] = useState(false);
+  const [rightTab, setRightTab] = useState<"diagnostics" | "stream">("diagnostics");
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [offset, setOffset] = useState(0);
   const [selectedEntry, setSelectedEntry] = useState<AuditLogDTO | null>(null);
   const [exportingFormat, setExportingFormat] = useState<"jsonl" | "csv" | null>(
@@ -200,42 +203,61 @@ export default function LogsPage() {
           className="h-8 min-w-[105px] rounded-md border border-border bg-background px-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
         >
           <option value="">All statuses</option>
-          <option value="ok">ok</option>
-          <option value="denied">denied</option>
-          <option value="error">error</option>
-          <option value="timeout">timeout</option>
+          <option value="ok">Succeeded</option>
+          <option value="denied">Blocked</option>
+          <option value="error">Error</option>
+          <option value="timeout">Timed Out</option>
         </select>
 
-        <input
-          type="text"
-          value={filters.mcp_method}
-          onChange={(e) => updateFilter("mcp_method", e.target.value)}
-          placeholder="Method (tools/call)"
-          aria-label={`${labelPrefix}Filter by MCP method`}
-          className={cn(
-            "h-8 rounded-md border border-border bg-background px-2 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring",
-            compact ? "w-[140px]" : "min-w-[185px]"
-          )}
-        />
+        {compact ? (
+          <Button
+            type="button"
+            variant={moreFiltersOpen || filters.mcp_method || filters.since || filters.until ? "secondary" : "outline"}
+            size="sm"
+            className="h-8 text-xs"
+            onClick={() => setMoreFiltersOpen((v) => !v)}
+          >
+            More Filters
+            {(filters.mcp_method ? 1 : 0) + (filters.since ? 1 : 0) + (filters.until ? 1 : 0) > 0
+              ? ` (${(filters.mcp_method ? 1 : 0) + (filters.since ? 1 : 0) + (filters.until ? 1 : 0)})`
+              : ""}
+          </Button>
+        ) : null}
 
-        <div className="flex items-center gap-1.5">
-          <input
-            type="date"
-            value={filters.since}
-            onChange={(e) => updateFilter("since", e.target.value)}
-            aria-label={`${labelPrefix}Filter since date`}
-            title="Since date"
-            className="h-8 w-[124px] rounded-md border border-border bg-background px-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-          />
-          <input
-            type="date"
-            value={filters.until}
-            onChange={(e) => updateFilter("until", e.target.value)}
-            aria-label={`${labelPrefix}Filter until date`}
-            title="Until date"
-            className="h-8 w-[124px] rounded-md border border-border bg-background px-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-          />
-        </div>
+        {(!compact || moreFiltersOpen) && (
+          <>
+            <input
+              type="text"
+              value={filters.mcp_method}
+              onChange={(e) => updateFilter("mcp_method", e.target.value)}
+              placeholder="Method (tools/call)"
+              aria-label={`${labelPrefix}Filter by MCP method`}
+              className={cn(
+                "h-8 rounded-md border border-border bg-background px-2 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring",
+                compact ? "w-[140px]" : "min-w-[185px]"
+              )}
+            />
+
+            <div className="flex items-center gap-1.5">
+              <input
+                type="date"
+                value={filters.since}
+                onChange={(e) => updateFilter("since", e.target.value)}
+                aria-label={`${labelPrefix}Filter since date`}
+                title="Since date"
+                className="h-8 w-[124px] rounded-md border border-border bg-background px-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+              />
+              <input
+                type="date"
+                value={filters.until}
+                onChange={(e) => updateFilter("until", e.target.value)}
+                aria-label={`${labelPrefix}Filter until date`}
+                title="Until date"
+                className="h-8 w-[124px] rounded-md border border-border bg-background px-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+              />
+            </div>
+          </>
+        )}
       </div>
     );
   };
@@ -406,29 +428,51 @@ export default function LogsPage() {
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="relative flex flex-wrap items-center gap-1.5">
           <Button
             type="button"
             variant="outline"
             size="sm"
             className="h-8 text-xs"
-            onClick={() => void handleExport("jsonl")}
+            aria-haspopup="menu"
+            aria-expanded={exportMenuOpen}
             disabled={exportingFormat !== null}
+            onClick={() => setExportMenuOpen((v) => !v)}
           >
             <Download className="h-3.5 w-3.5" />
-            {exportingFormat === "jsonl" ? "Exporting…" : "Export JSONL"}
+            {exportingFormat ? `Exporting ${exportingFormat.toUpperCase()}…` : "Export ▾"}
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-8 text-xs"
-            onClick={() => void handleExport("csv")}
-            disabled={exportingFormat !== null}
-          >
-            <Download className="h-3.5 w-3.5" />
-            {exportingFormat === "csv" ? "Exporting…" : "Export CSV"}
-          </Button>
+          {exportMenuOpen && (
+            <div
+              role="menu"
+              className="absolute right-0 top-9 z-30 w-40 rounded-lg border border-border bg-popover p-1 shadow-lg"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setExportMenuOpen(false);
+                  void handleExport("jsonl");
+                }}
+                className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-popover-foreground hover:bg-accent"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Export JSONL</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setExportMenuOpen(false);
+                  void handleExport("csv");
+                }}
+                className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-popover-foreground hover:bg-accent"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Export CSV</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -496,10 +540,47 @@ export default function LogsPage() {
           </Card>
         </div>
 
-        {/* Right (5 cols): Diagnostics (~45%) + Live SSE Stream (~55%) */}
-        <div className="flex min-h-0 flex-col gap-3 lg:col-span-5">
-          <DiagnosticsPanel className="min-h-[240px] lg:min-h-0 lg:flex-[45]" />
-          <LiveTerminalPanel servers={servers} className="min-h-[260px] lg:min-h-0 lg:flex-[55]" />
+        {/* Right (5 cols): Single Tabbed Inspector — Diagnostics & Issues | Live Activity Stream */}
+        <div className="flex min-h-[320px] flex-col gap-2 lg:col-span-5 lg:min-h-0">
+          <div
+            role="tablist"
+            aria-label="Diagnostics and live stream"
+            className="inline-flex shrink-0 self-start rounded-md border border-border bg-muted/40 p-0.5 text-xs"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={rightTab === "diagnostics"}
+              onClick={() => setRightTab("diagnostics")}
+              className={cn(
+                "rounded px-2.5 py-1 font-medium transition-colors",
+                rightTab === "diagnostics"
+                  ? "bg-background text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              Diagnostics &amp; Issues
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={rightTab === "stream"}
+              onClick={() => setRightTab("stream")}
+              className={cn(
+                "rounded px-2.5 py-1 font-medium transition-colors",
+                rightTab === "stream"
+                  ? "bg-background text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              Live Activity Stream
+            </button>
+          </div>
+          {rightTab === "diagnostics" ? (
+            <DiagnosticsPanel className="min-h-[260px] flex-1 lg:min-h-0" />
+          ) : (
+            <LiveTerminalPanel servers={servers} className="min-h-[260px] flex-1 lg:min-h-0" />
+          )}
         </div>
       </div>
 

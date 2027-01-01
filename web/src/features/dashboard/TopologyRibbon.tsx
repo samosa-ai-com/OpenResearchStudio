@@ -66,9 +66,9 @@ export function TopologyRibbon({ topology }: TopologyRibbonProps) {
       <CardHeader className="pb-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <CardTitle>Topology Ribbon</CardTitle>
+            <CardTitle>Agent → Server Access Map</CardTitle>
             <CardDescription>
-              Hover an agent or server to inspect allowed upstream routes
+              Hover or focus a role or MCP server to highlight allowed connections
             </CardDescription>
           </div>
           <Tag className="font-mono">
@@ -170,8 +170,8 @@ export function TopologyRibbon({ topology }: TopologyRibbonProps) {
                     hasHover ? "text-primary" : "text-muted-foreground"
                   )}
                 />
-                <span className="font-mono text-xs uppercase tracking-wider">
-                  ACL
+                <span className="font-mono text-[11px] uppercase tracking-wider">
+                  Allowed
                 </span>
               </div>
             </div>

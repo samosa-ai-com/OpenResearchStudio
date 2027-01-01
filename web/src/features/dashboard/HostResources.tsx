@@ -61,7 +61,7 @@ export function HostResources() {
             title="Studio Host Resources & Preflight Budget"
             content={
               data.scope_notice ||
-              "Live CPU, RAM, GPU VRAM, and disk stats for the machine hosting OpenResearchStudio. Checked by `studio__check_preflight_budget` before Studio host-side jobs (`studio__run_project_job`, downloads, compilation). Remote agents running local compute use their own machine's hardware."
+              "Live CPU, RAM, GPU VRAM, and disk stats for the machine hosting OpenResearchStudio. Checked before starting local jobs, downloads, or PDF builds. Remote agents running local compute use their own machine's hardware."
             }
           />
         </CardTitle>

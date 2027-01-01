@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
@@ -34,6 +34,7 @@ function formatMetric(value: number | undefined | null): string {
 
 export function DashboardPage() {
   const queryClient = useQueryClient();
+  const [localityOpen, setLocalityOpen] = useState(false);
 
   const overviewQuery = useQuery({
     queryKey: ["overview"],
@@ -129,9 +130,9 @@ export function DashboardPage() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Gateway Status</h1>
           <p className="text-sm text-muted-foreground">
-            Live upstream health, agent topology, and recent gateway activity
+            Live MCP server health, agent access map, and recent gateway activity
           </p>
         </div>
         <Button
@@ -147,21 +148,33 @@ export function DashboardPage() {
         </Button>
       </div>
 
-      {/* Prominent ADR-004 Always-On-Host Filesystem Locality Notice */}
+      {/* Compact Host-Local Filesystem Scope strip (expandable for full ADR-004 detail) */}
       <div
         role="note"
         aria-label="Gateway host filesystem locality notice"
-        className="flex items-start gap-3 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 text-sm"
+        className="rounded-lg border border-border bg-muted/20 px-3.5 py-2 text-xs"
       >
-        <HardDrive className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-        <div className="space-y-0.5">
-          <div className="font-medium text-foreground">
-            Always-on gateway host locality (ADR-004)
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-muted-foreground">
+            <HardDrive className="h-3.5 w-3.5 shrink-0 text-primary" />
+            <span>
+              <strong className="text-foreground">Host-local filesystem scope</strong> — local MCP tools access files on the host machine running OpenResearchStudio.
+            </span>
           </div>
-          <p className="text-xs text-muted-foreground">
+          <button
+            type="button"
+            aria-expanded={localityOpen}
+            onClick={() => setLocalityOpen((v) => !v)}
+            className="font-medium text-primary hover:underline"
+          >
+            {localityOpen ? "▾ Hide details" : "▸ Details (ADR-004)"}
+          </button>
+        </div>
+        {localityOpen && (
+          <p className="mt-2 border-t border-border pt-2 text-muted-foreground">
             {data.host_locality_notice?.trim() || DEFAULT_ADR004_NOTICE}
           </p>
-        </div>
+        )}
       </div>
 
       {/* KPI Strip */}
@@ -169,7 +182,7 @@ export function DashboardPage() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Healthy Upstreams
+              Connected MCP Servers
             </CardTitle>
             <Server className="h-4 w-4 text-status-healthy" />
           </CardHeader>
@@ -190,7 +203,7 @@ export function DashboardPage() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Active Sessions
+              Active Connections
             </CardTitle>
             <Zap className="h-4 w-4 text-primary" />
           </CardHeader>
@@ -199,7 +212,7 @@ export function DashboardPage() {
               {formatMetric(kpis?.active_sessions)}
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
-              Live upstream proxy sessions
+              Live MCP server connections
             </p>
           </CardContent>
         </Card>
@@ -207,7 +220,7 @@ export function DashboardPage() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Machines & Agents
+              Devices &amp; Agents
             </CardTitle>
             <ShieldCheck className="h-4 w-4 text-primary" />
           </CardHeader>
@@ -228,7 +241,7 @@ export function DashboardPage() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              24h Calls & Errors
+              24h Tool Calls
             </CardTitle>
             <Activity className="h-4 w-4 text-muted-foreground" />
           </CardHeader>

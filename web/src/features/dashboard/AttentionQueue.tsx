@@ -19,6 +19,7 @@ export interface AttentionQueueProps {
 export function AttentionQueue({ items, servers }: AttentionQueueProps) {
   const queryClient = useQueryClient();
   const [restartingId, setRestartingId] = useState<string | null>(null);
+  const [showDisabled, setShowDisabled] = useState(false);
 
   const existingTargets = new Set(items.map((item) => item.target_id));
   const derivedServerAlerts: AttentionItemDTO[] = servers
@@ -40,6 +41,8 @@ export function AttentionQueue({ items, servers }: AttentionQueueProps) {
     }));
 
   const combinedItems = [...items, ...derivedServerAlerts];
+  const activeAlerts = combinedItems.filter((item) => item.kind !== "server_disabled");
+  const disabledItems = combinedItems.filter((item) => item.kind === "server_disabled");
 
   async function handleRestart(serverId: string, title: string) {
     if (restartingId) return;
@@ -67,20 +70,20 @@ export function AttentionQueue({ items, servers }: AttentionQueueProps) {
               Unhealthy upstreams, disabled servers, and policy hints
             </CardDescription>
           </div>
-          <Status tone={combinedItems.length > 0 ? "warning" : "success"}>
-            {combinedItems.length} {combinedItems.length === 1 ? "item" : "items"}
+          <Status tone={activeAlerts.length > 0 ? "warning" : "success"}>
+            {activeAlerts.length} {activeAlerts.length === 1 ? "issue" : "issues"}
           </Status>
         </div>
       </CardHeader>
-      <CardContent>
-        {combinedItems.length === 0 ? (
+      <CardContent className="space-y-3">
+        {activeAlerts.length === 0 ? (
           <div className="flex items-center gap-2.5 rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
             <CheckCircle2 className="h-4 w-4 shrink-0 text-status-healthy" />
-            <span>All upstream servers and agent policies are nominal.</span>
+            <span>All enabled MCP servers and agent policies look healthy.</span>
           </div>
         ) : (
           <div className="space-y-2.5">
-            {combinedItems.map((item, index) => (
+            {activeAlerts.map((item, index) => (
               <div
                 key={`${item.target_type}-${item.target_id}-${index}`}
                 className="flex flex-col justify-between gap-3 rounded-lg border border-border bg-background/60 p-3 sm:flex-row sm:items-center"
@@ -103,7 +106,8 @@ export function AttentionQueue({ items, servers }: AttentionQueueProps) {
                             : item.severity === "warning"
                               ? "warning"
                               : "neutral"
-                        } className="capitalize"
+                        }
+                        className="capitalize"
                       >
                         {item.severity}
                       </Status>
@@ -140,6 +144,41 @@ export function AttentionQueue({ items, servers }: AttentionQueueProps) {
                 </div>
               </div>
             ))}
+          </div>
+        )}
+
+        {disabledItems.length > 0 && (
+          <div className="rounded-lg border border-border bg-muted/15 px-3 py-2 text-xs">
+            <button
+              type="button"
+              aria-expanded={showDisabled}
+              onClick={() => setShowDisabled((v) => !v)}
+              className="flex w-full items-center justify-between text-left font-medium text-muted-foreground hover:text-foreground"
+            >
+              <span>
+                {showDisabled ? "▾" : "▸"} {disabledItems.length} disabled{" "}
+                {disabledItems.length === 1 ? "server" : "servers"}
+              </span>
+              <span className="font-normal">Paused intentionally</span>
+            </button>
+            {showDisabled && (
+              <div className="mt-2 space-y-2 border-t border-border pt-2">
+                {disabledItems.map((item, idx) => (
+                  <div
+                    key={`${item.target_id}-disabled-${idx}`}
+                    className="flex items-center justify-between gap-2"
+                  >
+                    <span className="truncate font-medium text-foreground">{item.title}</span>
+                    <Link
+                      to="/servers"
+                      className="shrink-0 font-medium text-primary hover:underline"
+                    >
+                      Enable in Servers
+                    </Link>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </CardContent>

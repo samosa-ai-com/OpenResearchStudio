@@ -185,7 +185,7 @@ export function ReviewTable({
                           {transportLabel(candidate.transport)}
                         </Tag>
                         {candidate.collision_status === "collision" ? (
-                          <Status tone="warning">Collision</Status>
+                          <Status tone="warning">Name already exists</Status>
                         ) : (
                           <Status tone="success">New</Status>
                         )}
@@ -385,7 +385,7 @@ export function ReviewTable({
                                   }
                                   className="h-3.5 w-3.5 rounded border-input accent-primary"
                                 />
-                                <span>Promote to Vault</span>
+                                <span>Save to Secrets Vault</span>
                               </label>
                             </div>
                           </div>
