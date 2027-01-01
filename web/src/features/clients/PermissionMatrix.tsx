@@ -109,8 +109,10 @@ export function PermissionMatrix({
   const [builtinAccessFilter, setBuiltinAccessFilter] = useState<
     "all" | "allowed" | "denied"
   >("all");
-  const [researchOpen, setResearchOpen] = useState(true);
-  const [systemOpen, setSystemOpen] = useState(true);
+  const [researchOpen, setResearchOpen] = useState(false);
+  const [systemOpen, setSystemOpen] = useState(false);
+  const isFilteringBuiltin =
+    builtinFilter.trim().length > 0 || builtinAccessFilter !== "all";
 
   const queryKey = ["rules-matrix", scopeType, scopeId] as const;
 
@@ -294,125 +296,9 @@ export function PermissionMatrix({
 
   return (
     <div className="space-y-6">
-      {/* Built-in OpenResearchStudio Tools Matrix (always visible for role agents) */}
-      {scopeType === "agent" && (
-        <section
-          aria-label="Built-in OpenResearchStudio Tools"
-          className="space-y-3"
-          data-testid="builtin-role-tools-matrix"
-        >
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="space-y-0.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-sm font-semibold text-foreground">
-                  Built-in OpenResearchStudio Tools
-                </h3>
-                <InfoTooltip
-                  title="Role-Scoped Built-in Tools"
-                  content="Every built-in studio__* tool is governed by the role's deny-by-default allowlist. Lead Researcher can run both research and Studio config tools; scoped roles remain least-privilege."
-                  side="top"
-                />
-                {roleToolsQuery.data && (
-                  <Tag className="font-mono">
-                    {filteredBuiltin.allowedCount}/{filteredBuiltin.totalCount}{" "}
-                    allowed
-                  </Tag>
-                )}
-              </div>
-              <p className="text-xs text-muted-foreground">
-                {effectiveRoleSlug && !isKnownStudioRole && roleToolsQuery.data
-                  ? `Custom agent "${effectiveRoleSlug}" is deny-by-default for built-in studio__* tools. Use the 4 built-in roles for Studio workflows.`
-                  : `Effective built-in access for ${effectiveRoleSlug || "this role"}.`}
-              </p>
-            </div>
-
-            {roleToolsQuery.data && (
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="relative">
-                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-                  <input
-                    type="text"
-                    value={builtinFilter}
-                    onChange={(e) => setBuiltinFilter(e.target.value)}
-                    placeholder="Filter tools..."
-                    aria-label="Filter built-in studio tools"
-                    className="h-8 w-44 rounded-md border border-input bg-background pl-8 pr-2.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  />
-                </div>
-                <div
-                  role="group"
-                  aria-label="Filter by access status"
-                  className="inline-flex rounded-md border border-border bg-muted/40 p-0.5 text-xs"
-                >
-                  {(
-                    [
-                      { id: "all", label: "All" },
-                      { id: "allowed", label: "Allowed" },
-                      { id: "denied", label: "Denied" },
-                    ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      aria-pressed={builtinAccessFilter === opt.id}
-                      onClick={() => setBuiltinAccessFilter(opt.id)}
-                      className={cn(
-                        "rounded px-2 py-1 font-medium transition-colors",
-                        builtinAccessFilter === opt.id
-                          ? "bg-background text-foreground shadow-xs"
-                          : "text-muted-foreground hover:text-foreground"
-                      )}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {roleToolsQuery.isLoading ? (
-            <div className="space-y-2">
-              <Skeleton className="h-10 w-full" />
-              <Skeleton className="h-24 w-full" />
-            </div>
-          ) : roleToolsQuery.isError ? (
-            <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/30 px-3.5 py-2.5 text-xs text-muted-foreground">
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              <span>
-                Could not load built-in Studio tool permissions (
-                {roleToolsQuery.error instanceof Error
-                  ? roleToolsQuery.error.message
-                  : "unavailable"}
-                ).
-              </span>
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              <BuiltinToolGroup
-                title="Project & Research Tools"
-                icon={<Sparkles className="h-3.5 w-3.5 text-primary" />}
-                tools={filteredBuiltin.projectResearch}
-                roleSlug={effectiveRoleSlug}
-                open={researchOpen}
-                onToggle={() => setResearchOpen((v) => !v)}
-              />
-              <BuiltinToolGroup
-                title="Studio System Config Tools"
-                icon={<Settings2 className="h-3.5 w-3.5 text-muted-foreground" />}
-                tools={filteredBuiltin.systemConfig}
-                roleSlug={effectiveRoleSlug}
-                open={systemOpen}
-                onToggle={() => setSystemOpen((v) => !v)}
-              />
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* Upstream MCP Server Permissions */}
+      {/* Upstream MCP Server Permissions (editable — shown first!) */}
       <section aria-label="Upstream MCP Server Permissions" className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="space-y-0.5">
             <h3 className="text-sm font-semibold text-foreground">
               Upstream MCP Server Permissions
@@ -452,7 +338,7 @@ export function PermissionMatrix({
                 No upstream MCP servers configured
               </p>
               <p className="max-w-md text-xs text-muted-foreground">
-                Built-in OpenResearchStudio tools above work right out of the
+                Built-in OpenResearchStudio tools below work right out of the
                 box. Add external MCP servers only when you want extra tools
                 behind this gateway.
               </p>
@@ -656,6 +542,123 @@ export function PermissionMatrix({
           </div>
         )}
       </section>
+
+      {/* Built-in OpenResearchStudio Tools Matrix (read-only preset — collapsed by default) */}
+      {scopeType === "agent" && (
+        <section
+          aria-label="Built-in OpenResearchStudio Tools"
+          className="space-y-3 border-t border-border pt-4"
+          data-testid="builtin-role-tools-matrix"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-0.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-semibold text-foreground">
+                  Built-in OpenResearchStudio Tools
+                </h3>
+                <Tag>Read-only preset</Tag>
+                <InfoTooltip
+                  title="Role-Scoped Built-in Tools"
+                  content="Every built-in studio__* tool is governed by the role's deny-by-default allowlist. Lead Researcher can run both research and Studio config tools; scoped roles remain least-privilege."
+                  side="top"
+                />
+                {roleToolsQuery.data && (
+                  <Tag className="font-mono">
+                    {filteredBuiltin.allowedCount}/{filteredBuiltin.totalCount}{" "}
+                    allowed
+                  </Tag>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {effectiveRoleSlug && !isKnownStudioRole && roleToolsQuery.data
+                  ? `Custom role "${effectiveRoleSlug}" is deny-by-default for built-in studio__* tools. Use the 4 built-in roles for Studio workflows.`
+                  : "Click a category below to inspect built-in Studio tools included with this role."}
+              </p>
+            </div>
+
+            {roleToolsQuery.data && (
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <input
+                    type="text"
+                    value={builtinFilter}
+                    onChange={(e) => setBuiltinFilter(e.target.value)}
+                    placeholder="Filter tools..."
+                    aria-label="Filter built-in studio tools"
+                    className="h-8 w-44 rounded-md border border-input bg-background pl-8 pr-2.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  />
+                </div>
+                <div
+                  role="group"
+                  aria-label="Filter by access status"
+                  className="inline-flex rounded-md border border-border bg-muted/40 p-0.5 text-xs"
+                >
+                  {(
+                    [
+                      { id: "all", label: "All" },
+                      { id: "allowed", label: "Allowed" },
+                      { id: "denied", label: "Denied" },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={builtinAccessFilter === opt.id}
+                      onClick={() => setBuiltinAccessFilter(opt.id)}
+                      className={cn(
+                        "rounded px-2 py-1 font-medium transition-colors",
+                        builtinAccessFilter === opt.id
+                          ? "bg-background text-foreground shadow-xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {roleToolsQuery.isLoading ? (
+            <div className="space-y-2">
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-24 w-full" />
+            </div>
+          ) : roleToolsQuery.isError ? (
+            <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/30 px-3.5 py-2.5 text-xs text-muted-foreground">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>
+                Could not load built-in Studio tool permissions (
+                {roleToolsQuery.error instanceof Error
+                  ? roleToolsQuery.error.message
+                  : "unavailable"}
+                ).
+              </span>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              <BuiltinToolGroup
+                title="Project & Research Tools"
+                icon={<Sparkles className="h-3.5 w-3.5 text-primary" />}
+                tools={filteredBuiltin.projectResearch}
+                roleSlug={effectiveRoleSlug}
+                open={researchOpen || isFilteringBuiltin}
+                onToggle={() => setResearchOpen((v) => !v)}
+              />
+              <BuiltinToolGroup
+                title="Studio System Config Tools"
+                icon={<Settings2 className="h-3.5 w-3.5 text-muted-foreground" />}
+                tools={filteredBuiltin.systemConfig}
+                roleSlug={effectiveRoleSlug}
+                open={systemOpen || isFilteringBuiltin}
+                onToggle={() => setSystemOpen((v) => !v)}
+              />
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }

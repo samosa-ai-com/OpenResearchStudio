@@ -229,8 +229,9 @@ export default function SnippetsPage() {
         </p>
       </div>
 
-      {/* Live Overview of All Configured Connections */}
+      {/* Live Overview of All Configured Connections (collapsed by default to keep Step 1 above the fold) */}
       <ConnectedAgentsPanel
+        defaultCollapsed
         onSelectDeviceRole={(_machineId, agentId) =>
           setSelectedAgentId(agentId)
         }
@@ -318,6 +319,21 @@ export default function SnippetsPage() {
                 <Tag>
                   {isPrimaryLead ? "Primary" : "Scoped"}
                 </Tag>
+                {hasMultipleAgents && (
+                  <button
+                    type="button"
+                    aria-expanded={rolePickerOpen}
+                    onClick={() => setRolePickerOpen((open) => !open)}
+                    className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <span>Switch role</span>
+                    {rolePickerOpen ? (
+                      <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+                    ) : (
+                      <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />
+                    )}
+                  </button>
+                )}
               </div>
 
               <Button
@@ -342,6 +358,47 @@ export default function SnippetsPage() {
                 )}
               </Button>
             </div>
+
+            {hasMultipleAgents && rolePickerOpen && (
+              <div className="flex flex-col gap-3 border-t border-border bg-muted/20 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-2">
+                  <p className="max-w-lg text-xs leading-relaxed text-muted-foreground">
+                    Switch to a scoped role only when you want a separate
+                    least-privilege token (for example, an independent reviewer
+                    or advisory Q&amp;A session). Changing roles updates Steps
+                    1–3 below.
+                  </p>
+                  <InfoTooltip
+                    title="Built-in Agent Roles"
+                    content={<RoleTooltipContent />}
+                    side="bottom"
+                  />
+                </div>
+                <div className="flex items-center gap-2">
+                  <label
+                    htmlFor="snippets-agent-select"
+                    className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
+                  >
+                    Role
+                  </label>
+                  <select
+                    id="snippets-agent-select"
+                    aria-label="Select agent"
+                    value={effectiveAgentId}
+                    onChange={(e) => setSelectedAgentId(e.target.value)}
+                    className="h-8 min-w-[240px] rounded-md border border-input bg-background px-2.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {agents.map((agent) => (
+                      <option key={agent.id} value={agent.id}>
+                        {agent.display_name}
+                        {agent.slug === "lead-researcher" ? " — Primary" : ""} (
+                        {agent.machine_display_name})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
 
             {registerOpen && (
               <form
@@ -448,75 +505,7 @@ export default function SnippetsPage() {
             )}
           </div>
 
-          <SnippetViewer agentId={effectiveAgentId} />
-
-          {/* Optional Scoped Role Switcher */}
-          {hasMultipleAgents && (
-            <div className="rounded-xl border border-border bg-card">
-              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    aria-expanded={rolePickerOpen}
-                    onClick={() => setRolePickerOpen((open) => !open)}
-                    className="inline-flex items-center gap-2 text-sm font-medium text-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
-                  >
-                    {rolePickerOpen ? (
-                      <ChevronDown className="h-4 w-4 text-muted-foreground" />
-                    ) : (
-                      <ChevronRight className="h-4 w-4 text-muted-foreground" />
-                    )}
-                    <span>Need a read-only or scoped role instead?</span>
-                  </button>
-                  <InfoTooltip
-                    title="Built-in Agent Roles"
-                    content={<RoleTooltipContent />}
-                    side="top"
-                  />
-                </div>
-                <Tag>
-                  Active: {effectiveAgent.display_name}
-                </Tag>
-              </div>
-
-              {rolePickerOpen && (
-                <div className="flex flex-col gap-3 border-t border-border bg-muted/20 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-                  <p className="max-w-lg text-xs leading-relaxed text-muted-foreground">
-                    Switch to another role only when you want a separate
-                    least-privilege token (for example, an independent reviewer
-                    or advisory Q&amp;A session). Changing roles updates Steps
-                    1–3 above.
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <label
-                      htmlFor="snippets-agent-select"
-                      className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
-                    >
-                      <Laptop className="h-3.5 w-3.5" />
-                      Role
-                    </label>
-                    <select
-                      id="snippets-agent-select"
-                      aria-label="Select agent"
-                      value={effectiveAgentId}
-                      onChange={(e) => setSelectedAgentId(e.target.value)}
-                      className="h-9 min-w-[260px] rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      {agents.map((agent) => (
-                        <option key={agent.id} value={agent.id}>
-                          {agent.display_name}
-                          {agent.slug === "lead-researcher"
-                            ? " — Primary"
-                            : ""}{" "}
-                          ({agent.machine_display_name})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
+          <SnippetViewer agentId={effectiveAgentId} hideContextBar />
         </>
       )}
     </div>

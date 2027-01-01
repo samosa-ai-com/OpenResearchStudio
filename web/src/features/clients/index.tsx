@@ -35,7 +35,6 @@ import { MachinesSidebar } from "./MachinesSidebar";
 import { PermissionMatrix } from "./PermissionMatrix";
 import { TokensTab } from "./TokensTab";
 import {
-  CLIENT_TYPE_LABELS,
   formatRelativeTime,
   type AgentDTO,
   type AgentListResponse,
@@ -50,6 +49,17 @@ type AgentTab = "matrix" | "tokens";
 type ScopeView = "agents" | "machine_ceiling";
 
 const SCOPED_ROLE_SLUGS = new Set(["reviewer", "advisory-qa", "data-curator"]);
+
+const ROLE_DESCRIPTIONS: Record<string, string> = {
+  "lead-researcher":
+    "Primary all-in-one role with full access to research workflows, datasets, skills, and Studio settings.",
+  reviewer:
+    "Read-focused peer-review role for auditing manuscripts, checking numbers, and adding comments.",
+  "advisory-qa":
+    "Read-only helper for answering questions over project context, papers, and memory.",
+  "data-curator":
+    "Focused role for dataset registration, schema inspection, and PHI/QC checks.",
+};
 
 function SafeLink({
   to,
@@ -381,8 +391,8 @@ export default function ClientsPage() {
             Access &amp; Roles
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            <strong>Client Devices</strong> are security policy profiles (Kill Switch, CIDR pin, PHI clearance).{" "}
-            <strong>Configured Agent Connections</strong> are individual bearer tokens that can be rotated or revoked independently.
+            <strong>Client Devices</strong> are security profiles for each computer (Kill Switch, IP allowlist, PHI clearance).{" "}
+            <strong>Roles</strong> are reusable permission templates — not active connections.
           </p>
         </div>
       </div>
@@ -406,8 +416,9 @@ export default function ClientsPage() {
         </SafeLink>
       </div>
 
-      {/* Global Active Connections / Tokens Overview */}
+      {/* Global Active Connections / Tokens Overview (collapsed by default to keep workspace above the fold) */}
       <ConnectedAgentsPanel
+        defaultCollapsed
         onSelectDeviceRole={(machineId, agentId) => {
           setSelectedMachineId(machineId);
           setSelectedAgentId(agentId);
@@ -590,11 +601,16 @@ export default function ClientsPage() {
                     }}
                     className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
                   >
-                    <option value="cloud">Clearance: cloud</option>
-                    <option value="zdr">Clearance: zdr</option>
-                    <option value="local-only">Clearance: local-only</option>
-                    <option value="hipaa-baa-verified">Clearance: hipaa-baa-verified</option>
+                    <option value="cloud">Clearance: Cloud (no raw PHI)</option>
+                    <option value="zdr">Clearance: Zero-Data-Retention (ZDR)</option>
+                    <option value="local-only">Clearance: Local-Only (raw PHI ok)</option>
+                    <option value="hipaa-baa-verified">Clearance: HIPAA BAA Verified</option>
                   </select>
+                  <InfoTooltip
+                    title="Device PHI Clearance"
+                    content="Controls whether agents on this device can access restricted-phi datasets. Cloud and ZDR block raw PHI; Local-Only and HIPAA BAA Verified allow it."
+                    side="bottom"
+                  />
 
                   <Button
                     type="button"
@@ -605,7 +621,7 @@ export default function ClientsPage() {
                     }}
                   >
                     <Plus className="h-3.5 w-3.5" />
-                    New Agent
+                    New Custom Role
                   </Button>
                 </div>
               </div>
@@ -660,6 +676,9 @@ export default function ClientsPage() {
               ) : (
                 <>
                   {/* Agent / role selector pills */}
+                  <p className="text-xs text-muted-foreground">
+                    Most users only connect with <strong>Lead Researcher</strong>; the other 3 are optional restricted presets.
+                  </p>
                   <div
                     className="flex flex-wrap gap-2"
                     role="tablist" onKeyDown={moveAndSelect}
@@ -668,7 +687,7 @@ export default function ClientsPage() {
                     {machineAgents.map((agent) => {
                       const active = agent.id === selectedAgent?.id;
                       const isPrimary = agent.slug === "lead-researcher";
-                      const isScoped = SCOPED_ROLE_SLUGS.has(agent.slug);
+                      const tokenCount = agent.active_token_count ?? 0;
                       return (
                         <button
                           key={agent.id}
@@ -688,21 +707,19 @@ export default function ClientsPage() {
                             className={cn(
                               "h-2 w-2 rounded-full",
                               agent.enabled
-                                ? "bg-success-fill"
+                                ? tokenCount > 0
+                                  ? "bg-success-fill"
+                                  : "bg-muted-foreground/40"
                                 : "bg-danger-fill"
                             )}
                           />
                           <span>{agent.display_name}</span>
                           {isPrimary && (
-                            <Tag>
-                              Primary (All-in-One)
-                            </Tag>
+                            <Tag>Primary</Tag>
                           )}
-                          {isScoped && (
-                            <Tag>
-                              Optional Scoped Role
-                            </Tag>
-                          )}
+                          <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                            {tokenCount > 0 ? `${tokenCount} active` : "unused"}
+                          </span>
                         </button>
                       );
                     })}
@@ -730,13 +747,16 @@ export default function ClientsPage() {
                                   Optional Scoped Role
                                 </Tag>
                               )}
-                              <Tag>
-                                {CLIENT_TYPE_LABELS[selectedAgent.client_type]}
-                              </Tag>
                               {!selectedAgent.enabled && (
                                 <Status tone="danger">Disabled</Status>
                               )}
                             </div>
+
+                            {ROLE_DESCRIPTIONS[selectedAgent.slug] && (
+                              <p className="max-w-2xl text-xs leading-relaxed text-muted-foreground">
+                                {ROLE_DESCRIPTIONS[selectedAgent.slug]}
+                              </p>
+                            )}
 
                             <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
                               <span className="inline-flex items-center gap-1">
@@ -788,7 +808,7 @@ export default function ClientsPage() {
                                       : "text-muted-foreground hover:text-foreground"
                                   )}
                                 >
-                                  Direct
+                                  Direct <span className="hidden font-normal opacity-75 sm:inline">· All tools</span>
                                 </button>
                                 <button
                                   type="button"
@@ -815,7 +835,7 @@ export default function ClientsPage() {
                                   )}
                                 >
                                   <Sparkles className="h-3 w-3" />
-                                  Lazy BM25
+                                  Lazy BM25 <span className="hidden font-normal opacity-75 sm:inline">· Search</span>
                                 </button>
                               </div>
                               <InfoTooltip
@@ -835,26 +855,29 @@ export default function ClientsPage() {
                               }}
                             >
                               <Edit3 className="h-3.5 w-3.5" />
-                              Edit Agent
+                              Edit Role
                             </Button>
                           </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                          <span className="inline-flex items-center gap-1 text-muted-foreground">
-                            <Pin className="h-3 w-3" />
-                            Pinned tools:
-                          </span>
-                          {selectedAgent.pinned_tools.length === 0 ? (
-                            <span className="text-muted-foreground">None</span>
-                          ) : (
-                            selectedAgent.pinned_tools.map((toolName) => (
-                              <Tag key={toolName} className="font-mono">
-                                {toolName}
-                              </Tag>
-                            ))
-                          )}
-                        </div>
+                        {(selectedAgent.pinned_tools.length > 0 ||
+                          selectedAgent.discovery_mode === "lazy_bm25") && (
+                          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                            <span className="inline-flex items-center gap-1 text-muted-foreground">
+                              <Pin className="h-3 w-3" />
+                              Pinned tools:
+                            </span>
+                            {selectedAgent.pinned_tools.length === 0 ? (
+                              <span className="text-muted-foreground">None</span>
+                            ) : (
+                              selectedAgent.pinned_tools.map((toolName) => (
+                                <Tag key={toolName} className="font-mono">
+                                  {toolName}
+                                </Tag>
+                              ))
+                            )}
+                          </div>
+                        )}
 
                         <div
                           role="tablist" onKeyDown={moveAndSelect}

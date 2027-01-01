@@ -353,7 +353,8 @@ describe("ClientsPage (Screen 6)", () => {
       });
     });
 
-    // Client-side CIDR validation rejects invalid CIDR before calling API
+    // Open collapsed IP Allowlist editor, then verify client-side CIDR validation
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     const cidrInput = screen.getByLabelText("Allowed CIDRs");
     fireEvent.change(cidrInput, { target: { value: "not-a-cidr" } });
     fireEvent.click(screen.getByRole("button", { name: "Save CIDR" }));
@@ -771,6 +772,11 @@ describe("ClientsPage (Screen 6)", () => {
     renderWithQuery(<ClientsPage />);
 
     const panel = await screen.findByTestId("connected-agents-panel");
+    fireEvent.click(
+      within(panel).getByRole("button", {
+        name: "Expand configured agent connections",
+      })
+    );
     const jumpBtn = await within(panel).findByRole("button", {
       name: "Lab PC / Lead Researcher",
     });
@@ -873,6 +879,11 @@ describe("ClientsPage (Screen 6)", () => {
     });
 
     renderWithQuery(<ClientsPage />);
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Expand configured agent connections",
+      })
+    );
     const promoteBtn = await screen.findByTestId("promote-token-tok-rem");
     fireEvent.click(promoteBtn);
 
@@ -952,6 +963,11 @@ describe("ClientsPage (Screen 6)", () => {
     });
 
     renderWithQuery(<ClientsPage />);
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Expand configured agent connections",
+      })
+    );
     fireEvent.click(await screen.findByTestId("promote-token-tok-ex"));
     const dialog = await screen.findByRole("dialog", { name: "Promote to Remote Device" });
     fireEvent.click(await within(dialog).findByRole("tab", { name: "Move to existing device" }));

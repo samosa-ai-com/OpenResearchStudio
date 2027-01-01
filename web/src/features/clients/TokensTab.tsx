@@ -42,7 +42,8 @@ export function TokensTab({ agentId, agentDisplayName }: TokensTabProps) {
   const queryClient = useQueryClient();
 
   const [labelInput, setLabelInput] = useState("default");
-  const [ttlDaysInput, setTtlDaysInput] = useState("");
+  const [ttlPreset, setTtlPreset] = useState<"1" | "30" | "never" | "custom">("1");
+  const [ttlDaysInput, setTtlDaysInput] = useState("1");
   const [oneTimePayload, setOneTimePayload] =
     useState<OneTimeTokenPayload | null>(null);
 
@@ -161,7 +162,16 @@ export function TokensTab({ agentId, agentDisplayName }: TokensTabProps) {
   function handleCreateSubmit(e: React.FormEvent) {
     e.preventDefault();
     const label = labelInput.trim() || "default";
-    const parsedTtl = ttlDaysInput.trim() ? Number(ttlDaysInput.trim()) : null;
+    const parsedTtl =
+      ttlPreset === "never"
+        ? null
+        : ttlPreset === "1"
+          ? 1
+          : ttlPreset === "30"
+            ? 30
+            : ttlDaysInput.trim()
+              ? Number(ttlDaysInput.trim())
+              : null;
     if (
       parsedTtl !== null &&
       (!Number.isInteger(parsedTtl) || parsedTtl <= 0)
@@ -197,23 +207,50 @@ export function TokensTab({ agentId, agentDisplayName }: TokensTabProps) {
           />
         </div>
 
-        <div className="w-36 space-y-1">
+        <div className="w-44 space-y-1">
           <label
-            htmlFor="new-token-ttl"
+            htmlFor="new-token-ttl-preset"
             className="text-xs font-medium text-muted-foreground"
           >
-            TTL Days (optional)
+            Lifetime
           </label>
-          <input
-            id="new-token-ttl"
-            type="number"
-            min={1}
-            value={ttlDaysInput}
-            onChange={(e) => setTtlDaysInput(e.target.value)}
-            placeholder="Never expires"
-            className="h-8 w-full rounded-md border border-input bg-background px-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-          />
+          <select
+            id="new-token-ttl-preset"
+            value={ttlPreset}
+            onChange={(e) => {
+              const next = e.target.value as "1" | "30" | "never" | "custom";
+              setTtlPreset(next);
+              if (next === "1" || next === "30") setTtlDaysInput(next);
+              if (next === "never") setTtlDaysInput("");
+            }}
+            className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
+          >
+            <option value="1">1 Day (Recommended)</option>
+            <option value="30">30 Days</option>
+            <option value="never">Never expires</option>
+            <option value="custom">Custom days…</option>
+          </select>
         </div>
+
+        {ttlPreset === "custom" && (
+          <div className="w-28 space-y-1">
+            <label
+              htmlFor="new-token-ttl"
+              className="text-xs font-medium text-muted-foreground"
+            >
+              Days
+            </label>
+            <input
+              id="new-token-ttl"
+              type="number"
+              min={1}
+              value={ttlDaysInput}
+              onChange={(e) => setTtlDaysInput(e.target.value)}
+              placeholder="e.g. 90"
+              className="h-8 w-full rounded-md border border-input bg-background px-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+            />
+          </div>
+        )}
 
         <Button
           type="submit"

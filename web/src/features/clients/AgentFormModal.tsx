@@ -128,7 +128,7 @@ export function AgentFormModal({
                 id="agent-form-title"
                 className="text-base font-semibold tracking-tight"
               >
-                {editingAgent ? "Edit Agent" : "Create Agent"}
+                {editingAgent ? "Edit Role" : "Create Role"}
               </h3>
               <p className="text-xs text-muted-foreground">
                 Machine: <span className="font-medium text-foreground">{machineName}</span>
@@ -196,7 +196,7 @@ export function AgentFormModal({
                 htmlFor="agent-client-type"
                 className="text-xs font-medium text-muted-foreground"
               >
-                Client Type
+                Default config format
               </label>
               <select
                 id="agent-client-type"
@@ -267,7 +267,7 @@ export function AgentFormModal({
               onChange={(e) => setEnabled(e.target.checked)}
               className="h-4 w-4 rounded border-input"
             />
-            <span>Agent enabled</span>
+            <span>Role enabled</span>
           </label>
 
           {error && (
@@ -289,7 +289,7 @@ export function AgentFormModal({
                 ? "Saving..."
                 : editingAgent
                   ? "Save Changes"
-                  : "Create Agent"}
+                  : "Create Role"}
             </Button>
           </div>
         </form>
