@@ -45,7 +45,9 @@ import {
   DEFAULT_ENABLED_FIELD_IDS,
   DomainPacksPicker,
 } from "./DomainPacksPicker";
+import { SpecimenObservatory } from "@/components/visuals/SpecimenObservatory";
 import { LiveStatusBanner } from "./LiveStatusBanner";
+import { useLiveStudioStatus } from "./useLiveStudioStatus";
 import {
   filterAndSortProjects,
   formatRelativeTime,
@@ -171,6 +173,9 @@ export default function ProjectsPage() {
   dashboardRef.current = homeDashboard;
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(12);
+  const [hoveredDomainPack, setHoveredDomainPack] = useState<string | null>(null);
+  const { data: liveStatus } = useLiveStudioStatus(true);
+  const isAgentRunning = liveStatus?.state === "running";
 
   useEffect(() => {
     if (!customizeOpen) return;
@@ -1627,6 +1632,8 @@ export default function ProjectsPage() {
                 return (
                   <Card
                     key={p.id}
+                    onMouseEnter={() => setHoveredDomainPack(p.domain_pack ?? "general")}
+                    onMouseLeave={() => setHoveredDomainPack(null)}
                     className={cn(
                       "flex flex-col justify-between transition-colors hover:border-primary/50",
                       p.pinned && "border-primary/45 bg-primary/[0.015]",
@@ -2152,9 +2159,24 @@ export default function ProjectsPage() {
               showActivity={effectiveDashboard.show_activity}
               hostSummary={showHostWidget ? railHostCard : undefined}
             />
+            <SpecimenObservatory
+              activeDomainPacks={enabledPackIds}
+              hoveredDomainPack={hoveredDomainPack}
+              isRunning={isAgentRunning}
+            />
           </aside>
         )}
       </div>
+      {!isRailMode && (
+        <div className="flex justify-end pt-1">
+          <SpecimenObservatory
+            activeDomainPacks={enabledPackIds}
+            hoveredDomainPack={hoveredDomainPack}
+            isRunning={isAgentRunning}
+            className="w-full max-w-[340px]"
+          />
+        </div>
+      )}
     </div>
   );
 }

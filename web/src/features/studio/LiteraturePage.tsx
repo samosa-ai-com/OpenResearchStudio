@@ -33,6 +33,7 @@ import { pushToast } from "@/components/ui/toast";
 import { copyToClipboard } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
 import { agentPrompts } from "./agentPrompts";
+import { LiteratureConstellation } from "./LiteratureConstellation";
 import { studioApi } from "./studioApi";
 
 interface PaperRow {
@@ -157,6 +158,7 @@ export default function LiteraturePage() {
   const [paperSort, setPaperSort] = useState<PaperSortOption>("recent");
   const [papersPage, setPapersPage] = useState(1);
   const [papersPageSize, setPapersPageSize] = useState(15);
+  const [viewMode, setViewMode] = useState<"list" | "map">("list");
 
   const [paywallSearch, setPaywallSearch] = useState("");
   const [debouncedPaywallSearch, setDebouncedPaywallSearch] = useState("");
@@ -217,6 +219,20 @@ export default function LiteraturePage() {
       qs.set("limit", String(papersPageSize));
       qs.set("offset", String(papersOffset));
       qs.set("include_summary", "true");
+      return studioApi.get<PapersListResponse>(`/projects/${encodedSlug}/papers?${qs.toString()}`);
+    },
+  });
+
+  const mapPapersQ = useQuery({
+    queryKey: ["studio", "papers", slug, "constellation-map", purposeFilter, debouncedSavedSearch, pdfStatusFilter],
+    enabled: Boolean(slug) && viewMode === "map",
+    queryFn: () => {
+      const qs = new URLSearchParams();
+      if (purposeFilter) qs.set("purpose", purposeFilter);
+      if (debouncedSavedSearch) qs.set("q", debouncedSavedSearch);
+      qs.set("pdf_status", pdfStatusFilter);
+      qs.set("limit", "150");
+      qs.set("offset", "0");
       return studioApi.get<PapersListResponse>(`/projects/${encodedSlug}/papers?${qs.toString()}`);
     },
   });
@@ -951,11 +967,13 @@ export default function LiteraturePage() {
                         const h = Math.max(4, (y.count / landscape.maxYearCount) * 40);
                         const x = 10 + idx * slot + (slot - barW) / 2;
                         const topY = 62 - h;
+                        const step = Math.ceil(landscape.years.length / 6);
+                        const distFromEnd = landscape.years.length - 1 - idx;
                         const showLabel =
                           landscape.years.length <= 8 ||
                           idx === 0 ||
                           idx === landscape.years.length - 1 ||
-                          idx % Math.ceil(landscape.years.length / 6) === 0;
+                          (idx % step === 0 && distFromEnd >= Math.max(1, Math.ceil(step / 2)));
                         return (
                           <g key={y.year}>
                             <rect
@@ -1017,6 +1035,40 @@ export default function LiteraturePage() {
                   content="Shows papers registered to this project. PDF files live once in the global SHA-256 library and are symlinked into your project folder."
                 />
               </div>
+              <div
+                role="group"
+                aria-label="Linked papers view mode"
+                className="inline-flex items-center rounded-md border border-border bg-muted/40 p-0.5 text-xs"
+              >
+                <button
+                  type="button"
+                  data-testid="papers-view-list"
+                  aria-pressed={viewMode === "list"}
+                  onClick={() => setViewMode("list")}
+                  className={cn(
+                    "rounded px-2.5 py-1 font-medium transition-colors",
+                    viewMode === "list"
+                      ? "bg-background text-foreground shadow-2xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  List
+                </button>
+                <button
+                  type="button"
+                  data-testid="papers-view-map"
+                  aria-pressed={viewMode === "map"}
+                  onClick={() => setViewMode("map")}
+                  className={cn(
+                    "rounded px-2.5 py-1 font-medium transition-colors",
+                    viewMode === "map"
+                      ? "bg-background text-foreground shadow-2xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  Map
+                </button>
+              </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Input
@@ -1073,7 +1125,14 @@ export default function LiteraturePage() {
             </div>
           </CardHeader>
           <CardContent className="flex flex-1 flex-col gap-3">
-            {papersQ.isPending ? (
+            {viewMode === "map" ? (
+              <LiteratureConstellation
+                papers={mapPapersQ.data?.papers ?? papers}
+                onSelectPaper={(paper) => {
+                  setExpandedPaperId(paper.id);
+                }}
+              />
+            ) : papersQ.isPending ? (
               <div className="space-y-2" aria-busy="true">
                 {Array.from({ length: 3 }).map((_, idx) => (
                   <Skeleton key={idx} className="h-14 w-full" />
@@ -1249,7 +1308,7 @@ export default function LiteraturePage() {
               })}
               </div>
             )}
-            {papersTotal > 0 && (
+            {viewMode === "list" && papersTotal > 0 && (
               <nav
                 aria-label="Linked papers pagination"
                 className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5 text-xs text-muted-foreground"
