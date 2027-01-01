@@ -174,8 +174,13 @@ describe("FirstRunPrivacyDialog & Privacy Settings & Coming Soon AIR cards", () 
     });
 
     renderWithQuery(<SettingsPage />, ["/settings?tab=privacy"]);
+    const detailsToggle = await screen.findByTestId("toggle-privacy-details-list");
+    expect(detailsToggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(detailsToggle);
     expect(await screen.findByText(/What We NEVER Collect/i)).toBeInTheDocument();
-    expect(screen.getByTestId("privacy-recent-payloads")).toHaveTextContent("app_start");
+
+    fireEvent.click(screen.getByRole("button", { name: /Inspect Recent Payloads/i }));
+    expect(await screen.findByTestId("privacy-recent-payloads")).toHaveTextContent("app_start");
 
     fireEvent.click(screen.getByTestId("privacy-telemetry-toggle"));
     await waitFor(() => {

@@ -37,6 +37,7 @@ function formatAcceptanceDate(iso: string | null): string | null {
 export function LegalSettingsSection() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [companyOpen, setCompanyOpen] = useState(false);
 
   const legalQuery = useQuery({
     queryKey: ["studio", "legal"],
@@ -136,51 +137,54 @@ export function LegalSettingsSection() {
           </div>
         </CardHeader>
         <CardContent className="pt-0">
-          <dl className="grid grid-cols-1 gap-x-6 gap-y-2.5 rounded-lg border border-border bg-muted/20 p-3.5 text-xs sm:grid-cols-2 lg:grid-cols-3">
-            <div>
-              <dt className="text-muted-foreground">Publisher</dt>
-              <dd className="font-medium text-foreground">{data.publisher}</dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">License</dt>
-              <dd className="font-mono font-medium text-foreground">{data.license}</dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Effective Date</dt>
-              <dd className="font-medium text-foreground">
-                {data.effective_date_display} · Policy v{data.policy_version}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Contact</dt>
-              <dd>
+          <div className="rounded-lg border border-border bg-muted/20 px-3.5 py-2.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
+                <strong className="text-foreground">{data.publisher}</strong>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono">{data.license}</span>
+                <span aria-hidden="true">·</span>
+                <span>Effective {data.effective_date_display}</span>
+                <span aria-hidden="true">·</span>
                 <a
                   href={`mailto:${data.contact_email}`}
                   className="font-medium text-primary hover:underline"
                 >
                   {data.contact_email}
                 </a>
-              </dd>
+              </div>
+              <button
+                type="button"
+                aria-expanded={companyOpen}
+                onClick={() => setCompanyOpen((v) => !v)}
+                className="font-medium text-muted-foreground hover:text-foreground"
+              >
+                {companyOpen ? "▾ Hide details" : "▸ Company details"}
+              </button>
             </div>
-            <div>
-              <dt className="text-muted-foreground">Website</dt>
-              <dd>
-                <a
-                  href={data.website}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
-                >
-                  <span>{data.website.replace(/^https?:\/\//, "")}</span>
-                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                </a>
-              </dd>
-            </div>
-            <div className="sm:col-span-2 lg:col-span-1">
-              <dt className="text-muted-foreground">Registered Office</dt>
-              <dd className="text-foreground">{data.registered_office}</dd>
-            </div>
-          </dl>
+            {companyOpen && (
+              <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-2 border-t border-border pt-3 sm:grid-cols-2">
+                <div>
+                  <dt className="text-muted-foreground">Website</dt>
+                  <dd>
+                    <a
+                      href={data.website}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                    >
+                      <span>{data.website.replace(/^https?:\/\//, "")}</span>
+                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    </a>
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">Registered Office</dt>
+                  <dd className="text-foreground">{data.registered_office}</dd>
+                </div>
+              </dl>
+            )}
+          </div>
         </CardContent>
       </Card>
 

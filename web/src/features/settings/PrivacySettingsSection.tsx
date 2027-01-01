@@ -41,7 +41,8 @@ const NEVER_COLLECTED_ITEMS = [
 export function PrivacySettingsSection() {
   const queryClient = useQueryClient();
   const [showSchema, setShowSchema] = useState(false);
-  const [showPayloads, setShowPayloads] = useState(true);
+  const [showPayloads, setShowPayloads] = useState(false);
+  const [showDetailsList, setShowDetailsList] = useState(false);
 
   const statusQuery = useQuery({
     queryKey: ["studio", "telemetry", "status"],
@@ -207,37 +208,57 @@ export function PrivacySettingsSection() {
               />
             </div>
 
-            {/* Two-column promise */}
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              <div className="space-y-2.5 rounded-xl border border-border bg-card p-4">
-                <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
-                  <CheckCircle2 className="h-4 w-4 text-status-healthy" />
-                  <span>What We Collect (Closed Vocabulary Only)</span>
-                </div>
-                <ul className="space-y-1.5 text-xs text-muted-foreground">
-                  {COLLECTED_ITEMS.map((item) => (
-                    <li key={item} className="flex gap-2 leading-relaxed">
-                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-success-fill/80" />
-                      <span>{item}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+            {/* Compact privacy promise + expandable collected vs never-collected list */}
+            <div className="rounded-xl border border-border bg-muted/10">
+              <button
+                type="button"
+                aria-expanded={showDetailsList}
+                data-testid="toggle-privacy-details-list"
+                onClick={() => setShowDetailsList((v) => !v)}
+                className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-xs font-medium text-foreground hover:bg-muted/30"
+              >
+                <span>
+                  View full list — what IS collected ({COLLECTED_ITEMS.length}) vs. what is NEVER collected ({NEVER_COLLECTED_ITEMS.length})
+                </span>
+                {showDetailsList ? (
+                  <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+                ) : (
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                )}
+              </button>
+              {showDetailsList && (
+                <div className="grid grid-cols-1 gap-3 border-t border-border p-4 md:grid-cols-2">
+                  <div className="space-y-2.5 rounded-xl border border-border bg-card p-4">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                      <CheckCircle2 className="h-4 w-4 text-status-healthy" />
+                      <span>What We Collect (Closed Vocabulary Only)</span>
+                    </div>
+                    <ul className="space-y-1.5 text-xs text-muted-foreground">
+                      {COLLECTED_ITEMS.map((item) => (
+                        <li key={item} className="flex gap-2 leading-relaxed">
+                          <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-success-fill/80" />
+                          <span>{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
 
-              <div className="space-y-2.5 rounded-xl border border-border bg-card p-4">
-                <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
-                  <XCircle className="h-4 w-4 text-destructive" />
-                  <span>What We NEVER Collect</span>
+                  <div className="space-y-2.5 rounded-xl border border-border bg-card p-4">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                      <XCircle className="h-4 w-4 text-destructive" />
+                      <span>What We NEVER Collect</span>
+                    </div>
+                    <ul className="space-y-1.5 text-xs text-muted-foreground">
+                      {NEVER_COLLECTED_ITEMS.map((item) => (
+                        <li key={item} className="flex gap-2 leading-relaxed">
+                          <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-destructive/80" />
+                          <span>{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 </div>
-                <ul className="space-y-1.5 text-xs text-muted-foreground">
-                  {NEVER_COLLECTED_ITEMS.map((item) => (
-                    <li key={item} className="flex gap-2 leading-relaxed">
-                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-destructive/80" />
-                      <span>{item}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+              )}
             </div>
 
             {/* Install metadata & reset */}

@@ -71,6 +71,7 @@ export function ModelPresetsSection() {
   const [selectedPresetId, setSelectedPresetId] = useState<string | null>(null);
   const [baseUrlInput, setBaseUrlInput] = useState("");
   const [snippetFormat, setSnippetFormat] = useState<SnippetFormat>("env");
+  const [snippetsOpen, setSnippetsOpen] = useState(false);
   const [copiedSnippet, setCopiedSnippet] = useState(false);
 
   const presetsQuery = useQuery({
@@ -224,7 +225,7 @@ export function ModelPresetsSection() {
             <div>
               <div className="flex items-center gap-2">
                 <CardTitle className="text-base">
-                  Model Endpoints &amp; AIR Presets
+                  Model Endpoints &amp; AI Research (AIR) Presets
                 </CardTitle>
                 <InfoTooltip
                   title="Zero Lock-In Model Routing"
@@ -558,66 +559,81 @@ export function ModelPresetsSection() {
                   </p>
                 </div>
 
-                {/* Copyable Harness Env / Config Snippet */}
-                <div className="space-y-2 border-t border-border pt-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div
-                      role="group"
-                      aria-label="Snippet format"
-                      className="inline-flex rounded-md border border-border bg-background p-0.5 text-xs"
-                    >
-                      <button
-                        type="button"
-                        aria-pressed={snippetFormat === "env"}
-                        onClick={() => setSnippetFormat("env")}
-                        className={cn(
-                          "rounded px-2.5 py-1 font-medium transition-colors",
-                          snippetFormat === "env"
-                            ? "bg-muted text-foreground"
-                            : "text-muted-foreground hover:text-foreground"
-                        )}
-                      >
-                        Shell Env Export
-                      </button>
-                      <button
-                        type="button"
-                        aria-pressed={snippetFormat === "opencode"}
-                        onClick={() => setSnippetFormat("opencode")}
-                        className={cn(
-                          "rounded px-2.5 py-1 font-medium transition-colors",
-                          snippetFormat === "opencode"
-                            ? "bg-muted text-foreground"
-                            : "text-muted-foreground hover:text-foreground"
-                        )}
-                      >
-                        OpenCode Provider JSON
-                      </button>
+                {/* Copyable Harness Env / Config Snippet (collapsed by default) */}
+                <div className="border-t border-border pt-3">
+                  <button
+                    type="button"
+                    data-testid="toggle-model-snippets-btn"
+                    aria-expanded={snippetsOpen}
+                    onClick={() => setSnippetsOpen((v) => !v)}
+                    className="flex w-full items-center justify-between rounded-md py-1 text-left text-xs font-medium text-muted-foreground hover:text-foreground"
+                  >
+                    <span>
+                      {snippetsOpen ? "▾" : "▸"} Manual setup snippets (Shell Env Export / OpenCode JSON)
+                    </span>
+                  </button>
+                  {snippetsOpen && (
+                    <div className="mt-2 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div
+                          role="group"
+                          aria-label="Snippet format"
+                          className="inline-flex rounded-md border border-border bg-background p-0.5 text-xs"
+                        >
+                          <button
+                            type="button"
+                            aria-pressed={snippetFormat === "env"}
+                            onClick={() => setSnippetFormat("env")}
+                            className={cn(
+                              "rounded px-2.5 py-1 font-medium transition-colors",
+                              snippetFormat === "env"
+                                ? "bg-muted text-foreground"
+                                : "text-muted-foreground hover:text-foreground"
+                            )}
+                          >
+                            Shell Env Export
+                          </button>
+                          <button
+                            type="button"
+                            aria-pressed={snippetFormat === "opencode"}
+                            onClick={() => setSnippetFormat("opencode")}
+                            className={cn(
+                              "rounded px-2.5 py-1 font-medium transition-colors",
+                              snippetFormat === "opencode"
+                                ? "bg-muted text-foreground"
+                                : "text-muted-foreground hover:text-foreground"
+                            )}
+                          >
+                            OpenCode Provider JSON
+                          </button>
+                        </div>
+
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => void handleCopySnippet()}
+                          className="h-7 gap-1.5 text-xs"
+                        >
+                          {copiedSnippet ? (
+                            <>
+                              <Check className="h-3 w-3 text-status-healthy" />
+                              Copied
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3 w-3" />
+                              Copy Snippet
+                            </>
+                          )}
+                        </Button>
+                      </div>
+
+                      <pre className="overflow-x-auto rounded-lg border border-border bg-background p-3 font-mono text-xs text-foreground">
+                        {renderedSnippet}
+                      </pre>
                     </div>
-
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => void handleCopySnippet()}
-                      className="h-7 gap-1.5 text-xs"
-                    >
-                      {copiedSnippet ? (
-                        <>
-                          <Check className="h-3 w-3 text-status-healthy" />
-                          Copied
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-3 w-3" />
-                          Copy Snippet
-                        </>
-                      )}
-                    </Button>
-                  </div>
-
-                  <pre className="overflow-x-auto rounded-lg border border-border bg-background p-3 font-mono text-xs text-foreground">
-                    {renderedSnippet}
-                  </pre>
+                  )}
                 </div>
               </div>
             ) : null}

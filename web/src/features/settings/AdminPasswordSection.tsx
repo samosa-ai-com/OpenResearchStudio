@@ -124,7 +124,7 @@ export function AdminPasswordSection() {
                     ? "Status Unavailable"
                     : passwordSet
                       ? "Password Set"
-                      : "Loopback Unlocked"}
+                      : "No Password (Local Only)"}
                 </Status>
               </div>
               <p className="text-xs text-muted-foreground">
@@ -241,58 +241,58 @@ export function AdminPasswordSection() {
           </Button>
         </form>
 
-        <form
-          onSubmit={handleClearSubmit}
-          className="space-y-3 rounded-lg border border-border bg-muted/20 p-4"
-        >
-          <h3 className="text-sm font-medium">Clear Admin Password</h3>
-          <p className="text-xs text-muted-foreground">
-            {lanModeEnabled
-              ? "Clearing the password is blocked while LAN mode is enabled."
-              : "Revert to loopback-only unlocked mode on localhost."}
-          </p>
-
-          <div className="space-y-1">
-            <label
-              htmlFor="admin-clear-password"
-              className="text-xs font-medium text-muted-foreground"
-            >
-              Current Password
-            </label>
-            <input
-              id="admin-clear-password"
-              type="password"
-              autoComplete="current-password"
-              disabled={!passwordSet || lanModeEnabled}
-              value={clearCurrentPassword}
-              onChange={(e) => setClearCurrentPassword(e.target.value)}
-              className="h-9 w-full rounded-md border border-border bg-background px-3 text-xs text-foreground disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-ring"
-            />
-          </div>
-
-          {clearError && (
-            <div
-              role="alert"
-              className="flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
-            >
-              <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
-              <span>{clearError}</span>
-            </div>
-          )}
-
-          <Button
-            type="submit"
-            size="sm"
-            variant="outline"
-            disabled={
-              !passwordSet || lanModeEnabled || clearPasswordMutation.isPending
-            }
+        {passwordSet && (
+          <form
+            onSubmit={handleClearSubmit}
+            className="space-y-3 rounded-lg border border-border bg-muted/20 p-4"
           >
-            {clearPasswordMutation.isPending
-              ? "Clearing…"
-              : "Clear Password"}
-          </Button>
-        </form>
+            <h3 className="text-sm font-medium">Remove Admin Password</h3>
+            <p className="text-xs text-muted-foreground">
+              {lanModeEnabled
+                ? "Removing the password is blocked while LAN mode is enabled."
+                : "Revert to unlocked mode on this computer only (127.0.0.1)."}
+            </p>
+
+            <div className="space-y-1">
+              <label
+                htmlFor="admin-clear-password"
+                className="text-xs font-medium text-muted-foreground"
+              >
+                Current Password
+              </label>
+              <input
+                id="admin-clear-password"
+                type="password"
+                autoComplete="current-password"
+                disabled={lanModeEnabled}
+                value={clearCurrentPassword}
+                onChange={(e) => setClearCurrentPassword(e.target.value)}
+                className="h-9 w-full rounded-md border border-border bg-background px-3 text-xs text-foreground disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-ring"
+              />
+            </div>
+
+            {clearError && (
+              <div
+                role="alert"
+                className="flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+              >
+                <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+                <span>{clearError}</span>
+              </div>
+            )}
+
+            <Button
+              type="submit"
+              size="sm"
+              variant="outline"
+              disabled={lanModeEnabled || clearPasswordMutation.isPending}
+            >
+              {clearPasswordMutation.isPending
+                ? "Clearing…"
+                : "Clear Password"}
+            </Button>
+          </form>
+        )}
       </CardContent>
     </Card>
   );

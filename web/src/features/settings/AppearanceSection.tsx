@@ -75,13 +75,19 @@ export function AppearanceSection() {
           value={theme}
           onChange={setTheme}
         />
-        <ChoiceRow
-          label="Dark colors"
-          description="Graphite is neutral, Slate is blue-gray. Used when the theme is dark."
-          options={PALETTE_OPTIONS}
-          value={darkPalette}
-          onChange={setDarkPalette}
-        />
+        <div className={theme === "light" ? "opacity-60" : undefined}>
+          <ChoiceRow
+            label="Dark colors"
+            description={
+              theme === "light"
+                ? "Applies when Dark or System dark mode is active."
+                : "Graphite is neutral, Slate is blue-gray. Used when the theme is dark."
+            }
+            options={PALETTE_OPTIONS}
+            value={darkPalette}
+            onChange={setDarkPalette}
+          />
+        </div>
       </CardContent>
     </Card>
   );

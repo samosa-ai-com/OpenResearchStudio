@@ -161,6 +161,7 @@ describe("SettingsPage (Screen 9)", () => {
     expect(screen.getByText("••••••••")).toBeInTheDocument();
     expect(screen.getByText("github")).toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole("button", { name: /Add Secret/i }));
     const nameInput = screen.getByLabelText("Secret Name") as HTMLInputElement;
     const valueInput = screen.getByLabelText("Secret Value") as HTMLInputElement;
     expect(valueInput.type).toBe("password");
@@ -214,6 +215,7 @@ describe("SettingsPage (Screen 9)", () => {
     renderWithQuery(<SettingsPage />);
     fireEvent.click(screen.getByRole("tab", { name: /secrets vault/i }));
 
+    fireEvent.click(await screen.findByRole("button", { name: /Bulk \.env Paste/i }));
     const textarea = await screen.findByLabelText("Paste .env lines");
     fireEvent.change(textarea, {
       target: {
@@ -295,10 +297,13 @@ describe("SettingsPage (Screen 9)", () => {
       screen.getByRole("button", { name: /export json/i })
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /download sqlite backup/i })
+      screen.getByRole("button", { name: /sqlite database/i })
     ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: /restore or import ors backup/i })
+    );
     expect(
-      screen.getByRole("button", { name: /validate import \(dry run\)/i })
+      await screen.findByRole("button", { name: /validate import \(dry run\)/i })
     ).toBeInTheDocument();
   });
 
@@ -359,7 +364,7 @@ describe("SettingsPage (Screen 9)", () => {
       screen.getByRole("button", { name: /force delete/i })
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("tab", { name: /admin security/i }));
+    fireEvent.click(screen.getByRole("tab", { name: /admin password/i }));
     fireEvent.change(await screen.findByLabelText(/new password \(min 8/i), {
       target: { value: "correct-horse-battery" },
     });

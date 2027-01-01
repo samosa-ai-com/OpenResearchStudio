@@ -118,6 +118,7 @@ export function GatewaySettingsSection() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
+  const [allowlistsOpen, setAllowlistsOpen] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -483,25 +484,42 @@ export function GatewaySettingsSection() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              <StringListEditor
-                id="allowed-hosts-input"
-                label="Allowed Hosts"
-                placeholder="gateway.local or 192.168.1.10"
-                items={allowedHosts}
-                onChange={setAllowedHosts}
-              />
-              <StringListEditor
-                id="allowed-origins-input"
-                label="Allowed Origins"
-                placeholder="http://192.168.1.10:8790"
-                items={allowedOrigins}
-                onChange={setAllowedOrigins}
-              />
+            <div className="overflow-hidden rounded-lg border border-border bg-muted/15">
+              <button
+                type="button"
+                aria-expanded={allowlistsOpen}
+                onClick={() => setAllowlistsOpen((v) => !v)}
+                className="flex w-full items-center justify-between px-4 py-2.5 text-left text-xs font-medium text-foreground hover:bg-muted/30"
+              >
+                <span>
+                  {allowlistsOpen ? "▾" : "▸"} Advanced Host &amp; Origin Allowlists
+                </span>
+                <span className="font-mono text-muted-foreground">
+                  {allowedHosts.length} hosts · {allowedOrigins.length} origins
+                </span>
+              </button>
+              {allowlistsOpen && (
+                <div className="grid grid-cols-1 gap-4 border-t border-border p-4 lg:grid-cols-2">
+                  <StringListEditor
+                    id="allowed-hosts-input"
+                    label="Allowed Hosts"
+                    placeholder="gateway.local or 192.168.1.10"
+                    items={allowedHosts}
+                    onChange={setAllowedHosts}
+                  />
+                  <StringListEditor
+                    id="allowed-origins-input"
+                    label="Allowed Origins"
+                    placeholder="http://192.168.1.10:8790"
+                    items={allowedOrigins}
+                    onChange={setAllowedOrigins}
+                  />
+                </div>
+              )}
             </div>
 
             <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-4">
-              <label className="flex items-center gap-2 text-xs font-medium text-foreground">
+              <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-foreground">
                 <input
                   type="checkbox"
                   checked={tlsEnabled}
@@ -511,40 +529,42 @@ export function GatewaySettingsSection() {
                 Enable TLS (HTTPS)
               </label>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <label
-                    htmlFor="settings-tls-cert"
-                    className="text-xs font-medium text-muted-foreground"
-                  >
-                    TLS Certificate Path
-                  </label>
-                  <input
-                    id="settings-tls-cert"
-                    type="text"
-                    value={tlsCertPath}
-                    onChange={(e) => setTlsCertPath(e.target.value)}
-                    placeholder="/etc/ssl/certs/ors.pem"
-                    className="h-9 w-full rounded-md border border-border bg-background px-3 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                  />
+              {tlsEnabled && (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="settings-tls-cert"
+                      className="text-xs font-medium text-muted-foreground"
+                    >
+                      TLS Certificate Path
+                    </label>
+                    <input
+                      id="settings-tls-cert"
+                      type="text"
+                      value={tlsCertPath}
+                      onChange={(e) => setTlsCertPath(e.target.value)}
+                      placeholder="/etc/ssl/certs/ors.pem"
+                      className="h-9 w-full rounded-md border border-border bg-background px-3 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="settings-tls-key"
+                      className="text-xs font-medium text-muted-foreground"
+                    >
+                      TLS Private Key Path
+                    </label>
+                    <input
+                      id="settings-tls-key"
+                      type="text"
+                      value={tlsKeyPath}
+                      onChange={(e) => setTlsKeyPath(e.target.value)}
+                      placeholder="/etc/ssl/private/ors.key"
+                      className="h-9 w-full rounded-md border border-border bg-background px-3 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                    />
+                  </div>
                 </div>
-                <div className="space-y-1">
-                  <label
-                    htmlFor="settings-tls-key"
-                    className="text-xs font-medium text-muted-foreground"
-                  >
-                    TLS Private Key Path
-                  </label>
-                  <input
-                    id="settings-tls-key"
-                    type="text"
-                    value={tlsKeyPath}
-                    onChange={(e) => setTlsKeyPath(e.target.value)}
-                    placeholder="/etc/ssl/private/ors.key"
-                    className="h-9 w-full rounded-md border border-border bg-background px-3 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                  />
-                </div>
-              </div>
+              )}
             </div>
 
             {saveError && (

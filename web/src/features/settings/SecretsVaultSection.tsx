@@ -44,6 +44,8 @@ export function SecretsVaultSection() {
     null
   );
   const [bulkError, setBulkError] = useState<string | null>(null);
+  const [addFormOpen, setAddFormOpen] = useState(false);
+  const [bulkFormOpen, setBulkFormOpen] = useState(false);
 
   // Delete in-use error state
   const [deleteError, setDeleteError] = useState<{
@@ -239,11 +241,10 @@ export function SecretsVaultSection() {
                   <div className="space-y-0.5">
                     <div className="flex flex-wrap items-center gap-2 font-medium">
                       <span>{vaultHealth.banner_title}</span>
-                      <Tag className="font-mono">
-                        backend: {vaultHealth.active_backend}
-                      </Tag>
                     </div>
-                    <p className="text-muted-foreground">{vaultHealth.detail}</p>
+                    <p className="text-muted-foreground" title={`Active backend: ${vaultHealth.active_backend}`}>
+                      {vaultHealth.detail}
+                    </p>
                     {vaultHealth.env_file_detail && (
                       <p className="text-muted-foreground">
                         {vaultHealth.env_file_detail}
@@ -307,7 +308,6 @@ export function SecretsVaultSection() {
                     <tr className="border-b border-border bg-muted/40 text-muted-foreground">
                       <th className="px-3 py-2.5 font-medium">Name</th>
                       <th className="px-3 py-2.5 font-medium">Value</th>
-                      <th className="px-3 py-2.5 font-medium">Backend</th>
                       <th className="px-3 py-2.5 font-medium">
                         Referenced By
                       </th>
@@ -325,11 +325,6 @@ export function SecretsVaultSection() {
                         </td>
                         <td className="whitespace-nowrap px-3 py-2.5 font-mono tracking-widest text-muted-foreground">
                           {secret.masked_indicator || "••••••••"}
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-2.5">
-                          <Tag className="font-mono">
-                            {secret.backend}
-                          </Tag>
                         </td>
                         <td className="px-3 py-2.5">
                           {secret.referenced_by.length === 0 ? (
@@ -361,7 +356,8 @@ export function SecretsVaultSection() {
                                 setSecretName(secret.name);
                                 setSecretValue("");
                                 setSecretDescription(secret.description ?? "");
-                                valueInputRef.current?.focus();
+                                setAddFormOpen(true);
+                                window.setTimeout(() => valueInputRef.current?.focus(), 0);
                               }}
                             >
                               Rotate / Update
@@ -392,7 +388,32 @@ export function SecretsVaultSection() {
           </>
         )}
 
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <Button
+            type="button"
+            size="sm"
+            variant={addFormOpen ? "secondary" : "default"}
+            aria-expanded={addFormOpen}
+            onClick={() => setAddFormOpen((v) => !v)}
+          >
+            <Plus className="h-3.5 w-3.5" />
+            {addFormOpen ? "Hide Secret Form" : "Add Secret"}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            aria-expanded={bulkFormOpen}
+            onClick={() => setBulkFormOpen((v) => !v)}
+          >
+            <FileText className="h-3.5 w-3.5" />
+            {bulkFormOpen ? "Hide Bulk .env Paste" : "Bulk .env Paste"}
+          </Button>
+        </div>
+
+        {(addFormOpen || bulkFormOpen) && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          {addFormOpen && (
           <form
             onSubmit={handlePutSubmit}
             className="space-y-3 rounded-lg border border-border bg-muted/20 p-4"
@@ -469,7 +490,9 @@ export function SecretsVaultSection() {
               {putSecretMutation.isPending ? "Saving…" : "Save Secret"}
             </Button>
           </form>
+          )}
 
+          {bulkFormOpen && (
           <form
             onSubmit={handleBulkSubmit}
             className="space-y-3 rounded-lg border border-border bg-muted/20 p-4"
@@ -551,7 +574,9 @@ export function SecretsVaultSection() {
                 : "Import .env Secrets"}
             </Button>
           </form>
+          )}
         </div>
+        )}
       </CardContent>
     </Card>
   );
