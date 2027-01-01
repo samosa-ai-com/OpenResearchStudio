@@ -575,10 +575,11 @@ export default function LiteraturePage() {
   const paywallDisplayOffset = paywallQ.data?.offset ?? paywallOffset;
   const paywallRangeStart = paywallTotal === 0 || paywallItems.length === 0 ? 0 : paywallDisplayOffset + 1;
   const paywallRangeEnd = Math.min(paywallDisplayOffset + paywallItems.length, paywallTotal);
+  const showLandscape = landscape.total > 0 || landscape.paywallOpen > 0;
 
   return (
     <div
-      className="relative space-y-6"
+      className="relative space-y-4"
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes("Files")) {
           e.preventDefault();
@@ -641,48 +642,66 @@ export default function LiteraturePage() {
         />
       </div>
 
-      {/* Multi-Source Search */}
-      <Card>
-        <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 space-y-0 pb-4">
-          <div className="flex items-center gap-2">
-            <CardTitle className="text-base">Multi-Source Open-Access Search</CardTitle>
-            <InfoTooltip
-              title="Federated Literature Search"
-              content="Queries OpenAlex, Europe PMC/PubMed, and arXiv in parallel, deduplicating results by DOI/title and flagging open-access vs subscription status."
+      {/* Multi-Source Search & Literature Landscape (single row on desktop) */}
+      <div className={cn("grid grid-cols-1 gap-4", showLandscape && "lg:grid-cols-2")}>
+        <Card className="flex flex-col">
+          <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
+            <div className="flex items-center gap-2">
+              <CardTitle className="text-base">Multi-Source Open-Access Search</CardTitle>
+              <InfoTooltip
+                title="Federated Literature Search"
+                content="Queries OpenAlex, Europe PMC/PubMed, and arXiv in parallel, deduplicating results by DOI/title and flagging open-access vs subscription status."
+              />
+            </div>
+            <AgentPromptButton
+              prompt={agentPrompts.searchLiterature(slug ?? "")}
+              label="Screen with Agent"
+              size="xs"
+              variant="secondary"
             />
-          </div>
-          <AgentPromptButton
-            prompt={agentPrompts.searchLiterature(slug ?? "")}
-            label="Screen with Agent"
-            size="xs"
-            variant="secondary"
-          />
-        </CardHeader>
-        <CardContent className="space-y-3.5">
-          <form
-            className="flex flex-wrap gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (query.trim()) searchM.mutate();
-            }}
-          >
-            <Input
-              className="min-w-[240px] flex-1"
-              placeholder="Search OpenAlex, Europe PMC & arXiv..."
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-            <Button type="submit" disabled={!query.trim() || searchM.isPending}>
-              <Search className="h-4 w-4" />
-              {searchM.isPending ? "Searching..." : "Search"}
-            </Button>
-            <Button type="button" variant="outline" onClick={() => syncBibM.mutate()} disabled={syncBibM.isPending}>
-              Sync .bib
-            </Button>
-            <Button type="button" variant="outline" onClick={() => setShowBibImport((v) => !v)}>
-              Import BibTeX/RIS
-            </Button>
-          </form>
+          </CardHeader>
+          <CardContent className="space-y-2.5">
+            <form
+              className="space-y-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (query.trim()) searchM.mutate();
+              }}
+            >
+              <div className="flex flex-wrap gap-2">
+                <Input
+                  className="h-9 min-w-[180px] flex-1"
+                  placeholder="Search OpenAlex, Europe PMC & arXiv..."
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+                <Button type="submit" size="sm" className="h-9" disabled={!query.trim() || searchM.isPending}>
+                  <Search className="h-4 w-4" />
+                  {searchM.isPending ? "Searching..." : "Search"}
+                </Button>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-8 text-xs"
+                  onClick={() => syncBibM.mutate()}
+                  disabled={syncBibM.isPending}
+                >
+                  Sync .bib
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-8 text-xs"
+                  onClick={() => setShowBibImport((v) => !v)}
+                >
+                  Import BibTeX/RIS
+                </Button>
+              </div>
+            </form>
 
           {showBibImport && (
             <div className="space-y-2 rounded-md border border-border bg-muted/20 p-3 text-xs">
@@ -832,162 +851,163 @@ export default function LiteraturePage() {
         </CardContent>
       </Card>
 
-      {/* Literature Landscape Visual Strip */}
-      {(landscape.total > 0 || landscape.paywallOpen > 0) && (
-        <Card data-testid="literature-landscape-card">
-          <CardContent className="space-y-4 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-sm font-semibold text-foreground">
-                  Literature Landscape
-                </h2>
-                <p className="text-xs text-muted-foreground tabular-nums">
-                  {plural(landscape.total, "saved paper")} · {landscape.paywallOpen} paywalled queued
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Link
-                  to={`/projects/${slug}/files?dir=literature`}
-                  className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground hover:bg-muted"
-                >
-                  Open Literature Files →
-                </Link>
-                <AgentPromptButton
-                  prompt={agentPrompts.explainVisually(
-                    slug ?? "",
-                    "literature review & gap synthesis"
-                  )}
-                  label="Literature Visual Brief"
-                  size="xs"
-                  variant="secondary"
-                  testId="ask-agent-lit-visual-brief"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              {/* Purpose stacked bar */}
-              <div className="space-y-2">
-                <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                  Purpose Breakdown
+        {/* Literature Landscape Visual Strip */}
+        {showLandscape && (
+          <Card data-testid="literature-landscape-card" className="flex flex-col">
+            <CardContent className="space-y-3 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-semibold text-foreground">
+                    Literature Landscape
+                  </h2>
+                  <p className="text-xs text-muted-foreground tabular-nums">
+                    {plural(landscape.total, "saved paper")} · {landscape.paywallOpen} paywalled queued
+                  </p>
                 </div>
-                <div className="flex h-3 w-full overflow-hidden rounded-full bg-muted">
-                  {landscape.total > 0 && (
-                    <>
-                      <div
-                        className="h-full bg-hue-blue"
-                        style={{ width: `${(landscape.purposeCounts["core-cited"] / landscape.total) * 100}%` }}
-                        title={`core-cited: ${landscape.purposeCounts["core-cited"]}`}
-                      />
-                      <div
-                        className="h-full bg-hue-violet"
-                        style={{ width: `${(landscape.purposeCounts["protocol-advisory"] / landscape.total) * 100}%` }}
-                        title={`protocol-advisory: ${landscape.purposeCounts["protocol-advisory"]}`}
-                      />
-                      <div
-                        className="h-full bg-hue-teal"
-                        style={{ width: `${(landscape.purposeCounts.background / landscape.total) * 100}%` }}
-                        title={`background: ${landscape.purposeCounts.background}`}
-                      />
-                      <div
-                        className="h-full bg-muted-foreground"
-                        style={{ width: `${(landscape.purposeCounts.other / landscape.total) * 100}%` }}
-                        title={`other: ${landscape.purposeCounts.other}`}
-                      />
-                    </>
-                  )}
-                </div>
-                <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground tabular-nums">
-                  <span className="inline-flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-full bg-hue-blue" />
-                    core-cited: {landscape.purposeCounts["core-cited"]}
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-full bg-hue-violet" />
-                    protocol-advisory: {landscape.purposeCounts["protocol-advisory"]}
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-full bg-hue-teal" />
-                    background: {landscape.purposeCounts.background}
-                  </span>
-                  {landscape.paywallOpen > 0 && (
-                    <Status tone="warning">
-                      {landscape.paywallOpen} paywalled queued
-                    </Status>
-                  )}
-                </div>
-              </div>
-
-              {/* Publication Year SVG Mini Bar Chart */}
-              <div className="space-y-1.5">
-                <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                  Publication Year Distribution
-                </div>
-                {landscape.years.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">No year metadata yet.</p>
-                ) : (
-                  <svg
-                    viewBox="0 0 320 84"
-                    className="h-[84px] w-full text-foreground"
-                    role="img"
-                    aria-label="Publication year distribution"
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Link
+                    to={`/projects/${slug}/files?dir=literature`}
+                    className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-background px-2 text-xs font-medium text-foreground hover:bg-muted"
                   >
-                    {landscape.years.map((y, idx) => {
-                      const slot = 300 / Math.max(1, landscape.years.length);
-                      const barW = Math.max(8, Math.min(28, slot * 0.65));
-                      const h = Math.max(4, (y.count / landscape.maxYearCount) * 40);
-                      const x = 10 + idx * slot + (slot - barW) / 2;
-                      const topY = 62 - h;
-                      const showLabel =
-                        landscape.years.length <= 8 ||
-                        idx === 0 ||
-                        idx === landscape.years.length - 1 ||
-                        idx % Math.ceil(landscape.years.length / 6) === 0;
-                      return (
-                        <g key={y.year}>
-                          <rect
-                            x={x}
-                            y={topY}
-                            width={barW}
-                            height={h}
-                            rx={2}
-                            fill="var(--hue-blue)"
-                            fillOpacity={0.85}
-                          >
-                            <title>{`${y.year}: ${plural(y.count, "paper")}`}</title>
-                          </rect>
-                          <text
-                            x={x + barW / 2}
-                            y={topY - 5}
-                            textAnchor="middle"
-                            fontSize="13"
-                            fill="currentColor"
-                            fillOpacity={0.65}
-                          >
-                            {y.count}
-                          </text>
-                          {showLabel && (
+                    Open Literature Files →
+                  </Link>
+                  <AgentPromptButton
+                    prompt={agentPrompts.explainVisually(
+                      slug ?? "",
+                      "literature review & gap synthesis"
+                    )}
+                    label="Literature Visual Brief"
+                    size="xs"
+                    variant="secondary"
+                    testId="ask-agent-lit-visual-brief"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 items-center gap-3 sm:grid-cols-2">
+                {/* Purpose stacked bar */}
+                <div className="space-y-2">
+                  <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                    Purpose Breakdown
+                  </div>
+                  <div className="flex h-3 w-full overflow-hidden rounded-full bg-muted">
+                    {landscape.total > 0 && (
+                      <>
+                        <div
+                          className="h-full bg-hue-blue"
+                          style={{ width: `${(landscape.purposeCounts["core-cited"] / landscape.total) * 100}%` }}
+                          title={`core-cited: ${landscape.purposeCounts["core-cited"]}`}
+                        />
+                        <div
+                          className="h-full bg-hue-violet"
+                          style={{ width: `${(landscape.purposeCounts["protocol-advisory"] / landscape.total) * 100}%` }}
+                          title={`protocol-advisory: ${landscape.purposeCounts["protocol-advisory"]}`}
+                        />
+                        <div
+                          className="h-full bg-hue-teal"
+                          style={{ width: `${(landscape.purposeCounts.background / landscape.total) * 100}%` }}
+                          title={`background: ${landscape.purposeCounts.background}`}
+                        />
+                        <div
+                          className="h-full bg-muted-foreground"
+                          style={{ width: `${(landscape.purposeCounts.other / landscape.total) * 100}%` }}
+                          title={`other: ${landscape.purposeCounts.other}`}
+                        />
+                      </>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2.5 text-xs text-muted-foreground tabular-nums">
+                    <span className="inline-flex items-center gap-1">
+                      <span className="h-2 w-2 rounded-full bg-hue-blue" />
+                      core-cited: {landscape.purposeCounts["core-cited"]}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="h-2 w-2 rounded-full bg-hue-violet" />
+                      protocol-advisory: {landscape.purposeCounts["protocol-advisory"]}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="h-2 w-2 rounded-full bg-hue-teal" />
+                      background: {landscape.purposeCounts.background}
+                    </span>
+                    {landscape.paywallOpen > 0 && (
+                      <Status tone="warning">
+                        {landscape.paywallOpen} paywalled queued
+                      </Status>
+                    )}
+                  </div>
+                </div>
+
+                {/* Publication Year SVG Mini Bar Chart */}
+                <div className="space-y-1">
+                  <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                    Publication Year Distribution
+                  </div>
+                  {landscape.years.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">No year metadata yet.</p>
+                  ) : (
+                    <svg
+                      viewBox="0 0 320 84"
+                      className="h-[76px] w-full text-foreground"
+                      role="img"
+                      aria-label="Publication year distribution"
+                    >
+                      {landscape.years.map((y, idx) => {
+                        const slot = 300 / Math.max(1, landscape.years.length);
+                        const barW = Math.max(8, Math.min(28, slot * 0.65));
+                        const h = Math.max(4, (y.count / landscape.maxYearCount) * 40);
+                        const x = 10 + idx * slot + (slot - barW) / 2;
+                        const topY = 62 - h;
+                        const showLabel =
+                          landscape.years.length <= 8 ||
+                          idx === 0 ||
+                          idx === landscape.years.length - 1 ||
+                          idx % Math.ceil(landscape.years.length / 6) === 0;
+                        return (
+                          <g key={y.year}>
+                            <rect
+                              x={x}
+                              y={topY}
+                              width={barW}
+                              height={h}
+                              rx={2}
+                              fill="var(--hue-blue)"
+                              fillOpacity={0.85}
+                            >
+                              <title>{`${y.year}: ${plural(y.count, "paper")}`}</title>
+                            </rect>
                             <text
                               x={x + barW / 2}
-                              y={79}
+                              y={topY - 5}
                               textAnchor="middle"
                               fontSize="13"
                               fill="currentColor"
                               fillOpacity={0.65}
                             >
-                              {y.year}
+                              {y.count}
                             </text>
-                          )}
-                        </g>
-                      );
-                    })}
-                  </svg>
-                )}
+                            {showLabel && (
+                              <text
+                                x={x + barW / 2}
+                                y={79}
+                                textAnchor="middle"
+                                fontSize="13"
+                                fill="currentColor"
+                                fillOpacity={0.65}
+                              >
+                                {y.year}
+                              </text>
+                            )}
+                          </g>
+                        );
+                      })}
+                    </svg>
+                  )}
+                </div>
               </div>
-            </div>
-          </CardContent>
-        </Card>
-      )}
+            </CardContent>
+          </Card>
+        )}
+      </div>
 
       {/* Linked Papers & Paywall Queue */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
