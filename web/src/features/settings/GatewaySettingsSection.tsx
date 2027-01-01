@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Check, Copy, Plus, RotateCw, Server, ShieldAlert } from "lucide-react";
 import { api } from "@/lib/api";
@@ -331,13 +332,18 @@ export function GatewaySettingsSection() {
                   </code>
                 </div>
 
-                {netInfo.candidate_urls.length > 0 && (
+                {netInfo.candidate_urls.length > 0 && (() => {
+                  const displayedCandidates = effectiveLanMode
+                    ? netInfo.candidate_urls
+                    : netInfo.candidate_urls.filter((c) => c.kind === "loopback");
+                  if (displayedCandidates.length === 0) return null;
+                  return (
                   <div className="space-y-1.5">
                     <span className="text-xs font-medium text-muted-foreground">
                       Reachable URLs (click to copy)
                     </span>
                     <div className="flex flex-wrap gap-1.5">
-                      {netInfo.candidate_urls.map((cand) => {
+                      {displayedCandidates.map((cand) => {
                         const isCopied = copiedUrl === cand.url;
                         return (
                           <button
@@ -369,7 +375,8 @@ export function GatewaySettingsSection() {
                       })}
                     </div>
                   </div>
-                )}
+                  );
+                })()}
 
                 {hasSavedLiveMismatch && settingsQuery.data && (
                   <div
@@ -391,7 +398,14 @@ export function GatewaySettingsSection() {
                         </p>
                         {effectiveLanMode && !netInfo.password_set && (
                           <p className="text-warning">
-                            Note: Set an Admin Password first before persisting LAN Mode to saved settings.
+                            Set an Admin Password in{" "}
+                            <Link
+                              to="/settings?tab=security"
+                              className="font-semibold underline underline-offset-2 hover:text-foreground"
+                            >
+                              Security
+                            </Link>{" "}
+                            first to save LAN Mode.
                           </p>
                         )}
                       </div>
@@ -401,7 +415,10 @@ export function GatewaySettingsSection() {
                       size="sm"
                       variant="outline"
                       className="h-7 shrink-0 text-xs"
-                      disabled={patchMutation.isPending}
+                      disabled={
+                        patchMutation.isPending ||
+                        (effectiveLanMode && !netInfo.password_set)
+                      }
                       onClick={handleMatchSavedToLive}
                       data-testid="match-saved-to-live-btn"
                     >

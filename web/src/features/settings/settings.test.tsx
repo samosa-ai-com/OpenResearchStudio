@@ -548,4 +548,57 @@ describe("SettingsPage (Screen 9)", () => {
       });
     });
   });
+
+  it("disables Match Saved Settings button when LAN is active without an admin password", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url === "/api/v1/settings") {
+        return jsonResponse(
+          makeSettingsResponse({
+            bind_host: "127.0.0.1",
+            bind_port: 8790,
+            lan_mode_enabled: false,
+            network_info: {
+              effective_bind_host: "0.0.0.0",
+              effective_bind_port: 8790,
+              effective_scheme: "http",
+              effective_lan_mode: true,
+              bind_host_source: "cli",
+              bind_port_source: "cli",
+              detected_lan_ips: ["100.64.0.12"],
+              detected_hostname: "studio-host",
+              detected_mdns_host: "studio-host.local",
+              candidate_urls: [
+                { label: "Localhost", url: "http://127.0.0.1:8790", kind: "loopback" },
+                { label: "Tailscale", url: "http://100.64.0.12:8790", kind: "tailscale" },
+              ],
+              restart_required: true,
+              password_set: false,
+              version: "0.23.0",
+              data_dir: "/tmp/ors",
+              in_container: false,
+            },
+          })
+        );
+      }
+      if (url === "/api/v1/secrets") return jsonResponse(makeSecretsResponse());
+      if (url === "/api/v1/auth/status") return jsonResponse(makeAuthStatus());
+      if (url === "/api/v1/studio/preferences") return jsonResponse({ preferences: {} });
+      if (url === "/api/v1/studio/domain-packs") return jsonResponse({ domain_packs: [] });
+      if (url === "/api/v1/studio/hub/air-presets") {
+        return jsonResponse({ active_preset_id: "byok", presets: [], snippets: {}, preferences: {} });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    renderWithQuery(<SettingsPage />);
+    fireEvent.click(screen.getByRole("tab", { name: /network/i }));
+
+    const matchBtn = await screen.findByTestId("match-saved-to-live-btn");
+    expect(matchBtn).toBeDisabled();
+    expect(screen.getByRole("link", { name: "Security" })).toHaveAttribute(
+      "href",
+      "/settings?tab=security"
+    );
+  });
 });

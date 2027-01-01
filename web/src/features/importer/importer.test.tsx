@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
@@ -13,10 +14,18 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 function renderImporter() {
+  const client = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false },
+      mutations: { retry: false },
+    },
+  });
   return render(
-    <MemoryRouter>
-      <ImporterPage />
-    </MemoryRouter>
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <ImporterPage />
+      </MemoryRouter>
+    </QueryClientProvider>
   );
 }
 
@@ -214,7 +223,7 @@ describe("ImporterPage (Screen 4)", () => {
 
     // Summary links to /servers
     const serversLink = screen.getByRole("link", {
-      name: /Go to Upstream Servers/i,
+      name: /Go to MCP Servers/i,
     });
     expect(serversLink).toHaveAttribute("href", "/servers");
   });

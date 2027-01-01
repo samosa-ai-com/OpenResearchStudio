@@ -158,7 +158,7 @@ async def login(
         response,
         issued.token,
         max_age_s=settings.admin_session_ttl_hours * 3600,
-        tls_enabled=settings.tls_enabled,
+        tls_enabled=(str(getattr(request.app.state, "effective_scheme", "http")) == "https"),
         request_scheme=request.url.scheme,
     )
     return AdminLoginResponse(
@@ -170,8 +170,6 @@ async def login(
 @router.post("/logout", response_model=AdminLogoutResponse)
 async def logout(request: Request, response: Response) -> AdminLogoutResponse:
     reject_client_token_if_present(request)
-    conn = get_db_conn(request)
-    settings = await AppSettingsRepository(conn).get()
     auth_service = get_admin_auth_service(request)
 
     cookie_val = request.cookies.get(ADMIN_SESSION_COOKIE_NAME)
@@ -180,7 +178,7 @@ async def logout(request: Request, response: Response) -> AdminLogoutResponse:
 
     clear_admin_session_cookie(
         response,
-        tls_enabled=settings.tls_enabled,
+        tls_enabled=(str(getattr(request.app.state, "effective_scheme", "http")) == "https"),
         request_scheme=request.url.scheme,
     )
     return AdminLogoutResponse(ok=True)
@@ -226,7 +224,7 @@ async def set_or_change_password(
             response,
             issued.token,
             max_age_s=settings.admin_session_ttl_hours * 3600,
-            tls_enabled=settings.tls_enabled,
+            tls_enabled=(str(getattr(request.app.state, "effective_scheme", "http")) == "https"),
             request_scheme=request.url.scheme,
         )
         session_issued = True

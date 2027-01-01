@@ -44,7 +44,7 @@ export function CommitSummary({ response }: CommitSummaryProps) {
 
         <Link to="/servers">
           <Button type="button" size="sm" variant="outline">
-            Go to Upstream Servers
+            Go to MCP Servers
             <ArrowRight className="h-3.5 w-3.5" />
           </Button>
         </Link>
@@ -84,7 +84,7 @@ export function CommitSummary({ response }: CommitSummaryProps) {
                 to="/servers"
                 className="font-medium text-primary underline underline-offset-2"
               >
-                Upstream Servers
+                MCP Servers
               </Link>{" "}
               screen.
             </span>

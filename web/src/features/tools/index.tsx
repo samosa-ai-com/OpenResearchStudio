@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, Eye, Search, Sparkles, X } from "lucide-react";
+import { AlertCircle, Eye, RefreshCw, Search, Sparkles, X } from "lucide-react";
 import { api, ApiClientError } from "@/lib/api";
 import { Status } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
@@ -30,11 +30,13 @@ import { buildUpdatedServerRules, formatTokens } from "./utils";
 export interface ToolsPageProps {
   embedded?: boolean;
   initialServerId?: string;
+  onServerFilterChange?: (serverId: string) => void;
 }
 
 export default function ToolsPage({
   embedded = false,
   initialServerId = "",
+  onServerFilterChange,
 }: ToolsPageProps = {}) {
   const queryClient = useQueryClient();
 
@@ -91,9 +93,10 @@ export default function ToolsPage({
         query: {
           server_id: serverFilter || undefined,
           q: trimmedSearch || undefined,
+          include_builtin: true,
           preview_agent_id: previewAgentId || undefined,
           visibility: previewAgentId ? visibilityFilter : undefined,
-          limit: 200,
+          limit: 500,
         },
       }),
   });
@@ -114,7 +117,7 @@ export default function ToolsPage({
           q: trimmedSearch || undefined,
           preview_agent_id: previewAgentId || undefined,
           visibility: previewAgentId ? visibilityFilter : undefined,
-          limit: 200,
+          limit: 500,
         },
       }),
   });
@@ -135,7 +138,7 @@ export default function ToolsPage({
           q: trimmedSearch || undefined,
           preview_agent_id: previewAgentId || undefined,
           visibility: previewAgentId ? visibilityFilter : undefined,
-          limit: 200,
+          limit: 500,
         },
       }),
   });
@@ -372,9 +375,83 @@ export default function ToolsPage({
     promptsQuery.data?.items,
   ]);
 
+  const syncCatalogMutation = useMutation({
+    mutationFn: async () => {
+      if (serverFilter && serverFilter !== "__builtin_studio__") {
+        const res = await api.post<{
+          slug: string;
+          tools_count: number;
+          resources_count: number;
+          prompts_count: number;
+          ok: boolean;
+          errors: string[];
+        }>(`/api/v1/servers/${encodeURIComponent(serverFilter)}/sync`);
+        return {
+          mode: "single" as const,
+          synced_count: res.ok ? 1 : 0,
+          failed_count: res.ok ? 0 : 1,
+          total_tools: res.tools_count,
+          total_resources: res.resources_count,
+          total_prompts: res.prompts_count,
+          errors: res.errors,
+        };
+      }
+      const res = await api.post<{
+        synced_count: number;
+        failed_count: number;
+        total_tools: number;
+        total_resources: number;
+        total_prompts: number;
+        results: Array<{ slug: string; ok: boolean; errors: string[] }>;
+      }>("/api/v1/servers/sync-all");
+      return {
+        mode: "all" as const,
+        ...res,
+        errors: res.results.flatMap((r) => (r.ok ? [] : r.errors.map((e) => `${r.slug}: ${e}`))),
+      };
+    },
+    onSuccess: (res) => {
+      void queryClient.invalidateQueries({ queryKey: ["tools"] });
+      void queryClient.invalidateQueries({ queryKey: ["resources"] });
+      void queryClient.invalidateQueries({ queryKey: ["prompts"] });
+      void queryClient.invalidateQueries({ queryKey: ["servers"] });
+      void queryClient.invalidateQueries({ queryKey: ["agents"] });
+      if (res.failed_count > 0) {
+        pushToast(
+          `Synced ${res.total_tools} tool(s) (${res.failed_count} server(s) had errors)`,
+          "destructive"
+        );
+      } else {
+        pushToast(
+          `Synced ${res.total_tools} tool(s), ${res.total_resources} resource(s), ${res.total_prompts} prompt(s)`
+        );
+      }
+    },
+    onError: (err) => {
+      pushToast(
+        err instanceof ApiClientError ? err.message : "Failed to sync MCP catalog",
+        "destructive"
+      );
+    },
+  });
+
   const tools = toolsQuery.data?.items ?? [];
   const resources = resourcesQuery.data?.items ?? [];
   const prompts = promptsQuery.data?.items ?? [];
+
+  const unsyncedEnabledServers = useMemo(() => {
+    const items = serversQuery.data?.items ?? [];
+    if (serverFilter === "__builtin_studio__") return [];
+    const isEmpty = (s: UpstreamServerListResponse["items"][number]) =>
+      (s.runtime?.tool_count ?? 0) +
+        (s.runtime?.resource_count ?? 0) +
+        (s.runtime?.prompt_count ?? 0) ===
+      0;
+    if (serverFilter) {
+      return items.filter((s) => s.id === serverFilter && s.enabled && isEmpty(s));
+    }
+    return items.filter((s) => s.enabled && isEmpty(s));
+  }, [serversQuery.data?.items, serverFilter]);
 
   const activeCount =
     activeTab === "tools"
@@ -532,16 +609,36 @@ export default function ToolsPage({
           <select
             aria-label="Filter by server"
             value={serverFilter}
-            onChange={(e) => setServerFilter(e.target.value)}
+            onChange={(e) => {
+              const next = e.target.value;
+              setServerFilter(next);
+              onServerFilterChange?.(next);
+            }}
             className="h-9 rounded-md border border-border bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
           >
             <option value="">All servers</option>
+            <option value="__builtin_studio__">OpenResearchStudio (Built-in)</option>
             {(serversQuery.data?.items ?? []).map((srv) => (
               <option key={srv.id} value={srv.id}>
                 {srv.display_name} ({srv.slug})
               </option>
             ))}
           </select>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => syncCatalogMutation.mutate()}
+            disabled={syncCatalogMutation.isPending}
+            className="h-9 gap-1.5 text-xs"
+            data-testid="sync-catalog-btn"
+          >
+            <RefreshCw
+              className={cn("h-3.5 w-3.5", syncCatalogMutation.isPending && "animate-spin")}
+            />
+            {syncCatalogMutation.isPending ? "Syncing…" : "Sync Catalog"}
+          </Button>
 
           {previewAgentId && (
             <select
@@ -559,6 +656,35 @@ export default function ToolsPage({
           )}
         </div>
       </div>
+
+      {activeTab === "tools" &&
+        unsyncedEnabledServers.length > 0 &&
+        activeCount > 0 &&
+        !activeQuery.isLoading && (
+          <div
+            data-testid="unsynced-servers-strip"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-3.5 py-2 text-xs text-muted-foreground"
+          >
+            <span>
+              {unsyncedEnabledServers.length} enabled on-demand MCP{" "}
+              {unsyncedEnabledServers.length === 1 ? "server has" : "servers have"} not
+              synced tools yet ({unsyncedEnabledServers.map((s) => s.display_name).join(", ")}).
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={syncCatalogMutation.isPending}
+              onClick={() => syncCatalogMutation.mutate()}
+              className="h-7 gap-1.5 text-xs"
+            >
+              <RefreshCw
+                className={cn("h-3 w-3", syncCatalogMutation.isPending && "animate-spin")}
+              />
+              Sync Upstream Tools
+            </Button>
+          </div>
+        )}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <div className="lg:col-span-6">
@@ -594,8 +720,36 @@ export default function ToolsPage({
             </Card>
           ) : activeCount === 0 ? (
             <Card>
-              <CardContent className="p-8 text-center text-sm text-muted-foreground">
-                No {activeTab} match your current filters.
+              <CardContent className="flex flex-col items-center justify-center gap-3 p-8 text-center text-sm text-muted-foreground">
+                {unsyncedEnabledServers.length > 0 && !trimmedSearch ? (
+                  <>
+                    <p>
+                      {serverFilter && unsyncedEnabledServers.length === 1
+                        ? `${unsyncedEnabledServers[0].display_name} has not synced its ${activeTab} catalog yet (on-demand startup).`
+                        : "On-demand MCP server(s) haven't synced their tool catalog yet."}
+                    </p>
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => syncCatalogMutation.mutate()}
+                      disabled={syncCatalogMutation.isPending}
+                      className="gap-1.5"
+                      data-testid="empty-sync-catalog-btn"
+                    >
+                      <RefreshCw
+                        className={cn(
+                          "h-3.5 w-3.5",
+                          syncCatalogMutation.isPending && "animate-spin"
+                        )}
+                      />
+                      {syncCatalogMutation.isPending
+                        ? "Discovering…"
+                        : "Discover & Sync Tools"}
+                    </Button>
+                  </>
+                ) : (
+                  <p>No {activeTab} match your current filters.</p>
+                )}
               </CardContent>
             </Card>
           ) : (
@@ -616,6 +770,11 @@ export default function ToolsPage({
                 });
               }}
             />
+          )}
+          {activeQuery.data?.has_more && (
+            <p className="mt-2 px-1 text-xs text-muted-foreground">
+              Showing first {activeCount} of {activeQuery.data.total} {activeTab}. Narrow your search or filter by server to see the rest.
+            </p>
           )}
         </div>
 

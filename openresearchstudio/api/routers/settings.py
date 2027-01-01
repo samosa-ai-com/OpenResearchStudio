@@ -31,25 +31,16 @@ from openresearchstudio.db.repositories import AppSettings, AppSettingsRepositor
 from openresearchstudio.http.security import (
     SecurityPolicy,
     _normalize_origin,
+    detect_interface_ips,
     detect_lan_hosts,
     extract_host_parts,
     is_loopback_host,
+    is_tailscale_ip,
     parse_json_string_list,
     validate_bind_config,
 )
 
-_TAILSCALE_IPV4_NET = ipaddress.ip_network("100.64.0.0/10")
-_TAILSCALE_IPV6_NET = ipaddress.ip_network("fd7a:115c:a1e0::/48")
-
-
-def _is_tailscale_ip(ip_str: str) -> bool:
-    try:
-        addr = ipaddress.ip_address(ip_str)
-    except ValueError:
-        return False
-    if isinstance(addr, ipaddress.IPv4Address):
-        return addr in _TAILSCALE_IPV4_NET
-    return addr in _TAILSCALE_IPV6_NET
+_is_tailscale_ip = is_tailscale_ip
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
@@ -127,27 +118,14 @@ def _build_network_info(
         raw_hostname = ""
     detected_hostname = raw_hostname or None
 
-    detected_hosts = detect_lan_hosts()
-    detected_lan_ips: list[str] = []
-    tailscale_ips: list[str] = []
-    plain_lan_ips: list[str] = []
+    tailscale_ips, plain_lan_ips = detect_interface_ips()
+    detected_lan_ips: list[str] = [*tailscale_ips, *plain_lan_ips]
     detected_mdns_host: str | None = None
 
-    for h in detected_hosts:
-        if h.endswith(".local") and detected_mdns_host is None:
+    for h in detect_lan_hosts():
+        if h.endswith(".local"):
             detected_mdns_host = h
-            continue
-        try:
-            addr = ipaddress.ip_address(h)
-            if not addr.is_loopback:
-                ip_val = str(addr)
-                detected_lan_ips.append(ip_val)
-                if _is_tailscale_ip(ip_val):
-                    tailscale_ips.append(ip_val)
-                else:
-                    plain_lan_ips.append(ip_val)
-        except ValueError:
-            continue
+            break
 
     if detected_mdns_host is None and detected_hostname and "." not in detected_hostname:
         detected_mdns_host = f"{detected_hostname.lower()}.local"
@@ -156,7 +134,7 @@ def _build_network_info(
         GatewayUrlCandidateDTO(
             label="Localhost (127.0.0.1)",
             url=f"{effective_scheme}://127.0.0.1:{effective_bind_port}",
-            kind="https" if effective_scheme == "https" else "loopback",
+            kind="loopback",
         )
     ]
     for ip_str in tailscale_ips:
@@ -165,7 +143,7 @@ def _build_network_info(
             GatewayUrlCandidateDTO(
                 label=f"Tailscale IP ({ip_str})",
                 url=f"{effective_scheme}://{host_fmt}:{effective_bind_port}",
-                kind="https" if effective_scheme == "https" else "tailscale",
+                kind="tailscale",
             )
         )
     for ip_str in plain_lan_ips:
@@ -174,7 +152,7 @@ def _build_network_info(
             GatewayUrlCandidateDTO(
                 label=f"LAN IP ({ip_str})",
                 url=f"{effective_scheme}://{host_fmt}:{effective_bind_port}",
-                kind="https" if effective_scheme == "https" else "lan_ip",
+                kind="lan_ip",
             )
         )
     if detected_mdns_host is not None:
@@ -182,7 +160,7 @@ def _build_network_info(
             GatewayUrlCandidateDTO(
                 label=f"mDNS ({detected_mdns_host})",
                 url=f"{effective_scheme}://{detected_mdns_host}:{effective_bind_port}",
-                kind="https" if effective_scheme == "https" else "mdns",
+                kind="mdns",
             )
         )
 

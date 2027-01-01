@@ -67,6 +67,85 @@ def is_loopback_host(host: str) -> bool:
         return False
 
 
+_TAILSCALE_IPV4_NET = ipaddress.ip_network("100.64.0.0/10")
+_TAILSCALE_IPV6_NET = ipaddress.ip_network("fd7a:115c:a1e0::/48")
+_VIRTUAL_IFACE_PREFIXES = (
+    "lo",
+    "docker",
+    "br-",
+    "veth",
+    "virbr",
+    "podman",
+    "cni",
+    "lxc",
+    "lxdbr",
+    "flannel",
+    "cali",
+    "kube",
+)
+
+
+def is_tailscale_ip(ip_str: str) -> bool:
+    """Return True if `ip_str` lies within Tailscale's CGNAT IPv4 or ULA IPv6 ranges."""
+    try:
+        addr = ipaddress.ip_address(ip_str)
+    except ValueError:
+        return False
+    if isinstance(addr, ipaddress.IPv4Address):
+        return addr in _TAILSCALE_IPV4_NET
+    return addr in _TAILSCALE_IPV6_NET
+
+
+def detect_interface_ips() -> tuple[list[str], list[str]]:
+    """Return `(tailscale_ips, lan_ips)` from physical/Tailscale interfaces (skipping Docker/bridges)."""
+    tailscale_v4: list[str] = []
+    tailscale_v6: list[str] = []
+    lan_ips: list[str] = []
+    seen: set[str] = set()
+
+    def _classify(raw_ip: str) -> None:
+        cleaned = raw_ip.split("%", 1)[0].strip()
+        if not cleaned or cleaned in seen:
+            return
+        try:
+            addr = ipaddress.ip_address(cleaned)
+        except ValueError:
+            return
+        if addr.is_loopback or addr.is_link_local or addr.is_unspecified or addr.is_multicast:
+            return
+        seen.add(str(addr))
+        if is_tailscale_ip(str(addr)):
+            if isinstance(addr, ipaddress.IPv4Address):
+                tailscale_v4.append(str(addr))
+            else:
+                tailscale_v6.append(str(addr))
+        elif isinstance(addr, ipaddress.IPv4Address):
+            lan_ips.append(str(addr))
+
+    enumerated = False
+    try:
+        import psutil
+
+        for iface_name, addrs in psutil.net_if_addrs().items():
+            lowered = iface_name.lower()
+            is_ts_iface = lowered.startswith(("tailscale", "ts"))
+            if not is_ts_iface and lowered.startswith(_VIRTUAL_IFACE_PREFIXES):
+                continue
+            for snic in addrs:
+                if snic.family in (socket.AF_INET, socket.AF_INET6):
+                    _classify(snic.address)
+                    enumerated = True
+    except Exception:
+        enumerated = False
+
+    if not enumerated:
+        for host in detect_lan_hosts():
+            _classify(host)
+
+    tailscale_ips = tailscale_v4 if tailscale_v4 else tailscale_v6
+    return tailscale_ips, lan_ips
+
+
 def validate_bind_config(
     *,
     bind_host: str,
@@ -814,10 +893,12 @@ __all__ = [
     "SecurityCheckResult",
     "SecurityPolicy",
     "build_allowed_hosts",
+    "detect_interface_ips",
     "detect_lan_hosts",
     "extract_client_ip",
     "extract_host_parts",
     "is_loopback_host",
+    "is_tailscale_ip",
     "parse_json_string_list",
     "rate_limited_error_payload",
     "validate_bind_config",

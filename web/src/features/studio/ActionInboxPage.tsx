@@ -208,16 +208,22 @@ function priorityBadgeVariant(priority: string): "danger" | "warning" | "neutral
 
 function suggestSecretName(req: HumanRequestDTO): string {
   const exact = (req.expected_artifact ?? "").trim();
+  const refMatch = exact.match(/^\$\{secret:([A-Za-z_][A-Za-z0-9_]{0,63})\}$/);
+  if (refMatch) {
+    return refMatch[1];
+  }
   if (/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(exact)) {
     return exact;
   }
   const raw = exact || req.title || "API_KEY";
-  const cleaned = raw
+  let cleaned = raw
     .replace(/[^A-Za-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "")
-    .toUpperCase()
-    .slice(0, 48);
-  return cleaned || "API_KEY";
+    .toUpperCase();
+  if (/^[0-9]/.test(cleaned)) {
+    cleaned = `SECRET_${cleaned}`;
+  }
+  return cleaned.slice(0, 64) || "API_KEY";
 }
 
 function OpenRequestCard({
@@ -229,6 +235,7 @@ function OpenRequestCard({
   highlighted: boolean;
   onMutated: () => void;
 }) {
+  const qc = useQueryClient();
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [tier, setTier] = useState<"public" | "deidentified" | "restricted-phi">(
     req.privacy_tier === "deidentified" || req.privacy_tier === "restricted-phi"
@@ -302,6 +309,7 @@ function OpenRequestCard({
     onSuccess: () => {
       pushToast(`Saved ${secretName.trim()} encrypted to Vault & fulfilled request`);
       setSecretValue("");
+      void qc.invalidateQueries({ queryKey: ["secrets"] });
       onMutated();
     },
     onError: (e: Error) => pushToast(e.message, "destructive"),

@@ -346,7 +346,11 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
                   <Command.Item
                     key={tool.full_namespaced_name}
                     value={`tool ${tool.exposed_name} ${tool.original_name} ${tool.server_slug}`}
-                    onSelect={() => goTo("/servers?tab=playground")}
+                    onSelect={() =>
+                      goTo(
+                        `/servers?tab=playground&server=${encodeURIComponent(tool.server_id)}`
+                      )
+                    }
                     className={itemClass}
                   >
                     <span className="flex min-w-0 items-center gap-2">

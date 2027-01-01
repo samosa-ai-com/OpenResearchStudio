@@ -691,6 +691,7 @@ def _run_serve(args: argparse.Namespace) -> int:
     policy_engine = PolicyEngine()
     supervisor = UpstreamSupervisor()
     ping_task: asyncio.Task[None] | None = None
+    initial_sync_task: asyncio.Task[None] | None = None
 
     def _make_stdio_ping_fn(slug: str) -> Any:
         async def _ping() -> bool:
@@ -700,7 +701,7 @@ def _run_serve(args: argparse.Namespace) -> int:
         return _ping
 
     async def _on_startup(fastapi_app: Any) -> None:
-        nonlocal ping_task
+        nonlocal ping_task, initial_sync_task
         assert registry is not None
         db_conn = fastapi_app.state.db_conn
         vault_resolver = getattr(fastapi_app.state, "vault_resolver", None)
@@ -749,6 +750,58 @@ def _run_serve(args: argparse.Namespace) -> int:
             supervisor.run_ping_loop(),
             name="ors-supervisor-ping",
         )
+        unsynced_slugs: list[str] = []
+        for srv in servers:
+            with suppress(Exception):
+                t_row = await (
+                    await db_conn.execute(
+                        "SELECT COUNT(*) AS cnt FROM discovered_tools WHERE server_id = ?",
+                        (srv.id,),
+                    )
+                ).fetchone()
+                r_row = await (
+                    await db_conn.execute(
+                        "SELECT COUNT(*) AS cnt FROM discovered_resources WHERE server_id = ?",
+                        (srv.id,),
+                    )
+                ).fetchone()
+                p_row = await (
+                    await db_conn.execute(
+                        "SELECT COUNT(*) AS cnt FROM discovered_prompts WHERE server_id = ?",
+                        (srv.id,),
+                    )
+                ).fetchone()
+                total_cat = (
+                    (int(t_row["cnt"]) if t_row else 0)
+                    + (int(r_row["cnt"]) if r_row else 0)
+                    + (int(p_row["cnt"]) if p_row else 0)
+                )
+                if total_cat == 0 and registry.get_spec(srv.slug) is not None:
+                    unsynced_slugs.append(srv.slug)
+
+        if unsynced_slugs:
+            async def _sync_unsynced() -> None:
+                async def _sync_one(slug: str) -> None:
+                    with suppress(Exception):
+                        res = await asyncio.wait_for(
+                            registry.sync_server_catalog(slug),
+                            timeout=25.0,
+                        )
+                        if res.ok:
+                            logger.info(
+                                "gateway.initial_catalog_sync_ok",
+                                slug=slug,
+                                tools_count=res.tools_count,
+                                resources_count=res.resources_count,
+                                prompts_count=res.prompts_count,
+                            )
+
+                await asyncio.gather(*(_sync_one(slug) for slug in unsynced_slugs), return_exceptions=True)
+
+            initial_sync_task = asyncio.create_task(
+                _sync_unsynced(),
+                name="ors-initial-catalog-sync",
+            )
         logger.info(
             "gateway.started",
             host=bind_host,
@@ -758,6 +811,10 @@ def _run_serve(args: argparse.Namespace) -> int:
 
     async def _on_shutdown(_fastapi_app: Any) -> None:
         logger.info("gateway.stopping", host=bind_host, port=bind_port)
+        if initial_sync_task is not None and not initial_sync_task.done():
+            initial_sync_task.cancel()
+            with suppress(asyncio.CancelledError, Exception):
+                await initial_sync_task
         if ping_task is not None:
             ping_task.cancel()
             with suppress(asyncio.CancelledError, Exception):
@@ -869,6 +926,37 @@ def _open_browser_when_ready(url: str, health_url: str, *, timeout_s: float = 15
             time.sleep(0.25)
 
 
+def _read_saved_bind_settings(db_path: Path) -> Any | None:
+    """Best-effort synchronous read of `app_settings` for `ors start` URL probing."""
+    if not db_path.is_file():
+        return None
+    import sqlite3
+    from types import SimpleNamespace
+
+    try:
+        conn = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True, timeout=2.0)
+        try:
+            conn.row_factory = sqlite3.Row
+            row = conn.execute(
+                "SELECT bind_host, bind_port, lan_mode_enabled, tls_enabled, tls_cert_path, tls_key_path "
+                "FROM app_settings LIMIT 1"
+            ).fetchone()
+            if row is None:
+                return None
+            return SimpleNamespace(
+                bind_host=row["bind_host"],
+                bind_port=row["bind_port"],
+                lan_mode_enabled=bool(row["lan_mode_enabled"]),
+                tls_enabled=bool(row["tls_enabled"]),
+                tls_cert_path=row["tls_cert_path"],
+                tls_key_path=row["tls_key_path"],
+            )
+        finally:
+            conn.close()
+    except Exception:
+        return None
+
+
 def _run_start(args: argparse.Namespace) -> int:
     try:
         env_cfg = EnvConfig.from_env()
@@ -876,15 +964,17 @@ def _run_start(args: argparse.Namespace) -> int:
         print(f"openresearchstudio start: configuration error: {exc}", file=sys.stderr)
         return EXIT_CONFIG_ERROR
 
-    if args.host is not None:
-        bind_host = args.host
-    elif args.lan:
-        bind_host = "0.0.0.0"
-    else:
-        bind_host = env_cfg.host or DEFAULT_BIND_HOST
-    bind_port = args.port if args.port is not None else (env_cfg.port or DEFAULT_BIND_PORT)
+    saved_db = _read_saved_bind_settings(env_cfg.db_path)
+    try:
+        resolved = _resolve_serve_bind_config(args, env_cfg, saved_db)
+    except ValueError as exc:
+        print(f"openresearchstudio start: configuration error: {exc}", file=sys.stderr)
+        return EXIT_CONFIG_ERROR
+    bind_host = resolved["bind_host"]
+    bind_port = resolved["bind_port"]
+    scheme = resolved["effective_scheme"]
     open_host = "127.0.0.1" if bind_host in {"0.0.0.0", "::"} else bind_host
-    url = f"http://{open_host}:{bind_port}"
+    url = f"{scheme}://{open_host}:{bind_port}"
     if is_ors_running(url):
         print(f"OpenResearchStudio is already running at {url}")
         if not getattr(args, "no_browser", False):

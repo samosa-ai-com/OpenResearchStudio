@@ -939,6 +939,7 @@ async def reassign_token_machine(
     old_machine_slug = ""
     old_token_prefix = ""
     created_new_machine = False
+    created_new_agent = False
 
     await conn.execute("BEGIN IMMEDIATE")
     try:
@@ -969,6 +970,7 @@ async def reassign_token_machine(
         old_agent_display = str(old_agent_row["display_name"])
         old_agent_client_type = str(old_agent_row["client_type"])
         old_agent_discovery = str(old_agent_row["discovery_mode"])
+        old_agent_pinned = str(old_agent_row["pinned_tools_json"] or "[]")
         old_machine_id = str(old_agent_row["machine_id"])
 
         cur = await conn.execute("SELECT slug FROM machines WHERE id = ?", (old_machine_id,))
@@ -1014,18 +1016,40 @@ async def reassign_token_machine(
             )
             for role_slug, role_name in DEFAULT_STUDIO_ROLES:
                 role_id = new_uuid7()
-                await conn.execute(
-                    """
-                    INSERT INTO agents (
-                        id, machine_id, slug, display_name, client_type,
-                        discovery_mode, pinned_tools_json, enabled, last_seen_at,
-                        created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, 'custom', 'direct', '[]', 1, NULL, ?, ?)
-                    """,
-                    (role_id, target_machine_id, role_slug, role_name, now_iso, now_iso),
-                )
                 if role_slug == old_agent_slug:
+                    await conn.execute(
+                        """
+                        INSERT INTO agents (
+                            id, machine_id, slug, display_name, client_type,
+                            discovery_mode, pinned_tools_json, enabled, last_seen_at,
+                            created_at, updated_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, NULL, ?, ?)
+                        """,
+                        (
+                            role_id,
+                            target_machine_id,
+                            role_slug,
+                            old_agent_display,
+                            old_agent_client_type,
+                            old_agent_discovery,
+                            old_agent_pinned,
+                            now_iso,
+                            now_iso,
+                        ),
+                    )
                     target_agent_id = role_id
+                else:
+                    await conn.execute(
+                        """
+                        INSERT INTO agents (
+                            id, machine_id, slug, display_name, client_type,
+                            discovery_mode, pinned_tools_json, enabled, last_seen_at,
+                            created_at, updated_at
+                        ) VALUES (?, ?, ?, ?, 'custom', 'direct', '[]', 1, NULL, ?, ?)
+                        """,
+                        (role_id, target_machine_id, role_slug, role_name, now_iso, now_iso),
+                    )
+            created_new_agent = True
         else:
             cur = await conn.execute(
                 "SELECT id, slug FROM machines WHERE id = ?",
@@ -1056,13 +1080,14 @@ async def reassign_token_machine(
 
         if not target_agent_id:
             target_agent_id = new_uuid7()
+            created_new_agent = True
             await conn.execute(
                 """
                 INSERT INTO agents (
                     id, machine_id, slug, display_name, client_type,
                     discovery_mode, pinned_tools_json, enabled, last_seen_at,
                     created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, '[]', 1, NULL, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, NULL, ?, ?)
                 """,
                 (
                     target_agent_id,
@@ -1071,10 +1096,65 @@ async def reassign_token_machine(
                     old_agent_display,
                     old_agent_client_type,
                     old_agent_discovery,
+                    old_agent_pinned,
                     now_iso,
                     now_iso,
                 ),
             )
+
+        if created_new_machine:
+            cur = await conn.execute(
+                "SELECT server_id, capability_type, target_pattern, effect "
+                "FROM access_rules WHERE scope_type = 'machine' AND scope_id = ?",
+                (old_machine_id,),
+            )
+            machine_rules = await cur.fetchall()
+            await cur.close()
+            for rule in machine_rules:
+                await conn.execute(
+                    """
+                    INSERT OR IGNORE INTO access_rules (
+                        id, scope_type, scope_id, server_id, capability_type,
+                        target_pattern, effect, created_at
+                    ) VALUES (?, 'machine', ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        new_uuid7(),
+                        target_machine_id,
+                        rule["server_id"],
+                        rule["capability_type"],
+                        rule["target_pattern"],
+                        rule["effect"],
+                        now_iso,
+                    ),
+                )
+
+        if created_new_agent and old_agent_id != target_agent_id:
+            cur = await conn.execute(
+                "SELECT server_id, capability_type, target_pattern, effect "
+                "FROM access_rules WHERE scope_type = 'agent' AND scope_id = ?",
+                (old_agent_id,),
+            )
+            agent_rules = await cur.fetchall()
+            await cur.close()
+            for rule in agent_rules:
+                await conn.execute(
+                    """
+                    INSERT OR IGNORE INTO access_rules (
+                        id, scope_type, scope_id, server_id, capability_type,
+                        target_pattern, effect, created_at
+                    ) VALUES (?, 'agent', ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        new_uuid7(),
+                        target_agent_id,
+                        rule["server_id"],
+                        rule["capability_type"],
+                        rule["target_pattern"],
+                        rule["effect"],
+                        now_iso,
+                    ),
+                )
 
         if body.rotate_token:
             plaintext, prefix, token_hash = generate_client_token()

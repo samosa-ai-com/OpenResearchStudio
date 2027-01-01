@@ -11,6 +11,7 @@ import os
 import re
 import uuid
 from contextlib import suppress
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -95,6 +96,7 @@ from openresearchstudio.studio.manuscript_build import (
     export_manuscript_docx,
 )
 from openresearchstudio.studio.mcp_presets import (
+    DEFAULT_RESEARCH_ROLES,
     grant_upstream_access_rules,
     install_mcp_preset,
     list_enriched_presets,
@@ -460,6 +462,7 @@ def _caller_is_remote(machine_slug: str) -> bool:
 
 _HEADER_NAME_RE = re.compile(r"^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$")
 _SECRET_REF_ONLY_RE = re.compile(r"\$\{(secret|env):([A-Za-z_][A-Za-z0-9_]{0,63})\}")
+_ANY_PLACEHOLDER_RE = re.compile(r"\$\{([^}]*)\}")
 _SENSITIVE_HEADER_NAMES = frozenset(
     {"authorization", "x-api-key", "api-key", "x-auth-token", "cookie", "proxy-authorization"}
 )
@@ -503,6 +506,20 @@ def _validate_and_check_headers_refs(
                     f"for host safety. Store the credential in the Secrets Vault and reference '${{secret:NAME}}'."
                 )
             referenced_secrets.append(ref_name)
+
+        # Reject malformed ${...} placeholders (e.g. ${secret:bad-name} or ${foo:bar}) upfront.
+        for raw_ph in _ANY_PLACEHOLDER_RE.finditer(val):
+            ph_text = raw_ph.group(0)
+            if not _SECRET_REF_ONLY_RE.fullmatch(ph_text):
+                raise ValueError(
+                    f"Invalid placeholder {ph_text!r} in header {key!r}. "
+                    "Use '${secret:NAME}' where NAME matches [A-Za-z_][A-Za-z0-9_]{0,63}."
+                )
+        if "${" in _ANY_PLACEHOLDER_RE.sub("", val):
+            raise ValueError(
+                f"Unclosed placeholder in header {key!r}. "
+                "Use '${secret:NAME}' where NAME matches [A-Za-z_][A-Za-z0-9_]{0,63}."
+            )
 
         # Strip all valid ${secret:NAME} refs and strictly validate whatever literal text remains.
         remainder = _SECRET_REF_ONLY_RE.sub("", val).strip()
@@ -553,12 +570,23 @@ def _validate_and_check_headers_refs(
     return cleaned
 
 
+_SIMULATED_PRINCIPAL: ContextVar[Any | None] = ContextVar(
+    "ors_simulated_principal", default=None
+)
+
+
 def _current_principal_info() -> tuple[str, str, str | None]:
     """Return `(agent_slug, machine_slug, machine_id)` for the active MCP token.
 
     Fails closed to `machine_slug='remote'` whenever an HTTP request context exists
     without an authenticated principal so remote callers can never masquerade as `local`.
     """
+    sim_principal = _SIMULATED_PRINCIPAL.get()
+    if sim_principal is not None:
+        agent_slug = str(getattr(sim_principal, "agent_slug", "unknown") or "unknown")
+        machine_slug = str(getattr(sim_principal, "machine_slug", "remote") or "remote")
+        machine_id = getattr(sim_principal, "machine_id", None)
+        return (agent_slug, machine_slug, str(machine_id) if machine_id else None)
     tok = get_access_token()
     principal = tok.claims.get("principal") if tok is not None else None
     if principal is None:
@@ -579,12 +607,14 @@ def _current_principal_info() -> tuple[str, str, str | None]:
 
 
 async def _resolve_role_and_clearance(conn: aiosqlite.Connection | None) -> tuple[str, str]:
-    tok = get_access_token()
-    if tok is None:
-        return ("unknown", "cloud")
-    principal = tok.claims.get("principal")
+    principal = _SIMULATED_PRINCIPAL.get()
     if principal is None:
-        return ("unknown", "cloud")
+        tok = get_access_token()
+        if tok is None:
+            return ("unknown", "cloud")
+        principal = tok.claims.get("principal")
+        if principal is None:
+            return ("unknown", "cloud")
     role = str(getattr(principal, "agent_slug", "unknown") or "unknown")
     machine_id = getattr(principal, "machine_id", None)
     machine_slug = str(getattr(principal, "machine_slug", "")).lower()
@@ -3167,12 +3197,13 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         )
 
         granted_roles: list[str] = []
-        if grant_roles:
+        effective_grant_roles = list(DEFAULT_RESEARCH_ROLES) if grant_roles is None else grant_roles
+        if effective_grant_roles:
             target_machines = [caller_machine_slug] if caller_machine_slug == "local" else [caller_machine_slug, "local"]
             granted_roles = await grant_upstream_access_rules(
                 conn,
                 server_id=created.id,
-                role_slugs=grant_roles,
+                role_slugs=effective_grant_roles,
                 machine_slug=target_machines,
             )
 

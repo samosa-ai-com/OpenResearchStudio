@@ -891,4 +891,78 @@ describe("ClientsPage (Screen 6)", () => {
       });
     });
   });
+
+  it("allows moving a local token onto an existing remote device in the Promote modal", async () => {
+    let promotePayload: Record<string, unknown> | null = null;
+    const localMachine = makeMachine({ id: "m-local", slug: "local", display_name: "Local Workstation" });
+    const existingRemote = makeMachine({ id: "m-mac", slug: "macbook", display_name: "MacBook Pro" });
+    const localAgent = makeAgent({ id: "a-local", machine_id: localMachine.id, machine_slug: "local", machine_display_name: "Local Workstation" });
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      const method = init?.method ?? "GET";
+      if (url === "/api/v1/machines") return jsonResponse({ items: [localMachine, existingRemote], total: 2 });
+      if (url === "/api/v1/agents") return jsonResponse({ items: [localAgent], total: 1 });
+      if (url.startsWith("/api/v1/tokens?include_revoked")) {
+        return jsonResponse({
+          items: [
+            {
+              ...makeToken({ id: "tok-ex", agent_id: localAgent.id, label: "Second Agent", token_prefix: "ors_ex123456", last_ip: "100.64.0.99" }),
+              agent_slug: "lead-researcher",
+              agent_display_name: "Lead Researcher",
+              agent_enabled: true,
+              machine_id: localMachine.id,
+              machine_slug: "local",
+              machine_display_name: "Local Workstation",
+              machine_enabled: true,
+              call_count: 1,
+              is_remote_device: false,
+            },
+          ],
+          total: 1,
+          active_count: 1,
+          revoked_count: 0,
+          expired_count: 0,
+        });
+      }
+      if (url === "/api/v1/tokens/tok-ex/reassign-machine" && method === "POST") {
+        promotePayload = JSON.parse(String(init?.body ?? "{}"));
+        return jsonResponse({
+          token_record: {
+            ...makeToken({ id: "tok-ex", agent_id: "a-mac", label: "Second Agent", token_prefix: "ors_ex123456", last_ip: "100.64.0.99" }),
+            agent_slug: "lead-researcher",
+            agent_display_name: "Lead Researcher",
+            agent_enabled: true,
+            machine_id: "m-mac",
+            machine_slug: "macbook",
+            machine_display_name: "MacBook Pro",
+            machine_enabled: true,
+            call_count: 1,
+            is_remote_device: true,
+          },
+          machine: existingRemote,
+          agent: makeAgent({ id: "a-mac", machine_id: "m-mac", machine_slug: "macbook", machine_display_name: "MacBook Pro" }),
+          rotated: false,
+          new_token: null,
+          note: "Moved",
+        });
+      }
+      if (url.startsWith("/api/v1/rules/matrix")) return jsonResponse(makeMatrix());
+      return jsonResponse({});
+    });
+
+    renderWithQuery(<ClientsPage />);
+    fireEvent.click(await screen.findByTestId("promote-token-tok-ex"));
+    const dialog = await screen.findByRole("dialog", { name: "Promote to Remote Device" });
+    fireEvent.click(await within(dialog).findByRole("tab", { name: "Move to existing device" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Promote Device" }));
+
+    await waitFor(() => {
+      expect(promotePayload).toEqual({
+        mode: "existing",
+        target_machine_id: "m-mac",
+        rotate_token: false,
+      });
+    });
+  });
 });

@@ -17,6 +17,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Pencil,
+  RefreshCw,
   RotateCw,
   Terminal,
   Trash2,
@@ -38,8 +39,10 @@ interface ServersTableProps {
   togglingIds: Record<string, boolean>;
   restartingIds: Record<string, boolean>;
   deletingIds: Record<string, boolean>;
+  syncingIds?: Record<string, boolean>;
   onToggleEnabled: (server: UpstreamServerDTO) => void;
   onRestart: (server: UpstreamServerDTO) => void;
+  onSync?: (server: UpstreamServerDTO) => void;
   onOpenStderr: (server: UpstreamServerDTO) => void;
   onOpenTest: (server: UpstreamServerDTO) => void;
   onEdit: (server: UpstreamServerDTO) => void;
@@ -63,8 +66,10 @@ export function ServersTable({
   togglingIds,
   restartingIds,
   deletingIds,
+  syncingIds = {},
   onToggleEnabled,
   onRestart,
+  onSync,
   onOpenStderr,
   onOpenTest,
   onEdit,
@@ -234,10 +239,29 @@ export function ServersTable({
         cell: (info) => {
           const srv = info.row.original;
           const restarting = Boolean(restartingIds[srv.id]);
+          const syncing = Boolean(syncingIds[srv.id]);
           const deleting = Boolean(deletingIds[srv.id]);
 
           return (
             <div className="flex items-center justify-end gap-1">
+              {onSync && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={syncing || !srv.enabled}
+                  onClick={() => onSync(srv)}
+                  aria-label={`Sync ${srv.display_name}`}
+                  title="Discover & Sync Tool Catalog"
+                  className="h-7 gap-1 px-2 text-xs"
+                >
+                  <RefreshCw
+                    className={cn("h-3.5 w-3.5", syncing && "animate-spin")}
+                  />
+                  <span className="hidden xl:inline">Sync</span>
+                </Button>
+              )}
+
               <Button
                 type="button"
                 variant="ghost"
@@ -326,8 +350,10 @@ export function ServersTable({
       onOpenStderr,
       onOpenTest,
       onRestart,
+      onSync,
       onToggleEnabled,
       restartingIds,
+      syncingIds,
       togglingIds,
     ]
   );

@@ -102,6 +102,7 @@ export default function ServersPage() {
   const [restartingIds, setRestartingIds] = useState<Record<string, boolean>>(
     {}
   );
+  const [syncingIds, setSyncingIds] = useState<Record<string, boolean>>({});
   const [deletingIds, setDeletingIds] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
@@ -290,12 +291,95 @@ export default function ServersPage() {
     },
   });
 
+  const syncMutation = useMutation({
+    mutationFn: (server: UpstreamServerDTO) =>
+      api.post<{
+        tools_count: number;
+        resources_count: number;
+        prompts_count: number;
+        ok: boolean;
+        errors: string[];
+      }>(`/api/v1/servers/${server.id}/sync`),
+    onMutate: (server) => {
+      setSyncingIds((prev) => ({ ...prev, [server.id]: true }));
+    },
+    onSuccess: (res, server) => {
+      void queryClient.invalidateQueries({ queryKey: ["servers"] });
+      void queryClient.invalidateQueries({ queryKey: ["tools"] });
+      void queryClient.invalidateQueries({ queryKey: ["resources"] });
+      void queryClient.invalidateQueries({ queryKey: ["prompts"] });
+      void queryClient.invalidateQueries({ queryKey: ["agents"] });
+      if (res.ok) {
+        pushToast(
+          `Synced ${server.display_name}: ${res.tools_count} tool(s)`
+        );
+      } else {
+        pushToast(
+          `Sync warning for ${server.display_name}: ${res.errors[0] ?? "partial error"}`,
+          "destructive"
+        );
+      }
+    },
+    onError: (err, server) => {
+      const parsed = extractApiValidationErrors(err);
+      pushToast(
+        `Sync failed for ${server.display_name}: ${parsed.general}`,
+        "destructive"
+      );
+    },
+    onSettled: (_data, _err, server) => {
+      setSyncingIds((prev) => {
+        const next = { ...prev };
+        delete next[server.id];
+        return next;
+      });
+    },
+  });
+
+  const syncAllMutation = useMutation({
+    mutationFn: () =>
+      api.post<{
+        synced_count: number;
+        failed_count: number;
+        total_tools: number;
+        total_resources: number;
+        total_prompts: number;
+      }>("/api/v1/servers/sync-all"),
+    onSuccess: (res) => {
+      void queryClient.invalidateQueries({ queryKey: ["servers"] });
+      void queryClient.invalidateQueries({ queryKey: ["tools"] });
+      void queryClient.invalidateQueries({ queryKey: ["resources"] });
+      void queryClient.invalidateQueries({ queryKey: ["prompts"] });
+      void queryClient.invalidateQueries({ queryKey: ["agents"] });
+      if (res.failed_count > 0) {
+        pushToast(
+          `Synced ${res.total_tools} tool(s) across ${res.synced_count} server(s) (${res.failed_count} failed)`,
+          "destructive"
+        );
+      } else {
+        pushToast(
+          `Synced ${res.total_tools} tool(s) across ${res.synced_count} server(s)`
+        );
+      }
+    },
+    onError: (err) => {
+      const parsed = extractApiValidationErrors(err);
+      pushToast(`Sync all failed: ${parsed.general}`, "destructive");
+    },
+  });
+
   const rowTestMutation = useMutation({
     mutationFn: (payload: ServerTestRequestDTO) =>
       api.post<ServerTestResponseDTO>("/api/v1/servers/test", payload),
     onSuccess: (data) => {
       setRowTestError(null);
       setRowTestResult(data);
+      if (data.ok) {
+        void queryClient.invalidateQueries({ queryKey: ["servers"] });
+        void queryClient.invalidateQueries({ queryKey: ["tools"] });
+        void queryClient.invalidateQueries({ queryKey: ["resources"] });
+        void queryClient.invalidateQueries({ queryKey: ["prompts"] });
+      }
     },
     onError: (err) => {
       const parsed = extractApiValidationErrors(err);
@@ -379,6 +463,22 @@ export default function ServersPage() {
               type="button"
               variant="outline"
               size="sm"
+              onClick={() => syncAllMutation.mutate()}
+              disabled={syncAllMutation.isPending || allServers.every((s) => !s.enabled)}
+              className="gap-1.5"
+              data-testid="sync-all-tools-btn"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${
+                  syncAllMutation.isPending ? "animate-spin" : ""
+                }`}
+              />
+              {syncAllMutation.isPending ? "Syncing…" : "Sync All Tools"}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
               onClick={() => void serversQuery.refetch()}
               disabled={serversQuery.isFetching}
               className="gap-1.5"
@@ -457,7 +557,25 @@ export default function ServersPage() {
         aria-labelledby={`mcp-tab-${activeTab}`}
       >
       {activeTab === "playground" ? (
-        <ToolsPage embedded initialServerId={playgroundServerId} />
+        <ToolsPage
+          embedded
+          initialServerId={playgroundServerId}
+          onServerFilterChange={(nextServerId) => {
+            setSearchParams(
+              (prev) => {
+                const params = new URLSearchParams(prev);
+                params.set("tab", "playground");
+                if (nextServerId) {
+                  params.set("server", nextServerId);
+                } else {
+                  params.delete("server");
+                }
+                return params;
+              },
+              { replace: true }
+            );
+          }}
+        />
       ) : activeTab === "import" ? (
         <ImporterPage embedded />
       ) : (
@@ -632,10 +750,12 @@ export default function ServersPage() {
           togglingIds={togglingIds}
           restartingIds={restartingIds}
           deletingIds={deletingIds}
+          syncingIds={syncingIds}
           onToggleEnabled={(server) =>
             toggleMutation.mutate({ server, nextEnabled: !server.enabled })
           }
           onRestart={(server) => restartMutation.mutate(server)}
+          onSync={(server) => syncMutation.mutate(server)}
           onOpenStderr={(server) => setStderrServer(server)}
           onOpenTest={handleOpenRowTest}
           onInspectTools={(srv) =>

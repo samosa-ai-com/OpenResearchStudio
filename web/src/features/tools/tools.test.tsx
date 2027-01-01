@@ -709,4 +709,110 @@ describe("ToolsPage (Screen 5)", () => {
       screen.getByRole("button", { name: "Deny github__create_issue" })
     ).toBeInTheDocument();
   });
+
+  it("shows read-only role badges for built-in studio tools, requests include_builtin=true, and exposes Sync Catalog", async () => {
+    let seenIncludeBuiltin: string | null = null;
+    let syncAllCalled = false;
+    const builtinTool = makeTool({
+      server_id: "__builtin_studio__",
+      server_slug: "studio",
+      server_display_name: "OpenResearchStudio (Built-in)",
+      original_name: "list_vault_secrets",
+      exposed_name: "studio__list_vault_secrets",
+      full_namespaced_name: "studio__list_vault_secrets",
+      description: "List vault secret metadata",
+      preview: {
+        visible: true,
+        machine_allowed: true,
+        agent_allowed: true,
+        locked_by_machine_ceiling: false,
+        pinned: false,
+        reason: "role_allowlist",
+      },
+    });
+
+    vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      const method = init?.method ?? "GET";
+      if (url === "/api/v1/servers/sync-all" && method === "POST") {
+        syncAllCalled = true;
+        return Promise.resolve(
+          jsonResponse({
+            synced_count: 1,
+            failed_count: 0,
+            total_tools: 5,
+            total_resources: 0,
+            total_prompts: 0,
+            results: [],
+          })
+        );
+      }
+      if (url.startsWith("/api/v1/servers")) {
+        return Promise.resolve(
+          jsonResponse({
+            items: [
+              makeServer({
+                runtime: {
+                  ...makeServer().runtime,
+                  tool_count: 0,
+                  resource_count: 0,
+                  prompt_count: 0,
+                },
+              }),
+            ],
+            total: 1,
+          })
+        );
+      }
+      if (url.startsWith("/api/v1/agents")) {
+        return Promise.resolve(jsonResponse({ items: [makeAgent()], total: 1 }));
+      }
+      if (url.startsWith("/api/v1/rules")) {
+        return Promise.resolve(jsonResponse({ items: [], policy_version: 1 }));
+      }
+      if (url.startsWith("/api/v1/tools")) {
+        const parsed = new URL(url, "http://localhost");
+        seenIncludeBuiltin = parsed.searchParams.get("include_builtin");
+        return Promise.resolve(
+          jsonResponse({
+            items: [builtinTool],
+            total: 1,
+            limit: 200,
+            offset: 0,
+            has_more: false,
+            preview_summary: {
+              agent_id: "agent-cursor",
+              agent_display_name: "Cursor",
+              machine_id: "mach-1",
+              machine_display_name: "MacBook Pro",
+              discovery_mode: "direct",
+              visible_tools_count: 1,
+              total_tools_count: 1,
+              estimated_schema_tokens: 80,
+              direct_mode_estimated_tokens: 80,
+              lazy_bm25_recommended: false,
+              policy_version: 1,
+            },
+          })
+        );
+      }
+      return Promise.resolve(jsonResponse({}));
+    });
+
+    renderWithQuery(<ToolsPage />);
+    expect(await screen.findByText("studio__list_vault_secrets")).toBeInTheDocument();
+    expect(seenIncludeBuiltin).toBe("true");
+    expect(screen.getByTestId("unsynced-servers-strip")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Preview as Agent"), {
+      target: { value: "agent-cursor" },
+    });
+    expect(await screen.findByText("Role allowed")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Deny studio__list_vault_secrets" })
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("sync-catalog-btn"));
+    await waitFor(() => expect(syncAllCalled).toBe(true));
+  });
 });

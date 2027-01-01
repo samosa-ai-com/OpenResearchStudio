@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import shutil
 import time
@@ -20,10 +21,14 @@ from openresearchstudio.api.deps import (
     AdminAuthDep,
     get_db_conn,
     get_redactor,
+    get_registry,
     get_vault_resolver,
 )
 from openresearchstudio.api.errors import ApiError
-from openresearchstudio.db.repositories import UpstreamServerRepository, UpstreamTransport
+from openresearchstudio.db.repositories import (
+    UpstreamServerRepository,
+    UpstreamTransport,
+)
 from openresearchstudio.engine.audit_middleware import _TOKEN_VALUE_RE
 from openresearchstudio.engine.namespace import (
     ReservedToolNameError,
@@ -642,6 +647,44 @@ async def test_server_connection(
                 warnings.append(f"prompts/list warning: {pr_exc}")
 
             diag_all = stderr_buf.lines() + warnings
+            no_config_overrides = (
+                body.slug is None
+                and body.transport is None
+                and body.command is None
+                and body.args is None
+                and body.cwd is None
+                and body.env_refs is None
+                and body.url is None
+                and body.headers_refs is None
+                and body.accept_encoding_identity is None
+            )
+            if saved_server is not None and no_config_overrides:
+                registry = get_registry(request)
+                if registry is not None:
+                    with suppress(Exception):
+                        sync_timeout_s = min(float(body.timeout_s), 30.0)
+                        if registry.get_spec(saved_server.slug) is None:
+                            env_m = json.loads(saved_server.env_refs_json or "{}")
+                            hdr_m = json.loads(saved_server.headers_refs_json or "{}")
+                            spec = UpstreamSpec.from_server(
+                                saved_server,
+                                resolved_env=vault_resolver.resolve_mapping(env_m) if env_m else {},
+                                resolved_headers=vault_resolver.resolve_mapping(hdr_m) if hdr_m else {},
+                            )
+                            await asyncio.wait_for(
+                                registry.add_upstream(
+                                    spec,
+                                    server_id=saved_server.id,
+                                    sync_catalog=False,
+                                    broadcast=False,
+                                    replace_if_exists=True,
+                                ),
+                                timeout=sync_timeout_s,
+                            )
+                        await asyncio.wait_for(
+                            registry.sync_server_catalog(saved_server.slug),
+                            timeout=sync_timeout_s,
+                        )
             stages.append(
                 TestStageDTO(
                     stage="discover",

@@ -572,5 +572,6 @@ describe("ServersPage (Screen 3)", () => {
     expect(nameHeader).toHaveAttribute("aria-sort", "none");
     expect(screen.getByText(/Showing 1–10 of 12/i)).toBeInTheDocument();
     expect(screen.getByLabelText("Filter by health status")).toBeInTheDocument();
+    expect(screen.getByTestId("sync-all-tools-btn")).toBeInTheDocument();
   });
 });

@@ -329,6 +329,15 @@ class UpstreamServerSyncResponse(ApiModel):
     ok: bool
 
 
+class UpstreamServerSyncAllResponse(ApiModel):
+    synced_count: int
+    failed_count: int
+    total_tools: int
+    total_resources: int
+    total_prompts: int
+    results: list[UpstreamServerSyncResponse]
+
+
 class UpstreamServerStderrResponse(ApiModel):
     server_id: str
     slug: str

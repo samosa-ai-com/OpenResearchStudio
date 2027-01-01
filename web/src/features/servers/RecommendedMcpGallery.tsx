@@ -129,6 +129,7 @@ export function RecommendedMcpGallery({
       }
       void qc.invalidateQueries({ queryKey: ["servers"] });
       void qc.invalidateQueries({ queryKey: ["mcp-presets"] });
+      void qc.invalidateQueries({ queryKey: ["tools"] });
     },
     onError: (err: Error) => {
       pushToast(`Install failed: ${err.message}`, "destructive");
@@ -146,6 +147,7 @@ export function RecommendedMcpGallery({
       pushToast(`Ensured ${res.total} essential research & data MCP servers`);
       void qc.invalidateQueries({ queryKey: ["servers"] });
       void qc.invalidateQueries({ queryKey: ["mcp-presets"] });
+      void qc.invalidateQueries({ queryKey: ["tools"] });
     },
     onError: (err: Error) => {
       pushToast(`Failed to install essentials: ${err.message}`, "destructive");

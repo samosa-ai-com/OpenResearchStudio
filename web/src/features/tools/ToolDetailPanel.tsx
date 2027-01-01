@@ -32,6 +32,8 @@ export function ToolDetailPanel({
 
   if (selected.kind === "tool") {
     const tool = selected.item;
+    const isBuiltinStudio =
+      tool.server_id === "__builtin_studio__" || tool.server_slug === "studio";
     const over64 = isToolOver64(tool);
     const annotationBadges = getAnnotationBadges(tool.annotations);
     const schemaFields = parseSchemaFields(tool.input_schema);
@@ -67,6 +69,7 @@ export function ToolDetailPanel({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
+            {isBuiltinStudio && <Tag>Built-in</Tag>}
             {over64 && (
               <Status tone="warning">
                 <AlertTriangle className="h-3 w-3" />
@@ -87,6 +90,15 @@ export function ToolDetailPanel({
               </Status>
             )}
           </div>
+
+          {isBuiltinStudio &&
+            (tool.preview?.reason === "role_allowlist" ||
+              tool.preview?.reason === "role_restricted") && (
+              <p className="rounded border border-border bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground">
+                Access to built-in Studio tools is controlled by the agent role allowlist (
+                {tool.preview.reason === "role_allowlist" ? "allowed for this role" : "restricted for this role"}).
+              </p>
+            )}
 
           {over64 && (
             <p className="rounded border border-warning-fill/30 bg-warning-fill/10 px-2.5 py-1.5 font-mono text-xs text-status-degraded">

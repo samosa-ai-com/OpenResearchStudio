@@ -36,15 +36,34 @@ from openresearchstudio.db.repositories import (
     ToolNameAliasRepository,
     UpstreamServer,
     UpstreamServerRepository,
+    utc_now_iso,
 )
 from openresearchstudio.engine.audit_middleware import redact_and_truncate_args
 from openresearchstudio.engine.namespace import parse_namespaced_name
-from openresearchstudio.engine.tool_hints import load_hints
+from openresearchstudio.engine.tool_hints import dump_hints, load_hints
+from openresearchstudio.mcp_server.studio_provider import (
+    _SIMULATED_PRINCIPAL,
+    is_studio_tool_allowed,
+)
 from openresearchstudio.vault.redactor import SecretRedactor
 
 router = APIRouter(tags=["tools"])
 
 BM25_META_TOOLS_OVERHEAD_TOKENS = 220
+BUILTIN_STUDIO_SERVER_ID = "__builtin_studio__"
+BUILTIN_STUDIO_SERVER_SLUG = "studio"
+BUILTIN_STUDIO_DISPLAY_NAME = "OpenResearchStudio (Built-in)"
+_PROCESS_START_ISO = utc_now_iso()
+
+
+async def _collect_builtin_studio_tools(request: Request) -> list[Any]:
+    studio_mcp = getattr(request.app.state, "studio_mcp", None)
+    if studio_mcp is None:
+        return []
+    try:
+        return list(await studio_mcp.list_tools())
+    except Exception:
+        return []
 
 
 class AgentVisibilityDTO(BaseModel):
@@ -296,6 +315,7 @@ async def list_tools_catalog(
     q: str | None = None,
     enabled_only: bool = True,
     aliased_only: bool = False,
+    include_builtin: bool = False,
     preview_agent_id: str | None = None,
     visibility: Literal["all", "visible", "hidden"] = "all",
     limit: int = Query(default=100, ge=1, le=500),
@@ -311,16 +331,22 @@ async def list_tools_catalog(
     servers = await UpstreamServerRepository(conn).list_all()
     servers_by_id: dict[str, UpstreamServer] = {s.id: s for s in servers}
 
-    tools = await CatalogRepository(conn).list_tools(server_id=server_id)
+    is_builtin_filter = (
+        server_id == BUILTIN_STUDIO_SERVER_ID or server_slug == BUILTIN_STUDIO_SERVER_SLUG
+    )
+    want_builtin = include_builtin or is_builtin_filter
+
+    tools = [] if is_builtin_filter else await CatalogRepository(conn).list_tools(server_id=server_id)
     alias_repo = ToolNameAliasRepository(conn)
 
     # Preload aliases by (server_id, original_name)
     alias_map: dict[tuple[str, str], str] = {}
-    for s in servers:
-        if server_id is not None and s.id != server_id:
-            continue
-        for alias in await alias_repo.list_for_server(s.id):
-            alias_map[(alias.server_id, alias.original_name)] = alias.full_namespaced_name
+    if not is_builtin_filter:
+        for s in servers:
+            if server_id is not None and s.id != server_id:
+                continue
+            for alias in await alias_repo.list_for_server(s.id):
+                alias_map[(alias.server_id, alias.original_name)] = alias.full_namespaced_name
 
     q_lower = q.strip().lower() if q and q.strip() else None
 
@@ -411,6 +437,84 @@ async def list_tools_catalog(
                 continue
 
         all_items.append(dto)
+
+    if (
+        want_builtin
+        and not aliased_only
+        and server_id in (None, BUILTIN_STUDIO_SERVER_ID)
+        and server_slug in (None, BUILTIN_STUDIO_SERVER_SLUG)
+    ):
+        for btool in await _collect_builtin_studio_tools(request):
+            exposed_name = str(getattr(btool, "name", "") or "")
+            if not exposed_name:
+                continue
+            original_name = exposed_name.removeprefix("studio__")
+            raw_params = getattr(btool, "parameters", None)
+            input_schema = raw_params if isinstance(raw_params, dict) else {}
+            raw_out = getattr(btool, "output_schema", None)
+            output_schema = raw_out if isinstance(raw_out, dict) else None
+            annotations = load_hints(dump_hints(getattr(btool, "annotations", None)))
+            description = getattr(btool, "description", None)
+            est_tokens = estimate_tool_schema_tokens(
+                exposed_name,
+                description if isinstance(description, str) else None,
+                input_schema,
+            )
+
+            preview_dto = None
+            if preview_ctx is not None:
+                _agent, _machine, _principal, pinned_set = preview_ctx
+                allowed = is_studio_tool_allowed(_agent.slug, original_name)
+                preview_dto = AgentVisibilityDTO(
+                    visible=allowed,
+                    machine_allowed=True,
+                    agent_allowed=allowed,
+                    locked_by_machine_ceiling=False,
+                    pinned=exposed_name in pinned_set,
+                    reason="role_allowlist" if allowed else "role_restricted",
+                )
+
+            dto = ToolCatalogItemDTO(
+                server_id=BUILTIN_STUDIO_SERVER_ID,
+                server_slug=BUILTIN_STUDIO_SERVER_SLUG,
+                server_display_name=BUILTIN_STUDIO_DISPLAY_NAME,
+                server_enabled=True,
+                original_name=original_name,
+                exposed_name=exposed_name,
+                full_namespaced_name=exposed_name,
+                is_aliased=False,
+                description=description if isinstance(description, str) else None,
+                input_schema=input_schema,
+                output_schema=output_schema,
+                annotations=annotations,
+                estimated_tokens=est_tokens,
+                last_seen_at=_PROCESS_START_ISO,
+                preview=preview_dto,
+            )
+
+            if is_builtin_filter:
+                total_tools_count += 1
+                if preview_dto is not None and preview_dto.visible:
+                    all_visible_tools_for_agent.append(dto)
+
+            if q_lower is not None:
+                haystack = " ".join(
+                    [
+                        dto.exposed_name.lower(),
+                        dto.original_name.lower(),
+                        (dto.description or "").lower(),
+                    ]
+                )
+                if q_lower not in haystack:
+                    continue
+
+            if preview_dto is not None:
+                if visibility == "visible" and not preview_dto.visible:
+                    continue
+                if visibility == "hidden" and preview_dto.visible:
+                    continue
+
+            all_items.append(dto)
 
     reverse = sort_dir == "desc"
     if sort_by == "server_slug":
@@ -748,21 +852,25 @@ async def invoke_tool_playground(
         raise ApiError(404, "NOT_FOUND", f"Tool {body.exposed_name!r} not found")
 
     server_slug, original_name = parsed
-    server = await UpstreamServerRepository(conn).get_by_slug(server_slug)
-    if server is None:
-        raise ApiError(404, "NOT_FOUND", f"Upstream server {server_slug!r} not found")
-    if not server.enabled:
-        raise ApiError(
-            409,
-            "SERVER_DISABLED",
-            f"Upstream server {server_slug!r} is disabled",
-        )
+    is_builtin = server_slug == BUILTIN_STUDIO_SERVER_SLUG
+    server: UpstreamServer | None = None
+    if not is_builtin:
+        server = await UpstreamServerRepository(conn).get_by_slug(server_slug)
+        if server is None:
+            raise ApiError(404, "NOT_FOUND", f"Upstream server {server_slug!r} not found")
+        if not server.enabled:
+            raise ApiError(
+                409,
+                "SERVER_DISABLED",
+                f"Upstream server {server_slug!r} is disabled",
+            )
 
     token_prefix = admin.session.token_prefix if admin.session is not None else "loopback"
     sim_machine_id: str | None = None
     sim_machine_name: str | None = None
     sim_agent_id: str | None = None
     sim_agent_name: str | None = None
+    sim_principal_obj: Principal | None = None
 
     redacted_args = redact_and_truncate_args(body.arguments, redactor=redactor)
 
@@ -777,8 +885,7 @@ async def invoke_tool_playground(
         sim_machine_name = sim_machine.display_name
         sim_agent_id = sim_agent.id
         sim_agent_name = sim_agent.display_name
-
-        principal = Principal(
+        sim_principal_obj = Principal(
             machine_id=sim_machine.id,
             machine_slug=sim_machine.slug,
             agent_id=sim_agent.id,
@@ -786,71 +893,134 @@ async def invoke_tool_playground(
             token_id="playground",
             token_prefix=token_prefix,
         )
-        decision = policy_engine.is_allowed(
-            principal,
-            server.id,
-            CapabilityType.TOOL,
-            original_name,
-        )
-        if not decision.allowed:
-            denied_row = await audit_repo.append(
-                mcp_method="tools/call",
-                status=AuditStatus.DENIED,
-                duration_ms=0,
-                machine_id=sim_machine_id,
-                agent_id=sim_agent_id,
-                actor_type=AuditActorType.ADMIN_PLAYGROUND,
+
+        if is_builtin:
+            allowed_builtin = is_studio_tool_allowed(sim_agent.slug, original_name)
+            if not allowed_builtin:
+                denied_row = await audit_repo.append(
+                    mcp_method="tools/call",
+                    status=AuditStatus.DENIED,
+                    duration_ms=0,
+                    machine_id=sim_machine_id,
+                    agent_id=sim_agent_id,
+                    actor_type=AuditActorType.ADMIN_PLAYGROUND,
+                    token_prefix=token_prefix,
+                    client_ip=admin.client_ip,
+                    server_slug=server_slug,
+                    tool_name=original_name,
+                    error_code="ACCESS_DENIED",
+                    redacted_args=redacted_args,
+                )
+                _publish_audit_event(
+                    request,
+                    denied_row,
+                    machine_display_name=sim_machine_name,
+                    agent_display_name=sim_agent_name,
+                )
+                raise ApiError(
+                    403,
+                    "ACCESS_DENIED",
+                    f"Simulated agent role {sim_agent.slug!r} is not allowed to call studio__{original_name}",
+                    details={"reason": "role_restricted"},
+                )
+        else:
+            assert server is not None
+            principal = Principal(
+                machine_id=sim_machine.id,
+                machine_slug=sim_machine.slug,
+                agent_id=sim_agent.id,
+                agent_slug=sim_agent.slug,
+                token_id="playground",
                 token_prefix=token_prefix,
-                client_ip=admin.client_ip,
-                server_slug=server_slug,
-                tool_name=original_name,
-                error_code="ACCESS_DENIED",
-                redacted_args=redacted_args,
             )
-            _publish_audit_event(
-                request,
-                denied_row,
-                machine_display_name=sim_machine_name,
-                agent_display_name=sim_agent_name,
+            decision = policy_engine.is_allowed(
+                principal,
+                server.id,
+                CapabilityType.TOOL,
+                original_name,
             )
+            if not decision.allowed:
+                denied_row = await audit_repo.append(
+                    mcp_method="tools/call",
+                    status=AuditStatus.DENIED,
+                    duration_ms=0,
+                    machine_id=sim_machine_id,
+                    agent_id=sim_agent_id,
+                    actor_type=AuditActorType.ADMIN_PLAYGROUND,
+                    token_prefix=token_prefix,
+                    client_ip=admin.client_ip,
+                    server_slug=server_slug,
+                    tool_name=original_name,
+                    error_code="ACCESS_DENIED",
+                    redacted_args=redacted_args,
+                )
+                _publish_audit_event(
+                    request,
+                    denied_row,
+                    machine_display_name=sim_machine_name,
+                    agent_display_name=sim_agent_name,
+                )
+                raise ApiError(
+                    403,
+                    "ACCESS_DENIED",
+                    f"Simulated agent denied: {decision.reason}",
+                    details={"reason": decision.reason},
+                )
+
+    if is_builtin:
+        studio_mcp = getattr(request.app.state, "studio_mcp", None)
+        if studio_mcp is None:
             raise ApiError(
-                403,
-                "ACCESS_DENIED",
-                f"Simulated agent denied: {decision.reason}",
-                details={"reason": decision.reason},
+                503,
+                "UPSTREAM_UNAVAILABLE",
+                "Built-in Studio MCP provider is unavailable",
+            )
+        tool = await studio_mcp.get_tool(body.exposed_name)
+        if tool is None:
+            raise ApiError(404, "NOT_FOUND", f"Tool {body.exposed_name!r} not found")
+        effective_timeout = float(body.timeout_s if body.timeout_s is not None else 60)
+    else:
+        assert server is not None
+        provider = registry.aggregate.get_upstream(server_slug)
+        if provider is None:
+            raise ApiError(
+                503,
+                "UPSTREAM_UNAVAILABLE",
+                f"Upstream server {server_slug!r} is not active in registry",
             )
 
-    provider = registry.aggregate.get_upstream(server_slug)
-    if provider is None:
-        raise ApiError(
-            503,
-            "UPSTREAM_UNAVAILABLE",
-            f"Upstream server {server_slug!r} is not active in registry",
+        tool = await provider.get_tool(body.exposed_name)
+        if tool is None and body.exposed_name != f"{server_slug}__{original_name}":
+            tool = await provider.get_tool(f"{server_slug}__{original_name}")
+        if tool is None:
+            raise ApiError(404, "NOT_FOUND", f"Tool {body.exposed_name!r} not found on upstream")
+
+        effective_timeout = float(
+            body.timeout_s if body.timeout_s is not None else server.request_timeout_s
         )
-
-    tool = await provider.get_tool(body.exposed_name)
-    if tool is None and body.exposed_name != f"{server_slug}__{original_name}":
-        tool = await provider.get_tool(f"{server_slug}__{original_name}")
-    if tool is None:
-        raise ApiError(404, "NOT_FOUND", f"Tool {body.exposed_name!r} not found on upstream")
-
-    effective_timeout = float(
-        body.timeout_s if body.timeout_s is not None else server.request_timeout_s
-    )
     start_ns = time.monotonic_ns()
     mcp_server = getattr(registry, "_mcp_server", None)
 
     try:
         async with registry.track_in_flight(server_slug):
             with anyio.fail_after(effective_timeout):
-                if mcp_server is not None:
-                    result = await mcp_server.call_tool(
-                        body.exposed_name,
-                        body.arguments,
-                        run_middleware=False,
-                    )
-                else:
-                    result = await tool.run(body.arguments)
+                sim_token = (
+                    _SIMULATED_PRINCIPAL.set(sim_principal_obj)
+                    if (is_builtin and sim_principal_obj is not None)
+                    else None
+                )
+                try:
+                    if mcp_server is not None:
+                        result = await mcp_server.call_tool(
+                            body.exposed_name,
+                            body.arguments,
+                            run_middleware=False,
+                        )
+                    else:
+                        result = await tool.run(body.arguments)
+                finally:
+                    if sim_token is not None:
+                        _SIMULATED_PRINCIPAL.reset(sim_token)
         duration_ms = max(0, int((time.monotonic_ns() - start_ns) / 1_000_000))
         is_err = bool(getattr(result, "is_error", False))
         audit_status = AuditStatus.ERROR if is_err else AuditStatus.OK

@@ -39,6 +39,7 @@ import {
   type ClientTokenRotateResponse,
   type GlobalClientTokenDTO,
   type GlobalClientTokenListResponse,
+  type MachineListResponse,
   type OsHint,
   type TokenReassignMachineResponse,
 } from "./utils";
@@ -71,6 +72,8 @@ export function ConnectedAgentsPanel({
   const [overlapMinutes, setOverlapMinutes] = useState<number>(60);
   const [promotingToken, setPromotingToken] =
     useState<GlobalClientTokenDTO | null>(null);
+  const [promoMode, setPromoMode] = useState<"create" | "existing">("create");
+  const [promoTargetMachineId, setPromoTargetMachineId] = useState("");
   const [promoName, setPromoName] = useState("");
   const [promoSlug, setPromoSlug] = useState("");
   const [promoSlugTouched, setPromoSlugTouched] = useState(false);
@@ -92,6 +95,17 @@ export function ConnectedAgentsPanel({
         query: { include_revoked: true },
       }),
   });
+
+  const machinesQuery = useQuery({
+    queryKey: ["machines"],
+    queryFn: () => api.get<MachineListResponse>("/api/v1/machines"),
+    enabled: Boolean(promotingToken),
+  });
+
+  const remoteMachines = useMemo(
+    () => (machinesQuery.data?.items ?? []).filter((m) => m.slug !== "local"),
+    [machinesQuery.data?.items]
+  );
 
   const handleClientConnected = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ["all-tokens"] });
@@ -181,14 +195,20 @@ export function ConnectedAgentsPanel({
       payload,
     }: {
       tokenId: string;
-      payload: {
-        mode: "create";
-        machine_slug: string;
-        machine_display_name: string;
-        os_hint: OsHint;
-        allowed_cidrs: string[] | null;
-        rotate_token: boolean;
-      };
+      payload:
+        | {
+            mode: "create";
+            machine_slug: string;
+            machine_display_name: string;
+            os_hint: OsHint;
+            allowed_cidrs: string[] | null;
+            rotate_token: boolean;
+          }
+        | {
+            mode: "existing";
+            target_machine_id: string;
+            rotate_token: boolean;
+          };
     }) =>
       api.post<TokenReassignMachineResponse>(
         `/api/v1/tokens/${encodeURIComponent(tokenId)}/reassign-machine`,
@@ -233,6 +253,8 @@ export function ConnectedAgentsPanel({
         ? `${ipBase}/128`
         : `${ipBase}/32`
       : "";
+    setPromoMode("create");
+    setPromoTargetMachineId("");
     setPromoName(suggestedName);
     setPromoSlug(slugify(suggestedName).slice(0, 32) || "remote-device");
     setPromoSlugTouched(false);
@@ -247,6 +269,21 @@ export function ConnectedAgentsPanel({
     e.preventDefault();
     if (!promotingToken) return;
     setPromoError(null);
+    if (promoMode === "existing") {
+      if (!promoTargetMachineId) {
+        setPromoError("Select an existing remote device.");
+        return;
+      }
+      promoteMutation.mutate({
+        tokenId: promotingToken.id,
+        payload: {
+          mode: "existing",
+          target_machine_id: promoTargetMachineId,
+          rotate_token: promoRotate,
+        },
+      });
+      return;
+    }
     const displayName = promoName.trim();
     const slug = (promoSlug.trim() || slugify(displayName)).toLowerCase();
     if (!displayName) {
@@ -824,6 +861,68 @@ export function ConnectedAgentsPanel({
             </div>
 
             <form onSubmit={handlePromoteSubmit} className="mt-4 space-y-3 text-xs">
+              {remoteMachines.length > 0 && (
+                <div
+                  role="tablist"
+                  aria-label="Destination device mode"
+                  className="grid grid-cols-2 gap-1 rounded-md border border-border bg-muted/40 p-0.5"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={promoMode === "create"}
+                    onClick={() => setPromoMode("create")}
+                    className={cn(
+                      "rounded px-2 py-1 text-xs font-medium transition-colors",
+                      promoMode === "create"
+                        ? "bg-background text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    Create new remote device
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={promoMode === "existing"}
+                    onClick={() => {
+                      setPromoMode("existing");
+                      if (!promoTargetMachineId && remoteMachines[0]) {
+                        setPromoTargetMachineId(remoteMachines[0].id);
+                      }
+                    }}
+                    className={cn(
+                      "rounded px-2 py-1 text-xs font-medium transition-colors",
+                      promoMode === "existing"
+                        ? "bg-background text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    Move to existing device
+                  </button>
+                </div>
+              )}
+
+              {promoMode === "existing" && remoteMachines.length > 0 ? (
+                <div className="space-y-1">
+                  <label htmlFor="promo-existing-device" className="font-medium text-muted-foreground">
+                    Existing Remote Device
+                  </label>
+                  <select
+                    id="promo-existing-device"
+                    value={promoTargetMachineId}
+                    onChange={(e) => setPromoTargetMachineId(e.target.value)}
+                    className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {remoteMachines.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.display_name} ({m.slug})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <>
               <div className="space-y-1">
                 <label htmlFor="promo-device-name" className="font-medium text-muted-foreground">
                   Device Name
@@ -919,6 +1018,8 @@ export function ConnectedAgentsPanel({
                   </button>
                 </div>
               </div>
+                </>
+              )}
 
               <label className="flex items-start gap-2 rounded-md border border-border bg-muted/20 p-2.5">
                 <input

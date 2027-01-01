@@ -152,6 +152,9 @@ export function CatalogList({
                 const isSelected =
                   selected?.kind === "tool" &&
                   selected.item.exposed_name === tool.exposed_name;
+                const isBuiltinStudio =
+                  tool.server_id === "__builtin_studio__" ||
+                  tool.server_slug === "studio";
                 const over64 = isToolOver64(tool);
                 const annotationBadges = getAnnotationBadges(tool.annotations);
                 const key = `tool:${tool.server_id}:${tool.original_name}`;
@@ -180,6 +183,7 @@ export function CatalogList({
                         <span className="truncate font-mono text-sm font-medium text-foreground">
                           {tool.exposed_name}
                         </span>
+                        {isBuiltinStudio && <Tag>Built-in</Tag>}
                         {over64 && (
                           <Status tone="warning">
                             <AlertTriangle className="h-3 w-3" />
@@ -207,22 +211,32 @@ export function CatalogList({
                       <span className="font-mono text-xs text-muted-foreground">
                         {formatTokens(tool.estimated_tokens)} tok
                       </span>
-                      {previewAgentId && (
-                        <QuickToggle
-                          preview={tool.preview}
-                          itemLabel={tool.exposed_name}
-                          isToggling={togglingKey === key}
-                          onToggle={(nextAllowed) =>
-                            onToggleRule({
-                              serverId: tool.server_id,
-                              capabilityType: "tool",
-                              targetPattern: tool.original_name,
-                              displayName: tool.exposed_name,
-                              nextAllowed,
-                            })
-                          }
-                        />
-                      )}
+                      {previewAgentId &&
+                        (isBuiltinStudio ? (
+                          tool.preview && (
+                            <Status
+                              tone={tool.preview.visible ? "success" : "neutral"}
+                              title="Controlled by Studio role allowlist for this agent role."
+                            >
+                              {tool.preview.visible ? "Role allowed" : "Role restricted"}
+                            </Status>
+                          )
+                        ) : (
+                          <QuickToggle
+                            preview={tool.preview}
+                            itemLabel={tool.exposed_name}
+                            isToggling={togglingKey === key}
+                            onToggle={(nextAllowed) =>
+                              onToggleRule({
+                                serverId: tool.server_id,
+                                capabilityType: "tool",
+                                targetPattern: tool.original_name,
+                                displayName: tool.exposed_name,
+                                nextAllowed,
+                              })
+                            }
+                          />
+                        ))}
                     </div>
                   </div>
                 );

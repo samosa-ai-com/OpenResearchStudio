@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { ApiClientError, api } from "@/lib/api";
 import { plural } from "@/lib/labels";
 import { pushToast } from "@/components/ui/toast";
@@ -57,6 +58,7 @@ export interface ImporterPageProps {
 }
 
 export default function ImporterPage({ embedded = false }: ImporterPageProps = {}) {
+  const queryClient = useQueryClient();
   // Local scan state
   const [scanSources, setScanSources] = useState<LocalScanSource[] | null>(null);
   const [isScanning, setIsScanning] = useState(false);
@@ -324,6 +326,14 @@ export default function ImporterPage({ embedded = false }: ImporterPageProps = {
         payload
       );
       setCommitResponse(res);
+      if (res.imported_count > 0 || (res.secrets_created?.length ?? 0) > 0) {
+        void queryClient.invalidateQueries({ queryKey: ["servers"] });
+        void queryClient.invalidateQueries({ queryKey: ["mcp-presets"] });
+        void queryClient.invalidateQueries({ queryKey: ["tools"] });
+        void queryClient.invalidateQueries({ queryKey: ["resources"] });
+        void queryClient.invalidateQueries({ queryKey: ["prompts"] });
+        void queryClient.invalidateQueries({ queryKey: ["secrets"] });
+      }
 
       if (res.failed_count > 0) {
         pushToast(

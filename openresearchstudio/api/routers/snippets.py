@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import ipaddress
 import json
 import re
 import socket
@@ -21,31 +20,17 @@ from openresearchstudio.db.repositories import (
     MachineRepository,
 )
 from openresearchstudio.http.security import (
+    detect_interface_ips,
     detect_lan_hosts,
     extract_host_parts,
     is_loopback_host,
+    is_tailscale_ip,
 )
 
 router = APIRouter(prefix="/agents", tags=["snippets"])
 
 TOKEN_PLACEHOLDER = "<YOUR_ORS_TOKEN>"
 _SERVER_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
-_TAILSCALE_IPV4_NET = ipaddress.ip_network("100.64.0.0/10")
-_TAILSCALE_IPV6_NET = ipaddress.ip_network("fd7a:115c:a1e0::/48")
-_VIRTUAL_IFACE_PREFIXES = (
-    "lo",
-    "docker",
-    "br-",
-    "veth",
-    "virbr",
-    "podman",
-    "cni",
-    "lxc",
-    "lxdbr",
-    "flannel",
-    "cali",
-    "kube",
-)
 
 
 class CandidateBaseUrlDTO(BaseModel):
@@ -111,64 +96,8 @@ def _validate_base_url(raw_url: str) -> str:
     return cleaned.rstrip("/")
 
 
-def _is_tailscale_ip(ip_str: str) -> bool:
-    try:
-        addr = ipaddress.ip_address(ip_str)
-    except ValueError:
-        return False
-    if isinstance(addr, ipaddress.IPv4Address):
-        return addr in _TAILSCALE_IPV4_NET
-    return addr in _TAILSCALE_IPV6_NET
-
-
-def _detect_interface_ips() -> tuple[list[str], list[str]]:
-    """Return `(tailscale_ips, lan_ips)` from physical/Tailscale interfaces (skipping Docker/bridges)."""
-    tailscale_v4: list[str] = []
-    tailscale_v6: list[str] = []
-    lan_ips: list[str] = []
-    seen: set[str] = set()
-
-    def _classify(raw_ip: str) -> None:
-        cleaned = raw_ip.split("%", 1)[0].strip()
-        if not cleaned or cleaned in seen:
-            return
-        try:
-            addr = ipaddress.ip_address(cleaned)
-        except ValueError:
-            return
-        if addr.is_loopback or addr.is_link_local or addr.is_unspecified or addr.is_multicast:
-            return
-        seen.add(str(addr))
-        if _is_tailscale_ip(str(addr)):
-            if isinstance(addr, ipaddress.IPv4Address):
-                tailscale_v4.append(str(addr))
-            else:
-                tailscale_v6.append(str(addr))
-        elif isinstance(addr, ipaddress.IPv4Address):
-            lan_ips.append(str(addr))
-
-    enumerated = False
-    try:
-        import psutil
-
-        for iface_name, addrs in psutil.net_if_addrs().items():
-            lowered = iface_name.lower()
-            is_ts_iface = lowered.startswith(("tailscale", "ts"))
-            if not is_ts_iface and lowered.startswith(_VIRTUAL_IFACE_PREFIXES):
-                continue
-            for snic in addrs:
-                if snic.family in (socket.AF_INET, socket.AF_INET6):
-                    _classify(snic.address)
-                    enumerated = True
-    except Exception:
-        enumerated = False
-
-    if not enumerated:
-        for host in detect_lan_hosts():
-            _classify(host)
-
-    tailscale_ips = tailscale_v4 if tailscale_v4 else tailscale_v6
-    return tailscale_ips, lan_ips
+_is_tailscale_ip = is_tailscale_ip
+_detect_interface_ips = detect_interface_ips
 
 
 def _discover_candidate_base_urls(request: Request) -> list[CandidateBaseUrlDTO]:
@@ -199,21 +128,21 @@ def _discover_candidate_base_urls(request: Request) -> list[CandidateBaseUrlDTO]
                 url_host = f"{host_fmt}:{bind_port}"
             req_url = f"{scheme}://{url_host}"
             if _is_tailscale_ip(req_hostname):
-                _append("Tailscale IP", req_url, "https" if scheme == "https" else "tailscale")
+                _append("Tailscale IP", req_url, "tailscale")
             elif req_hostname in {"127.0.0.1", "localhost", "::1"}:
-                _append("Localhost", req_url, "https" if scheme == "https" else "loopback")
+                _append("Localhost", req_url, "loopback")
             else:
-                _append("Current Host", req_url, "https" if scheme == "https" else "lan_ip")
+                _append("Current Host", req_url, "lan_ip")
 
     # 2. Tailscale & LAN interface IPs
     tailscale_ips, lan_ips = _detect_interface_ips()
     for ip_str in tailscale_ips:
         host_fmt = f"[{ip_str}]" if ":" in ip_str else ip_str
-        _append("Tailscale IP", f"{scheme}://{host_fmt}:{bind_port}", "https" if scheme == "https" else "tailscale")
+        _append("Tailscale IP", f"{scheme}://{host_fmt}:{bind_port}", "tailscale")
 
     for ip_str in lan_ips:
         host_fmt = f"[{ip_str}]" if ":" in ip_str else ip_str
-        _append("LAN IP", f"{scheme}://{host_fmt}:{bind_port}", "https" if scheme == "https" else "lan_ip")
+        _append("LAN IP", f"{scheme}://{host_fmt}:{bind_port}", "lan_ip")
 
     # 3. mDNS (.local)
     mdns_host: str | None = None
@@ -229,10 +158,10 @@ def _discover_candidate_base_urls(request: Request) -> list[CandidateBaseUrlDTO]
         if hostname and "." not in hostname:
             mdns_host = f"{hostname.lower()}.local"
     if mdns_host is not None:
-        _append("mDNS (.local)", f"{scheme}://{mdns_host}:{bind_port}", "https" if scheme == "https" else "mdns")
+        _append("mDNS (.local)", f"{scheme}://{mdns_host}:{bind_port}", "mdns")
 
     # 4. Loopback fallback
-    _append("Localhost", f"{scheme}://127.0.0.1:{bind_port}", "https" if scheme == "https" else "loopback")
+    _append("Localhost", f"{scheme}://127.0.0.1:{bind_port}", "loopback")
     return candidates
 
 
@@ -464,7 +393,7 @@ async def get_agent_snippets(
     if base_url is not None:
         resolved_base_url = _validate_base_url(base_url)
     elif effective_lan and candidates:
-        lan_or_mdns = [c for c in candidates if c.kind in ("tailscale", "lan_ip", "mdns", "https")]
+        lan_or_mdns = [c for c in candidates if c.kind in ("tailscale", "lan_ip", "mdns")]
         resolved_base_url = (lan_or_mdns[0] if lan_or_mdns else candidates[0]).url
     else:
         bind_port = int(getattr(request.app.state, "bind_port", 8790))

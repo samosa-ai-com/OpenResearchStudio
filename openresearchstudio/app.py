@@ -677,6 +677,7 @@ def create_gateway_app(
     app.state.registry = active_registry
     app.state.policy_engine = active_policy
     app.state.mcp = mcp
+    app.state.studio_mcp = studio_mcp
     app.state.mcp_http_app = mcp_http_app
     app.state.mcp_sse_app = mcp_sse_app
     app.state.audit_middleware = audit_mw
