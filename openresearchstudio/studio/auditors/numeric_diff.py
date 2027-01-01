@@ -87,14 +87,40 @@ def _within_rounding_ulp(src_val: Decimal, rep_val: Decimal, decimals: int) -> b
     return abs(src_val - rep_val) <= half_ulp
 
 
-def audit_numeric_diff(project_root: Path) -> dict[str, Any]:
-    """Check every linked manuscript number against its source in `results/` with Decimal math."""
+def audit_numeric_diff(
+    project_root: Path,
+    *,
+    include_results: bool = False,
+    target_paths: list[Path] | None = None,
+) -> dict[str, Any]:
+    """Check every linked manuscript/report number against its source in `results/` with Decimal math."""
     ms_dir = project_root / "manuscript"
     res_dir = project_root / "results"
     findings: list[dict[str, Any]] = []
     checked = 0
 
-    if not ms_dir.exists():
+    if target_paths is not None:
+        ms_files = sorted(p for p in target_paths if p.is_file() and p.suffix.lower() in {".md", ".tex"})
+    else:
+        ms_files = (
+            sorted(
+                p
+                for p in ms_dir.rglob("*")
+                if p.is_file() and p.suffix.lower() in {".md", ".tex"} and "template" not in p.relative_to(ms_dir).parts
+            )
+            if ms_dir.exists()
+            else []
+        )
+        if include_results and res_dir.exists():
+            from openresearchstudio.studio.auditors.citation_verifier import _is_safe_regular_file
+
+            ms_files.extend(
+                p
+                for p in sorted(res_dir.rglob("*"))
+                if _is_safe_regular_file(p, res_dir) and p.suffix.lower() in {".md", ".tex"} and p not in ms_files
+            )
+
+    if not ms_dir.exists() and not ms_files:
         return {
             "auditor": "numeric_diff",
             "passed": True,
@@ -102,17 +128,12 @@ def audit_numeric_diff(project_root: Path) -> dict[str, Any]:
             "findings": [],
         }
 
-    ms_files = sorted(
-        p
-        for p in ms_dir.rglob("*")
-        if p.is_file() and p.suffix.lower() in {".md", ".tex"} and "template" not in p.relative_to(ms_dir).parts
-    )
     all_ms_text_parts: list[str] = []
 
     for fp in ms_files:
         text = fp.read_text(encoding="utf-8", errors="ignore")
         all_ms_text_parts.append(text)
-        rel_name = fp.relative_to(ms_dir).as_posix()
+        rel_name = fp.resolve().relative_to(project_root.resolve()).as_posix() if fp.resolve().is_relative_to(project_root.resolve()) else fp.name
         for rx in (_HTML_NUM_RE, _LATEX_COMMENT_NUM_RE, _LATEX_MACRO_NUM_RE):
             for match in rx.finditer(text):
                 rel_file, field_path, fmt, reported_str = match.groups()
@@ -154,7 +175,7 @@ def audit_numeric_diff(project_root: Path) -> dict[str, Any]:
     combined_ms_text = "\n".join(all_ms_text_parts)
 
     manifest_path = ms_dir / _MANIFEST_NAME
-    if manifest_path.exists():
+    if manifest_path.exists() and (target_paths is None or manifest_path in target_paths):
         raw_manifest = manifest_path.read_text(encoding="utf-8", errors="ignore")
         manifest_checked = 0
         manifest_parse_error = False

@@ -18,6 +18,12 @@ VALID_CATEGORIES = frozenset({"lab_context", "lessons_learned", "preferences", "
 _CATEGORY_ALIASES: dict[str, str] = {
     "decision": "lessons_learned",
     "decisions": "lessons_learned",
+    "finding": "lessons_learned",
+    "findings": "lessons_learned",
+    "verification": "lessons_learned",
+    "data_leakage": "lessons_learned",
+    "data_hygiene": "lessons_learned",
+    "data_quality": "lessons_learned",
     "lesson": "lessons_learned",
     "pitfall": "lessons_learned",
     "caveat": "lessons_learned",

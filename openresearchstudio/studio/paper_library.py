@@ -15,6 +15,7 @@ from typing import Any
 
 import aiosqlite
 
+from openresearchstudio.studio.concurrency import get_db_write_lock
 from openresearchstudio.studio.path_security import atomic_write_bytes, atomic_write_text, slugify
 from openresearchstudio.studio.provenance import sha256_bytes
 
@@ -129,6 +130,9 @@ def _generate_base_citation_key(authors: list[str], year: int | None, title: str
     return f"{surname}{yr}{topic[:14]}"
 
 
+_PLACEHOLDER_CKEY_RE = re.compile(r"^(?:unknown|ref(?:\d{4}|nd))")
+
+
 async def _allocate_unique_citation_key(
     conn: aiosqlite.Connection,
     project_id: str,
@@ -136,20 +140,29 @@ async def _allocate_unique_citation_key(
     authors: list[str],
     year: int | None,
     title: str,
+    *,
+    ignore_existing: bool = False,
 ) -> str:
-    cur = await conn.execute(
-        "SELECT citation_key FROM project_papers WHERE project_id = ? AND paper_id = ?",
-        (project_id, paper_id),
-    )
-    existing = await cur.fetchone()
-    await cur.close()
-    if existing and existing["citation_key"]:
-        return str(existing["citation_key"])
+    if not ignore_existing:
+        cur = await conn.execute(
+            "SELECT citation_key FROM project_papers WHERE project_id = ? AND paper_id = ?",
+            (project_id, paper_id),
+        )
+        existing = await cur.fetchone()
+        await cur.close()
+        if existing and existing["citation_key"]:
+            return str(existing["citation_key"])
 
-    cur2 = await conn.execute(
-        "SELECT citation_key FROM project_papers WHERE project_id = ? AND citation_key IS NOT NULL",
-        (project_id,),
-    )
+    if ignore_existing:
+        cur2 = await conn.execute(
+            "SELECT citation_key FROM project_papers WHERE project_id = ? AND paper_id != ? AND citation_key IS NOT NULL",
+            (project_id, paper_id),
+        )
+    else:
+        cur2 = await conn.execute(
+            "SELECT citation_key FROM project_papers WHERE project_id = ? AND citation_key IS NOT NULL",
+            (project_id,),
+        )
     taken = {str(r["citation_key"]) for r in await cur2.fetchall()}
     await cur2.close()
 
@@ -190,151 +203,370 @@ async def upsert_paper_and_link(
 ) -> dict[str, Any]:
     """Deduplicate paper across all projects, auto-assign citation_key, index FTS5 & sync references.bib."""
     if purpose not in VALID_PURPOSES:
-        raise ValueError(f"Invalid purpose: {purpose!r}")
+        raise ValueError(
+            f"Invalid purpose {purpose!r}; expected one of {sorted(VALID_PURPOSES)}."
+        )
 
     sha: str | None = None
     blob_path: Path | None = None
     size_bytes = 0
+    extracted_ft: str | None = None
     if pdf_bytes is not None:
         sha, blob_path = _store_blob(data_dir, pdf_bytes, file_ext)
         size_bytes = len(pdf_bytes)
-
-    existing_id: str | None = None
-    for col, val in (("sha256", sha), ("doi", doi.lower() if doi else None), ("pmid", pmid), ("arxiv_id", arxiv_id)):
-        if not val:
-            continue
-        cur = await conn.execute(f"SELECT id, local_file_path FROM papers WHERE {col} = ?", (val,))
-        row = await cur.fetchone()
-        await cur.close()
-        if row is not None:
-            existing_id = row["id"]
-            if blob_path is None and row["local_file_path"]:
-                blob_path = Path(row["local_file_path"])
-            break
-
-    now = _utc_now_iso()
-    norm_authors = authors or []
-    if existing_id is None:
-        paper_id = str(uuid.uuid4())
-        await conn.execute(
-            """
-            INSERT INTO papers (
-                id, sha256, doi, pmid, arxiv_id, title, authors_json, year, venue,
-                abstract, source_db, verified_source, is_retracted, is_oa, oa_pdf_url,
-                local_file_path, file_ext, size_bytes, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                paper_id,
-                sha,
-                doi.lower() if doi else None,
-                pmid,
-                arxiv_id,
-                title,
-                json.dumps(norm_authors),
-                year,
-                venue,
-                abstract,
-                source_db,
-                verified_source,
-                1 if is_retracted else 0,
-                1 if (is_oa or oa_pdf_url) else 0,
-                oa_pdf_url,
-                str(blob_path) if blob_path else None,
-                file_ext if blob_path else None,
-                size_bytes,
-                now,
-            ),
-        )
-    else:
-        paper_id = existing_id
-        await conn.execute(
-            """
-            UPDATE papers SET
-                sha256 = COALESCE(sha256, ?),
-                local_file_path = COALESCE(local_file_path, ?),
-                file_ext = COALESCE(file_ext, ?),
-                size_bytes = CASE WHEN size_bytes = 0 THEN ? ELSE size_bytes END,
-                oa_pdf_url = COALESCE(oa_pdf_url, ?),
-                is_oa = MAX(is_oa, ?),
-                is_retracted = MAX(is_retracted, ?),
-                arxiv_id = COALESCE(arxiv_id, ?)
-            WHERE id = ?
-            """,
-            (
-                sha,
-                str(blob_path) if blob_path else None,
-                file_ext if blob_path else None,
-                size_bytes,
-                oa_pdf_url,
-                1 if (is_oa or oa_pdf_url) else 0,
-                1 if is_retracted else 0,
-                arxiv_id,
-                paper_id,
-            ),
-        )
-
-    rel_symlink: str | None = None
-    extracted_ft: str | None = None
-    if blob_path and blob_path.exists():
-        rel_symlink = _ensure_project_symlink(project_root, title, paper_id, blob_path)
-        if pdf_bytes is not None and blob_path.suffix.lower() == ".pdf":
+        if blob_path.suffix.lower() == ".pdf":
             extracted_ft = await asyncio.to_thread(_extract_pdf_text_sync, blob_path)
 
-    resolved_ckey = (citation_key or "").strip() or await _allocate_unique_citation_key(
-        conn, project_id, paper_id, norm_authors, year, title
-    )
+    norm_authors = [str(a).strip() for a in (authors or []) if str(a).strip()]
+    norm_venue = (venue or "").strip()
+    norm_abstract = (abstract or "").strip()
+    norm_doi = doi.strip().lower() if doi and doi.strip() else None
+    norm_pmid = pmid.strip() if pmid and pmid.strip() else None
+    norm_arxiv = arxiv_id.strip() if arxiv_id and arxiv_id.strip() else None
+    norm_verified = verified_source.strip() if verified_source and verified_source.strip() else None
+    explicit_ckey = (citation_key or "").strip()
+    now = _utc_now_iso()
 
-    # Preserve reading_status, notes, and existing citation_key on re-save!
-    await conn.execute(
-        """
-        INSERT INTO project_papers (
-            project_id, paper_id, purpose, reading_status, citation_key, symlink_path, notes, added_at
-        ) VALUES (?, ?, ?, 'unread', ?, ?, '', ?)
-        ON CONFLICT(project_id, paper_id) DO UPDATE SET
-            purpose = excluded.purpose,
-            citation_key = COALESCE(NULLIF(project_papers.citation_key, ''), excluded.citation_key),
-            symlink_path = COALESCE(excluded.symlink_path, project_papers.symlink_path)
-        """,
-        (project_id, paper_id, purpose, resolved_ckey, rel_symlink, now),
-    )
-    await _index_paper_fts(conn, paper_id, full_text=extracted_ft)
-    if pdf_bytes is not None:
-        norm_doi = doi.lower() if doi else None
-        if norm_doi:
+    async with get_db_write_lock(conn):
+        try:
+            existing_id: str | None = None
+            existing_meta: dict[str, Any] | None = None
+            for col, val in (("sha256", sha), ("doi", norm_doi), ("pmid", norm_pmid), ("arxiv_id", norm_arxiv)):
+                if not val:
+                    continue
+                cur = await conn.execute(
+                    f"""
+                    SELECT id, local_file_path, authors_json, year, venue, abstract,
+                           doi, pmid, verified_source
+                    FROM papers WHERE {col} = ?
+                    """,
+                    (val,),
+                )
+                row = await cur.fetchone()
+                await cur.close()
+                if row is not None:
+                    existing_id = row["id"]
+                    existing_meta = dict(row)
+                    if blob_path is None and row["local_file_path"]:
+                        blob_path = Path(row["local_file_path"])
+                    break
+
+            backfilled_authors = False
+            if existing_id is None:
+                paper_id = str(uuid.uuid4())
+                await conn.execute(
+                    """
+                    INSERT INTO papers (
+                        id, sha256, doi, pmid, arxiv_id, title, authors_json, year, venue,
+                        abstract, source_db, verified_source, is_retracted, is_oa, oa_pdf_url,
+                        local_file_path, file_ext, size_bytes, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        paper_id,
+                        sha,
+                        norm_doi,
+                        norm_pmid,
+                        norm_arxiv,
+                        title,
+                        json.dumps(norm_authors),
+                        year,
+                        norm_venue,
+                        norm_abstract,
+                        source_db,
+                        norm_verified,
+                        1 if is_retracted else 0,
+                        1 if (is_oa or oa_pdf_url) else 0,
+                        oa_pdf_url,
+                        str(blob_path) if blob_path else None,
+                        file_ext if blob_path else None,
+                        size_bytes,
+                        now,
+                    ),
+                )
+            else:
+                paper_id = existing_id
+                try:
+                    cur_authors = json.loads(str((existing_meta or {}).get("authors_json") or "[]"))
+                except Exception:
+                    cur_authors = []
+                new_authors_json: str | None = None
+                if norm_authors and not (isinstance(cur_authors, list) and any(str(a).strip() for a in cur_authors)):
+                    new_authors_json = json.dumps(norm_authors)
+                    backfilled_authors = True
+                await conn.execute(
+                    """
+                    UPDATE papers SET
+                        sha256 = COALESCE(sha256, ?),
+                        local_file_path = COALESCE(local_file_path, ?),
+                        file_ext = COALESCE(file_ext, ?),
+                        size_bytes = CASE WHEN size_bytes = 0 THEN ? ELSE size_bytes END,
+                        oa_pdf_url = COALESCE(oa_pdf_url, ?),
+                        is_oa = MAX(is_oa, ?),
+                        is_retracted = MAX(is_retracted, ?),
+                        arxiv_id = COALESCE(arxiv_id, ?),
+                        doi = COALESCE(doi, ?),
+                        pmid = COALESCE(pmid, ?),
+                        year = COALESCE(year, ?),
+                        venue = CASE WHEN COALESCE(TRIM(venue), '') = '' THEN ? ELSE venue END,
+                        abstract = CASE WHEN COALESCE(TRIM(abstract), '') = '' THEN ? ELSE abstract END,
+                        verified_source = COALESCE(verified_source, ?),
+                        authors_json = COALESCE(?, authors_json)
+                    WHERE id = ?
+                    """,
+                    (
+                        sha,
+                        str(blob_path) if blob_path else None,
+                        file_ext if blob_path else None,
+                        size_bytes,
+                        oa_pdf_url,
+                        1 if (is_oa or oa_pdf_url) else 0,
+                        1 if is_retracted else 0,
+                        norm_arxiv,
+                        norm_doi,
+                        norm_pmid,
+                        year,
+                        norm_venue,
+                        norm_abstract,
+                        norm_verified,
+                        new_authors_json,
+                        paper_id,
+                    ),
+                )
+
+            rel_symlink: str | None = None
+            if blob_path and blob_path.exists():
+                rel_symlink = _ensure_project_symlink(project_root, title, paper_id, blob_path)
+
+            cur_pp = await conn.execute(
+                "SELECT citation_key FROM project_papers WHERE project_id = ? AND paper_id = ?",
+                (project_id, paper_id),
+            )
+            pp_row = await cur_pp.fetchone()
+            await cur_pp.close()
+
+            citation_key_conflict = False
+            if pp_row is None:
+                if explicit_ckey:
+                    taken_cur = await conn.execute(
+                        "SELECT 1 FROM project_papers WHERE project_id = ? AND citation_key = ?",
+                        (project_id, explicit_ckey),
+                    )
+                    taken_row = await taken_cur.fetchone()
+                    await taken_cur.close()
+                    if taken_row is not None:
+                        citation_key_conflict = True
+                        resolved_ckey = await _allocate_unique_citation_key(
+                            conn, project_id, paper_id, norm_authors, year, title
+                        )
+                    else:
+                        resolved_ckey = explicit_ckey
+                else:
+                    resolved_ckey = await _allocate_unique_citation_key(
+                        conn, project_id, paper_id, norm_authors, year, title
+                    )
+            else:
+                cur_ckey = str(pp_row["citation_key"] or "").strip()
+                is_placeholder = bool(_PLACEHOLDER_CKEY_RE.match(cur_ckey.lower()))
+                if not cur_ckey or is_placeholder:
+                    if explicit_ckey:
+                        taken_cur = await conn.execute(
+                            "SELECT 1 FROM project_papers WHERE project_id = ? AND citation_key = ? AND paper_id != ?",
+                            (project_id, explicit_ckey, paper_id),
+                        )
+                        taken_row = await taken_cur.fetchone()
+                        await taken_cur.close()
+                        if taken_row is None:
+                            resolved_ckey = explicit_ckey
+                        else:
+                            citation_key_conflict = True
+                            if backfilled_authors or not cur_ckey:
+                                resolved_ckey = await _allocate_unique_citation_key(
+                                    conn,
+                                    project_id,
+                                    paper_id,
+                                    norm_authors,
+                                    year,
+                                    title,
+                                    ignore_existing=True,
+                                )
+                            else:
+                                resolved_ckey = cur_ckey
+                    elif not cur_ckey or backfilled_authors:
+                        resolved_ckey = await _allocate_unique_citation_key(
+                            conn,
+                            project_id,
+                            paper_id,
+                            norm_authors,
+                            year,
+                            title,
+                            ignore_existing=True,
+                        )
+                    else:
+                        resolved_ckey = cur_ckey
+                else:
+                    resolved_ckey = cur_ckey
+                    if explicit_ckey and explicit_ckey != cur_ckey:
+                        citation_key_conflict = True
+
             await conn.execute(
                 """
-                UPDATE paywall_queue
-                SET status = 'resolved', paper_id = ?, resolved_at = ?
-                WHERE project_id = ? AND status IN ('queued', 'opened')
-                  AND (LOWER(COALESCE(doi, '')) = ? OR paper_id = ?)
+                INSERT INTO project_papers (
+                    project_id, paper_id, purpose, reading_status, citation_key, symlink_path, notes, added_at
+                ) VALUES (?, ?, ?, 'unread', ?, ?, '', ?)
+                ON CONFLICT(project_id, paper_id) DO UPDATE SET
+                    purpose = excluded.purpose,
+                    citation_key = excluded.citation_key,
+                    symlink_path = COALESCE(excluded.symlink_path, project_papers.symlink_path)
                 """,
-                (paper_id, now, project_id, norm_doi, paper_id),
+                (project_id, paper_id, purpose, resolved_ckey, rel_symlink, now),
             )
-        else:
-            await conn.execute(
-                """
-                UPDATE paywall_queue
-                SET status = 'resolved', paper_id = ?, resolved_at = ?
-                WHERE project_id = ? AND status IN ('queued', 'opened')
-                  AND paper_id = ?
-                """,
-                (paper_id, now, project_id, paper_id),
-            )
-    await conn.commit()
+            await _index_paper_fts(conn, paper_id, full_text=extracted_ft)
+            if pdf_bytes is not None:
+                if norm_doi:
+                    await conn.execute(
+                        """
+                        UPDATE paywall_queue
+                        SET status = 'resolved', paper_id = ?, resolved_at = ?
+                        WHERE project_id = ? AND status IN ('queued', 'opened')
+                          AND (LOWER(COALESCE(doi, '')) = ? OR paper_id = ?)
+                        """,
+                        (paper_id, now, project_id, norm_doi, paper_id),
+                    )
+                else:
+                    await conn.execute(
+                        """
+                        UPDATE paywall_queue
+                        SET status = 'resolved', paper_id = ?, resolved_at = ?
+                        WHERE project_id = ? AND status IN ('queued', 'opened')
+                          AND paper_id = ?
+                        """,
+                        (paper_id, now, project_id, paper_id),
+                    )
+            await conn.commit()
+        except Exception:
+            try:
+                await conn.rollback()
+            except Exception:
+                pass
+            raise
 
     if sync_bib:
         await sync_project_bibtex(conn, project_id=project_id, project_root=project_root)
 
-    return {
+    out: dict[str, Any] = {
         "paper_id": paper_id,
         "deduplicated": existing_id is not None,
+        "backfilled_authors": backfilled_authors,
         "sha256": sha,
         "citation_key": resolved_ckey,
         "symlink_path": rel_symlink,
         "purpose": purpose,
         "is_oa": bool(is_oa or oa_pdf_url),
         "is_retracted": bool(is_retracted),
+    }
+    if citation_key_conflict:
+        out["citation_key_conflict"] = True
+    return out
+
+
+async def batch_upsert_papers(
+    conn: aiosqlite.Connection,
+    *,
+    data_dir: Path,
+    project_id: str,
+    project_root: Path,
+    papers: list[dict[str, Any]],
+    default_purpose: str = "background",
+    fetch_pdfs: bool = False,
+    max_items: int = 100,
+) -> dict[str, Any]:
+    """Upsert up to `max_items` papers in one batch with a single `references.bib` sync."""
+    if not papers:
+        raise ValueError("Provide a non-empty `papers` list for batch_save.")
+    if len(papers) > max_items:
+        raise ValueError(f"batch_save accepts at most {max_items} papers per call (got {len(papers)}).")
+
+    results: list[dict[str, Any]] = []
+    saved_count = 0
+    dedup_count = 0
+    error_count = 0
+    for idx, raw in enumerate(papers):
+        item = dict(raw) if isinstance(raw, dict) else {}
+        title = str(item.get("title") or "").strip()
+        if not title:
+            error_count += 1
+            results.append({"index": idx, "title": "", "status": "error", "error": "Missing required 'title'."})
+            continue
+        try:
+            res = await upsert_paper_and_link(
+                conn,
+                data_dir=data_dir,
+                project_id=project_id,
+                project_root=project_root,
+                title=title,
+                authors=item.get("authors") if isinstance(item.get("authors"), list) else None,
+                year=int(item["year"]) if item.get("year") not in (None, "") else None,
+                venue=str(item.get("venue") or ""),
+                doi=str(item["doi"]) if item.get("doi") else None,
+                pmid=str(item["pmid"]) if item.get("pmid") else None,
+                arxiv_id=str(item["arxiv_id"]) if item.get("arxiv_id") else None,
+                abstract=str(item.get("abstract") or ""),
+                source_db=str(item.get("source_db") or "openalex"),
+                is_oa=bool(item.get("is_oa", False)),
+                oa_pdf_url=str(item["oa_pdf_url"]) if item.get("oa_pdf_url") else None,
+                purpose=str(item.get("purpose") or default_purpose),
+                citation_key=str(item["citation_key"]) if item.get("citation_key") else None,
+                sync_bib=False,
+            )
+            r_status = item.get("reading_status")
+            r_notes = item.get("notes")
+            if r_status is not None or r_notes is not None:
+                sets: list[str] = []
+                params: list[Any] = []
+                if r_status is not None:
+                    sets.append("reading_status = ?")
+                    params.append(str(r_status).strip())
+                if r_notes is not None:
+                    sets.append("notes = ?")
+                    params.append(str(r_notes))
+                params.extend([project_id, res["paper_id"]])
+                async with get_db_write_lock(conn):
+                    await conn.execute(
+                        f"UPDATE project_papers SET {', '.join(sets)} WHERE project_id = ? AND paper_id = ?",
+                        params,
+                    )
+                    await conn.commit()
+            if fetch_pdfs and item.get("oa_pdf_url") and not res.get("symlink_path"):
+                try:
+                    pdf_info = await fetch_oa_pdf(
+                        conn,
+                        data_dir=data_dir,
+                        project_id=project_id,
+                        project_root=project_root,
+                        paper_id=res["paper_id"],
+                    )
+                    res["pdf_fetch"] = {"ok": True, **pdf_info}
+                except Exception as pdf_exc:
+                    res["pdf_fetch"] = {"ok": False, "error": str(pdf_exc)[:240]}
+            saved_count += 1
+            if res.get("deduplicated"):
+                dedup_count += 1
+            results.append({"index": idx, "title": title, "status": "ok", **res})
+        except Exception as exc:
+            error_count += 1
+            results.append({"index": idx, "title": title, "status": "error", "error": str(exc)[:300]})
+
+    if saved_count > 0:
+        bib = await sync_project_bibtex(conn, project_id=project_id, project_root=project_root)
+    else:
+        bib = {"bib_path": "manuscript/references.bib", "entry_count": 0, "skipped": True}
+    return {
+        "saved_count": saved_count,
+        "deduplicated_count": dedup_count,
+        "error_count": error_count,
+        "results": results,
+        "bibtex": bib,
     }
 
 
@@ -420,41 +652,49 @@ async def fetch_oa_pdf(
     rel_symlink = _ensure_project_symlink(project_root, str(row["title"]), paper_id, blob_path)
     extracted = await asyncio.to_thread(_extract_pdf_text_sync, blob_path)
 
-    await conn.execute(
-        "UPDATE papers SET sha256 = ?, local_file_path = ?, file_ext = '.pdf', size_bytes = ?, is_oa = 1 WHERE id = ?",
-        (sha, str(blob_path), len(content), paper_id),
-    )
-    await conn.execute(
-        "UPDATE project_papers SET symlink_path = ? WHERE project_id = ? AND paper_id = ?",
-        (rel_symlink, project_id, paper_id),
-    )
-    await _index_paper_fts(conn, paper_id, full_text=extracted)
-    cur_d = await conn.execute("SELECT doi FROM papers WHERE id = ?", (paper_id,))
-    d_row = await cur_d.fetchone()
-    await cur_d.close()
-    paper_doi = str(d_row["doi"]).strip().lower() if d_row and d_row["doi"] else ""
-    now_iso = _utc_now_iso()
-    if paper_doi:
-        await conn.execute(
-            """
-            UPDATE paywall_queue
-            SET status = 'resolved', paper_id = ?, resolved_at = ?
-            WHERE project_id = ? AND status IN ('queued', 'opened')
-              AND (LOWER(COALESCE(doi, '')) = ? OR paper_id = ?)
-            """,
-            (paper_id, now_iso, project_id, paper_doi, paper_id),
-        )
-    else:
-        await conn.execute(
-            """
-            UPDATE paywall_queue
-            SET status = 'resolved', paper_id = ?, resolved_at = ?
-            WHERE project_id = ? AND status IN ('queued', 'opened')
-              AND paper_id = ?
-            """,
-            (paper_id, now_iso, project_id, paper_id),
-        )
-    await conn.commit()
+    async with get_db_write_lock(conn):
+        try:
+            await conn.execute(
+                "UPDATE papers SET sha256 = ?, local_file_path = ?, file_ext = '.pdf', size_bytes = ?, is_oa = 1 WHERE id = ?",
+                (sha, str(blob_path), len(content), paper_id),
+            )
+            await conn.execute(
+                "UPDATE project_papers SET symlink_path = ? WHERE project_id = ? AND paper_id = ?",
+                (rel_symlink, project_id, paper_id),
+            )
+            await _index_paper_fts(conn, paper_id, full_text=extracted)
+            cur_d = await conn.execute("SELECT doi FROM papers WHERE id = ?", (paper_id,))
+            d_row = await cur_d.fetchone()
+            await cur_d.close()
+            paper_doi = str(d_row["doi"]).strip().lower() if d_row and d_row["doi"] else ""
+            now_iso = _utc_now_iso()
+            if paper_doi:
+                await conn.execute(
+                    """
+                    UPDATE paywall_queue
+                    SET status = 'resolved', paper_id = ?, resolved_at = ?
+                    WHERE project_id = ? AND status IN ('queued', 'opened')
+                      AND (LOWER(COALESCE(doi, '')) = ? OR paper_id = ?)
+                    """,
+                    (paper_id, now_iso, project_id, paper_doi, paper_id),
+                )
+            else:
+                await conn.execute(
+                    """
+                    UPDATE paywall_queue
+                    SET status = 'resolved', paper_id = ?, resolved_at = ?
+                    WHERE project_id = ? AND status IN ('queued', 'opened')
+                      AND paper_id = ?
+                    """,
+                    (paper_id, now_iso, project_id, paper_id),
+                )
+            await conn.commit()
+        except Exception:
+            try:
+                await conn.rollback()
+            except Exception:
+                pass
+            raise
     return {
         "paper_id": paper_id,
         "sha256": sha,
@@ -562,7 +802,10 @@ async def import_bibtex_or_ris(
             sync_bib=False,
         )
         imported.append(res)
-    bib = await sync_project_bibtex(conn, project_id=project_id, project_root=project_root)
+    if imported:
+        bib = await sync_project_bibtex(conn, project_id=project_id, project_root=project_root)
+    else:
+        bib = {"bib_path": "manuscript/references.bib", "entry_count": 0, "skipped": True}
     return {"imported_count": len(imported), "papers": imported, "bibtex": bib}
 
 

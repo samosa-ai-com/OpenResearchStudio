@@ -587,7 +587,7 @@ async def api_read_file(project_ref: str, path: str, request: Request) -> dict[s
             root,
             proj["id"],
             clearance="local-only",
-            include_datasets=False,
+            include_datasets=(norm == "data" or norm.startswith("data/")),
             include_workspace_links=True,
             data_dir=studio_ctx.data_dir,
         )
@@ -633,7 +633,7 @@ async def api_read_file_raw(
                 proj_root,
                 proj["id"],
                 clearance="local-only",
-                include_datasets=False,
+                include_datasets=(norm == "data" or norm.startswith("data/")),
                 include_workspace_links=True,
                 data_dir=studio_ctx.data_dir,
             )

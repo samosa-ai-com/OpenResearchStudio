@@ -6,6 +6,10 @@ upstream research MCP servers managed by `UpstreamRegistry`.
 
 from __future__ import annotations
 
+import asyncio
+import difflib
+import io
+import itertools
 import json
 import os
 import re
@@ -14,7 +18,7 @@ from contextlib import suppress
 from contextvars import ContextVar
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any, Literal
 from urllib.parse import quote
 
 import aiosqlite
@@ -23,6 +27,7 @@ from fastmcp.server.dependencies import get_access_token
 from fastmcp.tools.base import ToolResult
 from fastmcp.utilities.types import Image
 from mcp.types import TextContent
+from pydantic import BaseModel, ConfigDict, Field
 
 from openresearchstudio.db.repositories import (
     AccessRuleRepository,
@@ -48,6 +53,7 @@ from openresearchstudio.studio.comments import (
     reply_to_comment,
     set_comment_status,
 )
+from openresearchstudio.studio.concurrency import get_db_write_lock, get_project_lock
 from openresearchstudio.studio.data_grading import discover_datasets, grade_csv_pilot
 from openresearchstudio.studio.dataset_mining import mine_literature_datasets
 from openresearchstudio.studio.datasets import (
@@ -111,6 +117,7 @@ from openresearchstudio.studio.network_security import (
 )
 from openresearchstudio.studio.paper_library import (
     VALID_PURPOSES,
+    batch_upsert_papers,
     fetch_oa_pdf,
     get_next_paywall_batch,
     import_bibtex_or_ris,
@@ -133,6 +140,7 @@ from openresearchstudio.studio.preferences import (
 from openresearchstudio.studio.projects import (
     append_decision_log,
     check_safe_delete,
+    commit_project_change_async,
     create_project,
     create_project_folder,
     delete_project_path,
@@ -372,7 +380,7 @@ TOOL_METADATA: dict[str, dict[str, str]] = {
     "scan_phi": {"group": "project_research", "description": "Run deterministic PHI/PII scanner on a project subfolder."},
     "query_literature_cache": {"group": "project_research", "description": "List/search papers in the shared SHA-256 library with optional full-text reading."},
     "search_literature": {"group": "project_research", "description": "Search OpenAlex, Europe PMC/PubMed, arXiv, Crossref, and Semantic Scholar with pagination and multi-key dedup."},
-    "save_paper": {"group": "project_research", "description": "Save and link a paper into the global deduplicated library."},
+    "save_paper": {"group": "project_research", "description": "Save and link a paper into the global deduplicated library (for multiple papers use studio__manage_papers action='batch_save' or 'import_bib')."},
     "queue_paywalled_papers": {"group": "project_research", "description": "Queue paywalled papers for manual institutional download."},
     "get_paywall_batch": {"group": "project_research", "description": "Fetch queued and opened paywall queue items with queue counts."},
     "resolve_paywalled_papers": {"group": "project_research", "description": "Resolve, skip, reopen, or delete paywall queue items by ID, DOI, or all_open."},
@@ -738,6 +746,118 @@ async def _with_hint(conn: aiosqlite.Connection, project_id: str, payload: dict[
     return {**payload, "_next_hint": hint}
 
 
+class PaywallQueueItem(BaseModel):
+    """Typed item schema for `studio__queue_paywalled_papers`."""
+
+    model_config = ConfigDict(extra="allow")
+
+    title: str
+    doi: str | None = None
+    publisher_url: str | None = None
+    authors: list[str] | None = None
+    abstract: str | None = None
+    rationale: str | None = None
+    priority: int | Literal["blocking", "high", "normal", "medium", "low"] = 2
+    paper_id: str | None = None
+
+
+class PaperBatchItem(BaseModel):
+    """Typed item schema for `studio__manage_papers(action='batch_save')`."""
+
+    model_config = ConfigDict(extra="allow")
+
+    title: str
+    authors: list[str] | None = None
+    year: int | None = None
+    venue: str = ""
+    doi: str | None = None
+    pmid: str | None = None
+    arxiv_id: str | None = None
+    purpose: Literal["core-cited", "protocol-advisory", "background", "excluded"] | None = None
+    citation_key: str | None = None
+    abstract: str = ""
+    is_oa: bool = False
+    oa_pdf_url: str | None = None
+    source_db: str = "openalex"
+    reading_status: Literal["unread", "skimmed", "read", "extracted"] | None = None
+    notes: str | None = None
+
+
+def _line_numbers_of_matches(text: str, needle: str, *, limit: int = 10) -> list[int]:
+    lines: list[int] = []
+    start = 0
+    prev_pos = 0
+    line_no = 1
+    step = max(1, len(needle))
+    while len(lines) < limit:
+        pos = text.find(needle, start)
+        if pos == -1:
+            break
+        line_no += text.count("\n", prev_pos, pos)
+        lines.append(line_no)
+        prev_pos = pos
+        start = pos + step
+    return lines
+
+
+def _diagnose_edit_mismatch(
+    edit_index: int,
+    rel_path: str,
+    old_text: str,
+    current_text: str,
+    original_text: str,
+) -> str:
+    first_nonempty = next((ln for ln in old_text.splitlines() if ln.strip()), old_text)
+    preview = first_nonempty[:120]
+    hints: list[str] = []
+    if original_text != current_text and old_text in original_text:
+        hints.append(
+            "Matches original file before an earlier edit in this batch modified it "
+            "(possible duplicate or overlapping edit)."
+        )
+
+    def _norm_ws(s: str) -> str:
+        return re.sub(r"[ \t]+", " ", s.replace("\r\n", "\n").replace("\r", "\n"))
+
+    def _norm_dashes(s: str) -> str:
+        return s.replace("\u2013", "-").replace("\u2014", "-").replace("\u2212", "-")
+
+    if old_text.replace("\r\n", "\n") in current_text.replace("\r\n", "\n"):
+        hints.append("Differs only in line endings (CRLF vs LF).")
+    elif _norm_ws(old_text) in _norm_ws(current_text):
+        hints.append("Differs only in horizontal whitespace/indentation.")
+    elif _norm_dashes(old_text) in _norm_dashes(current_text):
+        hints.append("Differs only in Unicode dash characters (– / — / − vs -).")
+    if first_nonempty.strip():
+        target_line = first_nonempty.strip()[:240]
+        matcher = difflib.SequenceMatcher(None, "", target_line)
+        best_ratio = 0.0
+        best_ln = 0
+        best_text = ""
+        for lno, raw_ln in enumerate(itertools.islice(io.StringIO(current_text), 10_000), 1):
+            stripped_ln = raw_ln.rstrip("\r\n")
+            cand = stripped_ln.strip()
+            if not cand:
+                continue
+            matcher.set_seq1(cand[:240])
+            min_needed = best_ratio if best_ratio >= 0.45 else 0.45
+            if matcher.real_quick_ratio() < min_needed or matcher.quick_ratio() < min_needed:
+                continue
+            r = matcher.ratio()
+            if r > best_ratio:
+                best_ratio = r
+                best_ln = lno
+                best_text = stripped_ln[:140]
+        if best_ratio >= 0.45 and best_ln > 0:
+            hints.append(
+                f"Nearest line in file: L{best_ln} (similarity {best_ratio:.0%}): {best_text!r}"
+            )
+    detail = f"Edit #{edit_index + 1}: old_text not found in {rel_path!r} (preview: {preview!r})."
+    if hints:
+        detail += " " + " ".join(hints)
+    return detail
+
+
 def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
     """Create the FastMCP sub-server exposing all `studio__*` tools."""
     sub = FastMCP("studio", instructions=STUDIO_INSTRUCTIONS)
@@ -856,16 +976,17 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         start_line: int | None = None,
         end_line: int | None = None,
         max_bytes: int = 65_536,
-        mode: str = "auto",
+        mode: Literal["auto", "text", "pdf_text", "pdf_pages", "table", "image", "zip_list", "zip_read", "zip_member"] = "auto",
         page_start: int | None = None,
         page_end: int | None = None,
         sheet_name: str | None = None,
         zip_member: str | None = None,
         max_rows: int = 200,
         path: str | None = None,
+        relative_path: str | None = None,
     ) -> Any:
         """Read project files (text, PDFs via pdftotext/pdftoppm, DOCX, XLSX, ZIP members, and figures as ImageContent)."""
-        eff_path = (rel_path or path or "").strip()
+        eff_path = (rel_path or path or relative_path or "").strip()
         if not eff_path:
             raise ValueError("Provide `rel_path` (project-relative file path).")
         conn = ctx.require_conn()
@@ -1209,9 +1330,20 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
     @sub.tool(name="studio__get_human_ai_plan")
     async def get_human_ai_plan(
         project_id: str,
-        owner: str | None = None,
-        status: str | None = None,
-        phase: str | None = None,
+        owner: Literal["human", "ai", "joint"] | None = None,
+        status: Literal["all", "pending", "in_progress", "blocked", "done"] | None = None,
+        phase: Literal[
+            "init",
+            "lit_review",
+            "gap_hypothesis",
+            "study_and_protocol_design",
+            "data_discovery",
+            "full_analysis",
+            "journal_match",
+            "drafting",
+            "peer_review",
+            "submission_bundle",
+        ] | None = None,
         limit: int = 100,
         offset: int = 0,
     ) -> dict[str, Any]:
@@ -1252,10 +1384,24 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
     async def update_human_ai_task_tool(
         project_id: str,
         title: str = "",
-        owner: str | None = None,
-        phase: str | None = None,
+        owner: Literal["human", "ai", "joint"] | None = None,
+        phase: Literal[
+            "init",
+            "lit_review",
+            "gap_hypothesis",
+            "study_and_protocol_design",
+            "data_discovery",
+            "full_analysis",
+            "journal_match",
+            "drafting",
+            "peer_review",
+            "submission_bundle",
+        ] | None = None,
         category: str = "general",
-        status: str | None = None,
+        status: Annotated[
+            str,
+            Field(json_schema_extra={"enum": ["pending", "in_progress", "blocked", "done"]}),
+        ] | None = None,
         description: str = "",
         task_id: str | None = None,
         delete: bool = False,
@@ -1450,7 +1596,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
     @sub.tool(name="studio__query_literature_cache")
     async def query_literature_cache(
         project_id: str,
-        purpose: str | None = None,
+        purpose: Literal["core-cited", "protocol-advisory", "background", "excluded"] | None = None,
         query: str = "",
         include_abstract: bool = False,
         paper_id: str | None = None,
@@ -1505,7 +1651,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
     @sub.tool(name="studio__list_comments")
     async def list_comments_tool(
         project_id: str,
-        status: str | None = "open",
+        status: Literal["all", "open", "resolved"] | None = "open",
         artifact_path: str | None = None,
         limit: int = 50,
         offset: int = 0,
@@ -1565,25 +1711,36 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         return {"skills": await skills_search(conn, query=query, domain=domain, phase=phase, limit=limit)}
 
     @sub.tool(name="studio__skills_load")
-    async def skills_load_tool(skill_id: str, section: str | None = None, max_chars: int = 8000) -> dict[str, Any]:
-        """JIT load one audited SKILL.md (or single heading section) with character truncation."""
+    async def skills_load_tool(
+        skill_id: str,
+        section: str | None = None,
+        max_chars: int = 8000,
+        project_id: str | None = None,
+    ) -> dict[str, Any]:
+        """JIT load one audited SKILL.md (or single heading section) with character truncation (also accepts short skill slug/name)."""
         conn = ctx.require_conn()
+        preferred_domain: str | None = None
+        if project_id:
+            with suppress(KeyError):
+                proj = await get_project(conn, project_id)
+                preferred_domain = str(proj.get("domain_pack") or "") or None
         return await skills_load(
             conn,
             skill_id=skill_id,
             allowed_roots=ctx.skill_allowed_roots(),
             section=section,
             max_chars=max_chars,
+            preferred_domain=preferred_domain,
         )
 
     @sub.tool(name="studio__memory_search")
     async def memory_search_tool(
         query: str = "",
-        scope: str = "all",
+        scope: Literal["all", "project", "lab"] = "all",
         project_id: str | None = None,
-        category: str | None = None,
+        category: Literal["lab_context", "lessons_learned", "preferences", "study_summaries"] | None = None,
         include_proposed: bool = True,
-        status: str | None = None,
+        status: Literal["active", "proposed", "archived"] | None = None,
         limit: int = 30,
     ) -> dict[str, Any]:
         """Search the cross-project Research Second-Brain Memory (lab context, lessons learned, preferences)."""
@@ -1606,10 +1763,13 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
 
     @sub.tool(name="studio__memory_record")
     async def memory_record_tool(
-        category: str,
+        category: Annotated[
+            str,
+            Field(json_schema_extra={"enum": ["lab_context", "lessons_learned", "preferences", "study_summaries"]}),
+        ],
         title: str,
         lesson: str,
-        scope: str = "project",
+        scope: Literal["project", "lab"] = "project",
         applies_when: str = "",
         project_id: str | None = None,
         tags: list[str] | None = None,
@@ -1641,12 +1801,17 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
     @sub.tool(name="studio__write_project_file")
     async def write_project_file_tool(
         project_id: str,
-        rel_path: str,
+        rel_path: str = "",
         content: str | None = None,
         commit_message: str = "",
         edits: list[dict[str, Any]] | None = None,
+        path: str | None = None,
     ) -> dict[str, Any]:
         """Write or surgically patch (`edits=[{old_text, new_text, replace_all?}]`) a project file as a revertible git commit."""
+        eff_rel_path = (rel_path or path or "").strip()
+        if not eff_rel_path:
+            raise ValueError("Provide `rel_path` (project-relative file path).")
+        rel_path = eff_rel_path
         conn = ctx.require_conn()
         proj = await get_project(conn, project_id)
         role, _ = await _resolve_role_and_clearance(conn)
@@ -1717,85 +1882,100 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         if has_content == has_edits:
             raise ValueError("Provide exactly one of `content` (full overwrite) or non-empty `edits` (surgical patch).")
 
-        edit_summary: list[dict[str, Any]] = []
-        if has_edits:
-            existing = safe_read_project_file(Path(proj["root_path"]), rel_path, max_bytes=4_000_000)
-            if existing.get("is_binary"):
-                raise ValueError(f"Cannot patch binary file: {rel_path!r}")
-            text = str(existing.get("content") or "")
-            for idx, ed in enumerate(edits or []):
-                old_t = str(ed.get("old_text") or "")
-                new_t = str(ed.get("new_text") or "")
-                rep_all = bool(ed.get("replace_all", False))
-                if not old_t:
-                    raise ValueError(f"Edit #{idx + 1}: old_text must not be empty.")
-                cnt = text.count(old_t)
-                if cnt == 0:
-                    raise ValueError(f"Edit #{idx + 1}: old_text not found in {rel_path!r}.")
-                if cnt > 1 and not rep_all:
-                    raise ValueError(
-                        f"Edit #{idx + 1}: old_text matched {cnt} times in {rel_path!r}; "
-                        "provide more surrounding context or set replace_all=True."
-                    )
-                text = text.replace(old_t, new_t) if rep_all else text.replace(old_t, new_t, 1)
-                edit_summary.append({"index": idx, "replacements": cnt if rep_all else 1})
-            final_content = text
-        else:
-            final_content = str(content)
+        async with get_project_lock(proj["id"]):
+            edit_summary: list[dict[str, Any]] = []
+            if has_edits:
+                existing = await asyncio.to_thread(
+                    safe_read_project_file, Path(proj["root_path"]), rel_path, max_bytes=4_000_000
+                )
+                if existing.get("is_binary"):
+                    raise ValueError(f"Cannot patch binary file: {rel_path!r}")
+                original_text = str(existing.get("content") or "")
+                text = original_text
+                for idx, ed in enumerate(edits or []):
+                    old_t = str(ed.get("old_text") or "")
+                    new_t = str(ed.get("new_text") or "")
+                    rep_all = bool(ed.get("replace_all", False))
+                    if not old_t:
+                        raise ValueError(f"Edit #{idx + 1}: old_text must not be empty.")
+                    cnt = text.count(old_t)
+                    if cnt == 0:
+                        diag = await asyncio.to_thread(
+                            _diagnose_edit_mismatch, idx, rel_path, old_t, text, original_text
+                        )
+                        raise ValueError(diag)
+                    if cnt > 1 and not rep_all:
+                        lnums = _line_numbers_of_matches(text, old_t)
+                        raise ValueError(
+                            f"Edit #{idx + 1}: old_text matched {cnt} times in {rel_path!r} at lines {lnums}; "
+                            "provide more surrounding context or set replace_all=True."
+                        )
+                    text = text.replace(old_t, new_t) if rep_all else text.replace(old_t, new_t, 1)
+                    edit_summary.append({"index": idx, "replacements": cnt if rep_all else 1})
+                final_content = text
+            else:
+                final_content = str(content)
 
-        try:
-            result = write_project_file_guarded(
-                project=proj,
-                rel_path=rel_path,
-                content=final_content,
-                collision_guard=ctx.collision_guard,
-                actor_role=role,
-                commit_message=commit_message or None,
-                read_only_symlink_roots=ws_rels or None,
-            )
-        except PermissionError as exc:
-            status_code = "WORKSPACE_LINK_READ_ONLY" if "WORKSPACE_LINK_READ_ONLY" in str(exc) else "BLOCKED"
-            return await _with_hint(conn, proj["id"], {"status": status_code, "message": str(exc)})
-        if edit_summary:
-            result["edits_applied"] = edit_summary
-        norm_rel = rel_path.replace("\\", "/").lstrip("/")
-        cur_phase = str(proj.get("current_phase") or "init")
-        auto_target: str | None = None
-        if norm_rel in {"literature/search_log.md", "literature/gap_map.md"} and cur_phase == "init":
-            auto_target = "lit_review"
-        elif norm_rel == "protocol/hypotheses.md" and cur_phase in {"init", "lit_review"}:
-            auto_target = "gap_hypothesis"
-        elif (
-            norm_rel in {
-                "protocol/preregistration.md",
-                "protocol/pilot_report_card.json",
-                "protocol/dataset_verification.md",
-            }
-            and cur_phase == "study_and_protocol_design"
-        ):
-            auto_target = "data_discovery"
-        elif norm_rel == "protocol/journal_selection.yaml" and cur_phase == "full_analysis":
-            auto_target = "journal_match"
-        elif (
-            norm_rel.startswith("manuscript/")
-            and norm_rel.endswith((".md", ".tex"))
-            and not norm_rel.endswith("README.md")
-            and cur_phase == "journal_match"
-        ):
-            auto_target = "drafting"
-        if auto_target:
-            advanced = await maybe_auto_advance_ungated_phase(
-                conn, project_id=proj["id"], target_phase=auto_target
-            )
-            if advanced:
-                result["auto_advanced_phase"] = advanced
-        await sync_project_contracts(conn, project_id=proj["id"], data_dir=ctx.data_dir)
-        return await _with_hint(conn, proj["id"], result)
+            try:
+                result = await asyncio.to_thread(
+                    write_project_file_guarded,
+                    project=proj,
+                    rel_path=rel_path,
+                    content=final_content,
+                    collision_guard=ctx.collision_guard,
+                    actor_role=role,
+                    commit_message=commit_message or None,
+                    read_only_symlink_roots=ws_rels or None,
+                )
+            except PermissionError as exc:
+                status_code = "WORKSPACE_LINK_READ_ONLY" if "WORKSPACE_LINK_READ_ONLY" in str(exc) else "BLOCKED"
+                return await _with_hint(conn, proj["id"], {"status": status_code, "message": str(exc)})
+            if edit_summary:
+                result["edits_applied"] = edit_summary
+            norm_rel = rel_path.replace("\\", "/").lstrip("/")
+            cur_phase = str(proj.get("current_phase") or "init")
+            auto_target: str | None = None
+            if norm_rel in {"literature/search_log.md", "literature/gap_map.md"} and cur_phase == "init":
+                auto_target = "lit_review"
+            elif norm_rel == "protocol/hypotheses.md" and cur_phase in {"init", "lit_review"}:
+                auto_target = "gap_hypothesis"
+            elif (
+                norm_rel in {
+                    "protocol/preregistration.md",
+                    "protocol/pilot_report_card.json",
+                    "protocol/dataset_verification.md",
+                }
+                and cur_phase == "study_and_protocol_design"
+            ):
+                auto_target = "data_discovery"
+            elif norm_rel == "protocol/journal_selection.yaml" and cur_phase == "full_analysis":
+                auto_target = "journal_match"
+            elif (
+                norm_rel.startswith("manuscript/")
+                and norm_rel.endswith((".md", ".tex"))
+                and not norm_rel.endswith("README.md")
+                and cur_phase == "journal_match"
+            ):
+                auto_target = "drafting"
+            if auto_target:
+                advanced = await maybe_auto_advance_ungated_phase(
+                    conn, project_id=proj["id"], target_phase=auto_target
+                )
+                if advanced:
+                    result["auto_advanced_phase"] = advanced
+            await sync_project_contracts(conn, project_id=proj["id"], data_dir=ctx.data_dir)
+            return await _with_hint(conn, proj["id"], result)
 
     @sub.tool(name="studio__request_gate_review")
     async def request_gate_review_tool(
         project_id: str,
-        gate_key: str,
+        gate_key: Literal[
+            "gate_1_direction",
+            "gate_2_data_prereg",
+            "gate_3_analysis",
+            "gate_4_journal",
+            "gate_5_presubmission",
+        ],
         summary: str,
         missing_checks: list[str] | None = None,
         brief_path: str = "",
@@ -1841,7 +2021,22 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         return await _with_hint(conn, proj["id"], payload)
 
     @sub.tool(name="studio__advance_phase")
-    async def advance_phase_tool(project_id: str, target_phase: str, workflow_status: str = "active") -> dict[str, Any]:
+    async def advance_phase_tool(
+        project_id: str,
+        target_phase: Literal[
+            "init",
+            "lit_review",
+            "gap_hypothesis",
+            "study_and_protocol_design",
+            "data_discovery",
+            "full_analysis",
+            "journal_match",
+            "drafting",
+            "peer_review",
+            "submission_bundle",
+        ],
+        workflow_status: Literal["active", "paused", "completed"] = "active",
+    ) -> dict[str, Any]:
         """Transition a project phase — enforces sequential Gate 1–5 approvals & human-authorized autonomy."""
         conn = ctx.require_conn()
         proj = await get_project(conn, project_id)
@@ -1923,11 +2118,13 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         page: int = 1,
         year_from: int | None = None,
         year_to: int | None = None,
-        sort: str = "relevance",
-        mode: str = "search",
+        sort: Literal["relevance", "citations", "newest", "date", "year"] = "relevance",
+        mode: Literal["search", "lookup", "references", "cited_by"] = "search",
         seed_doi: str | None = None,
+        max_results: int | None = None,
     ) -> dict[str, Any]:
         """Search scholarly APIs, lookup by DOI/PMID/arXiv, or snowball citations (`mode='references'|'cited_by'`)."""
+        eff_limit = int(max_results) if max_results is not None else int(limit_per_source)
         clean_mode = (mode or "search").strip().lower()
         if clean_mode == "lookup":
             return await lookup_paper_by_identifier(seed_doi or query)
@@ -1935,7 +2132,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
             return await snowball_citations(
                 seed_doi or query,
                 direction=clean_mode,
-                limit=limit_per_source,
+                limit=eff_limit,
                 page=page,
             )
         if clean_mode != "search":
@@ -1944,7 +2141,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         res = await search_multi_source(
             query,
             sources=src_tuple,
-            limit_per_source=limit_per_source,
+            limit_per_source=eff_limit,
             page=page,
             year_from=year_from,
             year_to=year_to,
@@ -1959,7 +2156,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
     async def save_paper_tool(
         project_id: str,
         title: str,
-        purpose: str = "background",
+        purpose: Literal["core-cited", "protocol-advisory", "background", "excluded"] = "background",
         doi: str | None = None,
         pmid: str | None = None,
         arxiv_id: str | None = None,
@@ -1972,47 +2169,61 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         abstract: str = "",
         oa_pdf_url: str | None = None,
         fetch_pdf: bool = True,
-        reading_status: str | None = None,
+        reading_status: Literal["unread", "skimmed", "read", "extracted"] | None = None,
         notes: str | None = None,
     ) -> dict[str, Any]:
-        """Save/link a paper into the global SHA-256 deduplicated library (auto-assigns citation_key, syncs references.bib & optional OA PDF fetch)."""
+        """Save/link one paper (SHA-256 deduplicated, auto-assigns citation_key, syncs references.bib). For multiple papers, prefer `studio__manage_papers(action='batch_save', papers=[...])` or `action='import_bib'`."""
         conn = ctx.require_conn()
         proj = await get_project(conn, project_id)
         root = Path(proj["root_path"])
-        res = await upsert_paper_and_link(
-            conn,
-            data_dir=ctx.data_dir,
-            project_id=proj["id"],
-            project_root=root,
-            title=title,
-            authors=authors,
-            doi=doi,
-            pmid=pmid,
-            arxiv_id=arxiv_id,
-            year=year,
-            venue=venue,
-            abstract=abstract,
-            source_db=source_db,
-            is_oa=is_oa,
-            oa_pdf_url=oa_pdf_url,
-            purpose=purpose,
-            citation_key=citation_key,
-        )
-        if reading_status is not None or notes is not None:
-            sets: list[str] = []
-            params: list[Any] = []
-            if reading_status is not None:
-                sets.append("reading_status = ?")
-                params.append(reading_status.strip())
-            if notes is not None:
-                sets.append("notes = ?")
-                params.append(notes)
-            params.extend([proj["id"], res["paper_id"]])
-            await conn.execute(
-                f"UPDATE project_papers SET {', '.join(sets)} WHERE project_id = ? AND paper_id = ?",
-                params,
+        async with get_project_lock(proj["id"]):
+            res = await upsert_paper_and_link(
+                conn,
+                data_dir=ctx.data_dir,
+                project_id=proj["id"],
+                project_root=root,
+                title=title,
+                authors=authors,
+                doi=doi,
+                pmid=pmid,
+                arxiv_id=arxiv_id,
+                year=year,
+                venue=venue,
+                abstract=abstract,
+                source_db=source_db,
+                is_oa=is_oa,
+                oa_pdf_url=oa_pdf_url,
+                purpose=purpose,
+                citation_key=citation_key,
             )
-            await conn.commit()
+            if reading_status is not None or notes is not None:
+                sets: list[str] = []
+                params: list[Any] = []
+                if reading_status is not None:
+                    sets.append("reading_status = ?")
+                    params.append(reading_status.strip())
+                if notes is not None:
+                    sets.append("notes = ?")
+                    params.append(notes)
+                params.extend([proj["id"], res["paper_id"]])
+                async with get_db_write_lock(conn):
+                    try:
+                        await conn.execute(
+                            f"UPDATE project_papers SET {', '.join(sets)} WHERE project_id = ? AND paper_id = ?",
+                            params,
+                        )
+                        await conn.commit()
+                    except Exception:
+                        with suppress(Exception):
+                            await conn.rollback()
+                        raise
+            if str(proj.get("current_phase") or "init") == "init":
+                advanced = await maybe_auto_advance_ungated_phase(
+                    conn, project_id=proj["id"], target_phase="lit_review"
+                )
+                if advanced:
+                    res["auto_advanced_phase"] = advanced
+                    await sync_project_contracts(conn, project_id=proj["id"], data_dir=ctx.data_dir)
         if fetch_pdf and oa_pdf_url and not res.get("symlink_path"):
             try:
                 pdf_info = await fetch_oa_pdf(
@@ -2025,22 +2236,16 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
                 res["pdf_fetch"] = {"ok": True, **pdf_info}
             except Exception as exc:
                 res["pdf_fetch"] = {"ok": False, "error": str(exc)[:300]}
-        if str(proj.get("current_phase") or "init") == "init":
-            advanced = await maybe_auto_advance_ungated_phase(
-                conn, project_id=proj["id"], target_phase="lit_review"
-            )
-            if advanced:
-                res["auto_advanced_phase"] = advanced
-                await sync_project_contracts(conn, project_id=proj["id"], data_dir=ctx.data_dir)
         _emit_studio_changed("paper_saved", project_id=proj["id"])
         return await _with_hint(conn, proj["id"], res)
 
     @sub.tool(name="studio__queue_paywalled_papers")
-    async def queue_paywall_tool(project_id: str, items: list[dict[str, Any]]) -> dict[str, Any]:
+    async def queue_paywall_tool(project_id: str, items: list[PaywallQueueItem]) -> dict[str, Any]:
         """Queue paywalled papers for manual institutional download in batches of 5–10 (deduplicated)."""
         conn = ctx.require_conn()
         proj = await get_project(conn, project_id)
-        queued = await queue_paywalled_papers(conn, project_id=proj["id"], items=items)
+        norm_items = [it.model_dump(exclude_none=True) if isinstance(it, BaseModel) else dict(it) for it in items]
+        queued = await queue_paywalled_papers(conn, project_id=proj["id"], items=norm_items)
         await sync_project_contracts(conn, project_id=proj["id"], data_dir=ctx.data_dir)
         _emit_studio_changed("paywall_updated", project_id=proj["id"])
         return await _with_hint(conn, proj["id"], {"queued": queued})
@@ -2095,7 +2300,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         queue_ids: list[str] | None = None,
         dois: list[str] | None = None,
         all_open: bool = False,
-        status: str = "resolved",
+        status: Literal["resolved", "skipped", "queued", "opened"] = "resolved",
         delete: bool = False,
         note: str = "",
     ) -> dict[str, Any]:
@@ -2149,8 +2354,8 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
     async def report_diagnostic_issue_tool(
         title: str,
         description: str,
-        category: str = "behavioral_issue",
-        severity: str = "warning",
+        category: Literal["behavioral_issue", "bug_report", "missing_feature", "reproducibility_blocker"] = "behavioral_issue",
+        severity: Literal["info", "warning", "error", "critical"] = "warning",
         project_id: str | None = None,
         tool_name: str | None = None,
         suggested_fix: str = "",
@@ -2174,8 +2379,16 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
     @sub.tool(name="studio__list_human_requests")
     async def list_human_requests_tool(
         project_id: str | None = None,
-        status: str = "all",
-        kind: str | None = None,
+        status: Literal["open", "fulfilled", "dismissed", "all"] = "all",
+        kind: Literal[
+            "dataset_download",
+            "paper_or_pdf",
+            "file_upload",
+            "decision_or_input",
+            "credential_or_secret",
+            "manual_action",
+            "gate_autonomy_grant",
+        ] | None = None,
         limit: int = 50,
         offset: int = 0,
     ) -> dict[str, Any]:
@@ -2200,15 +2413,30 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
     @sub.tool(name="studio__request_human_action")
     async def request_human_action_tool(
         title: str,
-        kind: str,
+        kind: Annotated[
+            str,
+            Field(
+                json_schema_extra={
+                    "enum": [
+                        "dataset_download",
+                        "paper_or_pdf",
+                        "file_upload",
+                        "decision_or_input",
+                        "credential_or_secret",
+                        "manual_action",
+                        "gate_autonomy_grant",
+                    ]
+                }
+            ),
+        ],
         reason: str,
         instructions: str = "",
         project_id: str | None = None,
         target_url: str = "",
         expected_artifact: str = "",
         destination_hint: str = "",
-        privacy_tier: str = "public",
-        priority: str = "blocking",
+        privacy_tier: Literal["public", "deidentified", "restricted-phi"] = "public",
+        priority: Literal["blocking", "high", "normal", "low"] = "blocking",
     ) -> dict[str, Any]:
         """Create a tracked Action Inbox request when blocked by anti-bot walls, DUA/credentials, paywalls, missing secrets, or decisions."""
         conn = ctx.require_conn()
@@ -2238,7 +2466,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
     @sub.tool(name="studio__resolve_human_request")
     async def resolve_human_request_tool(
         request_id: str,
-        status: str = "fulfilled",
+        status: Literal["fulfilled", "dismissed"] = "fulfilled",
         response_text: str = "",
         response_artifact: str = "",
     ) -> dict[str, Any]:
@@ -2381,19 +2609,31 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
 
     @sub.tool(name="studio__match_journals")
     async def match_journals_tool(
-        keywords: list[str],
+        keywords: list[str] | None = None,
         preferred_format: str | None = None,
         domain_pack: str | None = None,
         project_id: str | None = None,
     ) -> dict[str, Any]:
-        """Rank starter-pack and custom journals by scope fit (defaults to project primary/secondary packs or all packs)."""
+        """Rank starter-pack and custom journals by scope fit (derives keywords from project metadata when omitted)."""
         resolved_pack = domain_pack
         sec_packs: list[str] | None = None
-        if not resolved_pack and project_id:
+        eff_keywords = [str(k).strip() for k in (keywords or []) if str(k).strip()]
+        if project_id:
             conn = ctx.require_conn()
             proj = await get_project(conn, project_id)
-            resolved_pack = str(proj.get("domain_pack") or "all")
-            sec_packs = list(proj.get("secondary_domain_packs") or [])
+            if not resolved_pack:
+                resolved_pack = str(proj.get("domain_pack") or "all")
+                sec_packs = list(proj.get("secondary_domain_packs") or [])
+            if not eff_keywords:
+                raw_text = f"{proj.get('name', '')} {proj.get('description', '')} {proj.get('domain_pack', '').replace('-', ' ')}"
+                tokens = [
+                    tok.lower()
+                    for tok in re.findall(r"[A-Za-z0-9]{4,}", raw_text)
+                    if tok.lower() not in {"with", "from", "that", "this", "into", "over", "using", "study", "analysis", "based", "project"}
+                ]
+                eff_keywords = list(dict.fromkeys(tokens))[:15]
+        if not eff_keywords:
+            raise ValueError("Provide `keywords` or a `project_id` to derive keywords from.")
         resolved_pack = resolved_pack or "all"
         journals = load_journals(
             ctx.domain_packs_dir,
@@ -2404,7 +2644,8 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         return {
             "domain_pack": resolved_pack,
             "secondary_domain_packs": sec_packs or [],
-            "matches": match_journals(journals, keywords=keywords, preferred_format=preferred_format),
+            "keywords_used": eff_keywords,
+            "matches": match_journals(journals, keywords=eff_keywords, preferred_format=preferred_format),
         }
 
     @sub.tool(name="studio__queue_journal_template")
@@ -2594,39 +2835,37 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
             "git_commit_sha": git_sha,
             "created_at": now,
         }
-        # Persist git-committed results/runs_manifest.json for clone/harness portability
-        runs_manifest_path = root / "results" / "runs_manifest.json"
-        existing_runs: list[dict[str, Any]] = []
-        if runs_manifest_path.exists():
-            with suppress(Exception):
-                raw_rm = json.loads(runs_manifest_path.read_text(encoding="utf-8", errors="ignore"))
-                if isinstance(raw_rm, dict) and isinstance(raw_rm.get("runs"), list):
-                    existing_runs = [e for e in raw_rm["runs"] if isinstance(e, dict)]
-        existing_runs = [e for e in existing_runs if e.get("run_label") != label]
-        existing_runs.append(note_payload)
-        atomic_write_text(runs_manifest_path, json.dumps({"runs": existing_runs}, indent=2) + "\n")
-        from openresearchstudio.studio.projects import commit_project_change
-
-        role, _ = await _resolve_role_and_clearance(conn)
-        commit_project_change(
-            root,
-            ["results/runs_manifest.json"],
-            message=f"run: record {label}",
-            agent_role=role,
-            phase=str(proj.get("current_phase") or "full_analysis"),
-            tool_name="commit_analysis_run",
-        )
-
-        snap = await record_provenance_snapshot(
-            conn,
-            snapshot_id=str(uuid.uuid4()),
-            project_id=proj["id"],
-            project_root=root,
-            trigger=f"analysis_run:{label}",
-            git_commit_sha=git_sha,
-            note=json.dumps(note_payload),
-        )
-        await sync_project_contracts(conn, project_id=proj["id"], data_dir=ctx.data_dir, activity_tracker=ctx.activity_tracker)
+        async with get_project_lock(proj["id"]):
+            # Persist git-committed results/runs_manifest.json for clone/harness portability
+            runs_manifest_path = root / "results" / "runs_manifest.json"
+            existing_runs: list[dict[str, Any]] = []
+            if runs_manifest_path.exists():
+                with suppress(Exception):
+                    raw_rm = json.loads(runs_manifest_path.read_text(encoding="utf-8", errors="ignore"))
+                    if isinstance(raw_rm, dict) and isinstance(raw_rm.get("runs"), list):
+                        existing_runs = [e for e in raw_rm["runs"] if isinstance(e, dict)]
+            existing_runs = [e for e in existing_runs if e.get("run_label") != label]
+            existing_runs.append(note_payload)
+            atomic_write_text(runs_manifest_path, json.dumps({"runs": existing_runs}, indent=2) + "\n")
+            role, _ = await _resolve_role_and_clearance(conn)
+            await commit_project_change_async(
+                root,
+                ["results/runs_manifest.json"],
+                message=f"run: record {label}",
+                agent_role=role,
+                phase=str(proj.get("current_phase") or "full_analysis"),
+                tool_name="commit_analysis_run",
+            )
+            snap = await record_provenance_snapshot(
+                conn,
+                snapshot_id=str(uuid.uuid4()),
+                project_id=proj["id"],
+                project_root=root,
+                trigger=f"analysis_run:{label}",
+                git_commit_sha=git_sha,
+                note=json.dumps(note_payload),
+            )
+            await sync_project_contracts(conn, project_id=proj["id"], data_dir=ctx.data_dir, activity_tracker=ctx.activity_tracker)
         return await _with_hint(
             conn,
             proj["id"],
@@ -2710,30 +2949,29 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
             "git_commit_sha": get_head_commit(root),
             "registered_at": now,
         }
-        manifest_path = root / "figures" / "figures_manifest.json"
-        entries: list[dict[str, Any]] = []
-        if manifest_path.exists():
-            with suppress(Exception):
-                raw = json.loads(manifest_path.read_text(encoding="utf-8"))
-                if isinstance(raw, dict) and isinstance(raw.get("figures"), list):
-                    entries = [e for e in raw["figures"] if isinstance(e, dict)]
-                elif isinstance(raw, list):
-                    entries = [e for e in raw if isinstance(e, dict)]
-        entries = [e for e in entries if e.get("rel_path") != norm_rel]
-        entries.append(record)
-        atomic_write_text(manifest_path, json.dumps({"figures": entries}, indent=2) + "\n")
-        from openresearchstudio.studio.projects import commit_project_change
-
-        role, _ = await _resolve_role_and_clearance(conn)
-        commit_project_change(
-            root,
-            ["figures/figures_manifest.json"],
-            message=f"figure: register {label}",
-            agent_role=role,
-            phase=str(proj.get("current_phase") or "full_analysis"),
-            tool_name="register_figure",
-        )
-        await sync_project_contracts(conn, project_id=proj["id"], data_dir=ctx.data_dir, activity_tracker=ctx.activity_tracker)
+        async with get_project_lock(proj["id"]):
+            manifest_path = root / "figures" / "figures_manifest.json"
+            entries: list[dict[str, Any]] = []
+            if manifest_path.exists():
+                with suppress(Exception):
+                    raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+                    if isinstance(raw, dict) and isinstance(raw.get("figures"), list):
+                        entries = [e for e in raw["figures"] if isinstance(e, dict)]
+                    elif isinstance(raw, list):
+                        entries = [e for e in raw if isinstance(e, dict)]
+            entries = [e for e in entries if e.get("rel_path") != norm_rel]
+            entries.append(record)
+            atomic_write_text(manifest_path, json.dumps({"figures": entries}, indent=2) + "\n")
+            role, _ = await _resolve_role_and_clearance(conn)
+            await commit_project_change_async(
+                root,
+                ["figures/figures_manifest.json"],
+                message=f"figure: register {label}",
+                agent_role=role,
+                phase=str(proj.get("current_phase") or "full_analysis"),
+                tool_name="register_figure",
+            )
+            await sync_project_contracts(conn, project_id=proj["id"], data_dir=ctx.data_dir, activity_tracker=ctx.activity_tracker)
         return await _with_hint(
             conn,
             proj["id"],
@@ -2741,8 +2979,13 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         )
 
     @sub.tool(name="studio__run_deterministic_auditors")
-    async def run_auditors_tool(project_id: str, abstract_max_words: int | None = None) -> dict[str, Any]:
-        """Run all 6 non-LLM auditors (citations, numeric diff, integrity, PHI, style, dual consistency)."""
+    async def run_auditors_tool(
+        project_id: str,
+        abstract_max_words: int | None = None,
+        include_results: bool = False,
+        target_paths: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """Run all 6 non-LLM auditors (citations, numeric diff, integrity, PHI, style, dual consistency). Set `include_results=True` or `target_paths=[...]` to audit reports under `results/`."""
         from openresearchstudio.studio.auditors import run_all_auditors
 
         conn = ctx.require_conn()
@@ -2753,6 +2996,8 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
             data_dir=ctx.data_dir,
             domain_packs_dir=ctx.domain_packs_dir,
             abstract_max_words_override=abstract_max_words,
+            include_results=include_results,
+            target_paths=target_paths,
         )
         ors_dir = Path(proj["root_path"]) / ".ors"
         ors_dir.mkdir(parents=True, exist_ok=True)
@@ -2815,7 +3060,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         project_id: str,
         packet_id: str,
         reviewer_role: str,
-        verdict: str,
+        verdict: Literal["accept", "minor_revision", "major_revision", "reject"],
         findings: list[dict[str, Any]],
         summary: str = "",
     ) -> dict[str, Any]:
@@ -2839,27 +3084,34 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
     async def add_comment_tool(
         project_id: str,
         artifact_path: str,
-        artifact_kind: str,
         body: str,
+        artifact_kind: Annotated[
+            str,
+            Field(json_schema_extra={"enum": ["text", "pdf", "image", "table", "media", "metadata"]}),
+        ] = "text",
         anchor: dict[str, Any] | None = None,
-        severity: str = "note",
+        severity: Annotated[
+            str,
+            Field(json_schema_extra={"enum": ["note", "info", "suggestion", "minor", "major", "blocker"]}),
+        ] = "note",
     ) -> dict[str, Any]:
         """Pin an anchored comment to any project artifact (text, PDF, image, table, media)."""
         conn = ctx.require_conn()
         proj = await get_project(conn, project_id)
         role, _ = _current_role_and_clearance()
-        cmt = await add_comment(
-            conn,
-            project_id=proj["id"],
-            project_root=Path(proj["root_path"]),
-            artifact_path=artifact_path,
-            artifact_kind=artifact_kind,
-            anchor=anchor or {},
-            body=body,
-            author_role=role,
-            severity=severity,
-        )
-        await sync_project_contracts(conn, project_id=proj["id"], data_dir=ctx.data_dir)
+        async with get_project_lock(proj["id"]):
+            cmt = await add_comment(
+                conn,
+                project_id=proj["id"],
+                project_root=Path(proj["root_path"]),
+                artifact_path=artifact_path,
+                artifact_kind=artifact_kind,
+                anchor=anchor or {},
+                body=body,
+                author_role=role,
+                severity=severity,
+            )
+            await sync_project_contracts(conn, project_id=proj["id"], data_dir=ctx.data_dir)
         return await _with_hint(conn, proj["id"], {"comment": cmt})
 
     @sub.tool(name="studio__reply_to_comment")
@@ -2872,12 +3124,17 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         return await _with_hint(conn, proj["id"], {"reply": rep})
 
     @sub.tool(name="studio__resolve_comment")
-    async def resolve_comment_tool(project_id: str, comment_id: str, status: str = "resolved") -> dict[str, Any]:
+    async def resolve_comment_tool(
+        project_id: str,
+        comment_id: str,
+        status: Literal["resolved", "open"] = "resolved",
+    ) -> dict[str, Any]:
         """Mark an anchored comment thread resolved or reopen it."""
         conn = ctx.require_conn()
         proj = await get_project(conn, project_id)
-        res = await set_comment_status(conn, comment_id=comment_id, status=status, project_id=proj["id"])
-        await sync_project_contracts(conn, project_id=proj["id"], data_dir=ctx.data_dir)
+        async with get_project_lock(proj["id"]):
+            res = await set_comment_status(conn, comment_id=comment_id, status=status, project_id=proj["id"])
+            await sync_project_contracts(conn, project_id=proj["id"], data_dir=ctx.data_dir)
         return await _with_hint(conn, proj["id"], res)
 
     @sub.tool(name="studio__export_submission_bundle")
@@ -2886,7 +3143,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         include_ai_publication: bool = True,
         include_reproducibility_code: bool = False,
         force_draft_export: bool = False,
-        action: str = "export",
+        action: Literal["export", "list", "verify"] = "export",
         bundle_rel_path: str | None = None,
     ) -> dict[str, Any]:
         """Export, list, or verify dual-format human + AI-readable submission bundles."""
@@ -3031,8 +3288,11 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         secondary_domain_packs: list[str] | None = None,
         deliverable_type: str = "paper",
         slug: str | None = None,
-        rigor_mode: str = "standard",
-        requested_autonomy_mode: str | None = None,
+        rigor_mode: Annotated[
+            str,
+            Field(json_schema_extra={"enum": ["exploratory", "standard", "preregistered_clinical"]}),
+        ] = "standard",
+        requested_autonomy_mode: Literal["supervised", "delegated_gates", "autopilot_to_submission"] | None = None,
         requested_delegated_gates: list[str] | None = None,
         autonomy_rationale: str = "",
     ) -> dict[str, Any]:
@@ -3169,7 +3429,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         domain_pack: str | None = None,
         secondary_domain_packs: list[str] | None = None,
         deliverable_type: str | None = None,
-        rigor_mode: str | None = None,
+        rigor_mode: Literal["exploratory", "standard", "preregistered_clinical"] | None = None,
     ) -> dict[str, Any]:
         """Update project metadata, domain packs, or deliverable type, or UPGRADE rigor mode (silent rigor downgrades are blocked with HUMAN_SIGN_OFF_REQUIRED)."""
         conn = ctx.require_conn()
@@ -3256,7 +3516,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
     @sub.tool(name="studio__get_diagnostics_summary")
     async def get_diagnostics_summary_tool(
         project_id: str | None = None,
-        severity: str | None = None,
+        severity: Literal["info", "warning", "error", "critical"] | None = None,
         category: str | None = None,
         limit: int = 30,
         include_markdown_digest: bool = False,
@@ -3343,7 +3603,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         external_path: str = "",
         rel_path: str = "",
         description: str = "",
-        action: str = "link",
+        action: Literal["link", "list", "unlink"] = "link",
     ) -> dict[str, Any]:
         """Link, list, or unlink tracked read-only external non-dataset artifacts under results/, figures/, src/, notes/, briefs/, or scratch/."""
         conn = ctx.require_conn()
@@ -3366,15 +3626,16 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         if clean_action == "unlink":
             if not rel_path.strip():
                 raise ValueError("rel_path is required for action='unlink'.")
-            res = await unlink_workspace_artifact(
-                conn,
-                project_id=proj["id"],
-                project_root=root,
-                rel_path=rel_path,
-                actor_role=role,
-                phase=str(proj.get("current_phase") or "active"),
-            )
-            await sync_project_contracts(conn, project_id=proj["id"], data_dir=ctx.data_dir)
+            async with get_project_lock(proj["id"]):
+                res = await unlink_workspace_artifact(
+                    conn,
+                    project_id=proj["id"],
+                    project_root=root,
+                    rel_path=rel_path,
+                    actor_role=role,
+                    phase=str(proj.get("current_phase") or "active"),
+                )
+                await sync_project_contracts(conn, project_id=proj["id"], data_dir=ctx.data_dir)
             if ctx.event_bus is not None and hasattr(ctx.event_bus, "publish"):
                 with suppress(Exception):
                     ctx.event_bus.publish(
@@ -3395,22 +3656,23 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
             for p in (prefs.get("allowed_data_roots") or [])
             if isinstance(p, str) and p.strip()
         ]
-        res = await link_workspace_artifact(
-            conn,
-            project_id=proj["id"],
-            project_root=root,
-            external_path=external_path,
-            rel_path=rel_path,
-            data_dir=ctx.data_dir,
-            description=description,
-            created_by=role,
-            clearance=clearance,
-            caller_is_remote=is_remote,
-            allowed_data_roots=allowed_roots,
-            phase=str(proj.get("current_phase") or "active"),
-        )
-        if res.get("status") == "ok":
-            await sync_project_contracts(conn, project_id=proj["id"], data_dir=ctx.data_dir)
+        async with get_project_lock(proj["id"]):
+            res = await link_workspace_artifact(
+                conn,
+                project_id=proj["id"],
+                project_root=root,
+                external_path=external_path,
+                rel_path=rel_path,
+                data_dir=ctx.data_dir,
+                description=description,
+                created_by=role,
+                clearance=clearance,
+                caller_is_remote=is_remote,
+                allowed_data_roots=allowed_roots,
+                phase=str(proj.get("current_phase") or "active"),
+            )
+            if res.get("status") == "ok":
+                await sync_project_contracts(conn, project_id=proj["id"], data_dir=ctx.data_dir)
             if ctx.event_bus is not None and hasattr(ctx.event_bus, "publish"):
                 with suppress(Exception):
                     ctx.event_bus.publish(
@@ -3425,8 +3687,8 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         name: str = "",
         project_id: str | None = None,
         privacy_tier: str = "deidentified",
-        mode: str = "link",
-        action: str = "",
+        mode: Literal["link", "copy"] = "link",
+        action: Literal["link", "copy", "attach", "detach", "rescan_phi"] = "link",
         dataset_id: str | None = None,
     ) -> dict[str, Any]:
         """Link, copy, attach, detach, or rescan PHI for a dataset (remote host paths require allowed_data_roots)."""
@@ -3553,7 +3815,25 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         domain: str | None = None,
         category: str | None = None,
         language: str | None = None,
-        preset: str | None = None,
+        preset: Literal[
+            "biology_core",
+            "biomedical_core",
+            "chemistry_materials_core",
+            "cs_ai_core",
+            "disable_non_english",
+            "disable_personas",
+            "earth_climate_core",
+            "econ_finance_core",
+            "enable_all_english",
+            "english_only",
+            "humanities_law_core",
+            "mathematics_core",
+            "neuroscience_psych_core",
+            "physics_engineering_core",
+            "reset_to_active_fields",
+            "social_policy_core",
+            "stats_ds_core",
+        ] | None = None,
     ) -> dict[str, Any]:
         """Bulk enable or disable skills by IDs, filters, or named preset (`reset_to_active_fields`, `disable_personas`, `disable_non_english`, `english_only`, `biomedical_core`, `mathematics_core`, `cs_ai_core`, `physics_engineering_core`, etc.). Built-in core `ors:*` Studio methodology skills remain protected and cannot be disabled."""
         conn = ctx.require_conn()
@@ -3655,7 +3935,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
     async def add_upstream_server_tool(
         slug: str,
         display_name: str,
-        transport: str,
+        transport: Literal["stdio", "streamable_http", "sse"],
         command: str | None = None,
         args: list[str] | None = None,
         url: str | None = None,
@@ -3918,7 +4198,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
     @sub.tool(name="studio__run_project_job")
     async def run_project_job_tool(
         project_id: str,
-        action: str = "start",
+        action: Literal["start", "setup_venv", "status", "logs", "cancel", "list"] = "start",
         entrypoint: str = "",
         args: list[str] | None = None,
         job_id: str | None = None,
@@ -4076,7 +4356,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
     @sub.tool(name="studio__compile_manuscript")
     async def compile_manuscript_tool(
         project_id: str,
-        format: str = "pdf",
+        format: Literal["pdf", "docx", "both"] = "pdf",
         tex_rel_path: str = "manuscript/main.tex",
         source_rel_path: str | None = None,
         bib_rel_path: str | None = None,
@@ -4164,26 +4444,73 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
     @sub.tool(name="studio__manage_papers")
     async def manage_papers_tool(
         project_id: str,
-        action: str,
+        action: Literal["fetch_oa_pdfs", "import_bib", "sync_bib", "batch_save", "update", "unlink"],
         paper_ids: list[str] | None = None,
         paper_id: str | None = None,
         raw_text: str | None = None,
         rel_path: str | None = None,
-        purpose: str | None = None,
-        reading_status: str | None = None,
+        purpose: Literal["core-cited", "protocol-advisory", "background", "excluded"] | None = None,
+        reading_status: Literal["unread", "skimmed", "read", "extracted"] | None = None,
         notes: str | None = None,
         citation_key: str | None = None,
         oa_pdf_url: str | None = None,
         limit: int = 10,
+        papers: list[PaperBatchItem] | None = None,
+        fetch_pdfs: bool = False,
     ) -> dict[str, Any]:
-        """Manage project paper library: `fetch_oa_pdfs`, `import_bib`, `sync_bib`, `update`, or `unlink`."""
+        """Manage project paper library: `fetch_oa_pdfs`, `import_bib`, `sync_bib`, `batch_save` (up to 100 papers, 1 bib sync), `update`, or `unlink`."""
         conn = ctx.require_conn()
         proj = await get_project(conn, project_id)
         root = Path(proj["root_path"])
         clean_action = (action or "").strip().lower()
 
+        if clean_action == "batch_save":
+            raw_list = [
+                p.model_dump(exclude_none=True, exclude_unset=True) if isinstance(p, BaseModel) else dict(p)
+                for p in (papers or [])
+            ]
+            async with get_project_lock(proj["id"]):
+                res = await batch_upsert_papers(
+                    conn,
+                    data_dir=ctx.data_dir,
+                    project_id=proj["id"],
+                    project_root=root,
+                    papers=raw_list,
+                    default_purpose=(purpose or "background"),
+                    fetch_pdfs=False,
+                )
+                if str(proj.get("current_phase") or "init") == "init" and res["saved_count"] > 0:
+                    advanced = await maybe_auto_advance_ungated_phase(
+                        conn, project_id=proj["id"], target_phase="lit_review"
+                    )
+                    if advanced:
+                        res["auto_advanced_phase"] = advanced
+                        await sync_project_contracts(conn, project_id=proj["id"], data_dir=ctx.data_dir)
+            if fetch_pdfs:
+                for entry in res.get("results") or []:
+                    if entry.get("status") != "ok" or entry.get("symlink_path"):
+                        continue
+                    idx = entry.get("index")
+                    raw_item = raw_list[idx] if isinstance(idx, int) and 0 <= idx < len(raw_list) else {}
+                    if not raw_item.get("oa_pdf_url"):
+                        continue
+                    try:
+                        pdf_info = await fetch_oa_pdf(
+                            conn,
+                            data_dir=ctx.data_dir,
+                            project_id=proj["id"],
+                            project_root=root,
+                            paper_id=entry["paper_id"],
+                        )
+                        entry["pdf_fetch"] = {"ok": True, **pdf_info}
+                    except Exception as pdf_exc:
+                        entry["pdf_fetch"] = {"ok": False, "error": str(pdf_exc)[:240]}
+            _emit_studio_changed("paper_saved", project_id=proj["id"])
+            return await _with_hint(conn, proj["id"], res)
+
         if clean_action == "sync_bib":
-            bib = await sync_project_bibtex(conn, project_id=proj["id"], project_root=root)
+            async with get_project_lock(proj["id"]):
+                bib = await sync_project_bibtex(conn, project_id=proj["id"], project_root=root)
             return await _with_hint(conn, proj["id"], {"bibtex": bib})
 
         if clean_action == "import_bib":
@@ -4195,14 +4522,15 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
                 bib_text = str(f_res.get("content") or "")
             if not bib_text.strip():
                 raise ValueError("Provide raw_text or rel_path for action='import_bib'.")
-            res = await import_bibtex_or_ris(
-                conn,
-                data_dir=ctx.data_dir,
-                project_id=proj["id"],
-                project_root=root,
-                raw_text=bib_text,
-                purpose=(purpose or "background"),
-            )
+            async with get_project_lock(proj["id"]):
+                res = await import_bibtex_or_ris(
+                    conn,
+                    data_dir=ctx.data_dir,
+                    project_id=proj["id"],
+                    project_root=root,
+                    raw_text=bib_text,
+                    purpose=(purpose or "background"),
+                )
             return await _with_hint(conn, proj["id"], res)
 
         if clean_action == "fetch_oa_pdfs":
@@ -4281,49 +4609,63 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
             if citation_key is not None:
                 pp_sets.append("citation_key = ?")
                 pp_params.append(citation_key.strip())
-            if pp_sets:
-                pp_params.extend([proj["id"], paper_id])
-                await conn.execute(
-                    f"UPDATE project_papers SET {', '.join(pp_sets)} WHERE project_id = ? AND paper_id = ?",
-                    pp_params,
-                )
-            if oa_pdf_url is not None:
-                await conn.execute(
-                    "UPDATE papers SET oa_pdf_url = ? WHERE id = ?",
-                    (oa_pdf_url.strip() or None, paper_id),
-                )
-            await conn.commit()
-            if citation_key is not None:
-                await sync_project_bibtex(conn, project_id=proj["id"], project_root=root)
+            async with get_project_lock(proj["id"]):
+                async with get_db_write_lock(conn):
+                    try:
+                        if pp_sets:
+                            pp_params.extend([proj["id"], paper_id])
+                            await conn.execute(
+                                f"UPDATE project_papers SET {', '.join(pp_sets)} WHERE project_id = ? AND paper_id = ?",
+                                pp_params,
+                            )
+                        if oa_pdf_url is not None:
+                            await conn.execute(
+                                "UPDATE papers SET oa_pdf_url = ? WHERE id = ?",
+                                (oa_pdf_url.strip() or None, paper_id),
+                            )
+                        await conn.commit()
+                    except Exception:
+                        with suppress(Exception):
+                            await conn.rollback()
+                        raise
+                if citation_key is not None:
+                    await sync_project_bibtex(conn, project_id=proj["id"], project_root=root)
             return await _with_hint(conn, proj["id"], {"ok": True, "paper_id": paper_id})
 
         if clean_action == "unlink":
             if not paper_id:
                 raise ValueError("paper_id is required for action='unlink'.")
-            cur_sym = await conn.execute(
-                "SELECT symlink_path FROM project_papers WHERE project_id = ? AND paper_id = ?",
-                (proj["id"], paper_id),
-            )
-            srow = await cur_sym.fetchone()
-            await cur_sym.close()
-            if srow and srow["symlink_path"]:
-                sym_rel = str(srow["symlink_path"]).replace("\\", "/").lstrip("/")
-                sym_p = root / sym_rel
-                if sym_p.is_symlink() or sym_p.is_file():
-                    with suppress(OSError):
-                        sym_p.unlink()
-            cur_del = await conn.execute(
-                "DELETE FROM project_papers WHERE project_id = ? AND paper_id = ?",
-                (proj["id"], paper_id),
-            )
-            deleted = (cur_del.rowcount or 0) > 0
-            await cur_del.close()
-            await conn.commit()
-            await sync_project_bibtex(conn, project_id=proj["id"], project_root=root)
+            async with get_project_lock(proj["id"]):
+                cur_sym = await conn.execute(
+                    "SELECT symlink_path FROM project_papers WHERE project_id = ? AND paper_id = ?",
+                    (proj["id"], paper_id),
+                )
+                srow = await cur_sym.fetchone()
+                await cur_sym.close()
+                if srow and srow["symlink_path"]:
+                    sym_rel = str(srow["symlink_path"]).replace("\\", "/").lstrip("/")
+                    sym_p = root / sym_rel
+                    if sym_p.is_symlink() or sym_p.is_file():
+                        with suppress(OSError):
+                            sym_p.unlink()
+                async with get_db_write_lock(conn):
+                    try:
+                        cur_del = await conn.execute(
+                            "DELETE FROM project_papers WHERE project_id = ? AND paper_id = ?",
+                            (proj["id"], paper_id),
+                        )
+                        deleted = (cur_del.rowcount or 0) > 0
+                        await cur_del.close()
+                        await conn.commit()
+                    except Exception:
+                        with suppress(Exception):
+                            await conn.rollback()
+                        raise
+                await sync_project_bibtex(conn, project_id=proj["id"], project_root=root)
             return await _with_hint(conn, proj["id"], {"unlinked": deleted, "paper_id": paper_id})
 
         raise ValueError(
-            f"Unsupported action {action!r}; expected fetch_oa_pdfs, import_bib, sync_bib, update, or unlink."
+            f"Unsupported action {action!r}; expected fetch_oa_pdfs, import_bib, sync_bib, batch_save, update, or unlink."
         )
 
     @sub.tool(name="studio__search_workspace")
@@ -4390,7 +4732,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
     @sub.tool(name="studio__manage_checklists")
     async def manage_checklists_tool(
         project_id: str,
-        action: str = "list",
+        action: Literal["list", "get", "update"] = "list",
         standard: str | None = None,
         checklist_id: str | None = None,
         item_id: str | None = None,
@@ -4437,7 +4779,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
     @sub.tool(name="studio__workspace_git_ops")
     async def workspace_git_ops_tool(
         project_id: str,
-        action: str = "log",
+        action: Literal["status", "log", "diff", "mkdir", "move", "delete_scratch", "extract_zip", "revert_agent_commit"] = "log",
         commit_sha: str | None = None,
         rel_path: str | None = None,
         from_path: str | None = None,
@@ -4519,115 +4861,121 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
                             f"'{lg_row['status']}'. Propose a study pivot before moving it."
                         )
 
-        ws_links = await list_workspace_links(conn, proj["id"])
-        ws_rels = {str(lk["rel_path"]).strip("/") for lk in ws_links}
+        async with get_project_lock(proj["id"]):
+            ws_links = await list_workspace_links(conn, proj["id"])
+            ws_rels = {str(lk["rel_path"]).strip("/") for lk in ws_links}
 
-        def _check_not_workspace_link(path_str: str) -> None:
-            norm_p = normalize_workspace_rel_path(path_str)
-            for lp in ws_rels:
-                if workspace_link_overlaps(lp, norm_p):
+            def _check_not_workspace_link(path_str: str) -> None:
+                norm_p = normalize_workspace_rel_path(path_str)
+                for lp in ws_rels:
+                    if workspace_link_overlaps(lp, norm_p):
+                        raise PermissionError(
+                            f"WORKSPACE_LINK_READ_ONLY: '{norm_p}' overlaps read-only external workspace link '{lp}'. "
+                            "Unlink via studio__link_workspace_artifact(action='unlink') before moving or deleting."
+                        )
+
+            if clean_action == "mkdir":
+                if not rel_path:
+                    raise ValueError("rel_path is required for action='mkdir'.")
+                _check_not_workspace_link(rel_path)
+                _check_not_raw_data(rel_path)
+                return await _with_hint(conn, proj["id"], create_project_folder(root, rel_path))
+
+            if clean_action == "move":
+                if not from_path or not to_path:
+                    raise ValueError("from_path and to_path are required for action='move'.")
+                _check_not_workspace_link(from_path)
+                _check_not_workspace_link(to_path)
+                canon_from = _check_not_raw_data(from_path)
+                canon_to = _check_not_raw_data(to_path)
+                await _check_not_locked_governance_path(canon_from)
+                await _check_not_locked_governance_path(canon_to)
+                res = await asyncio.to_thread(
+                    move_project_path, root, from_path, to_path, actor_role=role, phase=str(proj.get("current_phase") or "active")
+                )
+                norm_from = str(res.get("from_path") or canon_from).replace("\\", "/").strip("/")
+                norm_to = str(res.get("to_path") or canon_to).replace("\\", "/").strip("/")
+                now_mv = _utc_now_iso()
+                await conn.execute(
+                    "UPDATE comments SET artifact_path = ?, updated_at = ? WHERE project_id = ? AND artifact_path = ?",
+                    (norm_to, now_mv, proj["id"], norm_from),
+                )
+                esc_from = norm_from.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "/%"
+                cur_cm = await conn.execute(
+                    "SELECT id, artifact_path FROM comments WHERE project_id = ? AND artifact_path LIKE ? ESCAPE '\\'",
+                    (proj["id"], esc_from),
+                )
+                prefix = norm_from.rstrip("/") + "/"
+                for cm_row in await cur_cm.fetchall():
+                    old_p = str(cm_row["artifact_path"])
+                    if old_p.startswith(prefix):
+                        new_p = norm_to.rstrip("/") + "/" + old_p[len(prefix):]
+                        await conn.execute(
+                            "UPDATE comments SET artifact_path = ?, updated_at = ? WHERE id = ?",
+                            (new_p, now_mv, cm_row["id"]),
+                        )
+                await cur_cm.close()
+                await conn.commit()
+                await sync_project_contracts(conn, project_id=proj["id"], data_dir=ctx.data_dir)
+                return await _with_hint(conn, proj["id"], res)
+
+            if clean_action == "delete_scratch":
+                if not rel_path:
+                    raise ValueError("rel_path is required for action='delete_scratch'.")
+                _check_not_workspace_link(rel_path)
+                try:
+                    check_safe_delete(root, rel_path)
+                except PathAccessError as exc:
+                    raise PermissionError(str(exc)) from exc
+                res = await asyncio.to_thread(
+                    delete_project_path, root, rel_path, recursive=recursive, actor_role=role, phase=str(proj.get("current_phase") or "active")
+                )
+                await mark_deleted_file_comments_stale(conn, project_id=proj["id"], artifact_path=rel_path)
+                await sync_project_contracts(conn, project_id=proj["id"], data_dir=ctx.data_dir)
+                return await _with_hint(conn, proj["id"], res)
+
+            if clean_action == "extract_zip":
+                if not rel_path:
+                    raise ValueError("rel_path is required for action='extract_zip'.")
+                _check_not_workspace_link(rel_path)
+                if dest_rel_path:
+                    _check_not_workspace_link(dest_rel_path)
+                    _check_not_raw_data(dest_rel_path)
+                res = await asyncio.to_thread(
+                    extract_project_zip,
+                    root,
+                    rel_path,
+                    dest_rel_path=dest_rel_path,
+                    actor_role=role,
+                    phase=str(proj.get("current_phase") or "active"),
+                )
+                await sync_project_contracts(conn, project_id=proj["id"], data_dir=ctx.data_dir)
+                return await _with_hint(conn, proj["id"], res)
+
+            if clean_action == "revert_agent_commit":
+                if not commit_sha:
+                    raise ValueError("commit_sha is required for action='revert_agent_commit'.")
+                info_c = get_commit_author_info(root, commit_sha.strip())
+                if info_c is None:
+                    raise ValueError(
+                        f"Could not verify commit authorship for {commit_sha!r}; refusing to revert."
+                    )
+                role_l = str(info_c.get("agent_role") or "").strip().lower()
+                author_l = f"{info_c.get('author_name', '')} {info_c.get('author_email', '')}".lower()
+                subj_l = str(info_c.get("subject") or "").strip().lower()
+                if (
+                    not role_l
+                    or role_l == "system"
+                    or "human" in role_l
+                    or "human" in author_l
+                    or subj_l.startswith(("human ", "human:"))
+                ):
                     raise PermissionError(
-                        f"WORKSPACE_LINK_READ_ONLY: '{norm_p}' overlaps read-only external workspace link '{lp}'. "
-                        "Unlink via studio__link_workspace_artifact(action='unlink') before moving or deleting."
+                        "HUMAN_COMMIT_PROTECTED: Cannot revert a human/system or untrailered commit via MCP."
                     )
-
-        if clean_action == "mkdir":
-            if not rel_path:
-                raise ValueError("rel_path is required for action='mkdir'.")
-            _check_not_workspace_link(rel_path)
-            _check_not_raw_data(rel_path)
-            return await _with_hint(conn, proj["id"], create_project_folder(root, rel_path))
-
-        if clean_action == "move":
-            if not from_path or not to_path:
-                raise ValueError("from_path and to_path are required for action='move'.")
-            _check_not_workspace_link(from_path)
-            _check_not_workspace_link(to_path)
-            canon_from = _check_not_raw_data(from_path)
-            canon_to = _check_not_raw_data(to_path)
-            await _check_not_locked_governance_path(canon_from)
-            await _check_not_locked_governance_path(canon_to)
-            res = move_project_path(root, from_path, to_path, actor_role=role, phase=str(proj.get("current_phase") or "active"))
-            norm_from = str(res.get("from_path") or canon_from).replace("\\", "/").strip("/")
-            norm_to = str(res.get("to_path") or canon_to).replace("\\", "/").strip("/")
-            now_mv = _utc_now_iso()
-            await conn.execute(
-                "UPDATE comments SET artifact_path = ?, updated_at = ? WHERE project_id = ? AND artifact_path = ?",
-                (norm_to, now_mv, proj["id"], norm_from),
-            )
-            esc_from = norm_from.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "/%"
-            cur_cm = await conn.execute(
-                "SELECT id, artifact_path FROM comments WHERE project_id = ? AND artifact_path LIKE ? ESCAPE '\\'",
-                (proj["id"], esc_from),
-            )
-            prefix = norm_from.rstrip("/") + "/"
-            for cm_row in await cur_cm.fetchall():
-                old_p = str(cm_row["artifact_path"])
-                if old_p.startswith(prefix):
-                    new_p = norm_to.rstrip("/") + "/" + old_p[len(prefix):]
-                    await conn.execute(
-                        "UPDATE comments SET artifact_path = ?, updated_at = ? WHERE id = ?",
-                        (new_p, now_mv, cm_row["id"]),
-                    )
-            await cur_cm.close()
-            await conn.commit()
-            await sync_project_contracts(conn, project_id=proj["id"], data_dir=ctx.data_dir)
-            return await _with_hint(conn, proj["id"], res)
-
-        if clean_action == "delete_scratch":
-            if not rel_path:
-                raise ValueError("rel_path is required for action='delete_scratch'.")
-            _check_not_workspace_link(rel_path)
-            try:
-                check_safe_delete(root, rel_path)
-            except PathAccessError as exc:
-                raise PermissionError(str(exc)) from exc
-            res = delete_project_path(root, rel_path, recursive=recursive, actor_role=role, phase=str(proj.get("current_phase") or "active"))
-            await mark_deleted_file_comments_stale(conn, project_id=proj["id"], artifact_path=rel_path)
-            await sync_project_contracts(conn, project_id=proj["id"], data_dir=ctx.data_dir)
-            return await _with_hint(conn, proj["id"], res)
-
-        if clean_action == "extract_zip":
-            if not rel_path:
-                raise ValueError("rel_path is required for action='extract_zip'.")
-            _check_not_workspace_link(rel_path)
-            if dest_rel_path:
-                _check_not_workspace_link(dest_rel_path)
-                _check_not_raw_data(dest_rel_path)
-            res = extract_project_zip(
-                root,
-                rel_path,
-                dest_rel_path=dest_rel_path,
-                actor_role=role,
-                phase=str(proj.get("current_phase") or "active"),
-            )
-            await sync_project_contracts(conn, project_id=proj["id"], data_dir=ctx.data_dir)
-            return await _with_hint(conn, proj["id"], res)
-
-        if clean_action == "revert_agent_commit":
-            if not commit_sha:
-                raise ValueError("commit_sha is required for action='revert_agent_commit'.")
-            info_c = get_commit_author_info(root, commit_sha.strip())
-            if info_c is None:
-                raise ValueError(
-                    f"Could not verify commit authorship for {commit_sha!r}; refusing to revert."
-                )
-            role_l = str(info_c.get("agent_role") or "").strip().lower()
-            author_l = f"{info_c.get('author_name', '')} {info_c.get('author_email', '')}".lower()
-            subj_l = str(info_c.get("subject") or "").strip().lower()
-            if (
-                not role_l
-                or role_l == "system"
-                or "human" in role_l
-                or "human" in author_l
-                or subj_l.startswith(("human ", "human:"))
-            ):
-                raise PermissionError(
-                    "HUMAN_COMMIT_PROTECTED: Cannot revert a human/system or untrailered commit via MCP."
-                )
-            res = revert_git_commit(root, commit_sha)
-            await sync_project_contracts(conn, project_id=proj["id"], data_dir=ctx.data_dir)
-            return await _with_hint(conn, proj["id"], res)
+                res = await asyncio.to_thread(revert_git_commit, root, commit_sha)
+                await sync_project_contracts(conn, project_id=proj["id"], data_dir=ctx.data_dir)
+                return await _with_hint(conn, proj["id"], res)
 
         raise ValueError(
             f"Unsupported action {action!r}; expected status, log, diff, mkdir, move, delete_scratch, extract_zip, or revert_agent_commit."

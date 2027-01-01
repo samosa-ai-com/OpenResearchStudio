@@ -91,6 +91,10 @@ def _enqueue_subscriber(sub: _Subscriber, envelope: EventEnvelope) -> None:
     if sub.queue.full():
         with suppress(asyncio.QueueEmpty):
             dropped = sub.queue.get_nowait()
+            if dropped is None:
+                with suppress(asyncio.QueueFull):
+                    sub.queue.put_nowait(None)
+                return
             if dropped.event != "server.stderr":
                 sub.overflow_resync = True
     with suppress(asyncio.QueueFull):
@@ -117,6 +121,34 @@ class EventBus:
         self._seq = 0
         self._lock = threading.RLock()
         self._subscribers: list[_Subscriber] = []
+        self._closed = False
+
+    @property
+    def is_closed(self) -> bool:
+        with self._lock:
+            return self._closed
+
+    def close(self) -> None:
+        """Close the event bus and wake all active SSE subscribers so streams exit promptly."""
+        with self._lock:
+            self._closed = True
+            subscribers = list(self._subscribers)
+        for sub in subscribers:
+            if sub.loop.is_closed():
+                continue
+
+            def _push_close(target: _Subscriber = sub) -> None:
+                try:
+                    target.queue.put_nowait(None)
+                except asyncio.QueueFull:
+                    with suppress(asyncio.QueueEmpty):
+                        target.queue.get_nowait()
+                    with suppress(asyncio.QueueFull):
+                        target.queue.put_nowait(None)
+
+            # Always schedule onto the subscriber's loop to remain signal-handler safe.
+            with suppress(RuntimeError):
+                sub.loop.call_soon_threadsafe(_push_close)
 
     @property
     def current_seq(self) -> int:
@@ -142,6 +174,8 @@ class EventBus:
             scrubbed_data = {"value": scrubbed_data}
 
         with self._lock:
+            if self._closed:
+                return EventEnvelope(id=self._seq, event=event_type, data=scrubbed_data)
             self._seq += 1
             envelope = EventEnvelope(
                 id=self._seq,
@@ -196,6 +230,8 @@ class EventBus:
         resync_envelope: EventEnvelope | None = None
 
         with self._lock:
+            if self._closed:
+                return
             current_seq = self._seq
             if last_event_id is not None:
                 oldest_id = (
@@ -225,6 +261,8 @@ class EventBus:
                 yield item
             while True:
                 item = await sub.queue.get()
+                if item is None:
+                    break
                 if sub.overflow_resync:
                     sub.overflow_resync = False
                     yield EventEnvelope(

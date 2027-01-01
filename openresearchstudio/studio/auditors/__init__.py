@@ -58,11 +58,28 @@ async def run_all_auditors(
     scan_for_export: bool = False,
     include_reproducibility_code: bool = False,
     abstract_max_words_override: int | None = None,
+    include_results: bool = False,
+    target_paths: list[str] | None = None,
 ) -> dict[str, Any]:
     """Centralized runner invoking all 6 deterministic auditors with full SQLite context & waivers."""
+    from openresearchstudio.studio.path_security import resolve_within_root
+
     root = Path(project["root_path"])
     pid = str(project["id"])
     phase = str(project.get("current_phase") or "submission_bundle")
+    resolved_targets: list[Path] | None = None
+    missing_targets: list[str] = []
+    if target_paths is not None:
+        resolved_targets = []
+        for raw_tp in target_paths:
+            clean_tp = str(raw_tp or "").strip()
+            if not clean_tp:
+                continue
+            tp = resolve_within_root(root, clean_tp)
+            if tp.is_file():
+                resolved_targets.append(tp)
+            else:
+                missing_targets.append(clean_tp)
     from openresearchstudio.paths import resolve_domain_packs_dir
 
     dp_dir = domain_packs_dir or resolve_domain_packs_dir()
@@ -177,17 +194,69 @@ async def run_all_auditors(
             "findings": combined_findings,
         }
     else:
-        phi_res = scan_path(root / "manuscript")
+        if resolved_targets is not None:
+            combined_findings = []
+            files_scanned = 0
+            truncated = False
+            for tp in resolved_targets:
+                sr = scan_path(tp)
+                files_scanned += int(sr.get("files_scanned", 0))
+                truncated = truncated or bool(sr.get("truncated_scan"))
+                rel_tp = tp.resolve().relative_to(root.resolve()).as_posix()
+                for f in sr.get("findings") or []:
+                    combined_findings.append({**f, "file": rel_tp})
+            high_cnt = sum(1 for f in combined_findings if f.get("severity") == "high")
+            phi_res = {
+                "auditor": "phi_scanner",
+                "passed": high_cnt == 0,
+                "files_scanned": files_scanned,
+                "truncated_scan": truncated,
+                "high_severity_count": high_cnt,
+                "findings": combined_findings,
+            }
+        elif include_results and (root / "results").exists():
+            combined_findings = []
+            files_scanned = 0
+            truncated = False
+            for folder in ("manuscript", "results"):
+                fdir = root / folder
+                if not fdir.exists():
+                    continue
+                sr = scan_path(fdir)
+                files_scanned += int(sr.get("files_scanned", 0))
+                truncated = truncated or bool(sr.get("truncated_scan"))
+                for f in sr.get("findings") or []:
+                    combined_findings.append({**f, "file": f"{folder}/{f.get('file', '')}"})
+            high_cnt = sum(1 for f in combined_findings if f.get("severity") == "high")
+            phi_res = {
+                "auditor": "phi_scanner",
+                "passed": high_cnt == 0,
+                "files_scanned": files_scanned,
+                "truncated_scan": truncated,
+                "high_severity_count": high_cnt,
+                "findings": combined_findings,
+            }
+        else:
+            phi_res = scan_path(root / "manuscript")
 
     results: dict[str, Any] = {
         "citation_verifier": _apply_waivers(
             "citation_verifier",
-            audit_citations(root, db_papers=db_papers),
+            audit_citations(
+                root,
+                db_papers=db_papers,
+                include_results=include_results,
+                target_paths=resolved_targets,
+            ),
             waivers_by_auditor,
         ),
         "numeric_diff": _apply_waivers(
             "numeric_diff",
-            audit_numeric_diff(root),
+            audit_numeric_diff(
+                root,
+                include_results=include_results,
+                target_paths=resolved_targets,
+            ),
             waivers_by_auditor,
         ),
         "integrity_auditor": _apply_waivers(
@@ -224,6 +293,8 @@ async def run_all_auditors(
                 forbid_em_dash=forbid_em_dash,
                 voice_profile=voice_prof,
                 phase=phase,
+                include_results=include_results,
+                target_paths=resolved_targets,
             ),
             waivers_by_auditor,
         ),
@@ -242,6 +313,26 @@ async def run_all_auditors(
         results["dual_consistency"] = _apply_waivers("dual_consistency", dual_res, waivers_by_auditor)
     except ImportError:
         pass
+
+    if missing_targets:
+        for key in ("citation_verifier", "numeric_diff", "style_lint"):
+            if key in results:
+                note = str(results[key].get("note") or "")
+                extra = f"Ignored missing target_paths: {missing_targets}."
+                results[key]["note"] = f"{note} {extra}".strip()
+        if resolved_targets is not None and len(resolved_targets) == 0:
+            for key in ("citation_verifier", "style_lint"):
+                if key in results:
+                    results[key]["passed"] = False
+                    f_list = list(results[key].get("findings") or [])
+                    f_list.append(
+                        {
+                            "kind": "missing_target_path",
+                            "severity": "high",
+                            "detail": f"None of the requested target_paths exist: {missing_targets}.",
+                        }
+                    )
+                    results[key]["findings"] = f_list
 
     return results
 

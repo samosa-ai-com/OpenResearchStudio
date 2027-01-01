@@ -1118,12 +1118,55 @@ async def skills_load(
     asset_root: Path | None = None,
     section: str | None = None,
     max_chars: int = DEFAULT_MAX_CHARS,
+    preferred_domain: str | None = None,
 ) -> dict[str, Any]:
     cur = await conn.execute("SELECT * FROM skills WHERE id = ?", (skill_id,))
     row = await cur.fetchone()
     await cur.close()
     if row is None:
-        raise KeyError(f"Skill not found: {skill_id!r}")
+        clean_q = (skill_id or "").strip()
+        if clean_q:
+            pref = (preferred_domain or "").strip().lower()
+            esc_q = clean_q.lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            cur_fb = await conn.execute(
+                """
+                SELECT * FROM skills
+                WHERE LOWER(name) = LOWER(?)
+                   OR LOWER(id) = LOWER(?)
+                   OR LOWER(id) LIKE '%:' || ? ESCAPE '\\'
+                ORDER BY
+                    CASE WHEN audit_status != 'quarantined' THEN 0 ELSE 1 END,
+                    CASE WHEN enabled = 1 THEN 0 ELSE 1 END,
+                    CASE WHEN ? != '' AND LOWER(domain) = ? THEN 0 ELSE 1 END,
+                    CASE WHEN LOWER(id) = LOWER(?) THEN 0 WHEN LOWER(name) = LOWER(?) THEN 1 ELSE 2 END,
+                    precedence DESC
+                LIMIT 1
+                """,
+                (clean_q, clean_q, esc_q, pref, pref, clean_q, clean_q),
+            )
+            row = await cur_fb.fetchone()
+            await cur_fb.close()
+    if row is None:
+        suggestions: list[str] = []
+        clean_q = (skill_id or "").strip().lower()
+        if clean_q:
+            tok = clean_q.split(":")[-1].strip()
+            if tok:
+                esc_tok = tok.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+                cur_sug = await conn.execute(
+                    """
+                    SELECT id FROM skills
+                    WHERE audit_status != 'quarantined'
+                      AND (LOWER(id) LIKE ? ESCAPE '\\' OR LOWER(name) LIKE ? ESCAPE '\\')
+                    ORDER BY enabled DESC, precedence DESC
+                    LIMIT 5
+                    """,
+                    (f"%{esc_tok}%", f"%{esc_tok}%"),
+                )
+                suggestions = [str(r["id"]) for r in await cur_sug.fetchall()]
+                await cur_sug.close()
+        hint = f" Closest matches: {suggestions}." if suggestions else " Use studio__skills_search to find exact skill IDs."
+        raise KeyError(f"Skill not found: {skill_id!r}.{hint}")
     if row["audit_status"] == "quarantined":
         raise PermissionError(
             f"SKILL_QUARANTINED: Skill {skill_id!r} failed security audit and cannot be loaded."

@@ -849,7 +849,28 @@ def scan_path(
             "findings": [],
         }
 
-    targets = [target] if target.is_file() else sorted(p for p in target.rglob("*") if p.is_file())
+    if target.is_file():
+        targets = [target]
+    else:
+        target_res = target.resolve()
+        targets = []
+        for p in sorted(target.rglob("*")):
+            if p.is_symlink() or not p.is_file():
+                continue
+            try:
+                rel_p = p.relative_to(target)
+                cur = target
+                has_sym = False
+                for part in rel_p.parts:
+                    cur = cur / part
+                    if cur.is_symlink():
+                        has_sym = True
+                        break
+                if has_sym or not p.resolve().is_relative_to(target_res):
+                    continue
+            except (OSError, ValueError):
+                continue
+            targets.append(p)
     if max_files is not None and len(targets) > max_files:
         truncated_scan = True
         targets = targets[:max_files]

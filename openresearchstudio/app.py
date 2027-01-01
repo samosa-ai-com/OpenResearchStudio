@@ -589,6 +589,7 @@ def create_gateway_app(
                 yield
             finally:
                 gw_health.shutting_down = True
+                active_event_bus.close()
                 if on_shutdown is not None:
                     await on_shutdown(fastapi_app)
                 await telemetry_service.close()

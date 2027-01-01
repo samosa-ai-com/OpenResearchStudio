@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import mimetypes
 import os
@@ -9,6 +10,7 @@ import re
 import shutil
 import stat
 import subprocess
+import time
 import uuid
 import zipfile
 from contextlib import suppress
@@ -21,6 +23,7 @@ import yaml
 
 from openresearchstudio.studio.alerts import list_alert_acknowledgements
 from openresearchstudio.studio.collision_guard import CollisionGuard
+from openresearchstudio.studio.concurrency import get_git_lock
 from openresearchstudio.studio.domain_inference import (
     infer_project_domains,
     parse_secondary_domain_packs,
@@ -147,6 +150,22 @@ def get_head_commit(project_root: Path) -> str | None:
     return res.stdout.strip() if res.returncode == 0 and res.stdout.strip() else None
 
 
+def _is_git_lock_error(res: subprocess.CompletedProcess[str]) -> bool:
+    err = (res.stderr or "").lower()
+    return "index.lock" in err or ("unable to create" in err and ".lock" in err)
+
+
+def _run_git_with_lock_retry(
+    project_root: Path,
+    args: list[str],
+) -> subprocess.CompletedProcess[str]:
+    res = _run_git(project_root, args)
+    if res.returncode != 0 and _is_git_lock_error(res):
+        time.sleep(0.15)
+        res = _run_git(project_root, args)
+    return res
+
+
 def commit_project_change(
     project_root: Path,
     rel_paths: list[str],
@@ -156,26 +175,48 @@ def commit_project_change(
     phase: str = "init",
     tool_name: str = "write_project_file",
 ) -> str | None:
-    """Stage specific files and create a revertible git commit with ORS trailers."""
-    if not (project_root / ".git").exists():
-        init_project_git(project_root)
-    if rel_paths:
-        _run_git(project_root, ["add", "--", *rel_paths])
-    else:
-        _run_git(project_root, ["add", "-A"])
-    diff = _run_git(project_root, ["diff", "--cached", "--quiet"])
-    if diff.returncode == 0:
+    """Stage specific files and create a revertible git commit with ORS trailers (thread-safe)."""
+    with get_git_lock(project_root):
+        if not (project_root / ".git").exists():
+            init_project_git(project_root)
+        if rel_paths:
+            _run_git_with_lock_retry(project_root, ["add", "--", *rel_paths])
+        else:
+            _run_git_with_lock_retry(project_root, ["add", "-A"])
+        diff = _run_git(project_root, ["diff", "--cached", "--quiet"])
+        if diff.returncode == 0:
+            return get_head_commit(project_root)
+        full_msg = (
+            f"{message}\n\n"
+            f"ORS-Agent-Role: {agent_role}\n"
+            f"ORS-Phase: {phase}\n"
+            f"ORS-Tool: {tool_name}"
+        )
+        res = _run_git_with_lock_retry(project_root, ["commit", "-m", full_msg])
+        if res.returncode != 0:
+            return get_head_commit(project_root)
         return get_head_commit(project_root)
-    full_msg = (
-        f"{message}\n\n"
-        f"ORS-Agent-Role: {agent_role}\n"
-        f"ORS-Phase: {phase}\n"
-        f"ORS-Tool: {tool_name}"
+
+
+async def commit_project_change_async(
+    project_root: Path,
+    rel_paths: list[str],
+    *,
+    message: str,
+    agent_role: str = "lead-researcher",
+    phase: str = "init",
+    tool_name: str = "write_project_file",
+) -> str | None:
+    """Run `commit_project_change` on a worker thread so git subprocesses never block the loop."""
+    return await asyncio.to_thread(
+        commit_project_change,
+        project_root,
+        rel_paths,
+        message=message,
+        agent_role=agent_role,
+        phase=phase,
+        tool_name=tool_name,
     )
-    res = _run_git(project_root, ["commit", "-m", full_msg])
-    if res.returncode != 0:
-        return get_head_commit(project_root)
-    return get_head_commit(project_root)
 
 
 def get_git_status(project_root: Path) -> dict[str, Any]:
@@ -294,11 +335,12 @@ def revert_git_commit(project_root: Path, commit_sha: str) -> dict[str, Any]:
         raise ValueError("Project git repository is not initialized.")
     if not commit_sha or not all(c in "0123456789abcdefABCDEF" for c in commit_sha):
         raise ValueError(f"Invalid commit SHA: {commit_sha!r}")
-    res = _run_git(project_root, ["revert", "--no-edit", commit_sha])
-    if res.returncode != 0:
-        _run_git(project_root, ["revert", "--abort"])
-        raise RuntimeError(f"Git revert failed: {res.stderr.strip() or res.stdout.strip()}")
-    return {"reverted": commit_sha, "new_head": get_head_commit(project_root)}
+    with get_git_lock(project_root):
+        res = _run_git_with_lock_retry(project_root, ["revert", "--no-edit", commit_sha])
+        if res.returncode != 0:
+            _run_git(project_root, ["revert", "--abort"])
+            raise RuntimeError(f"Git revert failed: {res.stderr.strip() or res.stdout.strip()}")
+        return {"reverted": commit_sha, "new_head": get_head_commit(project_root)}
 
 
 def render_execution_boundary(project_root: Path) -> str:
@@ -1357,21 +1399,39 @@ def safe_read_project_file(
             result["zip_entries"] = entries
         return result
 
-    data = target.read_bytes()
     if start_line is not None or end_line is not None:
-        all_lines = data.decode("utf-8", errors="replace").splitlines(keepends=True)
-        lo = max(0, (int(start_line) - 1) if start_line else 0)
-        hi = int(end_line) if end_line else len(all_lines)
-        sliced = "".join(all_lines[lo:hi])
-        encoded = sliced.encode("utf-8")
-        result["total_lines"] = len(all_lines)
-        result["start_line"] = lo + 1
-        result["end_line"] = min(hi, len(all_lines))
-        result["truncated"] = len(encoded) > max_bytes or hi < len(all_lines)
-        result["content"] = encoded[:max_bytes].decode("utf-8", errors="replace")
+        lo = max(1, int(start_line)) if start_line else 1
+        hi = int(end_line) if end_line else None
+        selected_chunks: list[bytes] = []
+        selected_bytes = 0
+        total_lines = 0
+        truncated = False
+        with target.open("rb") as fh:
+            for line_bytes in fh:
+                total_lines += 1
+                if total_lines < lo:
+                    continue
+                if hi is not None and total_lines > hi:
+                    truncated = True
+                    continue
+                if selected_bytes < max_bytes:
+                    rem = max_bytes - selected_bytes
+                    selected_chunks.append(line_bytes[:rem])
+                    selected_bytes += min(len(line_bytes), rem)
+                    if len(line_bytes) > rem:
+                        truncated = True
+                else:
+                    truncated = True
+        result["total_lines"] = total_lines
+        result["start_line"] = lo
+        result["end_line"] = min(hi, total_lines) if hi is not None else total_lines
+        result["truncated"] = truncated
+        result["content"] = b"".join(selected_chunks).decode("utf-8", errors="replace")
         return result
 
-    result["truncated"] = len(data) > max_bytes
+    with target.open("rb") as fh:
+        data = fh.read(max_bytes + 1)
+    result["truncated"] = len(data) > max_bytes or st.st_size > max_bytes
     result["content"] = data[:max_bytes].decode("utf-8", errors="replace")
     return result
 

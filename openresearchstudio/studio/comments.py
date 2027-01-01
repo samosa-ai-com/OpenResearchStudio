@@ -16,6 +16,34 @@ from openresearchstudio.studio.provenance import sha256_file
 VALID_ARTIFACT_KINDS = frozenset({"text", "pdf", "image", "table", "media", "metadata"})
 VALID_COMMENT_SEVERITIES = frozenset({"note", "info", "suggestion", "minor", "major", "blocker"})
 
+_ARTIFACT_KIND_ALIASES: dict[str, str] = {
+    "tex": "text",
+    "latex": "text",
+    "md": "text",
+    "markdown": "text",
+    "code": "text",
+    "py": "text",
+    "json": "text",
+    "yaml": "text",
+    "yml": "text",
+    "txt": "text",
+    "bib": "text",
+    "csv": "table",
+    "tsv": "table",
+    "xlsx": "table",
+    "png": "image",
+    "jpg": "image",
+    "jpeg": "image",
+    "svg": "image",
+    "figure": "image",
+}
+
+_SEVERITY_ALIASES: dict[str, str] = {
+    "critical": "blocker",
+    "warning": "minor",
+    "error": "major",
+}
+
 
 def _utc_now_iso() -> str:
     return datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
@@ -44,9 +72,14 @@ async def add_comment(
     author_role: str = "human",
     severity: str = "note",
 ) -> dict[str, Any]:
-    if artifact_kind not in VALID_ARTIFACT_KINDS:
-        raise ValueError(f"Invalid artifact_kind: {artifact_kind!r}")
-    clean_sev = (severity or "note").strip().lower()
+    raw_kind = (artifact_kind or "text").strip().lower()
+    clean_kind = _ARTIFACT_KIND_ALIASES.get(raw_kind, raw_kind)
+    if clean_kind not in VALID_ARTIFACT_KINDS:
+        raise ValueError(
+            f"Invalid artifact_kind {artifact_kind!r}; expected one of {sorted(VALID_ARTIFACT_KINDS)}."
+        )
+    raw_sev = (severity or "note").strip().lower()
+    clean_sev = _SEVERITY_ALIASES.get(raw_sev, raw_sev)
     if clean_sev not in VALID_COMMENT_SEVERITIES:
         raise ValueError(
             f"Invalid severity {severity!r}; expected one of {sorted(VALID_COMMENT_SEVERITIES)}."
@@ -66,7 +99,7 @@ async def add_comment(
             comment_id,
             project_id,
             norm,
-            artifact_kind,
+            clean_kind,
             json.dumps(anchor),
             sha,
             author_role,

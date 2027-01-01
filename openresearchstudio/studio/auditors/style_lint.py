@@ -37,73 +37,108 @@ def audit_style(
     forbid_em_dash: bool = False,
     voice_profile: dict[str, Any] | None = None,
     phase: str = "submission_bundle",
+    include_results: bool = False,
+    target_paths: list[Path] | None = None,
 ) -> dict[str, Any]:
     """Check abstract word count, required submission statements, formatting, overclaims & voice drift."""
     ms_dir = project_root / "manuscript"
-    if not ms_dir.exists():
+    res_dir = project_root / "results"
+    ms_resolved = ms_dir.resolve() if ms_dir.exists() else None
+
+    if target_paths is not None:
+        candidates = [
+            p
+            for p in sorted(target_paths)
+            if p.is_file() and p.suffix.lower() in {".tex", ".md"} and "checklist" not in p.name.lower()
+        ]
+    else:
+        candidates = (
+            [
+                p
+                for p in sorted(ms_dir.rglob("*"))
+                if p.is_file()
+                and p.suffix.lower() in {".tex", ".md"}
+                and "checklist" not in p.name.lower()
+                and "template" not in p.relative_to(ms_dir).parts
+            ]
+            if ms_dir.exists()
+            else []
+        )
+        if include_results and res_dir.exists():
+            from openresearchstudio.studio.auditors.citation_verifier import _is_safe_regular_file
+
+            candidates.extend(
+                p
+                for p in sorted(res_dir.rglob("*"))
+                if _is_safe_regular_file(p, res_dir) and p.suffix.lower() in {".tex", ".md"} and p not in candidates
+            )
+
+    if not candidates:
+        from openresearchstudio.studio.auditors.citation_verifier import _is_safe_regular_file
+
+        res_reports = (
+            sorted(p for p in res_dir.rglob("*") if _is_safe_regular_file(p, res_dir) and p.suffix.lower() in {".tex", ".md"})
+            if res_dir.exists()
+            else []
+        )
+        note = "No manuscript directory present." if not ms_dir.exists() else "No manuscript draft files present."
+        if res_reports:
+            sample = [p.relative_to(project_root).as_posix() for p in res_reports[:5]]
+            note += f" Found {len(res_reports)} report(s) in results/: {sample}; pass include_results=True or target_paths=[...] to audit them."
         return {
             "auditor": "style_lint",
             "passed": True,
             "findings": [],
-            "note": "No manuscript directory present.",
+            "note": note,
         }
 
-    candidates = [
-        p
-        for p in sorted(ms_dir.rglob("*"))
-        if p.is_file()
-        and p.suffix.lower() in {".tex", ".md"}
-        and "checklist" not in p.name.lower()
-        and "template" not in p.relative_to(ms_dir).parts
+    ms_candidates = [
+        p for p in candidates if ms_resolved is not None and p.resolve().is_relative_to(ms_resolved)
     ]
-    if not candidates:
-        return {
-            "auditor": "style_lint",
-            "passed": True,
-            "findings": [],
-            "note": "No manuscript draft files present.",
-        }
+    is_results_only = not ms_candidates
 
     combined = "\n".join(p.read_text(encoding="utf-8", errors="ignore") for p in candidates)
+    ms_combined = "\n".join(p.read_text(encoding="utf-8", errors="ignore") for p in ms_candidates)
     findings: list[dict[str, Any]] = []
     # Downgrade missing boilerplate sections to medium during early drafting.
     req_severity = "medium" if phase in {"init", "lit_review", "gap_hypothesis", "full_analysis", "journal_match", "drafting"} else "high"
 
-    abs_match = _LATEX_ABS_RE.search(combined) or _MD_ABS_RE.search(combined)
+    abs_match = (_LATEX_ABS_RE.search(ms_combined) or _MD_ABS_RE.search(ms_combined)) if ms_candidates else None
     abs_words = 0
-    if abs_match:
-        abs_words = count_abstract_words(abs_match.group(1))
-        if abs_words > abstract_max_words:
+    if not is_results_only:
+        if abs_match:
+            abs_words = count_abstract_words(abs_match.group(1))
+            if abs_words > abstract_max_words:
+                findings.append(
+                    {
+                        "kind": "abstract_too_long",
+                        "severity": req_severity,
+                        "word_count": abs_words,
+                        "limit": abstract_max_words,
+                        "detail": f"Abstract has {abs_words} words (limit: {abstract_max_words}).",
+                        "finding_hash": compute_finding_hash("abstract_too_long", abstract_max_words),
+                    }
+                )
+        else:
             findings.append(
                 {
-                    "kind": "abstract_too_long",
-                    "severity": req_severity,
-                    "word_count": abs_words,
-                    "limit": abstract_max_words,
-                    "detail": f"Abstract has {abs_words} words (limit: {abstract_max_words}).",
-                    "finding_hash": compute_finding_hash("abstract_too_long", abstract_max_words),
+                    "kind": "missing_abstract",
+                    "severity": "medium",
+                    "detail": "Could not detect an Abstract section in manuscript files.",
+                    "finding_hash": compute_finding_hash("missing_abstract"),
                 }
             )
-    else:
-        findings.append(
-            {
-                "kind": "missing_abstract",
-                "severity": "medium",
-                "detail": "Could not detect an Abstract section in manuscript files.",
-                "finding_hash": compute_finding_hash("missing_abstract"),
-            }
-        )
 
-    for label, pattern in DEFAULT_REQUIRED_STATEMENTS:
-        if not pattern.search(combined):
-            findings.append(
-                {
-                    "kind": f"missing_{label}",
-                    "severity": req_severity,
-                    "detail": f"Required statement missing: {label.replace('_', ' ')}.",
-                    "finding_hash": compute_finding_hash(f"missing_{label}"),
-                }
-            )
+        for label, pattern in DEFAULT_REQUIRED_STATEMENTS:
+            if not pattern.search(ms_combined):
+                findings.append(
+                    {
+                        "kind": f"missing_{label}",
+                        "severity": req_severity,
+                        "detail": f"Required statement missing: {label.replace('_', ' ')}.",
+                        "finding_hash": compute_finding_hash(f"missing_{label}"),
+                    }
+                )
 
     if forbid_em_dash and "—" in combined:
         findings.append(
@@ -152,6 +187,8 @@ def audit_style(
         "abstract_limit": abstract_max_words,
         "findings": findings,
     }
+    if is_results_only:
+        out["scope"] = "results_report"
     if voice_comparison is not None:
         out["voice_comparison"] = voice_comparison
     return out

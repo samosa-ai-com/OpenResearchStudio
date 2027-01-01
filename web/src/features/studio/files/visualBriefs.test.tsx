@@ -77,6 +77,18 @@ describe("v0.9 Visual Research Briefs & Scientific Renderers", () => {
     expect(html).not.toContain("secret.png\"");
   });
 
+  it("falls back to project-root image path when sibling path does not exist in fileIndex", () => {
+    const html = renderMarkdownHtml("![Fig 0](figures/fig0.png)", {
+      projectSlug: "demo-study",
+      filePath: "results/TECHNICAL_REPORT.md",
+      existingFiles: new Set(["results/TECHNICAL_REPORT.md", "figures/fig0.png"]),
+    });
+    expect(html).toContain(
+      "/api/v1/studio/projects/demo-study/file-raw?path=figures%2Ffig0.png"
+    );
+    expect(html).not.toContain("results%2Ffigures%2Ffig0.png");
+  });
+
   it("injects strict CSP and uses sandbox='allow-scripts' without allow-same-origin", () => {
     const wrapped = buildSandboxedBriefHtml("<h1>Interactive Brief</h1>");
     expect(wrapped).toContain("default-src 'none'");

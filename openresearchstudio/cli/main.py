@@ -888,12 +888,28 @@ def _run_serve(args: argparse.Namespace) -> int:
                 "port": bind_port,
                 "log_level": log_level.lower(),
                 "access_log": False,
+                "timeout_graceful_shutdown": 3,
             }
             if resolved["effective_scheme"] == "https":
                 uvicorn_kwargs["ssl_certfile"] = resolved["ssl_certfile"]
                 uvicorn_kwargs["ssl_keyfile"] = resolved["ssl_keyfile"]
+
+            class _GracefulServer(uvicorn.Server):
+                def handle_exit(self, sig: int, frame: Any) -> None:
+                    hs = getattr(gateway_app.state, "health_state", None)
+                    if hs is not None:
+                        hs.shutting_down = True
+                    eb = getattr(gateway_app.state, "event_bus", None)
+                    if eb is not None and hasattr(eb, "close"):
+                        try:
+                            loop = asyncio.get_running_loop()
+                            loop.call_soon_threadsafe(eb.close)
+                        except RuntimeError:
+                            pass
+                    super().handle_exit(sig, frame)
+
             uvicorn_config = uvicorn.Config(gateway_app, **uvicorn_kwargs)
-            server = uvicorn.Server(uvicorn_config)
+            server = _GracefulServer(uvicorn_config)
             await server.serve()
 
             if not server.started:

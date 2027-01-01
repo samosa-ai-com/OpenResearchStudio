@@ -96,7 +96,8 @@ def format_namespaced_tool_name(slug: str, original_name: str) -> NamespacedTool
     `{slug[:18]}__{original_name[:37]}_{sha6}` when length > 64.
     """
     validate_server_slug(slug)
-    validate_exposed_tool_name(original_name)
+    if not isinstance(original_name, str) or not original_name:
+        raise ReservedToolNameError("Tool name must be a non-empty string")
 
     full_name = f"{slug}__{original_name}"
     if len(full_name) <= MAX_EXPOSED_TOOL_NAME_LENGTH:
@@ -270,9 +271,8 @@ class GatewayNamespaceTransform(Namespace):
                 return None
         else:
             original = self._reverse_name(name)
-            if original is None:
+            if not original:
                 return None
-            validate_exposed_tool_name(original)
             validate_exposed_tool_name(name)
 
         tool = await call_next(original, version=version)

@@ -729,7 +729,13 @@ function renderInline(raw: string, opts?: MarkdownRenderOptions): string {
       );
     }
     if (opts?.projectSlug) {
-      const resolved = resolveRelativeProjectPath(opts.filePath ?? "", src);
+      let resolved = resolveRelativeProjectPath(opts.filePath ?? "", src);
+      if (fileIndex && resolved && !fileIndex.files.has(resolved)) {
+        const rootCandidate = resolveRelativeProjectPath("", src);
+        if (rootCandidate && fileIndex.files.has(rootCandidate)) {
+          resolved = rootCandidate;
+        }
+      }
       if (resolved) {
         const url = `/api/v1/studio/projects/${encodeURIComponent(opts.projectSlug)}/file-raw?path=${encodeURIComponent(resolved)}`;
         return stash(
