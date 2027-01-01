@@ -10,7 +10,7 @@
 
 OpenResearchStudio is the local-first, harness-invariant control plane that puts **humans and AI in the exact roles they excel at** — end to end, from literature review and hypotheses to experiments, peer review, and submission bundles — inside the coding agent you already use.
 
-[![Version](https://img.shields.io/badge/version-v0.23.0-2563eb?style=flat-square)](https://github.com/samosa-ai-com/OpenResearchStudio/releases)
+[![Version](https://img.shields.io/badge/version-v0.24.0-2563eb?style=flat-square)](https://github.com/samosa-ai-com/OpenResearchStudio/releases)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-10b981?style=flat-square)](LICENSE)
 [![Protocol](https://img.shields.io/badge/control%20plane-MCP-6366f1?style=flat-square)](#why-harness-invariant-zero-embedded-chatbot)
 [![Local-First](https://img.shields.io/badge/storage-local--first-0ea5e9?style=flat-square)](#privacy--anonymous-usage-metrics)
