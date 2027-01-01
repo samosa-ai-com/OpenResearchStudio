@@ -122,6 +122,7 @@ from openresearchstudio.studio.paper_library import (
     upsert_paper_and_link,
 )
 from openresearchstudio.studio.path_security import PathAccessError, atomic_write_text, slugify
+from openresearchstudio.studio.portal_kit import extract_portal_kit
 from openresearchstudio.studio.preferences import (
     get_studio_preferences,
     update_studio_preferences,
@@ -257,7 +258,7 @@ class PaperPurposePatchIn(BaseModel):
 
 
 class ChecklistItemPatchIn(BaseModel):
-    checked: bool
+    checked: bool | None = None
     note: str | None = None
 
 
@@ -1143,6 +1144,52 @@ async def api_run_auditors(project_ref: str, request: Request) -> dict[str, Any]
     return {"all_passed": all(v.get("passed", False) for v in aud.values()), "auditors": aud}
 
 
+@router.get("/projects/{project_ref}/auditors/last")
+async def api_get_last_audit(project_ref: str, request: Request) -> dict[str, Any]:
+    conn = request.app.state.db_conn
+    try:
+        proj = await get_project(conn, project_ref)
+    except KeyError as exc:
+        raise ApiError(404, "NOT_FOUND", str(exc))
+    root = Path(proj["root_path"]).resolve()
+    last_path = root / ".ors" / "last_audit.json"
+    if last_path.is_symlink() or not last_path.is_file() or not last_path.resolve().is_relative_to(root):
+        return {"has_audit": False, "ran_at": None, "all_passed": False, "auditors": {}}
+    try:
+        raw_text = await asyncio.to_thread(last_path.read_text, encoding="utf-8")
+        aud = json.loads(raw_text)
+        if not isinstance(aud, dict):
+            return {"has_audit": False, "ran_at": None, "all_passed": False, "auditors": {}}
+        dict_vals = [v for v in aud.values() if isinstance(v, dict)]
+        if not dict_vals:
+            return {"has_audit": False, "ran_at": None, "all_passed": False, "auditors": {}}
+        ran_at = (
+            datetime.fromtimestamp(last_path.stat().st_mtime, tz=UTC)
+            .isoformat(timespec="seconds")
+            .replace("+00:00", "Z")
+        )
+        all_passed = all(v.get("passed", False) for v in dict_vals)
+        return {"has_audit": True, "ran_at": ran_at, "all_passed": all_passed, "auditors": aud}
+    except Exception:
+        return {"has_audit": False, "ran_at": None, "all_passed": False, "auditors": {}}
+
+
+@router.get("/projects/{project_ref}/submission/portal-kit")
+async def api_get_submission_portal_kit(project_ref: str, request: Request) -> dict[str, Any]:
+    conn = request.app.state.db_conn
+    ctx = request.app.state.studio_ctx
+    try:
+        proj = await get_project(conn, project_ref)
+    except KeyError as exc:
+        raise ApiError(404, "NOT_FOUND", str(exc))
+    return await asyncio.to_thread(
+        extract_portal_kit,
+        proj,
+        domain_packs_dir=ctx.domain_packs_dir,
+        data_dir=ctx.data_dir,
+    )
+
+
 @router.get("/projects/{project_ref}/auditors/waivers")
 async def api_list_auditor_waivers(project_ref: str, request: Request) -> dict[str, Any]:
     conn = request.app.state.db_conn
@@ -1242,8 +1289,9 @@ async def api_patch_checklist_item(
     upd: dict[str, Any] = {
         "checklist_id": checklist_id,
         "item_id": item_id,
-        "checked": body.checked,
     }
+    if body.checked is not None:
+        upd["checked"] = body.checked
     if body.note is not None:
         upd["note"] = body.note
     applied = await update_project_checklist_items(conn, project_id=proj["id"], updates=[upd])

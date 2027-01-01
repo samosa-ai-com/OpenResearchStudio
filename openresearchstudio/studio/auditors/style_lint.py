@@ -11,6 +11,7 @@ from openresearchstudio.studio.author_voice import (
     compare_draft_to_voice,
     detect_overclaims,
 )
+from openresearchstudio.studio.portal_kit import count_abstract_words
 
 _LATEX_ABS_RE = re.compile(r"\\begin\{abstract\}(.*?)\\end\{abstract\}", re.S | re.I)
 _MD_ABS_RE = re.compile(r"#+\s*abstract\s*\n(.*?)(?:\n#+|\Z)", re.S | re.I)
@@ -71,9 +72,7 @@ def audit_style(
     abs_match = _LATEX_ABS_RE.search(combined) or _MD_ABS_RE.search(combined)
     abs_words = 0
     if abs_match:
-        cleaned = re.sub(r"\\[a-zA-Z]+\{([^}]*)\}", r"\1", abs_match.group(1))
-        cleaned = re.sub(r"\\[a-zA-Z]+", " ", cleaned)
-        abs_words = len(re.findall(r"[A-Za-z0-9'-]+", cleaned))
+        abs_words = count_abstract_words(abs_match.group(1))
         if abs_words > abstract_max_words:
             findings.append(
                 {

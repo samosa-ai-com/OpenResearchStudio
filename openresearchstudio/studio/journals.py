@@ -130,7 +130,13 @@ def save_custom_journal(custom_journals_dir: Path, payload: dict[str, Any]) -> d
     jid = re.sub(r"[^a-z0-9]+", "_", raw_id).strip("_")[:48]
     if not jid:
         raise ValueError("Custom journal id or name is required.")
-    entry = {**payload, "id": jid, "is_custom": True}
+    entry = {
+        **payload,
+        "id": jid,
+        "short_name": str(payload.get("short_name") or payload.get("name") or jid).strip(),
+        "checklists": list(payload.get("checklists") or []),
+        "is_custom": True,
+    }
     out = custom_journals_dir / f"{jid}.yaml"
     out.write_text(yaml.safe_dump(entry, sort_keys=False), encoding="utf-8")
     return entry
@@ -274,7 +280,8 @@ async def update_project_checklist_items(
         item_id = str(upd.get("item_id") or "").strip()
         if not checklist_id or not item_id:
             raise ValueError("Each checklist update requires non-empty checklist_id and item_id.")
-        checked = bool(upd.get("checked", False))
+        has_checked = "checked" in upd and upd.get("checked") is not None
+        checked = bool(upd.get("checked", False)) if has_checked else False
         has_note = "note" in upd and upd.get("note") is not None
         note_val = str(upd.get("note") or "") if has_note else ""
         await conn.execute(
@@ -282,11 +289,20 @@ async def update_project_checklist_items(
             INSERT INTO project_checklist_items (project_id, checklist_id, item_id, checked, note, updated_at)
             VALUES (?, ?, ?, ?, ?, ?)
             ON CONFLICT(project_id, checklist_id, item_id) DO UPDATE SET
-                checked = excluded.checked,
+                checked = CASE WHEN ? THEN excluded.checked ELSE project_checklist_items.checked END,
                 note = CASE WHEN ? THEN excluded.note ELSE project_checklist_items.note END,
                 updated_at = excluded.updated_at
             """,
-            (project_id, checklist_id, item_id, 1 if checked else 0, note_val, now, 1 if has_note else 0),
+            (
+                project_id,
+                checklist_id,
+                item_id,
+                1 if checked else 0,
+                note_val,
+                now,
+                1 if has_checked else 0,
+                1 if has_note else 0,
+            ),
         )
         applied.append(
             {
