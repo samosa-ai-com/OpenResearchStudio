@@ -1,9 +1,15 @@
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { Link } from "react-router-dom";
 import {
+  AlertTriangle,
   Archive,
+  ArrowRightLeft,
   Bot,
   Brain,
   Check,
+  FolderOpen,
+  Globe,
   RotateCcw,
   Trash2,
   User,
@@ -18,6 +24,8 @@ export interface MemoryDrawerEntry {
   id: string;
   scope: "lab" | "project" | string;
   project_id: string | null;
+  project_slug?: string | null;
+  project_name?: string | null;
   category: string;
   title: string;
   lesson: string;
@@ -29,6 +37,12 @@ export interface MemoryDrawerEntry {
   updated_at: string;
 }
 
+export interface MemoryDrawerProjectOption {
+  id: string;
+  slug: string;
+  name: string;
+}
+
 export interface MemoryDetailDrawerProps {
   entry: MemoryDrawerEntry | null;
   open: boolean;
@@ -37,6 +51,12 @@ export interface MemoryDetailDrawerProps {
   formatFullDate: (iso?: string) => string;
   onSetStatus: (id: string, status: "active" | "archived") => void;
   onDelete: (id: string) => void;
+  projects?: MemoryDrawerProjectOption[];
+  onMoveScope?: (
+    id: string,
+    next: { scope: "lab" | "project"; project_id: string | null }
+  ) => void;
+  moveError?: string | null;
   isBusy?: boolean;
 }
 
@@ -48,9 +68,25 @@ export function MemoryDetailDrawer({
   formatFullDate,
   onSetStatus,
   onDelete,
+  projects = [],
+  onMoveScope,
+  moveError = null,
   isBusy = false,
 }: MemoryDetailDrawerProps) {
   const dialogRef = useDialog({ open: open && Boolean(entry), onClose });
+  const [targetScope, setTargetScope] = useState<"lab" | "project">(
+    entry?.scope === "lab" ? "lab" : "project"
+  );
+  const [targetProjectId, setTargetProjectId] = useState<string>(entry?.project_id ?? "");
+
+  const entryId = entry?.id;
+  const entryScope = entry?.scope;
+  const entryProjectId = entry?.project_id;
+  useEffect(() => {
+    if (!entryId) return;
+    setTargetScope(entryScope === "lab" ? "lab" : "project");
+    setTargetProjectId(entryProjectId ?? "");
+  }, [entryId, entryScope, entryProjectId]);
 
   if (!open || !entry || typeof document === "undefined") return null;
 
@@ -67,6 +103,14 @@ export function MemoryDetailDrawer({
       : entry.status === "proposed"
         ? "Proposed"
         : "Archived";
+
+  const scopeChanged =
+    targetScope !== (entry.scope === "lab" ? "lab" : "project") ||
+    (targetScope === "project" && targetProjectId !== (entry.project_id ?? ""));
+  const canApplyMove =
+    Boolean(onMoveScope) &&
+    scopeChanged &&
+    (targetScope === "lab" || Boolean(targetProjectId));
 
   return createPortal(
     <div
@@ -93,7 +137,23 @@ export function MemoryDetailDrawer({
               </div>
               <div className="flex flex-wrap items-center gap-1.5 text-xs">
                 <Status tone={statusTone}>{statusLabel}</Status>
-                <Tag>{entry.scope === "lab" ? "Lab-wide" : "Project"}</Tag>
+                {entry.scope === "lab" ? (
+                  <Tag>
+                    <Globe className="h-3 w-3" aria-hidden="true" />
+                    General · Lab-wide
+                  </Tag>
+                ) : entry.project_slug ? (
+                  <Link
+                    to={`/projects/${encodeURIComponent(entry.project_slug)}/memory`}
+                    onClick={onClose}
+                    className="inline-flex items-center gap-1 rounded-md border border-primary/30 bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary hover:bg-primary/20"
+                  >
+                    <FolderOpen className="h-3 w-3" aria-hidden="true" />
+                    <span>{entry.project_name || entry.project_slug}</span>
+                  </Link>
+                ) : (
+                  <Tag>Project</Tag>
+                )}
                 <Tag>{formatCategory(entry.category)}</Tag>
                 <Tag>
                   {isAgent ? (
@@ -132,6 +192,68 @@ export function MemoryDetailDrawer({
             <div className="rounded-lg border border-border bg-muted/35 px-3.5 py-2.5 text-xs leading-relaxed text-muted-foreground">
               <span className="font-semibold text-foreground">Applies when: </span>
               {entry.applies_when}
+            </div>
+          )}
+
+          {onMoveScope && (
+            <div className="space-y-2 rounded-lg border border-border bg-muted/25 p-3.5">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                <ArrowRightLeft className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                <span>Scope & Project Assignment</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Reassign memory scope"
+                  value={targetScope}
+                  onChange={(e) => {
+                    const next = e.target.value as "lab" | "project";
+                    setTargetScope(next);
+                    if (next === "project" && !targetProjectId && projects.length > 0) {
+                      setTargetProjectId(projects[0].id);
+                    }
+                  }}
+                  className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <option value="project">Project-scoped</option>
+                  <option value="lab">General · Lab-wide (PHI firewall)</option>
+                </select>
+                {targetScope === "project" && (
+                  <select
+                    aria-label="Reassign target project"
+                    value={targetProjectId}
+                    onChange={(e) => setTargetProjectId(e.target.value)}
+                    className="h-8 max-w-[260px] flex-1 rounded-md border border-input bg-background px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <option value="">Select project…</option>
+                    {projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={!canApplyMove || isBusy}
+                  onClick={() =>
+                    onMoveScope(entry.id, {
+                      scope: targetScope,
+                      project_id: targetScope === "project" ? targetProjectId : null,
+                    })
+                  }
+                  className="h-8 px-2.5 text-xs"
+                >
+                  Move
+                </Button>
+              </div>
+              {moveError && (
+                <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-2 text-xs text-destructive">
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>{moveError}</span>
+                </div>
+              )}
             </div>
           )}
 

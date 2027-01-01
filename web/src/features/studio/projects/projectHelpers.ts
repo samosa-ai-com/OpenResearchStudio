@@ -1,4 +1,4 @@
-import { BookOpen, Database, FileText, GitBranch, Send } from "lucide-react";
+import { BookOpen, Brain, Database, FileText, GitBranch, Send } from "lucide-react";
 import type { ProjectSummary } from "../studioApi";
 
 export const QUICK_ACTIONS = [
@@ -6,6 +6,7 @@ export const QUICK_ACTIONS = [
   { key: "files", label: "Files", title: "Files & Comments", Icon: FileText },
   { key: "pipeline", label: "Pipeline", title: "Pipeline & Gates", Icon: GitBranch },
   { key: "literature", label: "Lit", title: "Literature & PDF Library", Icon: BookOpen },
+  { key: "memory", label: "Memory", title: "Project Memory (Second Brain)", Icon: Brain },
   { key: "submission", label: "Submit", title: "Journal & Submission", Icon: Send },
 ] as const;
 

@@ -6,6 +6,7 @@ import {
   Activity,
   BookOpen,
   Bot,
+  Brain,
   Compass,
   Database,
   FileCode2,
@@ -189,6 +190,7 @@ export function CommandPalette({ open, onOpenChange, enabled }: CommandPalettePr
         { label: "Files & Comments", path: `/projects/${encodeURIComponent(activeSlug)}/files`, Icon: FileText },
         { label: "Pipeline & Gates", path: `/projects/${encodeURIComponent(activeSlug)}/pipeline`, Icon: GitBranch },
         { label: "Literature", path: `/projects/${encodeURIComponent(activeSlug)}/literature`, Icon: BookOpen },
+        { label: "Memory (Second Brain)", path: `/projects/${encodeURIComponent(activeSlug)}/memory`, Icon: Brain },
         { label: "Submission", path: `/projects/${encodeURIComponent(activeSlug)}/submission`, Icon: Send },
       ]
     : [];

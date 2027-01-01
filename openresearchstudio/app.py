@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import aiosqlite
+import structlog
 from fastapi import FastAPI
 from fastmcp import FastMCP
 from starlette.routing import Route
@@ -88,6 +89,8 @@ from openresearchstudio.supervisor.reconnector import UpstreamSupervisor
 from openresearchstudio.telemetry import TelemetryService
 from openresearchstudio.vault.redactor import SecretRedactor, global_redactor
 from openresearchstudio.vault.resolver import VaultResolver, create_vault
+
+_logger = structlog.get_logger(__name__)
 
 DEFAULT_BIND_HOST = "127.0.0.1"
 DEFAULT_BIND_PORT = 8790
@@ -500,6 +503,22 @@ def create_gateway_app(
                 for pr in await cur_p.fetchall():
                     diagnostics_logger.register_project(str(pr["id"]), str(pr["slug"]), str(pr["root_path"]))
                 await cur_p.close()
+            try:
+                from openresearchstudio.studio.memory import migrate_memory_storage
+
+                mem_mig = await migrate_memory_storage(active_conn, data_dir=resolved_config.data_dir)
+                if mem_mig.get("migrated_count") or mem_mig.get("errors"):
+                    _logger.info(
+                        "memory_storage_migrated",
+                        migrated=mem_mig["migrated_count"],
+                        normalized_lab=mem_mig["normalized_lab_count"],
+                        inferred_project=mem_mig["inferred_project_count"],
+                        unassigned=mem_mig.get("unassigned_count", 0),
+                        phi_flagged=mem_mig.get("phi_flagged_count", 0),
+                        errors=len(mem_mig.get("errors") or []),
+                    )
+            except Exception as exc:
+                _logger.warning("memory_storage_migration_failed", error=str(exc))
             with suppress(Exception):
                 catalog_path = resolve_skill_catalog_path()
                 await sync_skill_catalog(

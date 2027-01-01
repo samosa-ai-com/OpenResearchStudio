@@ -96,10 +96,13 @@ from openresearchstudio.studio.mcp_presets import (
     list_enriched_presets,
 )
 from openresearchstudio.studio.memory import (
+    _UNSET as _MEMORY_UNSET,
+)
+from openresearchstudio.studio.memory import (
     memory_forget,
     memory_record,
     memory_search_paginated,
-    memory_set_status,
+    memory_update,
 )
 from openresearchstudio.studio.paper_library import (
     PAPER_SORT_SQL,
@@ -291,14 +294,21 @@ class MemoryIn(BaseModel):
     category: str = "lessons_learned"
     title: str
     lesson: str
-    scope: str = "lab"
+    scope: str | None = None
     applies_when: str = ""
     tags: list[str] = []
     project_id: str | None = None
 
 
 class MemoryStatusIn(BaseModel):
-    status: str
+    status: str | None = None
+    scope: str | None = None
+    project_id: str | None = None
+    category: str | None = None
+    title: str | None = None
+    lesson: str | None = None
+    applies_when: str | None = None
+    tags: list[str] | None = None
 
 
 class CustomSkillIn(BaseModel):
@@ -1717,14 +1727,20 @@ async def api_list_memory(
 async def api_create_memory(body: MemoryIn, request: Request) -> dict[str, Any]:
     conn = request.app.state.db_conn
     try:
-        pid = (await get_project(conn, body.project_id))["id"] if body.project_id else None
+        if body.scope is not None:
+            eff_scope = body.scope.strip().lower()
+            if not eff_scope:
+                raise ValueError("Invalid memory scope: ''. Expected 'project' or 'lab'.")
+        else:
+            eff_scope = "project" if body.project_id else "lab"
+        pid = (await get_project(conn, body.project_id))["id"] if (body.project_id and eff_scope == "project") else None
         entry = await memory_record(
             conn,
             data_dir=request.app.state.studio_ctx.data_dir,
             category=body.category,
             title=body.title,
             lesson=body.lesson,
-            scope=body.scope,
+            scope=eff_scope,
             applies_when=body.applies_when,
             tags=body.tags,
             project_id=pid,
@@ -1745,17 +1761,54 @@ async def api_create_memory(body: MemoryIn, request: Request) -> dict[str, Any]:
 
 @router.patch("/memory/{entry_id}")
 async def api_patch_memory(entry_id: str, body: MemoryStatusIn, request: Request) -> dict[str, Any]:
+    conn = request.app.state.db_conn
     try:
-        return await memory_set_status(request.app.state.db_conn, entry_id, body.status)
+        has_pid = "project_id" in body.model_fields_set
+        resolved_pid: Any = _MEMORY_UNSET
+        if has_pid:
+            if body.project_id is None:
+                resolved_pid = None
+            elif not body.project_id.strip():
+                raise ValueError("Invalid project_id: must be a project ID/slug or null.")
+            else:
+                resolved_pid = (await get_project(conn, body.project_id))["id"]
+        updated = await memory_update(
+            conn,
+            entry_id,
+            data_dir=request.app.state.studio_ctx.data_dir,
+            status=body.status,
+            scope=body.scope,
+            project_id=resolved_pid,
+            category=body.category,
+            title=body.title,
+            lesson=body.lesson,
+            applies_when=body.applies_when,
+            tags=body.tags,
+            actor="human",
+        )
+        return {
+            "entry": updated,
+            "id": updated["id"],
+            "status": updated["status"],
+            "updated_at": updated["updated_at"],
+        }
     except KeyError as exc:
         raise ApiError(404, "NOT_FOUND", str(exc))
     except ValueError as exc:
         raise ApiError(400, "VALIDATION_ERROR", str(exc))
+    except PermissionError as exc:
+        raise ApiError(403, "PHI_FIREWALL_BLOCKED", str(exc))
 
 
 @router.delete("/memory/{entry_id}")
 async def api_delete_memory(entry_id: str, request: Request) -> dict[str, Any]:
-    return {"deleted": await memory_forget(request.app.state.db_conn, entry_id)}
+    return {
+        "deleted": await memory_forget(
+            request.app.state.db_conn,
+            entry_id,
+            data_dir=request.app.state.studio_ctx.data_dir,
+        )
+    }
 
 
 @router.get("/preferences")

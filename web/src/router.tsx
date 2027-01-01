@@ -11,6 +11,7 @@ const DataOrganizerPage = lazy(() => import("@/features/studio/DataOrganizerPage
 const FilesCommentsPage = lazy(() => import("@/features/studio/FilesCommentsPage"));
 const PipelineGatesPage = lazy(() => import("@/features/studio/PipelineGatesPage"));
 const LiteraturePage = lazy(() => import("@/features/studio/LiteraturePage"));
+const ProjectMemoryPage = lazy(() => import("@/features/studio/ProjectMemoryPage"));
 const SubmissionPage = lazy(() => import("@/features/studio/SubmissionPage"));
 const HubPage = lazy(() => import("@/features/studio/HubPage"));
 const DashboardPage = lazy(() => import("@/features/dashboard"));
@@ -66,6 +67,7 @@ export const routes: RouteObject[] = [
       { path: "projects/:slug/files", element: withSuspense(FilesCommentsPage) },
       { path: "projects/:slug/pipeline", element: withSuspense(PipelineGatesPage) },
       { path: "projects/:slug/literature", element: withSuspense(LiteraturePage) },
+      { path: "projects/:slug/memory", element: withSuspense(ProjectMemoryPage) },
       { path: "projects/:slug/submission", element: withSuspense(SubmissionPage) },
       { path: "hub", element: withSuspense(HubPage) },
       { path: "gateway", element: withSuspense(DashboardPage) },

@@ -170,11 +170,18 @@ export const agentPrompts = {
     ].join("\n");
   },
 
-  recordMemory(): string {
+  recordMemory(projectSlug?: string): string {
+    const scopeLine = projectSlug
+      ? `2. Ask me for any missing details: concise title, actionable lesson, category (\`lab_context\`, \`lessons_learned\`, \`preferences\`, or \`study_summaries\`), \`applies_when\` trigger, and tags. Default to this project (\`scope: "project"\`, \`project_id: "${projectSlug}"\`) unless I ask for General lab-wide memory (\`scope: "lab"\`).`
+      : "2. Ask me for any missing details: concise title, actionable lesson, category (`lab_context`, `lessons_learned`, `preferences`, or `study_summaries`), scope (`lab` or specific project), `applies_when` trigger, and tags.";
     return [
-      "Help me record a durable lesson learned in OpenResearchStudio's Research Second-Brain Memory.",
-      "1. First search existing entries with `studio__memory_search` to avoid duplicates or conflicting guidance.",
-      "2. Ask me for any missing details: concise title, actionable lesson, category (`lab_context`, `lessons_learned`, `preferences`, or `study_summaries`), scope (`lab` or specific project), `applies_when` trigger, and tags.",
+      projectSlug
+        ? `Help me record a durable lesson learned in OpenResearchStudio's Second-Brain Memory for project \`${projectSlug}\`.`
+        : "Help me record a durable lesson learned in OpenResearchStudio's Research Second-Brain Memory.",
+      projectSlug
+        ? `1. First search existing entries with \`studio__memory_search(project_id="${projectSlug}")\` to avoid duplicates or conflicting guidance.`
+        : "1. First search existing entries with `studio__memory_search` to avoid duplicates or conflicting guidance.",
+      scopeLine,
       "3. Verify the lesson contains ZERO PHI, credentials, or private participant data (the PHI firewall will block it otherwise). Once I confirm, call `studio__memory_record`.",
     ].join("\n");
   },

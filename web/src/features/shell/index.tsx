@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   BookOpen,
+  Brain,
   ChevronRight,
   Compass,
   Database,
@@ -118,6 +119,7 @@ const PROJECT_TABS: ProjectTabConfig[] = [
   { segment: "files", label: "Files & Comments", icon: FileText },
   { segment: "pipeline", label: "Pipeline & Gates", icon: GitBranch },
   { segment: "literature", label: "Literature", icon: BookOpen },
+  { segment: "memory", label: "Memory", icon: Brain },
   { segment: "submission", label: "Submission", icon: Send },
 ];
 

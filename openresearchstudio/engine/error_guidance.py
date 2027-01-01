@@ -1027,7 +1027,18 @@ class ErrorGuidanceMiddleware(Middleware):
                 "Call studio__get_paywall_batch(project_id=...) to inspect valid paywall queue item IDs.",
             )
 
-        # 9. Studio PHI / Permission fallbacks
+        # 9. Studio memory / PHI / Permission fallbacks
+        if "project-scoped memory entries require a project_id" in low:
+            if _is_role_allowed_studio_tool(caller.agent_slug, "list_projects"):
+                return _append_next_step(
+                    orig_msg,
+                    "Pass project_id='<project-slug>' for a project memory (call studio__list_projects() to look up IDs), "
+                    "or set scope='lab' for a general lab-wide memory.",
+                )
+            return _append_next_step(
+                orig_msg,
+                "Pass a valid project_id, or set scope='lab' for a general lab-wide memory.",
+            )
         if "phi_upstream_blocked" in low:
             alt = "studio__list_datasets_metadata or studio__run_pilot_dry_run" if _is_role_allowed_studio_tool(
                 caller.agent_slug, "run_pilot_dry_run"

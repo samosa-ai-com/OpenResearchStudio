@@ -404,7 +404,7 @@ TOOL_METADATA: dict[str, dict[str, str]] = {
     "skills_load": {"group": "project_research", "description": "JIT load one audited SKILL.md or heading section."},
     "create_custom_skill": {"group": "project_research", "description": "Create and index a custom lab overlay skill."},
     "bulk_toggle_skills": {"group": "project_research", "description": "Bulk enable/disable skills by IDs, filters, or preset."},
-    "memory_search": {"group": "project_research", "description": "Search cross-project Second-Brain Memory."},
+    "memory_search": {"group": "project_research", "description": "Search project-scoped or cross-project Second-Brain Memory (supports project_id)."},
     "memory_record": {"group": "project_research", "description": "Record a lesson learned (PHI firewall enforced on lab scope)."},
     "memory_forget": {"group": "project_research", "description": "Delete a memory entry by ID."},
     "commit_analysis_run": {"group": "project_research", "description": "Record an analysis run provenance snapshot with script/metrics SHA-256 digests."},
@@ -1745,7 +1745,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         status: Literal["active", "proposed", "archived"] | None = None,
         limit: int = 30,
     ) -> dict[str, Any]:
-        """Search the cross-project Research Second-Brain Memory (lab context, lessons learned, preferences)."""
+        """Search project-scoped (`project_id`) or cross-project Research Second-Brain Memory."""
         conn = ctx.require_conn()
         pid = None
         if project_id:
@@ -1776,10 +1776,10 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         project_id: str | None = None,
         tags: list[str] | None = None,
     ) -> dict[str, Any]:
-        """Record a lesson learned or lab note (lab scope runs PHI firewall and requires human promotion)."""
+        """Record a project-scoped (`scope='project'`, `project_id`) or general (`scope='lab'`, PHI-firewalled) memory."""
         conn = ctx.require_conn()
         role, _ = _current_role_and_clearance()
-        pid = (await get_project(conn, project_id))["id"] if project_id else None
+        pid = (await get_project(conn, project_id))["id"] if (project_id and scope == "project") else None
         entry = await memory_record(
             conn,
             data_dir=ctx.data_dir,
@@ -1798,7 +1798,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
     async def memory_forget_tool(entry_id: str) -> dict[str, Any]:
         """Delete a memory entry by ID."""
         conn = ctx.require_conn()
-        return {"deleted": await memory_forget(conn, entry_id)}
+        return {"deleted": await memory_forget(conn, entry_id, data_dir=ctx.data_dir)}
 
     @sub.tool(name="studio__write_project_file")
     async def write_project_file_tool(

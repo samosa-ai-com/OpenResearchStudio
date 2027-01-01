@@ -6,6 +6,7 @@ const SECTION_LABELS: Record<string, string> = {
   files: "Files & Comments",
   pipeline: "Pipeline & Gates",
   literature: "Literature",
+  memory: "Memory",
   submission: "Submission",
 };
 
