@@ -47,6 +47,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tag } from "@/components/ui/status";
 import { lazyWithRetry } from "@/lib/chunkRecovery";
 import { plural } from "@/lib/labels";
+import { isMobileSelectionLayout, isTouchContextMenuEvent } from "@/lib/pointer";
 import { formatShortcut, isPrimaryModEvent } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 import { agentPrompts } from "../agentPrompts";
@@ -68,6 +69,7 @@ import {
 } from "./fileTreeUtils";
 import { HtmlBriefViewer } from "./HtmlBriefViewer";
 import { RichMarkdownViewer } from "./RichMarkdownViewer";
+import { SelectionCommentBar } from "./SelectionCommentBar";
 
 const PdfDocumentViewer = lazyWithRetry(() =>
   import("./PdfDocumentViewer").then((m) => ({ default: m.PdfDocumentViewer }))
@@ -388,7 +390,7 @@ export function EditorWorkbench({
     isTextEditable,
   ]);
 
-  const updateTextareaSelection = () => {
+  const updateTextareaSelection = useCallback(() => {
     const el = textareaRef.current;
     if (!el) return;
     if (el.selectionEnd > el.selectionStart) {
@@ -402,7 +404,19 @@ export function EditorWorkbench({
     } else {
       setTextSelAnchor(null);
     }
-  };
+  }, [editorText]);
+
+  // Keep textarea selection synced on mobile handle drags (which emit selectionchange)
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const onSelChange = () => {
+      if (document.activeElement === textareaRef.current) {
+        updateTextareaSelection();
+      }
+    };
+    document.addEventListener("selectionchange", onSelChange);
+    return () => document.removeEventListener("selectionchange", onSelChange);
+  }, [updateTextareaSelection]);
 
   const isCurrentFileReady =
     Boolean(selectedPath) &&
@@ -596,6 +610,7 @@ export function EditorWorkbench({
         onMouseUp={updateTextareaSelection}
         onKeyUp={updateTextareaSelection}
         onContextMenu={(e) => {
+          if (isTouchContextMenuEvent(e)) return;
           const el = e.currentTarget;
           const range = selectionToLineRange(editorText, el.selectionStart, el.selectionEnd);
           const hasSelection = el.selectionEnd > el.selectionStart;
@@ -1202,6 +1217,7 @@ export function EditorWorkbench({
                   <tr
                     key={ri}
                     onContextMenu={(e) => {
+                      if (isTouchContextMenuEvent(e)) return;
                       e.preventDefault();
                       setCsvRowMenu({
                         x: e.clientX,
@@ -1212,8 +1228,21 @@ export function EditorWorkbench({
                     }}
                     className="hover:bg-muted/40"
                   >
-                    <td className="border-b border-r border-border bg-muted/20 px-2 py-1 text-right text-xs tabular-nums text-muted-foreground">
-                      {ri + 1}
+                    <td className="border-b border-r border-border bg-muted/20 p-0 text-right text-xs tabular-nums text-muted-foreground">
+                      <button
+                        type="button"
+                        title={`Anchor comment to row ${ri + 1}`}
+                        onClick={() =>
+                          onAnchorSelect({
+                            kind: "table",
+                            row: ri + 1,
+                            quote: trimQuote(row.join(", ")),
+                          })
+                        }
+                        className="block w-full px-2 py-1 text-right hover:bg-primary/15 hover:text-primary"
+                      >
+                        {ri + 1}
+                      </button>
                     </td>
                     {csvData.headers.map((_, ci) => (
                       <td
@@ -1985,6 +2014,20 @@ export function EditorWorkbench({
           )}
         </div>
       </footer>
+
+      {/* Touch / mobile selection comment bar for raw textarea & code editing */}
+      {textSelAnchor && (narrow || isMobileSelectionLayout()) && (
+        <SelectionCommentBar
+          dockBottom
+          anchorLabel={formatAnchorLabel(textSelAnchor)}
+          quote={textSelAnchor.kind === "text" ? textSelAnchor.quote : undefined}
+          onComment={() => {
+            onAnchorSelect(textSelAnchor);
+            setTextSelAnchor(null);
+          }}
+          onDismiss={() => setTextSelAnchor(null)}
+        />
+      )}
 
       {/* Shared Right-Click Context Menus */}
       <ContextMenu

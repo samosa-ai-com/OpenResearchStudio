@@ -11,9 +11,11 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { ContextMenu, type ContextMenuItem } from "@/components/ui/ContextMenu";
+import { isMobileSelectionLayout, isTouchContextMenuEvent } from "@/lib/pointer";
 import { cn } from "@/lib/utils";
 import type { CommentItem } from "../studioApi";
 import { trimQuote, type PendingAnchor } from "./commentAnchors";
+import { SelectionCommentBar } from "./SelectionCommentBar";
 
 export interface PdfDocumentViewerProps {
   rawUrl: string;
@@ -194,6 +196,7 @@ function PdfPageCanvas({
         onSelectAnchor({ kind: "pdf", page: pageNum, x_pct: xPct, y_pct: yPct });
       }}
       onContextMenu={(e) => {
+        if (isTouchContextMenuEvent(e)) return;
         e.preventDefault();
         const { xPct, yPct } = pinCoordsFromEvent(e);
         const sel = window.getSelection();
@@ -307,12 +310,15 @@ export function PdfDocumentViewer({
   const [pinMode, setPinMode] = useState(false);
   const [highlightedPage, setHighlightedPage] = useState<number | null>(null);
   const highlightTimerRef = useRef<number | null>(null);
+  const mouseSelectingRef = useRef(false);
+  const selDebounceRef = useRef<number | null>(null);
   const [menu, setMenu] = useState<PdfMenuState | null>(null);
   const [floating, setFloating] = useState<{
     x: number;
     y: number;
     page: number;
     quote: string;
+    dockBottom: boolean;
   } | null>(null);
 
   useEffect(() => {
@@ -405,7 +411,7 @@ export function PdfDocumentViewer({
     return map;
   }, [comments]);
 
-  const handleMouseUp = () => {
+  const syncSelection = useCallback(() => {
     const sel = window.getSelection();
     if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
       setFloating(null);
@@ -427,25 +433,58 @@ export function PdfDocumentViewer({
       setFloating(null);
       return;
     }
-    const rect = range.getBoundingClientRect();
+    const dockBottom = isMobileSelectionLayout();
+    const rect =
+      typeof range.getBoundingClientRect === "function"
+        ? range.getBoundingClientRect()
+        : { left: 0, top: 0, width: 0, height: 0 };
+    const x =
+      rect.width > 0 || rect.height > 0
+        ? Math.min(window.innerWidth - 220, Math.max(12, rect.left + rect.width / 2 - 90))
+        : 12;
+    const y = rect.width > 0 || rect.height > 0 ? Math.max(12, rect.top - 36) : 12;
     setFloating({
-      x: Math.min(window.innerWidth - 220, Math.max(12, rect.left + rect.width / 2 - 90)),
-      y: Math.max(12, rect.top - 36),
+      x,
+      y,
       page: pageNum,
       quote,
+      dockBottom,
     });
-  };
+  }, []);
 
   useEffect(() => {
     const onSelChange = () => {
+      if (selDebounceRef.current !== null) {
+        window.clearTimeout(selDebounceRef.current);
+        selDebounceRef.current = null;
+      }
       const sel = window.getSelection();
       if (!sel || sel.isCollapsed || !sel.toString().trim()) {
         setFloating(null);
+        return;
       }
+      if (mouseSelectingRef.current) {
+        return;
+      }
+      selDebounceRef.current = window.setTimeout(() => {
+        selDebounceRef.current = null;
+        syncSelection();
+      }, 100);
+    };
+    const onWindowMouseUp = () => {
+      mouseSelectingRef.current = false;
     };
     document.addEventListener("selectionchange", onSelChange);
-    return () => document.removeEventListener("selectionchange", onSelChange);
-  }, []);
+    window.addEventListener("mouseup", onWindowMouseUp);
+    return () => {
+      if (selDebounceRef.current !== null) {
+        window.clearTimeout(selDebounceRef.current);
+        selDebounceRef.current = null;
+      }
+      document.removeEventListener("selectionchange", onSelChange);
+      window.removeEventListener("mouseup", onWindowMouseUp);
+    };
+  }, [syncSelection]);
 
   const menuItems: ContextMenuItem[] = [];
   if (menu) {
@@ -604,7 +643,16 @@ export function PdfDocumentViewer({
       ) : pdfState ? (
         <div
           ref={scrollRef}
-          onMouseUp={handleMouseUp}
+          onMouseDown={() => {
+            mouseSelectingRef.current = true;
+          }}
+          onMouseUp={() => {
+            mouseSelectingRef.current = false;
+            syncSelection();
+          }}
+          onTouchEnd={() => {
+            window.setTimeout(syncSelection, 60);
+          }}
           className="ors-scroll flex min-h-0 flex-1 flex-col gap-4 overflow-auto bg-muted/35 p-4"
         >
           {Array.from({ length: pdfState.numPages }).map((_, idx) => {
@@ -644,20 +692,21 @@ export function PdfDocumentViewer({
       ) : null}
 
       {floating && (
-        <button
-          type="button"
-          style={{ left: floating.x, top: floating.y }}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => {
+        <SelectionCommentBar
+          anchorLabel={`p. ${floating.page}`}
+          quote={floating.quote}
+          position={{ x: floating.x, y: floating.y }}
+          dockBottom={floating.dockBottom}
+          onComment={() => {
             onAnchorSelect({ kind: "pdf", page: floating.page, quote: floating.quote });
             setFloating(null);
             window.getSelection()?.removeAllRanges();
           }}
-          className="fixed z-[65] inline-flex h-7 items-center gap-1.5 rounded-full border border-primary/40 bg-popover px-2.5 text-xs font-medium text-primary shadow-md transition-colors hover:bg-primary hover:text-primary-foreground"
-        >
-          <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden="true" />
-          Comment on selection (p. {floating.page})
-        </button>
+          onDismiss={() => {
+            setFloating(null);
+            window.getSelection()?.removeAllRanges();
+          }}
+        />
       )}
 
       <ContextMenu
