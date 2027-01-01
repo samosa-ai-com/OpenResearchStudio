@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 import {
+  getBrowserNotificationBlockReason,
   getBrowserNotificationPermission,
   getBrowserNotificationPref,
   isBrowserNotificationSupported,
@@ -81,6 +82,7 @@ function ChoiceRow<T extends string>({
 export function AppearanceSection() {
   const { theme, setTheme, darkPalette, setDarkPalette } = useTheme();
   const supported = isBrowserNotificationSupported();
+  const blockReason = getBrowserNotificationBlockReason();
   const [alertsEnabled, setAlertsEnabled] = useState<boolean>(() => getBrowserNotificationPref());
   const [permission, setPermission] = useState(() => getBrowserNotificationPermission());
 
@@ -101,11 +103,14 @@ export function AppearanceSection() {
     }
   };
 
-  const alertsDescription = !supported
-    ? "Not supported in this browser."
-    : permission === "denied"
-      ? "Blocked by browser settings. Re-enable notifications for this site to receive alerts."
-      : "Notify when gates, pivots, or agent requests arrive while this tab is in the background.";
+  const alertsDescription =
+    blockReason === "insecure_context"
+      ? "Requires HTTPS or localhost — browsers block desktop alerts over plain HTTP LAN connections."
+      : blockReason === "unsupported"
+        ? "Not supported in this browser."
+        : blockReason === "denied" || permission === "denied"
+          ? "Blocked by browser settings. Re-enable notifications for this site to receive alerts."
+          : "Desktop browser alerts when approval gates, pivots, or human requests arrive while this tab is in the background.";
 
   return (
     <Card>

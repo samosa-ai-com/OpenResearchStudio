@@ -274,6 +274,13 @@ function PdfPageCanvas({
   );
 }
 
+function getDefaultPdfScale(): number {
+  if (typeof window === "undefined") return 1.2;
+  if (window.innerWidth < 640) return 0.52;
+  if (window.innerWidth < 900) return 0.9;
+  return 1.2;
+}
+
 /**
  * Offline PDF document viewer backed by `pdfjs-dist` with local worker bundling,
  * selectable text layer for quoted page comments, spatial pin mode, and seamless
@@ -300,18 +307,15 @@ export function PdfDocumentViewer({
     doc: PdfDocumentProxy;
     numPages: number;
   } | null>(null);
-  const [scale, setScale] = useState<number>(() => {
-    if (typeof window === "undefined") return 1.2;
-    if (window.innerWidth < 640) return 0.52;
-    if (window.innerWidth < 900) return 0.9;
-    return 1.2;
-  });
+  const [scale, setScale] = useState<number>(getDefaultPdfScale);
   const [currentPage, setCurrentPage] = useState(1);
   const [pinMode, setPinMode] = useState(false);
   const [highlightedPage, setHighlightedPage] = useState<number | null>(null);
   const highlightTimerRef = useRef<number | null>(null);
   const mouseSelectingRef = useRef(false);
   const selDebounceRef = useRef<number | null>(null);
+  const interactingWithBarRef = useRef(false);
+  const barInteractTimerRef = useRef<number | null>(null);
   const [menu, setMenu] = useState<PdfMenuState | null>(null);
   const [floating, setFloating] = useState<{
     x: number;
@@ -452,6 +456,17 @@ export function PdfDocumentViewer({
     });
   }, []);
 
+  const markBarInteract = useCallback(() => {
+    interactingWithBarRef.current = true;
+    if (barInteractTimerRef.current !== null) {
+      window.clearTimeout(barInteractTimerRef.current);
+    }
+    barInteractTimerRef.current = window.setTimeout(() => {
+      interactingWithBarRef.current = false;
+      barInteractTimerRef.current = null;
+    }, 450);
+  }, []);
+
   useEffect(() => {
     const onSelChange = () => {
       if (selDebounceRef.current !== null) {
@@ -460,7 +475,15 @@ export function PdfDocumentViewer({
       }
       const sel = window.getSelection();
       if (!sel || sel.isCollapsed || !sel.toString().trim()) {
-        setFloating(null);
+        if (interactingWithBarRef.current) {
+          return;
+        }
+        selDebounceRef.current = window.setTimeout(() => {
+          selDebounceRef.current = null;
+          if (!interactingWithBarRef.current) {
+            setFloating(null);
+          }
+        }, 150);
         return;
       }
       if (mouseSelectingRef.current) {
@@ -472,7 +495,10 @@ export function PdfDocumentViewer({
       }, 100);
     };
     const onWindowMouseUp = () => {
-      mouseSelectingRef.current = false;
+      if (mouseSelectingRef.current) {
+        mouseSelectingRef.current = false;
+        syncSelection();
+      }
     };
     document.addEventListener("selectionchange", onSelChange);
     window.addEventListener("mouseup", onWindowMouseUp);
@@ -480,6 +506,10 @@ export function PdfDocumentViewer({
       if (selDebounceRef.current !== null) {
         window.clearTimeout(selDebounceRef.current);
         selDebounceRef.current = null;
+      }
+      if (barInteractTimerRef.current !== null) {
+        window.clearTimeout(barInteractTimerRef.current);
+        barInteractTimerRef.current = null;
       }
       document.removeEventListener("selectionchange", onSelChange);
       window.removeEventListener("mouseup", onWindowMouseUp);
@@ -559,14 +589,14 @@ export function PdfDocumentViewer({
                 <button
                   type="button"
                   aria-label="Zoom out PDF"
-                  onClick={() => setScale((s) => Math.max(0.6, Math.round((s - 0.15) * 100) / 100))}
+                  onClick={() => setScale((s) => Math.max(0.35, Math.round((s - 0.15) * 100) / 100))}
                   className="rounded p-0.5 text-muted-foreground hover:bg-muted"
                 >
                   <ZoomOut className="h-3 w-3" />
                 </button>
                 <button
                   type="button"
-                  onClick={() => setScale(1.2)}
+                  onClick={() => setScale(getDefaultPdfScale())}
                   className="rounded px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-foreground hover:bg-muted"
                 >
                   {Math.round((scale / 1.2) * 100)}%
@@ -651,7 +681,13 @@ export function PdfDocumentViewer({
             syncSelection();
           }}
           onTouchEnd={() => {
-            window.setTimeout(syncSelection, 60);
+            if (selDebounceRef.current !== null) {
+              window.clearTimeout(selDebounceRef.current);
+            }
+            selDebounceRef.current = window.setTimeout(() => {
+              selDebounceRef.current = null;
+              syncSelection();
+            }, 60);
           }}
           className="ors-scroll flex min-h-0 flex-1 flex-col gap-4 overflow-auto bg-muted/35 p-4"
         >
@@ -697,12 +733,15 @@ export function PdfDocumentViewer({
           quote={floating.quote}
           position={{ x: floating.x, y: floating.y }}
           dockBottom={floating.dockBottom}
+          onInteractStart={markBarInteract}
           onComment={() => {
+            interactingWithBarRef.current = false;
             onAnchorSelect({ kind: "pdf", page: floating.page, quote: floating.quote });
             setFloating(null);
             window.getSelection()?.removeAllRanges();
           }}
           onDismiss={() => {
+            interactingWithBarRef.current = false;
             setFloating(null);
             window.getSelection()?.removeAllRanges();
           }}

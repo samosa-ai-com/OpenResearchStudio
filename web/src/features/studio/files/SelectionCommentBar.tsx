@@ -7,6 +7,7 @@ export interface SelectionCommentBarProps {
   dockBottom?: boolean;
   onComment: () => void;
   onDismiss?: () => void;
+  onInteractStart?: () => void;
 }
 
 /**
@@ -22,6 +23,7 @@ export function SelectionCommentBar({
   dockBottom = false,
   onComment,
   onDismiss,
+  onInteractStart,
 }: SelectionCommentBarProps) {
   if (dockBottom) {
     return (
@@ -29,7 +31,8 @@ export function SelectionCommentBar({
         role="region"
         aria-label="Comment on selected text"
         data-testid="mobile-selection-comment-bar"
-        className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-[65] mx-auto flex max-w-lg items-center justify-between gap-2.5 rounded-xl border border-primary/40 bg-popover/95 px-3 py-2 shadow-xl backdrop-blur-md md:bottom-4"
+        onPointerDown={onInteractStart}
+        className="fixed inset-x-3 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-[65] mx-auto flex max-w-lg items-center justify-between gap-2.5 rounded-xl border border-primary/40 bg-popover/95 px-3 py-2 shadow-xl backdrop-blur-md md:bottom-[calc(1rem+env(safe-area-inset-bottom))]"
       >
         <div className="min-w-0 flex-1">
           <div className="font-mono text-[11px] font-medium text-primary">

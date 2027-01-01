@@ -79,6 +79,8 @@ export function RichMarkdownViewer({
   const navRef = useRef<((to: string) => void) | null>(null);
   const mouseSelectingRef = useRef(false);
   const selDebounceRef = useRef<number | null>(null);
+  const interactingWithBarRef = useRef(false);
+  const barInteractTimerRef = useRef<number | null>(null);
   const inRouter = useInRouterContext();
   const [themeTick, setThemeTick] = useState(0);
   const [menu, setMenu] = useState<MdMenuState | null>(null);
@@ -147,6 +149,17 @@ export function RichMarkdownViewer({
     });
   }, [onAnchorComment]);
 
+  const markBarInteract = useCallback(() => {
+    interactingWithBarRef.current = true;
+    if (barInteractTimerRef.current !== null) {
+      window.clearTimeout(barInteractTimerRef.current);
+    }
+    barInteractTimerRef.current = window.setTimeout(() => {
+      interactingWithBarRef.current = false;
+      barInteractTimerRef.current = null;
+    }, 450);
+  }, []);
+
   // Keep floating/bottom selection comment bar in sync across desktop & touch handle dragging
   useEffect(() => {
     if (!onAnchorComment || typeof document === "undefined") return;
@@ -157,7 +170,15 @@ export function RichMarkdownViewer({
       }
       const sel = window.getSelection();
       if (!sel || sel.isCollapsed || !sel.toString().trim()) {
-        setFloating(null);
+        if (interactingWithBarRef.current) {
+          return;
+        }
+        selDebounceRef.current = window.setTimeout(() => {
+          selDebounceRef.current = null;
+          if (!interactingWithBarRef.current) {
+            setFloating(null);
+          }
+        }, 150);
         return;
       }
       if (mouseSelectingRef.current) {
@@ -169,7 +190,10 @@ export function RichMarkdownViewer({
       }, 100);
     };
     const onWindowMouseUp = () => {
-      mouseSelectingRef.current = false;
+      if (mouseSelectingRef.current) {
+        mouseSelectingRef.current = false;
+        syncSelection();
+      }
     };
     document.addEventListener("selectionchange", onSelChange);
     window.addEventListener("mouseup", onWindowMouseUp);
@@ -177,6 +201,10 @@ export function RichMarkdownViewer({
       if (selDebounceRef.current !== null) {
         window.clearTimeout(selDebounceRef.current);
         selDebounceRef.current = null;
+      }
+      if (barInteractTimerRef.current !== null) {
+        window.clearTimeout(barInteractTimerRef.current);
+        barInteractTimerRef.current = null;
       }
       document.removeEventListener("selectionchange", onSelChange);
       window.removeEventListener("mouseup", onWindowMouseUp);
@@ -343,7 +371,13 @@ export function RichMarkdownViewer({
           syncSelection();
         }}
         onTouchEnd={() => {
-          window.setTimeout(syncSelection, 60);
+          if (selDebounceRef.current !== null) {
+            window.clearTimeout(selDebounceRef.current);
+          }
+          selDebounceRef.current = window.setTimeout(() => {
+            selDebounceRef.current = null;
+            syncSelection();
+          }, 60);
         }}
         onContextMenu={handleContextMenu}
         dangerouslySetInnerHTML={{ __html: html }}
@@ -354,12 +388,15 @@ export function RichMarkdownViewer({
           quote={floating.anchor.kind === "text" ? floating.anchor.quote : undefined}
           position={{ x: floating.x, y: floating.y }}
           dockBottom={floating.dockBottom}
+          onInteractStart={markBarInteract}
           onComment={() => {
+            interactingWithBarRef.current = false;
             onAnchorComment(floating.anchor);
             setFloating(null);
             window.getSelection()?.removeAllRanges();
           }}
           onDismiss={() => {
+            interactingWithBarRef.current = false;
             setFloating(null);
             window.getSelection()?.removeAllRanges();
           }}

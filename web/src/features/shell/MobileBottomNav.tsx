@@ -28,11 +28,15 @@ export function MobileBottomNav({ inboxCount, onOpenMore }: MobileBottomNavProps
           const Icon = item.icon;
           const prefixActive =
             "matchPrefix" in item && location.pathname.startsWith(item.matchPrefix);
+          const isRouteActive = item.end
+            ? location.pathname === item.to
+            : location.pathname === item.to || location.pathname.startsWith(`${item.to}/`);
           return (
             <NavLink
               key={item.to}
               to={item.to}
               end={item.end}
+              aria-current={isRouteActive || prefixActive ? "page" : undefined}
               className={({ isActive }) =>
                 cn(
                   "relative flex min-h-[52px] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",

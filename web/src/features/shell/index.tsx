@@ -842,7 +842,7 @@ export function AppShell() {
             role="dialog"
             aria-modal="true"
             aria-label="Menu"
-            className="relative z-50 flex w-64 flex-col border-r border-border bg-sidebar shadow-xl focus:outline-none"
+            className="relative z-50 flex w-64 flex-col border-r border-border bg-sidebar pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] shadow-xl focus:outline-none"
           >
             {renderNavContent(false)}
           </div>
@@ -859,7 +859,7 @@ export function AppShell() {
         {/* Top status bar */}
         <header
           className={cn(
-            "sticky top-0 z-20 flex h-12 items-center justify-between gap-2 border-b border-border bg-sidebar px-3 md:px-5",
+            "sticky top-0 z-20 flex h-[calc(3rem+env(safe-area-inset-top))] items-center justify-between gap-2 border-b border-border bg-sidebar px-3 pt-[env(safe-area-inset-top)] md:px-5",
             inFocusMode && "hidden"
           )}
         >
@@ -971,7 +971,12 @@ export function AppShell() {
 
         {/* Project context sub-bar */}
         {activeProjectSlug && (
-          <div className="shrink-0 border-b border-border bg-muted/25">
+          <div
+            className={cn(
+              "shrink-0 border-b border-border bg-muted/25",
+              inFocusMode && "pt-[env(safe-area-inset-top)]"
+            )}
+          >
             <div
               className={cn(
                 "flex w-full flex-wrap items-center justify-between gap-1.5 px-3 py-1 md:gap-3 md:px-6 md:py-1.5",

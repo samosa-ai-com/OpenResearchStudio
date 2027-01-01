@@ -91,3 +91,19 @@ def test_mjs_asset_served_as_javascript(client: TestClient, tmp_path: Path) -> N
     assert response.headers["content-type"].startswith("text/javascript")
     assert response.headers["content-encoding"] == "gzip"
     assert response.text == SCRIPT
+
+
+def test_pwa_manifest_and_icons_served_with_correct_mime(client: TestClient, tmp_path: Path) -> None:
+    (tmp_path / "manifest.webmanifest").write_text('{"name":"OpenResearchStudio"}')
+    png_bytes = b"\x89PNG\r\n\x1a\n" + b"\0" * 64
+    (tmp_path / "icon-192.png").write_bytes(png_bytes)
+
+    manifest_resp = client.get("/manifest.webmanifest")
+    assert manifest_resp.status_code == 200
+    assert "json" in manifest_resp.headers["content-type"]
+    assert manifest_resp.json()["name"] == "OpenResearchStudio"
+
+    icon_resp = client.get("/icon-192.png")
+    assert icon_resp.status_code == 200
+    assert icon_resp.headers["content-type"] == "image/png"
+    assert icon_resp.content == png_bytes

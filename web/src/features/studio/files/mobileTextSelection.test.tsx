@@ -101,4 +101,64 @@ describe("Mobile touch text selection & comment bar", () => {
     expect(await screen.findByRole("menu")).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: /Comment on block/i })).toBeInTheDocument();
   });
+
+  it("keeps mobile SelectionCommentBar mounted when touch collapses selection before click", async () => {
+    mockMatchMedia(true);
+    const { onAnchorComment } = renderViewer();
+
+    const paragraph = screen.getByText(/First body paragraph/);
+    const textNode = paragraph.firstChild!;
+    const range = document.createRange();
+    range.setStart(textNode, 0);
+    range.setEnd(textNode, 20);
+    const sel = window.getSelection()!;
+    sel.removeAllRanges();
+    sel.addRange(range);
+    document.dispatchEvent(new Event("selectionchange"));
+
+    const bar = await screen.findByTestId("mobile-selection-comment-bar");
+    // Simulate touchscreen tap: pointerdown hits bar, browser collapses selection & fires selectionchange BEFORE click
+    fireEvent.pointerDown(bar);
+    sel.removeAllRanges();
+    document.dispatchEvent(new Event("selectionchange"));
+
+    expect(screen.getByTestId("mobile-selection-comment-bar")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Comment" }));
+    await waitFor(() => expect(onAnchorComment).toHaveBeenCalledTimes(1));
+    expect(onAnchorComment).toHaveBeenCalledWith({
+      kind: "text",
+      line_start: 3,
+      line_end: 3,
+      quote: "First body paragraph",
+    });
+  });
+
+  it("shows desktop floating pill when drag-selection ends outside article", async () => {
+    mockMatchMedia(false);
+    renderViewer();
+
+    const paragraph = screen.getByText(/First body paragraph/);
+    const article = paragraph.closest("article")!;
+    fireEvent.mouseDown(article);
+
+    const textNode = paragraph.firstChild!;
+    const range = document.createRange();
+    range.setStart(textNode, 0);
+    range.setEnd(textNode, 20);
+    range.getBoundingClientRect = () =>
+      ({ left: 120, top: 200, width: 140, height: 18, right: 260, bottom: 218, x: 120, y: 200, toJSON: () => ({}) }) as DOMRect;
+    const sel = window.getSelection()!;
+    sel.removeAllRanges();
+    sel.addRange(range);
+    document.dispatchEvent(new Event("selectionchange"));
+
+    // While dragging, desktop pill should stay hidden
+    expect(screen.queryByTestId("desktop-selection-comment-pill")).not.toBeInTheDocument();
+
+    // Release mouse outside <article> (window mouseup only)
+    fireEvent.mouseUp(window);
+    const pill = await screen.findByTestId("desktop-selection-comment-pill");
+    expect(pill).toBeInTheDocument();
+    expect(pill).toHaveTextContent("Comment (line 3)");
+  });
 });

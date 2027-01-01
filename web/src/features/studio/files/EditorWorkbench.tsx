@@ -216,6 +216,9 @@ export function EditorWorkbench({
   const [imageBackdrop, setImageBackdrop] = useState<ImageBackdrop>("light");
   const [showPins, setShowPins] = useState(true);
   const [textSelAnchor, setTextSelAnchor] = useState<PendingAnchor | null>(null);
+  const interactingWithBarRef = useRef(false);
+  const blurClearTimerRef = useRef<number | null>(null);
+  const barInteractTimerRef = useRef<number | null>(null);
 
   // Context menu states
   const [tabMenu, setTabMenu] = useState<{ x: number; y: number; path: string } | null>(null);
@@ -344,15 +347,15 @@ export function EditorWorkbench({
     if (appliedHighlightModeKeyRef.current === key) return;
     appliedHighlightModeKeyRef.current = key;
     if (kind === "markdown" && mdMode === "preview") {
-      setMdMode("split");
+      setMdMode(narrow ? "edit" : "split");
     } else if (kind === "json" && jsonMode !== "raw") {
       setJsonMode("raw");
     } else if (kind === "csv" && tableMode !== "raw") {
       setTableMode("raw");
     } else if (kind === "html" && htmlMode === "preview") {
-      setHtmlMode("split");
+      setHtmlMode(narrow ? "code" : "split");
     }
-  }, [highlightedLine, selectedPath, editorText, kind, mdMode, jsonMode, tableMode, htmlMode]);
+  }, [highlightedLine, selectedPath, editorText, kind, mdMode, jsonMode, tableMode, htmlMode, narrow]);
 
   // Scroll separately once the line-numbered gutter is actually mounted.
   useEffect(() => {
@@ -415,7 +418,17 @@ export function EditorWorkbench({
       }
     };
     document.addEventListener("selectionchange", onSelChange);
-    return () => document.removeEventListener("selectionchange", onSelChange);
+    return () => {
+      document.removeEventListener("selectionchange", onSelChange);
+      if (blurClearTimerRef.current !== null) {
+        window.clearTimeout(blurClearTimerRef.current);
+        blurClearTimerRef.current = null;
+      }
+      if (barInteractTimerRef.current !== null) {
+        window.clearTimeout(barInteractTimerRef.current);
+        barInteractTimerRef.current = null;
+      }
+    };
   }, [updateTextareaSelection]);
 
   const isCurrentFileReady =
@@ -609,6 +622,17 @@ export function EditorWorkbench({
         onSelect={updateTextareaSelection}
         onMouseUp={updateTextareaSelection}
         onKeyUp={updateTextareaSelection}
+        onBlur={() => {
+          if (blurClearTimerRef.current !== null) {
+            window.clearTimeout(blurClearTimerRef.current);
+          }
+          blurClearTimerRef.current = window.setTimeout(() => {
+            blurClearTimerRef.current = null;
+            if (!interactingWithBarRef.current) {
+              setTextSelAnchor(null);
+            }
+          }, 160);
+        }}
         onContextMenu={(e) => {
           if (isTouchContextMenuEvent(e)) return;
           const el = e.currentTarget;
@@ -652,7 +676,7 @@ export function EditorWorkbench({
       {kind === "markdown" && selectedPath && (
         <div className="inline-flex rounded-md border border-border bg-muted/40 p-0.5">
           {(["preview", "split", "edit"] as MdViewMode[])
-            .filter((m) => !effectiveLinkedExternal || m === "preview")
+            .filter((m) => (!narrow || m !== "split") && (!effectiveLinkedExternal || m === "preview"))
             .map((m) => (
             <button
               key={m}
@@ -660,7 +684,6 @@ export function EditorWorkbench({
               onClick={() => setMdMode(m)}
               className={cn(
                 "rounded px-1.5 py-0.5 text-xs font-medium capitalize transition-colors",
-                m === "split" && "hidden md:inline-flex",
                 mdMode === m
                   ? "bg-background text-foreground shadow-2xs"
                   : "text-muted-foreground hover:text-foreground"
@@ -675,7 +698,7 @@ export function EditorWorkbench({
       {kind === "html" && selectedPath && (
         <div className="inline-flex rounded-md border border-border bg-muted/40 p-0.5">
           {(["preview", "split", "code"] as HtmlViewMode[])
-            .filter((m) => !effectiveLinkedExternal || m === "preview")
+            .filter((m) => (!narrow || m !== "split") && (!effectiveLinkedExternal || m === "preview"))
             .map((m) => (
             <button
               key={m}
@@ -683,7 +706,6 @@ export function EditorWorkbench({
               onClick={() => setHtmlMode(m)}
               className={cn(
                 "rounded px-1.5 py-0.5 text-xs font-medium capitalize transition-colors",
-                m === "split" && "hidden md:inline-flex",
                 htmlMode === m
                   ? "bg-background text-foreground shadow-2xs"
                   : "text-muted-foreground hover:text-foreground"
@@ -1499,13 +1521,16 @@ export function EditorWorkbench({
       (kind !== "markdown" && kind !== "html" && kind !== "csv" && kind !== "json"));
 
   const moreMenuItems: ContextMenuItem[] = [];
+  const pushMoreSeparator = (id: string) => {
+    if (moreMenuItems.length > 0 && moreMenuItems[moreMenuItems.length - 1]?.type !== "separator") {
+      moreMenuItems.push({ type: "separator", id });
+    }
+  };
   if (narrow) {
-    moreMenuItems.push(
-      ...agentMenuItems,
-      { type: "separator", id: "more-sep-agent" }
-    );
+    moreMenuItems.push(...agentMenuItems);
   }
   if (!narrow && onOpenQuickOpen) {
+    pushMoreSeparator("more-sep-agent");
     moreMenuItems.push({
       id: "more-quick-open",
       label: "Quick Open File…",
@@ -1515,6 +1540,7 @@ export function EditorWorkbench({
     });
   }
   if (isSourceVisible) {
+    pushMoreSeparator("more-sep-agent");
     moreMenuItems.push({
       id: "more-word-wrap",
       label: wordWrap ? "Disable Word Wrap" : "Enable Word Wrap",
@@ -1523,9 +1549,7 @@ export function EditorWorkbench({
     });
   }
   if (selectedPath) {
-    if (moreMenuItems.length > 0) {
-      moreMenuItems.push({ type: "separator", id: "more-sep-1" });
-    }
+    pushMoreSeparator("more-sep-1");
     moreMenuItems.push(
       {
         id: "more-copy-path",
@@ -2021,11 +2045,25 @@ export function EditorWorkbench({
           dockBottom
           anchorLabel={formatAnchorLabel(textSelAnchor)}
           quote={textSelAnchor.kind === "text" ? textSelAnchor.quote : undefined}
+          onInteractStart={() => {
+            interactingWithBarRef.current = true;
+            if (barInteractTimerRef.current !== null) {
+              window.clearTimeout(barInteractTimerRef.current);
+            }
+            barInteractTimerRef.current = window.setTimeout(() => {
+              interactingWithBarRef.current = false;
+              barInteractTimerRef.current = null;
+            }, 450);
+          }}
           onComment={() => {
+            interactingWithBarRef.current = false;
             onAnchorSelect(textSelAnchor);
             setTextSelAnchor(null);
           }}
-          onDismiss={() => setTextSelAnchor(null)}
+          onDismiss={() => {
+            interactingWithBarRef.current = false;
+            setTextSelAnchor(null);
+          }}
         />
       )}
 

@@ -660,7 +660,7 @@ export default function ProjectsPage() {
   const isRailMode = effectiveDashboard.widgets_placement === "rail" && hasAnyRailWidget;
 
   const sharedLayoutProps: SharedLayoutProps = {
-    projects: layout === "board" ? filteredProjects : pageItems,
+    projects: effectiveLayout === "board" ? filteredProjects : pageItems,
     packShortLabel,
     hasRail: isRailMode,
     onTogglePin: (proj) => pinM.mutate({ slug: proj.slug, pinned: !proj.pinned }),
@@ -2147,7 +2147,7 @@ export default function ProjectsPage() {
             </div>
           )}
 
-          {filteredProjects.length > 0 && layout !== "board" && (
+          {filteredProjects.length > 0 && effectiveLayout !== "board" && (
             <div
               data-testid="projects-pagination"
               className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-3.5 py-2 text-xs text-muted-foreground"

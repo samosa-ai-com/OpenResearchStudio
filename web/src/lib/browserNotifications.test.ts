@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  getBrowserNotificationBlockReason,
   getBrowserNotificationPref,
+  isBrowserNotificationSupported,
   maybeNotifyStudioEvent,
   setBrowserNotificationPref,
 } from "./browserNotifications";
@@ -12,6 +14,7 @@ describe("browserNotifications", () => {
     instances = [];
     window.localStorage.clear();
     Object.defineProperty(document, "hidden", { value: true, configurable: true });
+    Object.defineProperty(window, "isSecureContext", { value: true, configurable: true });
     class MockNotification {
       static permission: NotificationPermission = "granted";
       static requestPermission = vi.fn(async () => "granted" as NotificationPermission);
@@ -44,22 +47,49 @@ describe("browserNotifications", () => {
     expect(instances).toHaveLength(0);
   });
 
-  it("fires a notification for actionable events when enabled and tab is hidden", () => {
+  it("fires a notification with unique entity tag for actionable events when hidden", () => {
     setBrowserNotificationPref(true);
     const sent = maybeNotifyStudioEvent({
-      kind: "human_request_created",
-      title: "Download PhysioNet dataset",
+      kind: "gate_requested",
+      gate_key: "gate_2",
+      title: "Protocol sign-off needed",
     });
     expect(sent).toBe(true);
     expect(instances).toHaveLength(1);
-    expect(instances[0].title).toBe("Agent needs your input");
-    expect(instances[0].options?.body).toBe("Download PhysioNet dataset");
+    expect(instances[0].title).toBe("Approval gate waiting");
+    expect(instances[0].options?.body).toBe("Protocol sign-off needed");
+    expect(instances[0].options?.tag).toBe("ors-gate_requested-gate_2");
   });
 
-  it("ignores non-actionable noise events", () => {
+  it("fails closed for task_created without explicit human/joint owner and ignores noise", () => {
     setBrowserNotificationPref(true);
     expect(maybeNotifyStudioEvent({ kind: "file_uploaded" })).toBe(false);
     expect(maybeNotifyStudioEvent({ kind: "task_created", owner: "ai" })).toBe(false);
+    expect(maybeNotifyStudioEvent({ kind: "task_created" })).toBe(false);
     expect(instances).toHaveLength(0);
+
+    expect(maybeNotifyStudioEvent({ kind: "task_created", owner: "human", task_id: "t-1" })).toBe(true);
+    expect(instances).toHaveLength(1);
+    expect(instances[0].options?.tag).toBe("ors-task_created-t-1");
+  });
+
+  it("reports insecure_context cleanly when served over plain HTTP LAN", () => {
+    Object.defineProperty(window, "isSecureContext", { value: false, configurable: true });
+    expect(isBrowserNotificationSupported()).toBe(false);
+    expect(getBrowserNotificationBlockReason()).toBe("insecure_context");
+    setBrowserNotificationPref(true);
+    expect(maybeNotifyStudioEvent({ kind: "human_request_created" })).toBe(false);
+  });
+
+  it("returns false safely if Notification constructor throws (e.g. Android Chrome)", () => {
+    setBrowserNotificationPref(true);
+    class ThrowingNotification {
+      static permission: NotificationPermission = "granted";
+      constructor() {
+        throw new TypeError("Illegal constructor");
+      }
+    }
+    vi.stubGlobal("Notification", ThrowingNotification);
+    expect(maybeNotifyStudioEvent({ kind: "human_request_created", request_id: "r1" })).toBe(false);
   });
 });
