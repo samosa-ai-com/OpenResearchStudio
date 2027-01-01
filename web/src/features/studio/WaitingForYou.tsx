@@ -19,12 +19,14 @@ export function WaitingBreakdown({
   const commentsProject = open_comments_by_project?.[0]?.project_slug;
   const links = [
     ...items.map(({ key, label, href }) => ({ key, label, href, urgent: true })),
-    ...(open_comments > 0 && commentsProject
+    ...(open_comments > 0
       ? [
           {
             key: "comments",
             label: plural(open_comments, "open comment"),
-            href: `/projects/${encodeURIComponent(commentsProject)}/files`,
+            href: commentsProject
+              ? `/projects/${encodeURIComponent(commentsProject)}/files`
+              : "/inbox?tab=alerts",
             urgent: false,
           },
         ]

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
@@ -226,6 +227,13 @@ export function SnippetViewer({
 
   const data = snippetsQuery.data;
 
+  const authStatusQ = useQuery({
+    queryKey: ["auth", "status"],
+    queryFn: () => api.get<{ lan_mode_enabled?: boolean }>("/api/v1/auth/status"),
+    staleTime: 15_000,
+    retry: 1,
+  });
+
   useEffect(() => {
     if (data?.base_url && !selectedBaseUrl) {
       setCustomUrlInput(data.base_url);
@@ -428,6 +436,10 @@ export function SnippetViewer({
   const isLoopbackActive = /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/i.test(
     activeBaseUrl
   );
+  const isPlainHttpRemote =
+    /^http:\/\//i.test(activeBaseUrl) &&
+    !isLoopbackActive &&
+    authStatusQ.data?.lan_mode_enabled === false;
   const hasRemoteCandidate = data.candidate_base_urls.some(
     (c) => (c.kind as string) === "tailscale" || c.kind === "lan_ip"
   );
@@ -711,6 +723,24 @@ export function SnippetViewer({
                   Currently using Localhost — click your Tailscale IP chip above
                   if pasting into an agent on another computer.
                 </p>
+              )}
+              {isPlainHttpRemote && (
+                <div
+                  role="alert"
+                  className="flex flex-wrap items-center gap-2 rounded-md border border-warning/40 bg-warning-fill/10 px-3 py-2 text-xs text-foreground"
+                >
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0 text-warning" aria-hidden="true" />
+                  <span>
+                    Other computers cannot reach the studio yet. Enable LAN Mode in{" "}
+                    <Link
+                      to="/settings?tab=network"
+                      className="font-medium text-primary underline hover:no-underline"
+                    >
+                      Settings → Network &amp; Access
+                    </Link>
+                    .
+                  </span>
+                </div>
               )}
             </div>
           )}

@@ -85,8 +85,8 @@ export function CommentsInspector({
 
   return (
     <aside
-      className="flex h-full w-[320px] shrink-0 flex-col border-l border-border bg-card/70"
-      aria-label="Anchored comments inspector"
+      className="flex h-full w-[320px] shrink-0 flex-col border-l border-border in-data-narrow:w-full in-data-narrow:border-l-0 bg-card/70"
+      aria-label="Comments"
     >
       {/* Inspector Header */}
       <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-border px-3">
@@ -99,9 +99,9 @@ export function CommentsInspector({
             {fileComments.length}
           </span>
           <InfoTooltip
-            title="SHA-256 Anchor Tracking"
+            title="Where a comment belongs"
             side="left"
-            content="Each thread hashes the artifact at pin time. When the file changes, Studio flags stale anchors automatically so reviewers verify context before resolving."
+            content="Each comment remembers the version of the file it was written on. When the file changes, the comment is marked, so you can check that it still fits before you resolve it."
           />
         </div>
         <AgentPromptButton
@@ -190,7 +190,7 @@ export function CommentsInspector({
               </span>
             ) : (
               <span className="text-xs text-muted-foreground">
-                New anchored note
+                New comment
               </span>
             )}
           </div>
@@ -215,7 +215,7 @@ export function CommentsInspector({
               void handleSubmit();
             }
           }}
-          placeholder={`Add anchored comment (${formatShortcut("Enter")})...`}
+          placeholder={`Write a comment (${formatShortcut("Enter")} to add)`}
           className="h-8 text-xs"
           data-testid="comment-body-input"
         />

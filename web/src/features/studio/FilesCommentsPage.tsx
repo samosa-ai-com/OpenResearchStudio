@@ -8,11 +8,13 @@ import { plural } from "@/lib/labels";
 import { pushToast } from "@/components/ui/toast";
 import { formatShortcut, isPrimaryModEvent } from "@/lib/shortcuts";
 import { useDialog } from "@/lib/useDialog";
+import { useNarrow } from "@/lib/useNarrow";
 import { cn } from "@/lib/utils";
 import { agentPrompts } from "./agentPrompts";
 import { CommentsInspector } from "./files/CommentsInspector";
 import { EditorWorkbench, type FileDetailResponse } from "./files/EditorWorkbench";
 import { FileTreeSidebar } from "./files/FileTreeSidebar";
+import { PaneSwitch, type Pane } from "./files/PaneSwitch";
 import {
   buildFileTree,
   classifyFile,
@@ -32,6 +34,8 @@ const COMMENTS_OPEN_KEY = "ors.comments.open";
 const DEFAULT_SIDEBAR_WIDTH = 292;
 const MIN_SIDEBAR_WIDTH = 250;
 const MAX_SIDEBAR_WIDTH = 460;
+/** Room for the tree, a readable file and the comments next to each other. */
+const THREE_PANES_WIDTH = 960;
 const clampSidebarWidth = (width: number) =>
   Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, width));
 
@@ -88,6 +92,25 @@ export default function FilesCommentsPage() {
     return true;
   });
   const [activeFolder, setActiveFolder] = useState<string>("");
+
+  const pageRef = useRef<HTMLDivElement>(null);
+  const narrow = useNarrow(pageRef, THREE_PANES_WIDTH);
+  const [pane, setPane] = useState<Pane>(() => (searchParams.get("path") ? "file" : "files"));
+  // The control that was used may be in the pane that just went away.
+  const lastPane = useRef(pane);
+  useEffect(() => {
+    if (lastPane.current === pane) return;
+    lastPane.current = pane;
+    const active = document.activeElement;
+    if (!narrow || (active && active !== document.body && active.checkVisibility?.())) return;
+    pageRef.current
+      ?.querySelector<HTMLElement>("[data-pane-switch] [aria-selected=true]")
+      ?.focus({ preventScroll: true });
+  }, [pane, narrow]);
+  const showComments = () => {
+    setCommentsOpen(true);
+    setPane("comments");
+  };
 
   useEffect(() => {
     try {
@@ -157,6 +180,7 @@ export default function FilesCommentsPage() {
     setSwitcherQuery("");
     setSwitcherIdx(0);
     setActiveFolder("");
+    setPane("files");
   }, [slug]);
 
   useEffect(() => {
@@ -300,6 +324,7 @@ export default function FilesCommentsPage() {
       }
       appliedQueryPathRef.current = `${slug}:${queryPath}`;
       setSelectedPath(queryPath);
+      setPane("file");
       setOpenTabs((tabs) => (tabs.includes(queryPath) ? tabs : [...tabs, queryPath]));
       const parent = getParentDir(queryPath);
       if (parent) {
@@ -386,6 +411,7 @@ export default function FilesCommentsPage() {
 
   const selectFile = useCallback((relPath: string) => {
     setSelectedPath(relPath);
+    setPane("file");
     if (slug) appliedQueryPathRef.current = `${slug}:${relPath}`;
     const parent = getParentDir(relPath);
     setActiveFolder(parent);
@@ -554,7 +580,7 @@ export default function FilesCommentsPage() {
         severity,
       }),
     onSuccess: () => {
-      pushToast("Anchored comment pinned");
+      pushToast("Comment added");
       setPendingPin(null);
       setPendingLineAnchor(null);
       void qc.invalidateQueries({ queryKey: ["studio", "comments", slug] });
@@ -659,31 +685,58 @@ export default function FilesCommentsPage() {
     return scored.slice(0, 40).map((s) => s.file);
   }, [files, switcherQuery]);
 
+  // Hidden, not removed: a half-written comment is still there after a look at the file.
+  const paneProps = (id: Pane) =>
+    narrow
+      ? {
+          role: "tabpanel",
+          id: `files-pane-${id}`,
+          "aria-labelledby": `files-tab-${id}`,
+          className: pane === id ? "flex min-w-0 flex-1" : "hidden",
+        }
+      : { className: "contents" };
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
+    <div
+      ref={pageRef}
+      data-narrow={narrow || undefined}
+      className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background"
+    >
       {/* Slim Workbench Top Bar */}
       <div className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-4">
-        <div className="flex min-w-0 items-center gap-2">
-          <button
-            type="button"
-            title={sidebarOpen ? "Collapse explorer" : "Expand explorer"}
-            aria-label={sidebarOpen ? "Collapse explorer" : "Expand explorer"}
-            onClick={() => setSidebarOpen((o) => !o)}
-            className={cn(
-              "rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
-              sidebarOpen && "text-foreground"
-            )}
-          >
-            <PanelLeft className="h-4 w-4" aria-hidden="true" />
-          </button>
-          <h1 className="truncate text-sm font-semibold tracking-tight text-foreground">
-            Files & Universal Anchored Comments
-          </h1>
-          <InfoTooltip
-            title="SHA-256 Anchors & 8s Typing Grace Lock"
-            content="Every comment hashes the artifact at pin time and records coordinates or line anchors. When a file changes later, stale anchors are flagged automatically. While typing, an 8-second grace lock pauses agent writes."
-          />
-        </div>
+        {narrow ? (
+          <>
+            <h1 className="sr-only">Files &amp; Comments</h1>
+            <PaneSwitch
+              pane={pane}
+              onChange={setPane}
+              fileName={selectedPath}
+              commentCount={fileComments.length}
+            />
+          </>
+        ) : (
+          <div className="flex min-w-0 items-center gap-2">
+            <button
+              type="button"
+              title={sidebarOpen ? "Collapse explorer" : "Expand explorer"}
+              aria-label={sidebarOpen ? "Collapse explorer" : "Expand explorer"}
+              onClick={() => setSidebarOpen((o) => !o)}
+              className={cn(
+                "rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+                sidebarOpen && "text-foreground"
+              )}
+            >
+              <PanelLeft className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <h1 className="truncate text-sm font-semibold tracking-tight text-foreground">
+              Files &amp; Comments
+            </h1>
+            <InfoTooltip
+              title="Comments and typing"
+              content="A comment stays with a line of text or a spot on a figure. If the file changes later, the comment is marked, so you can check that it still fits. While you type, agents wait until you have stopped for 8 seconds."
+            />
+          </div>
+        )}
 
         <div className="flex shrink-0 items-center gap-2">
           <button
@@ -699,42 +752,65 @@ export default function FilesCommentsPage() {
           >
             <Search className="h-3.5 w-3.5" aria-hidden="true" />
             <span className="hidden sm:inline">Quick Open</span>
-            <kbd className="rounded border border-border bg-muted px-1 py-0 text-xs font-medium">
+            <kbd className="hidden rounded border border-border bg-muted px-1 py-0 text-xs font-medium sm:inline">
               {formatShortcut("P")}
             </kbd>
           </button>
-          <AgentPromptButton
-            prompt={agentPrompts.explainVisually(slug ?? "")}
-            label="Visual Brief"
-            variant="secondary"
-            testId="ask-agent-visual-brief"
-          />
-          <AgentPromptButton
-            prompt={agentPrompts.reviewComments(slug ?? "")}
-            label="Review Open Comments"
-            testId="ask-agent-review-comments"
-          />
-          <button
-            type="button"
-            title={commentsOpen ? "Collapse comments rail" : "Expand comments rail"}
-            aria-label={commentsOpen ? "Collapse comments rail" : "Expand comments rail"}
-            onClick={() => setCommentsOpen((o) => !o)}
-            className={cn(
-              "rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
-              commentsOpen && "text-foreground"
-            )}
-          >
-            <PanelRight className="h-4 w-4" aria-hidden="true" />
-          </button>
+          {!narrow && (
+            <>
+              <AgentPromptButton
+                prompt={agentPrompts.explainVisually(slug ?? "")}
+                label="Visual Brief"
+                variant="secondary"
+                testId="ask-agent-visual-brief"
+              />
+              <AgentPromptButton
+                prompt={agentPrompts.reviewComments(slug ?? "")}
+                label="Review Open Comments"
+                testId="ask-agent-review-comments"
+              />
+              <button
+                type="button"
+                title={commentsOpen ? "Collapse comments rail" : "Expand comments rail"}
+                aria-label={commentsOpen ? "Collapse comments rail" : "Expand comments rail"}
+                onClick={() => setCommentsOpen((o) => !o)}
+                className={cn(
+                  "rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+                  commentsOpen && "text-foreground"
+                )}
+              >
+                <PanelRight className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </>
+          )}
         </div>
       </div>
 
-      {/* Full-Bleed IDE Split Shell */}
+      {narrow && pane !== "files" && (
+        <div className="flex shrink-0 justify-end border-b border-border bg-card px-3 py-1.5">
+          {pane === "file" ? (
+            <AgentPromptButton
+              prompt={agentPrompts.explainVisually(slug ?? "")}
+              label="Visual Brief"
+              variant="secondary"
+              size="xs"
+            />
+          ) : (
+            <AgentPromptButton
+              prompt={agentPrompts.reviewComments(slug ?? "")}
+              label="Review Open Comments"
+              size="xs"
+            />
+          )}
+        </div>
+      )}
+
+      {/* The wrappers take no part in the layout while all three panes fit. */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        {sidebarOpen && (
-          <>
+        {(sidebarOpen || narrow) && (
+          <div {...paneProps("files")}>
             <FileTreeSidebar
-              width={sidebarWidth}
+              width={narrow ? "100%" : sidebarWidth}
               rootPath={rootPath}
               nodes={filteredTree.nodes}
               allFolderPaths={treeBuilt.folderPaths}
@@ -778,109 +854,116 @@ export default function FilesCommentsPage() {
               onCopyText={handleCopyText}
               downloadUrlFor={downloadUrlFor}
             />
-            <div
-              role="separator"
-              aria-orientation="vertical"
-              aria-label="Resize file explorer"
-              aria-valuenow={sidebarWidth}
-              aria-valuemin={MIN_SIDEBAR_WIDTH}
-              aria-valuemax={MAX_SIDEBAR_WIDTH}
-              tabIndex={0}
-              onKeyDown={resizeWithKeys}
-              onMouseDown={startResize}
-              className="w-1 shrink-0 cursor-col-resize bg-transparent transition-colors hover:bg-primary/40 focus-visible:bg-primary focus-visible:outline-none active:bg-primary/60"
-            />
-          </>
+            {!narrow && (
+              <div
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Resize file explorer"
+                aria-valuenow={sidebarWidth}
+                aria-valuemin={MIN_SIDEBAR_WIDTH}
+                aria-valuemax={MAX_SIDEBAR_WIDTH}
+                tabIndex={0}
+                onKeyDown={resizeWithKeys}
+                onMouseDown={startResize}
+                className="w-1 shrink-0 cursor-col-resize bg-transparent transition-colors hover:bg-primary/40 focus-visible:bg-primary focus-visible:outline-none active:bg-primary/60"
+              />
+            )}
+          </div>
         )}
 
-        <EditorWorkbench
-          projectSlug={slug}
-          rootPath={rootPath}
-          openTabs={openTabs}
-          selectedPath={selectedPath}
-          activeFolder={activeFolder}
-          isSymlink={Boolean(selectedEntry?.is_symlink)}
-          fileData={fileQ.data?.path === selectedPath ? fileQ.data : undefined}
-          isLoadingFile={!skipTextFetch && fileQ.isPending && Boolean(selectedPath)}
-          editorText={draftBuffers[selectedPath] ?? ""}
-          dirtyPaths={dirtyPaths}
-          saving={saveM.isPending}
-          typingLockActive={typingLockActive}
-          comments={fileComments}
-          pendingPin={pendingPin}
-          pendingLineAnchor={pendingLineAnchor}
-          activeCommentId={activeCommentId}
-          commentsOpen={commentsOpen}
-          rawUrl={rawUrl}
-          downloadUrl={selectedPath ? downloadUrlFor(selectedPath) : "#"}
-          onSelectTab={selectFile}
-          onCloseTab={closeTab}
-          onEditorChange={(val) => {
-            if (!selectedPath) return;
-            setDraftBuffers((prev) => ({ ...prev, [selectedPath]: val }));
-            if (slug) {
-              setTypingLockActive(true);
-              if (lockTimerRef.current !== null) window.clearTimeout(lockTimerRef.current);
-              lockTimerRef.current = window.setTimeout(() => setTypingLockActive(false), 8000);
-              const nowMs = Date.now();
-              if (nowMs - lastHeartbeatRef.current >= 3000) {
-                lastHeartbeatRef.current = nowMs;
-                void studioApi
-                  .post(`/projects/${slug}/typing-heartbeat`, { rel_path: selectedPath })
-                  .catch(() => {});
-              }
-            }
-          }}
-          onSave={() => saveM.mutate()}
-          onDiscard={() => {
-            if (!selectedPath) return;
-            setDraftBuffers((prev) => ({ ...prev, [selectedPath]: savedBuffers[selectedPath] ?? "" }));
-          }}
-          onImagePinClick={(pin) => {
-            setPendingPin(pin);
-            setPendingLineAnchor(null);
-            setCommentsOpen(true);
-          }}
-          onLineAnchorClick={(line) => {
-            setPendingLineAnchor(line);
-            setPendingPin(null);
-            setCommentsOpen(true);
-          }}
-          onFocusComment={(id) => {
-            setActiveCommentId(id);
-            setCommentsOpen(true);
-          }}
-          onCopyText={handleCopyText}
-          onToggleComments={() => setCommentsOpen((o) => !o)}
-          onUploadFiles={handleUploadFiles}
-        />
-
-        {commentsOpen && (
-          <CommentsInspector
-            key={slug ?? ""}
-            slug={slug ?? ""}
+        <div {...paneProps("file")}>
+          <EditorWorkbench
+            projectSlug={slug}
+            rootPath={rootPath}
+            openTabs={openTabs}
             selectedPath={selectedPath}
-            allComments={allComments}
+            activeFolder={activeFolder}
+            isSymlink={Boolean(selectedEntry?.is_symlink)}
+            fileData={fileQ.data?.path === selectedPath ? fileQ.data : undefined}
+            isLoadingFile={!skipTextFetch && fileQ.isPending && Boolean(selectedPath)}
+            editorText={draftBuffers[selectedPath] ?? ""}
+            dirtyPaths={dirtyPaths}
+            saving={saveM.isPending}
+            typingLockActive={typingLockActive}
+            comments={fileComments}
             pendingPin={pendingPin}
             pendingLineAnchor={pendingLineAnchor}
             activeCommentId={activeCommentId}
-            submitting={commentM.isPending}
-            onClearAnchors={() => {
-              setPendingPin(null);
-              setPendingLineAnchor(null);
-            }}
-            onSubmitComment={async ({ body, severity }) => {
-              await commentM.mutateAsync({ body, severity });
-            }}
-            onReply={handleReply}
-            onToggleStatus={handleToggleStatus}
-            onJumpToComment={(c) => {
-              if (c.artifact_path !== selectedPath) {
-                selectFile(c.artifact_path);
+            commentsOpen={commentsOpen && !narrow}
+            rawUrl={rawUrl}
+            downloadUrl={selectedPath ? downloadUrlFor(selectedPath) : "#"}
+            onSelectTab={selectFile}
+            onCloseTab={closeTab}
+            onEditorChange={(val) => {
+              if (!selectedPath) return;
+              setDraftBuffers((prev) => ({ ...prev, [selectedPath]: val }));
+              if (slug) {
+                setTypingLockActive(true);
+                if (lockTimerRef.current !== null) window.clearTimeout(lockTimerRef.current);
+                lockTimerRef.current = window.setTimeout(() => setTypingLockActive(false), 8000);
+                const nowMs = Date.now();
+                if (nowMs - lastHeartbeatRef.current >= 3000) {
+                  lastHeartbeatRef.current = nowMs;
+                  void studioApi
+                    .post(`/projects/${slug}/typing-heartbeat`, { rel_path: selectedPath })
+                    .catch(() => {});
+                }
               }
-              setActiveCommentId(c.id);
             }}
+            onSave={() => saveM.mutate()}
+            onDiscard={() => {
+              if (!selectedPath) return;
+              setDraftBuffers((prev) => ({ ...prev, [selectedPath]: savedBuffers[selectedPath] ?? "" }));
+            }}
+            onImagePinClick={(pin) => {
+              setPendingPin(pin);
+              setPendingLineAnchor(null);
+              showComments();
+            }}
+            onLineAnchorClick={(line) => {
+              setPendingLineAnchor(line);
+              setPendingPin(null);
+              showComments();
+            }}
+            onFocusComment={(id) => {
+              setActiveCommentId(id);
+              showComments();
+            }}
+            onCopyText={handleCopyText}
+            onToggleComments={() => (narrow ? setPane("comments") : setCommentsOpen((o) => !o))}
+            onUploadFiles={handleUploadFiles}
           />
+        </div>
+
+        {(commentsOpen || narrow) && (
+          <div {...paneProps("comments")}>
+            <CommentsInspector
+              key={slug ?? ""}
+              slug={slug ?? ""}
+              selectedPath={selectedPath}
+              allComments={allComments}
+              pendingPin={pendingPin}
+              pendingLineAnchor={pendingLineAnchor}
+              activeCommentId={activeCommentId}
+              submitting={commentM.isPending}
+              onClearAnchors={() => {
+                setPendingPin(null);
+                setPendingLineAnchor(null);
+              }}
+              onSubmitComment={async ({ body, severity }) => {
+                await commentM.mutateAsync({ body, severity });
+              }}
+              onReply={handleReply}
+              onToggleStatus={handleToggleStatus}
+              onJumpToComment={(c) => {
+                if (c.artifact_path !== selectedPath) {
+                  selectFile(c.artifact_path);
+                }
+                setPane("file");
+                setActiveCommentId(c.id);
+              }}
+            />
+          </div>
         )}
       </div>
 

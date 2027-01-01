@@ -96,8 +96,7 @@ export function Step4NetworkAndTools({
   const candidateUrls = settings.network_info.candidate_urls ?? [];
   const lanCandidates = candidateUrls.filter((c) => c.kind !== "loopback");
 
-  const handleSaveNetwork = async (e: FormEvent) => {
-    e.preventDefault();
+  const saveNetworkIfValid = async (): Promise<boolean> => {
     setValidationError(null);
 
     const isLan = mode === "lan";
@@ -108,11 +107,11 @@ export function Step4NetworkAndTools({
         setValidationError(
           "An admin password of at least 8 characters is required when LAN mode is enabled."
         );
-        return;
+        return false;
       }
       if (newPassword !== confirmPassword) {
         setValidationError("Password confirmation does not match.");
-        return;
+        return false;
       }
     }
 
@@ -133,6 +132,7 @@ export function Step4NetworkAndTools({
       });
       onSettingsUpdated(updated);
       pushToast(isLan ? "LAN mode saved" : "Local-only mode saved");
+      return true;
     } catch (err) {
       const message =
         err instanceof ApiClientError
@@ -140,9 +140,30 @@ export function Step4NetworkAndTools({
           : "Failed to save network configuration.";
       setValidationError(message);
       pushToast(message, "destructive");
+      return false;
     } finally {
       setSavingNetwork(false);
     }
+  };
+
+  const handleSaveNetwork = async (e: FormEvent) => {
+    e.preventDefault();
+    await saveNetworkIfValid();
+  };
+
+  const handleFinishAtomic = async () => {
+    const isLan = mode === "lan";
+    const networkDirty =
+      isLan !== settings.lan_mode_enabled ||
+      (isLan && (!passwordAlreadySet || newPassword.length > 0));
+    if (networkDirty) {
+      const saved = await saveNetworkIfValid();
+      if (!saved) {
+        setTab("network");
+        return;
+      }
+    }
+    await onFinish();
   };
 
   const handleInstallEssentials = async () => {
@@ -529,8 +550,8 @@ export function Step4NetworkAndTools({
           </Button>
           <Button
             type="button"
-            onClick={() => void onFinish()}
-            disabled={finishing}
+            onClick={() => void handleFinishAtomic()}
+            disabled={finishing || savingNetwork}
             data-testid="finish-setup-btn"
           >
             {finishing ? "Finishing…" : "Finish Setup"}

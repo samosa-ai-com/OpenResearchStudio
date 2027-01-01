@@ -270,10 +270,14 @@ export default function ImporterPage() {
                   sec.key
                 );
                 if (rawSecretVal !== null) {
+                  const cleanedVal =
+                    sec.field === "headers_refs"
+                      ? rawSecretVal.replace(/^Bearer\s+/i, "")
+                      : rawSecretVal;
                   seenSecretNames.add(trimmedName);
                   createSecrets.push({
                     name: trimmedName,
-                    value: rawSecretVal,
+                    value: cleanedVal,
                   });
                 }
               }

@@ -802,7 +802,14 @@ export default function HubPage() {
                     size="sm"
                     disabled={bulkToggleM.isPending}
                     className="h-7 px-2.5 text-xs"
-                    onClick={() => bulkToggleM.mutate({ preset, label })}
+                    onClick={async () => {
+                      const ok = await askToConfirm({
+                        title: `Apply preset "${label}"?`,
+                        body: "This updates which skills are enabled across the catalog.",
+                        confirmLabel: "Apply preset",
+                      });
+                      if (ok) bulkToggleM.mutate({ preset, label });
+                    }}
                   >
                     {isRunning ? "Applying…" : label}
                   </Button>
@@ -1721,7 +1728,15 @@ export default function HubPage() {
                           disabled={delMemM.isPending}
                           aria-label={`Delete memory ${m.title}`}
                           title="Delete memory entry permanently"
-                          onClick={() => delMemM.mutate(m.id)}
+                          onClick={async () => {
+                            const ok = await askToConfirm({
+                              title: `Delete memory "${m.title}"?`,
+                              body: "This removes the memory entry permanently.",
+                              confirmLabel: "Delete",
+                              danger: true,
+                            });
+                            if (ok) delMemM.mutate(m.id);
+                          }}
                           className="h-7 w-7 p-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />

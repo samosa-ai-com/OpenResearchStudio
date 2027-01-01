@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { AlertCircle, Clock, Code2, Play } from "lucide-react";
 import { api, ApiClientError } from "@/lib/api";
+import { askToConfirm } from "@/components/ui/ask";
 import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -108,7 +109,7 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
     }
   }
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setValidationError(null);
 
@@ -132,6 +133,18 @@ export function ToolRunner({ tool, previewAgentId }: ToolRunnerProps) {
         setValidationError("Invalid JSON in arguments payload.");
         return;
       }
+    }
+
+    const ann = (tool.annotations ?? {}) as Record<string, unknown>;
+    const isDestructive = Boolean(ann.destructiveHint || ann.destructive_hint);
+    if (isDestructive) {
+      const ok = await askToConfirm({
+        title: `Run ${tool.original_name}?`,
+        body: "This tool is marked destructive — it runs for real and may delete or overwrite data.",
+        confirmLabel: "Run tool",
+        danger: true,
+      });
+      if (!ok) return;
     }
 
     invokeMutation.mutate({

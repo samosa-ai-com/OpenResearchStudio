@@ -155,6 +155,16 @@ export function DiagnosticsPanel() {
   const behavioralCount = data?.behavioral_flags ?? 0;
   const totalCount = data?.total_incidents ?? 0;
   const incidents = data?.recent_incidents ?? [];
+  const groupedIncidents = (() => {
+    const map = new Map<string, { first: (typeof incidents)[number]; count: number }>();
+    for (const inc of incidents) {
+      const key = `${inc.severity}|${inc.category}|${inc.title}|${inc.tool_name ?? ""}|${inc.project_slug ?? ""}`;
+      const existing = map.get(key);
+      if (existing) existing.count += 1;
+      else map.set(key, { first: inc, count: 1 });
+    }
+    return Array.from(map.values());
+  })();
 
   return (
     <Card data-testid="diagnostics-panel">
@@ -339,7 +349,7 @@ export function DiagnosticsPanel() {
           </div>
         ) : (
           <div className="divide-y divide-border rounded-lg border border-border">
-            {incidents.slice(0, 12).map((inc) => {
+            {groupedIncidents.slice(0, 12).map(({ first: inc, count }) => {
               const isOpen = expandedId === inc.id;
               return (
                 <div key={inc.id} className="text-xs">
@@ -368,6 +378,7 @@ export function DiagnosticsPanel() {
                       <span className="min-w-0 truncate font-medium text-foreground">
                         {inc.title}
                       </span>
+                      {count > 1 && <Tag className="tabular-nums">{count} times</Tag>}
                     </div>
                     <div className="flex min-w-0 flex-wrap items-center gap-x-2 font-mono text-xs text-muted-foreground">
                       {inc.tool_name && <span className="min-w-0 break-all">{inc.tool_name}</span>}

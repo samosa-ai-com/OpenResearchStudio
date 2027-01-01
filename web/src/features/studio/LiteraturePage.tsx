@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -17,6 +17,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import { askToConfirm } from "@/components/ui/ask";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
 import { factLinkClass, Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
@@ -25,6 +26,7 @@ import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { plural } from "@/lib/labels";
+import { safeExternalHref } from "@/lib/urls";
 import { pushToast } from "@/components/ui/toast";
 import { copyToClipboard } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
@@ -242,6 +244,10 @@ export default function LiteraturePage() {
     onSettled: () => setQueueingKey(null),
   });
 
+  const [pageDragOver, setPageDragOver] = useState(false);
+  const rowUploadRef = useRef<HTMLInputElement | null>(null);
+  const [targetQueueId, setTargetQueueId] = useState<string | null>(null);
+
   const openBatchM = useMutation({
     mutationFn: () =>
       studioApi.post<{ batch: PaywallRow[] }>(
@@ -252,10 +258,21 @@ export default function LiteraturePage() {
         pushToast("No queued paywalled papers left");
         return;
       }
+      let blocked = 0;
       for (const item of d.batch) {
-        window.open(item.publisher_url, "_blank", "noopener,noreferrer");
+        const href = safeExternalHref(item.publisher_url);
+        if (!href) continue;
+        const win = window.open(href, "_blank", "noopener,noreferrer");
+        if (!win) blocked += 1;
       }
-      pushToast(`Opened ${plural(d.batch.length, "paper tab")} (capped at 10)`);
+      if (blocked > 0) {
+        pushToast(
+          `Browser blocked ${plural(blocked, "tab")}. Allow pop-ups for this site or click titles individually.`,
+          "destructive"
+        );
+      } else {
+        pushToast(`Opened ${plural(d.batch.length, "paper tab")} (capped at 10)`);
+      }
       void qc.invalidateQueries({ queryKey: ["studio", "paywall", slug] });
     },
     onError: (e: Error) => pushToast(e.message, "destructive"),
@@ -285,15 +302,23 @@ export default function LiteraturePage() {
     onError: (e: Error) => pushToast(e.message, "destructive"),
   });
 
-  const uploadMultiplePdfs = async (files: File[]) => {
-    const pdfs = files.filter((f) => f.size > 0);
-    if (pdfs.length === 0 || uploadingPdfs) return;
+  const uploadMultiplePdfs = async (files: File[], queueId?: string | null) => {
+    const validPdfs = files.filter((f) => {
+      const isPdf = f.type === "application/pdf" || /\.pdf$/i.test(f.name);
+      if (!isPdf) {
+        pushToast(`Skipped non-PDF file: ${f.name}`, "destructive");
+        return false;
+      }
+      return f.size > 0;
+    });
+    if (validPdfs.length === 0 || uploadingPdfs) return;
     setUploadingPdfs(true);
     let okCount = 0;
     try {
-      for (const file of pdfs) {
+      for (const file of validPdfs) {
         const fd = new FormData();
         fd.append("file", file);
+        if (queueId) fd.append("queue_id", queueId);
         try {
           await studioApi.post(`/projects/${slug}/paywall-queue/upload`, fd);
           okCount += 1;
@@ -302,13 +327,14 @@ export default function LiteraturePage() {
         }
       }
       if (okCount > 0) {
-        pushToast(`Uploaded ${okCount}/${plural(pdfs.length, "PDF")}`);
+        pushToast(`Uploaded ${okCount}/${plural(validPdfs.length, "PDF")}`);
         await qc.invalidateQueries({ queryKey: ["studio", "papers", slug] });
         await qc.invalidateQueries({ queryKey: ["studio", "paywall", slug] });
         await qc.invalidateQueries({ queryKey: ["studio", "live-status"] });
       }
     } finally {
       setUploadingPdfs(false);
+      setTargetQueueId(null);
     }
   };
 
@@ -386,7 +412,48 @@ export default function LiteraturePage() {
   }, [libraryLookupPapers, paywallItems]);
 
   return (
-    <div className="space-y-6">
+    <div
+      className="relative space-y-6"
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes("Files")) {
+          e.preventDefault();
+          if (!pageDragOver) setPageDragOver(true);
+        }
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setPageDragOver(false);
+        }
+      }}
+      onDrop={(e) => {
+        if (!e.dataTransfer.files?.length) return;
+        e.preventDefault();
+        setPageDragOver(false);
+        void uploadMultiplePdfs(Array.from(e.dataTransfer.files));
+      }}
+    >
+      <input
+        ref={rowUploadRef}
+        type="file"
+        accept=".pdf,application/pdf"
+        className="sr-only"
+        aria-label="Upload PDF for queued paper"
+        onChange={(e) => {
+          const files = e.target.files ? Array.from(e.target.files) : [];
+          if (files.length > 0) void uploadMultiplePdfs(files, targetQueueId);
+          e.target.value = "";
+        }}
+      />
+      {pageDragOver && (
+        <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-background/80 backdrop-blur-xs">
+          <div className="rounded-xl border-2 border-dashed border-primary bg-card px-8 py-6 text-center shadow-xl">
+            <p className="text-base font-semibold text-foreground">Drop PDFs to add them</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              PDFs are SHA-256 deduplicated and matched to queued paywalled papers.
+            </p>
+          </div>
+        </div>
+      )}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
@@ -504,7 +571,7 @@ export default function LiteraturePage() {
                         {r.doi &&
                           (extUrl ? (
                             <a
-                              href={extUrl}
+                              href={safeExternalHref(extUrl)}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="inline-flex items-center gap-0.5 font-mono text-primary hover:underline"
@@ -887,7 +954,15 @@ export default function LiteraturePage() {
                             variant="destructive"
                             className="h-6 px-2 text-xs"
                             disabled={unlinkPaperM.isPending}
-                            onClick={() => unlinkPaperM.mutate(p.id)}
+                            onClick={async () => {
+                              const ok = await askToConfirm({
+                                title: "Remove paper from project?",
+                                body: `Unlink "${p.title}" from this project? Its PDF stays in the shared library.`,
+                                confirmLabel: "Remove",
+                                danger: true,
+                              });
+                              if (ok) unlinkPaperM.mutate(p.id);
+                            }}
                           >
                             Remove
                           </Button>
@@ -901,7 +976,7 @@ export default function LiteraturePage() {
                       </span>
                       {p.doi && (
                         <a
-                          href={`https://doi.org/${p.doi}`}
+                          href={safeExternalHref(`https://doi.org/${p.doi}`)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-0.5 font-mono text-primary hover:underline"
@@ -1038,9 +1113,9 @@ export default function LiteraturePage() {
                       className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-background px-3 py-2.5 text-xs"
                     >
                       <div className="min-w-0 flex-1">
-                        {item.publisher_url ? (
+                        {safeExternalHref(item.publisher_url) ? (
                           <a
-                            href={item.publisher_url}
+                            href={safeExternalHref(item.publisher_url)}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex max-w-full min-w-0 items-center gap-1 font-medium text-foreground hover:text-primary hover:underline"
@@ -1053,7 +1128,7 @@ export default function LiteraturePage() {
                         )}
                         {item.doi && (
                           <a
-                            href={item.publisher_url || `https://doi.org/${item.doi}`}
+                            href={safeExternalHref(item.publisher_url) || safeExternalHref(`https://doi.org/${item.doi}`)}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="ml-2 font-mono text-xs text-primary hover:underline"
@@ -1073,11 +1148,35 @@ export default function LiteraturePage() {
                           size="sm"
                           variant="outline"
                           className="h-6 gap-1 px-2 text-xs"
+                          disabled={uploadingPdfs}
+                          onClick={() => {
+                            setTargetQueueId(item.id);
+                            rowUploadRef.current?.click();
+                          }}
+                        >
+                          <Upload className="h-3 w-3" aria-hidden="true" />
+                          Add PDF
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-6 gap-1 px-2 text-xs"
                           disabled={resolvePaywallM.isPending}
                           onClick={() => resolvePaywallM.mutate({ queueId: item.id, status: "resolved" })}
                         >
                           <Check className="h-3 w-3" aria-hidden="true" />
                           Resolve
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
+                          disabled={resolvePaywallM.isPending}
+                          onClick={() => resolvePaywallM.mutate({ queueId: item.id, status: "skipped" })}
+                        >
+                          Skip
                         </Button>
                         <button
                           type="button"

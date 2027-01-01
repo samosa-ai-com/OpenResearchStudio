@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, RotateCw, Server, ShieldAlert } from "lucide-react";
 import { api } from "@/lib/api";
 import { RemovableChip, Status } from "@/components/ui/status";
+import { askToConfirm } from "@/components/ui/ask";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
@@ -138,12 +139,24 @@ export function GatewaySettingsSection() {
     },
   });
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const parsedPort = Number.parseInt(bindPort, 10);
     if (!Number.isFinite(parsedPort) || parsedPort < 1 || parsedPort > 65535) {
       setSaveError("Bind port must be an integer between 1 and 65535.");
       return;
+    }
+    const isRemoteBrowser = !/^(127\.0\.0\.1|localhost|\[::1\])$/i.test(
+      window.location.hostname
+    );
+    if (settingsQuery.data?.lan_mode_enabled && !lanMode && isRemoteBrowser) {
+      const ok = await askToConfirm({
+        title: "Close the studio for other devices?",
+        body: "You are connected from another device right now. Turning off LAN mode will cut off this page after restart.",
+        confirmLabel: "Turn off LAN mode",
+        danger: true,
+      });
+      if (!ok) return;
     }
     setSaveError(null);
     patchMutation.mutate({

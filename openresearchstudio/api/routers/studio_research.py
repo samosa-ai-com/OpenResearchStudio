@@ -1704,11 +1704,11 @@ async def _list_unreviewed_high_phi_datasets(
     conn: Any,
     resolved_pid: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Compute deduplicated unreviewed high-PHI datasets dynamically from Python dataset views.
+    """Compute deduplicated datasets with undecided high-PHI findings for the UI inbox.
 
-    The SQLite ``datasets`` table does not store an ``unreviewed_high_phi_count``
-    column — ``list_datasets`` computes it from ``phi_findings_json``,
-    ``column_tags_json``, and ``dataset_phi_reviews``.
+    Unlike ``list_datasets`` (which counts both ``unreviewed`` and ``confirmed_phi``
+    findings so egress remains blocked), this helper counts only ``disposition == "unreviewed"``
+    findings that still require a human decision.
     """
     cur_p = await conn.execute("SELECT id, slug, name, workflow_status FROM projects")
     projs_by_id: dict[str, dict[str, Any]] = {str(r["id"]): dict(r) for r in await cur_p.fetchall()}
@@ -1721,7 +1721,13 @@ async def _list_unreviewed_high_phi_datasets(
         ds_id = str(ds.get("id") or "")
         if not ds_id or ds_id in seen_ids:
             continue
-        cnt = int(ds.get("unreviewed_high_phi_count") or 0)
+        # The dataset's own count also holds confirmed findings, because those keep its rows blocked.
+        # Here only the ones that nobody has decided on matter.
+        cnt = sum(
+            1
+            for f in ds.get("phi_findings") or []
+            if f.get("severity") == "high" and f.get("disposition") == "unreviewed"
+        )
         if cnt <= 0:
             continue
         links = ds.get("projects") or []

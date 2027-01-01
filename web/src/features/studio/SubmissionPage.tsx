@@ -11,10 +11,11 @@ import {
   ExternalLink,
   FileArchive,
   ShieldAlert,
+  Trash2,
   Upload,
   Users,
 } from "lucide-react";
-import { askForText } from "@/components/ui/ask";
+import { askForText, askToConfirm } from "@/components/ui/ask";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
 import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,7 @@ import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { plural } from "@/lib/labels";
+import { safeExternalHref } from "@/lib/urls";
 import { pushToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { agentPrompts } from "./agentPrompts";
@@ -203,8 +205,20 @@ export default function SubmissionPage() {
     onError: (e: Error) => pushToast(e.message, "destructive"),
   });
 
+  const [buildFeedback, setBuildFeedback] = useState<{
+    kind: "pdf" | "docx";
+    ok: boolean;
+    rel_path?: string;
+    log_excerpt?: string;
+  } | null>(null);
+  const [bundleGateErr, setBundleGateErr] = useState<string | null>(null);
+
   const verifyBundleM = useMutation({
-    mutationFn: () => studioApi.post<Record<string, unknown>>(`/projects/${slug}/ai-twin/verify-bundle`, {}),
+    mutationFn: (relPath?: string) =>
+      studioApi.post<Record<string, unknown>>(
+        `/projects/${slug}/ai-twin/verify-bundle`,
+        relPath ? { rel_path: relPath } : {}
+      ),
     onSuccess: (d) => {
       setVerifyResult(d);
       pushToast(d.ok ? "Bundle SHA-256 & Ed25519 signature verified!" : "Bundle verification failed", d.ok ? "default" : "destructive");
@@ -223,14 +237,37 @@ export default function SubmissionPage() {
   });
 
   const compilePdfM = useMutation({
-    mutationFn: () => studioApi.post<{ ok: boolean; pdf_rel_path?: string; warnings?: string[] }>(`/projects/${slug}/manuscript/compile-pdf`, { tex_rel_path: "manuscript/main.tex" }),
-    onSuccess: (d) => pushToast(d.ok ? `Compiled ${d.pdf_rel_path}` : "LaTeX build failed — check logs", d.ok ? "default" : "destructive"),
+    mutationFn: () =>
+      studioApi.post<{ ok: boolean; pdf_rel_path?: string; warnings?: string[]; log_excerpt?: string }>(
+        `/projects/${slug}/manuscript/compile-pdf`,
+        { tex_rel_path: "manuscript/main.tex" }
+      ),
+    onSuccess: (d) => {
+      setBuildFeedback({ kind: "pdf", ok: d.ok, rel_path: d.pdf_rel_path, log_excerpt: d.log_excerpt });
+      pushToast(d.ok ? `Compiled ${d.pdf_rel_path}` : "LaTeX build failed — check log below", d.ok ? "default" : "destructive");
+    },
     onError: (e: Error) => pushToast(e.message, "destructive"),
   });
 
   const exportDocxM = useMutation({
-    mutationFn: () => studioApi.post<{ ok: boolean; docx_rel_path?: string }>(`/projects/${slug}/manuscript/export-docx`, { source_rel_path: "manuscript/main.tex" }),
-    onSuccess: (d) => pushToast(d.ok ? `Exported ${d.docx_rel_path}` : "DOCX export failed", d.ok ? "default" : "destructive"),
+    mutationFn: () =>
+      studioApi.post<{ ok: boolean; docx_rel_path?: string; log_excerpt?: string }>(
+        `/projects/${slug}/manuscript/export-docx`,
+        { source_rel_path: "manuscript/main.tex" }
+      ),
+    onSuccess: (d) => {
+      setBuildFeedback({ kind: "docx", ok: d.ok, rel_path: d.docx_rel_path, log_excerpt: d.log_excerpt });
+      pushToast(d.ok ? `Exported ${d.docx_rel_path}` : "DOCX export failed", d.ok ? "default" : "destructive");
+    },
+    onError: (e: Error) => pushToast(e.message, "destructive"),
+  });
+
+  const deleteJournalM = useMutation({
+    mutationFn: (id: string) => studioApi.del(`/journals/${encodeURIComponent(id)}`),
+    onSuccess: () => {
+      pushToast("Deleted custom journal");
+      void qc.invalidateQueries({ queryKey: ["studio", "journals"] });
+    },
     onError: (e: Error) => pushToast(e.message, "destructive"),
   });
 
@@ -443,6 +480,7 @@ export default function SubmissionPage() {
         }
       ),
     onSuccess: (d) => {
+      setBundleGateErr(null);
       setLatestExport(d);
       pushToast(`Exported ${d.rel_path} (${d.included_files} files)`);
       void qc.invalidateQueries({ queryKey: ["studio", "bundles", slug] });
@@ -454,7 +492,12 @@ export default function SubmissionPage() {
       a.click();
       a.remove();
     },
-    onError: (e: Error) => pushToast(e.message, "destructive"),
+    onError: (e: Error) => {
+      if (/GATE_REQUIRED|gate/i.test(e.message)) {
+        setBundleGateErr(e.message);
+      }
+      pushToast(e.message, "destructive");
+    },
   });
 
   const queueTplM = useMutation({
@@ -597,6 +640,72 @@ export default function SubmissionPage() {
         </div>
       </div>
 
+      {buildFeedback && (
+        <div
+          role={buildFeedback.ok ? "status" : "alert"}
+          className={cn(
+            "space-y-2 rounded-lg border px-4 py-3 text-xs",
+            buildFeedback.ok
+              ? "border-success-fill/40 bg-success-fill/10 text-foreground"
+              : "border-danger-fill/40 bg-danger-fill/10 text-foreground"
+          )}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-medium">
+              {buildFeedback.ok
+                ? `${buildFeedback.kind.toUpperCase()} built: ${buildFeedback.rel_path ?? ""}`
+                : `${buildFeedback.kind.toUpperCase()} build failed`}
+            </span>
+            <div className="flex items-center gap-3">
+              {buildFeedback.ok && buildFeedback.rel_path && (
+                <Link
+                  to={`/projects/${encodeURIComponent(slug ?? "")}/files?path=${encodeURIComponent(buildFeedback.rel_path)}`}
+                  className="font-medium text-primary underline hover:no-underline"
+                >
+                  Open {buildFeedback.rel_path.split("/").pop()}
+                </Link>
+              )}
+              <button
+                type="button"
+                onClick={() => setBuildFeedback(null)}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+          {!buildFeedback.ok && buildFeedback.log_excerpt && (
+            <pre className="max-h-48 overflow-auto rounded bg-background/80 p-2 font-mono text-xs text-danger whitespace-pre-wrap">
+              {buildFeedback.log_excerpt}
+            </pre>
+          )}
+        </div>
+      )}
+
+      {bundleGateErr && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning-fill/40 bg-warning-fill/10 px-4 py-2.5 text-xs text-foreground"
+        >
+          <span>{bundleGateErr}</span>
+          <div className="flex items-center gap-3">
+            <Link
+              to={`/projects/${encodeURIComponent(slug ?? "")}/pipeline`}
+              className="font-medium text-primary underline hover:no-underline"
+            >
+              Open Pipeline &amp; Gates
+            </Link>
+            <button
+              type="button"
+              onClick={() => setBundleGateErr(null)}
+              className="text-muted-foreground hover:text-foreground"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Deterministic Auditor Results (Expandable Inline Findings) */}
       {auditRes && (
         <div className="space-y-3">
@@ -708,10 +817,19 @@ export default function SubmissionPage() {
                             </Tag>
                           )}
                           {(f.file || f.line !== undefined) && (
-                            <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                              {f.file ?? ""}
-                              {f.line !== undefined ? `:${f.line}` : ""}
-                            </span>
+                            f.file ? (
+                              <Link
+                                to={`/projects/${encodeURIComponent(slug ?? "")}/files?path=${encodeURIComponent(f.file)}`}
+                                className="font-mono text-xs text-primary underline hover:no-underline tabular-nums"
+                              >
+                                {f.file}
+                                {f.line !== undefined ? `:${f.line}` : ""}
+                              </Link>
+                            ) : (
+                              <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                                :{f.line}
+                              </span>
+                            )
                           )}
                         </div>
                         {(f.expected !== undefined || f.actual !== undefined || f.reported !== undefined) && (
@@ -829,7 +947,7 @@ export default function SubmissionPage() {
             <Button size="sm" variant="outline" disabled={rebuildTwinM.isPending} onClick={() => rebuildTwinM.mutate()}>
               {rebuildTwinM.isPending ? "Rebuilding..." : "Rebuild .ors/"}
             </Button>
-            <Button size="sm" variant="outline" disabled={verifyBundleM.isPending} onClick={() => verifyBundleM.mutate()}>
+            <Button size="sm" variant="outline" disabled={verifyBundleM.isPending} onClick={() => verifyBundleM.mutate(undefined)}>
               {verifyBundleM.isPending ? "Verifying..." : "Verify Latest Bundle"}
             </Button>
           </div>
@@ -983,9 +1101,9 @@ export default function SubmissionPage() {
                             {packShortLabels.get(j.domain_pack) ?? j.domain_pack}
                           </Tag>
                         )}
-                        {j.official_url && (
+                        {safeExternalHref(j.official_url) && (
                           <a
-                            href={j.official_url}
+                            href={safeExternalHref(j.official_url)}
                             target="_blank"
                             rel="noopener noreferrer"
                             aria-label={`Open ${j.short_name} author guidelines`}
@@ -1000,21 +1118,42 @@ export default function SubmissionPage() {
                         {j.checklists.join(", ")}
                       </div>
                     </div>
-                    {isSelected ? (
-                      <Status tone="success">
-                        <Check className="h-3 w-3" aria-hidden="true" />
-                        Selected
-                      </Status>
-                    ) : (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={selectJournalM.isPending}
-                        onClick={() => selectJournalM.mutate(j)}
-                      >
-                        Select
-                      </Button>
-                    )}
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {isSelected ? (
+                        <Status tone="success">
+                          <Check className="h-3 w-3" aria-hidden="true" />
+                          Selected
+                        </Status>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={selectJournalM.isPending}
+                          onClick={() => selectJournalM.mutate(j)}
+                        >
+                          Select
+                        </Button>
+                      )}
+                      {j.id.startsWith("custom_") && (
+                        <button
+                          type="button"
+                          aria-label={`Delete custom journal ${j.name}`}
+                          title="Delete custom journal"
+                          onClick={async () => {
+                            const ok = await askToConfirm({
+                              title: `Delete ${j.name}?`,
+                              body: "This removes the custom journal from your catalog.",
+                              confirmLabel: "Delete",
+                              danger: true,
+                            });
+                            if (ok) deleteJournalM.mutate(j.id);
+                          }}
+                          className="rounded p-1 text-muted-foreground transition-colors hover:bg-danger-fill/10 hover:text-danger"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 );
               })
@@ -1055,14 +1194,25 @@ export default function SubmissionPage() {
                         {formatBytes(b.size_bytes)} · {formatShortTimestamp(b.modified_at)}
                       </div>
                     </div>
-                    <a
-                      href={b.download_url}
-                      download
-                      className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-border bg-background px-2.5 text-xs font-medium transition-colors hover:bg-accent"
-                    >
-                      <Download className="h-3 w-3" aria-hidden="true" />
-                      Download ZIP
-                    </a>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 px-2 text-xs"
+                        disabled={verifyBundleM.isPending}
+                        onClick={() => verifyBundleM.mutate(b.rel_path)}
+                      >
+                        Verify
+                      </Button>
+                      <a
+                        href={b.download_url}
+                        download
+                        className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-border bg-background px-2.5 text-xs font-medium transition-colors hover:bg-accent"
+                      >
+                        <Download className="h-3 w-3" aria-hidden="true" />
+                        Download ZIP
+                      </a>
+                    </div>
                   </div>
                 ))
               )}
@@ -1142,7 +1292,7 @@ export default function SubmissionPage() {
                         <div className="flex flex-wrap items-center gap-1.5 font-medium text-foreground">
                           {t.official_url ? (
                             <a
-                              href={t.official_url}
+                              href={safeExternalHref(t.official_url)}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="inline-flex items-center gap-1 hover:text-primary hover:underline"

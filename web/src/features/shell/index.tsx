@@ -246,6 +246,31 @@ export function AppShell() {
     queryFn: () => studioApi.get<{ projects: ProjectSummary[] }>("/projects"),
     staleTime: 15_000,
   });
+  const currentNavLabel =
+    NAV_GROUPS.flatMap((g) => g.items).find((item) =>
+      item.end
+        ? location.pathname === item.to
+        : location.pathname === item.to || location.pathname.startsWith(`${item.to}/`)
+    )?.label ?? null;
+  const activeTabLabel = activeProjectSlug
+    ? PROJECT_TABS.find((t) => location.pathname.endsWith(`/${t.segment}`))?.label ?? null
+    : null;
+  const activeProjectTitle = activeProjectSlug
+    ? projectsListQ.data?.projects?.find((p) => p.slug === activeProjectSlug)?.name ??
+      activeProjectSlug
+    : null;
+  useEffect(() => {
+    const parts: string[] = [];
+    if (activeProjectSlug) {
+      if (activeTabLabel) parts.push(activeTabLabel);
+      if (activeProjectTitle) parts.push(activeProjectTitle);
+    } else if (currentNavLabel) {
+      parts.push(currentNavLabel);
+    }
+    parts.push("OpenResearchStudio");
+    document.title = parts.join(" · ");
+  }, [activeProjectSlug, activeTabLabel, activeProjectTitle, currentNavLabel]);
+
   const showLogout =
     isAuthenticated && authQuery.data?.auth_mode !== "loopback_unlocked";
 
@@ -297,7 +322,14 @@ export function AppShell() {
       return;
     }
     sseStore.connect({
-      topics: ["server.health", "audit.entry", "client.connected", "policy.changed", "studio.changed"],
+      topics: [
+        "server.health",
+        "server.stderr",
+        "audit.entry",
+        "client.connected",
+        "policy.changed",
+        "studio.changed",
+      ],
     });
     return () => {
       sseStore.disconnect();

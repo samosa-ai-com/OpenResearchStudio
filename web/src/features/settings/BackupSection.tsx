@@ -97,7 +97,11 @@ export function BackupSection() {
       if (!res.ok) {
         throw new Error(data?.error?.message || data?.detail || `HTTP ${res.status}`);
       }
-      pushToast("SQLite backup restored! Restart server to reload connections.");
+      pushToast(
+        data?.rollback_backup
+          ? `SQLite backup restored (rollback saved to ${data.rollback_backup}). Restart server to reload connections.`
+          : "SQLite backup restored! Restart server to reload connections."
+      );
       void queryClient.invalidateQueries();
     } catch (err) {
       pushToast(formatErrorMessage(err, "Failed to restore SQLite backup"), "destructive");
@@ -116,11 +120,20 @@ export function BackupSection() {
     setImportError(null);
   };
 
-  const handleImportSubmit = (e: React.FormEvent) => {
+  const handleImportSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!importContent.trim()) {
       setImportError("Select a YAML or JSON configuration file first.");
       return;
+    }
+    if (!dryRun && importMode === "replace") {
+      const ok = await askToConfirm({
+        title: "Replace all connections?",
+        body: "This replaces all existing servers, devices, roles, and access tokens with the contents of the uploaded file.",
+        confirmLabel: "Replace all",
+        danger: true,
+      });
+      if (!ok) return;
     }
     setImportError(null);
     importMutation.mutate({

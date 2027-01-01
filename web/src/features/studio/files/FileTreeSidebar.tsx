@@ -58,7 +58,7 @@ interface ContextMenuState {
 }
 
 interface FileTreeSidebarProps {
-  width: number;
+  width: number | string;
   rootPath: string;
   nodes: TreeNode[];
   allFolderPaths: string[];
@@ -497,8 +497,8 @@ export function FileTreeSidebar({
             )}
           </div>
 
-          {/* Quick actions, while the row is hovered or has the focus */}
-          <div className="ml-1 hidden shrink-0 items-center gap-0.5 group-focus-within:flex group-hover:flex">
+          {/* Quick actions, while the row is hovered or has the focus. Touch has no hover, so there the menu stays. */}
+          <div className="ml-1 hidden shrink-0 items-center gap-0.5 group-focus-within:flex group-hover:flex pointer-coarse:flex pointer-coarse:[&>:not([aria-haspopup])]:hidden">
             {isFolder && (
               <>
                 <button
@@ -558,7 +558,7 @@ export function FileTreeSidebar({
               aria-label={`More actions for ${node.path}`}
               aria-haspopup="menu"
               onClick={(e) => openContextMenu(e, node)}
-              className="rounded p-0.5 text-muted-foreground hover:bg-background hover:text-foreground"
+              className="rounded p-0.5 pointer-coarse:p-1.5 text-muted-foreground hover:bg-background hover:text-foreground"
             >
               <MoreHorizontal className="h-3 w-3" aria-hidden="true" />
             </button>
@@ -629,7 +629,7 @@ export function FileTreeSidebar({
   return (
     <aside
       style={{ width }}
-      className="flex h-full shrink-0 flex-col border-r border-border bg-card/70 select-none"
+      className="flex h-full shrink-0 flex-col border-r in-data-narrow:border-r-0 border-border bg-card/70 select-none"
       aria-label="Project file explorer"
     >
       <input

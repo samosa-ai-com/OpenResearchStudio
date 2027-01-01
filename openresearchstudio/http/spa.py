@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import gzip
+from functools import lru_cache
 from pathlib import Path
 
 from starlette.applications import Starlette
+from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from starlette.routing import Route
@@ -12,6 +15,19 @@ from starlette.routing import Route
 from openresearchstudio.paths import resolve_ui_dist_dir
 
 DEFAULT_UI_DIST_DIR = resolve_ui_dist_dir()
+
+_COMPRESSIBLE_MEDIA_TYPES: dict[str, str] = {
+    ".css": "text/css",
+    ".html": "text/html",
+    ".js": "text/javascript",
+    ".json": "application/json",
+    ".map": "application/json",
+    ".svg": "image/svg+xml",
+    ".txt": "text/plain",
+}
+_COMPRESSIBLE_SUFFIXES = frozenset(_COMPRESSIBLE_MEDIA_TYPES)
+_COMPRESS_MIN_BYTES = 1024
+_COMPRESS_MAX_BYTES = 10 * 1024 * 1024  # 10 MiB
 
 _RESERVED_FIRST_SEGMENTS = frozenset(
     {
@@ -85,6 +101,86 @@ def _not_found_response(path: str) -> JSONResponse:
     )
 
 
+@lru_cache(maxsize=512)
+def _gzipped(path: Path, mtime_ns: int, size: int) -> bytes:
+    """Compress a UI file once; a rebuilt file has another time or size and is compressed anew."""
+    return gzip.compress(path.read_bytes(), compresslevel=6, mtime=0)
+
+
+def _accepts_gzip(request: Request) -> bool:
+    raw_values = request.headers.getlist("accept-encoding")
+    if not raw_values:
+        return False
+    for raw in raw_values:
+        for offer in raw.split(","):
+            parts = offer.split(";")
+            coding = parts[0].strip().lower()
+            if coding != "gzip":
+                continue
+            q = 1.0
+            for param in parts[1:]:
+                key, sep, val = param.partition("=")
+                if sep and key.strip().lower() == "q":
+                    try:
+                        q = float(val.strip())
+                    except ValueError:
+                        q = 0.0
+            return q > 0.0
+    return False
+
+
+async def _file_response(
+    request: Request,
+    path: Path,
+    cache_control: str,
+    *,
+    is_index: bool = False,
+) -> Response:
+    """Send a built UI file, compressed where that helps. Never used for API or project data."""
+    headers = {"Cache-Control": cache_control}
+    suffix = path.suffix.lower()
+    if suffix not in _COMPRESSIBLE_SUFFIXES:
+        return FileResponse(path, headers=headers)
+    media_type = _COMPRESSIBLE_MEDIA_TYPES[suffix]
+    headers["Vary"] = "Accept-Encoding"
+    try:
+        stat = await run_in_threadpool(path.stat)
+    except FileNotFoundError:
+        if is_index:
+            return HTMLResponse(
+                _MISSING_DIST_HTML,
+                status_code=503,
+                headers={"Cache-Control": "no-store"},
+            )
+        return _not_found_response(request.url.path)
+    if (
+        stat.st_size < _COMPRESS_MIN_BYTES
+        or stat.st_size > _COMPRESS_MAX_BYTES
+        or "range" in request.headers
+        or not _accepts_gzip(request)
+    ):
+        return FileResponse(path, headers=headers, media_type=media_type, stat_result=stat)
+    try:
+        body = await run_in_threadpool(_gzipped, path, stat.st_mtime_ns, stat.st_size)
+    except FileNotFoundError:
+        if is_index:
+            return HTMLResponse(
+                _MISSING_DIST_HTML,
+                status_code=503,
+                headers={"Cache-Control": "no-store"},
+            )
+        return _not_found_response(request.url.path)
+    return Response(
+        body,
+        media_type=media_type,
+        headers={
+            **headers,
+            "Content-Encoding": "gzip",
+            "ETag": f'W/"{stat.st_mtime_ns}-{stat.st_size}-gzip"',
+        },
+    )
+
+
 def create_spa_app(dist_dir: Path | None = None) -> Starlette:
     """Create a Starlette ASGI app serving the built SPA with history fallback."""
     dist_root = (dist_dir or DEFAULT_UI_DIST_DIR).resolve()
@@ -137,15 +233,16 @@ def create_spa_app(dist_dir: Path | None = None) -> Starlette:
                     cache_control = "no-cache, no-store, must-revalidate"
                 else:
                     cache_control = "public, max-age=3600"
-                return FileResponse(candidate, headers={"Cache-Control": cache_control})
+                return await _file_response(request, candidate, cache_control)
 
             if Path(rel_path).suffix:
                 return _not_found_response(raw_path)
 
-        return FileResponse(
+        return await _file_response(
+            request,
             index_file,
-            media_type="text/html",
-            headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+            "no-cache, no-store, must-revalidate",
+            is_index=True,
         )
 
     return Starlette(

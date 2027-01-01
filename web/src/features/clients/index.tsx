@@ -21,6 +21,7 @@ import { api } from "@/lib/api";
 import { moveAndSelect } from "@/lib/moveFocus";
 import { cn } from "@/lib/utils";
 import { Status, Tag } from "@/components/ui/status";
+import { askToConfirm } from "@/components/ui/ask";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
@@ -523,8 +524,17 @@ export default function ClientsPage() {
                   <select
                     aria-label={`PHI clearance tier for ${selectedMachine.display_name}`}
                     value={String((selectedMachine as Record<string, unknown>).clearance_tier ?? "cloud")}
-                    onChange={(e) => {
+                    onChange={async (e) => {
                       const next = e.target.value;
+                      if (next === "local-only" || next === "hipaa-baa-verified") {
+                        const ok = await askToConfirm({
+                          title: `Allow raw PHI access on ${selectedMachine.display_name}?`,
+                          body: `Setting clearance to "${next}" allows agents on this device to read restricted-phi datasets.`,
+                          confirmLabel: "Allow PHI access",
+                          danger: true,
+                        });
+                        if (!ok) return;
+                      }
                       void fetch(`/api/v1/studio/machines/${selectedMachine.id}/clearance`, {
                         method: "PATCH",
                         headers: { "Content-Type": "application/json" },

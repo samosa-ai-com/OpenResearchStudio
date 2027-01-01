@@ -35,7 +35,8 @@ import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { plural } from "@/lib/labels";
-import { askForText, askToDiscard } from "@/components/ui/ask";
+import { safeExternalHref } from "@/lib/urls";
+import { askForText, askToConfirm, askToDiscard } from "@/components/ui/ask";
 import { pushToast } from "@/components/ui/toast";
 import { useDialog } from "@/lib/useDialog";
 import { moveAndSelect } from "@/lib/moveFocus";
@@ -762,7 +763,7 @@ export default function DataOrganizerPage() {
                               <div className="flex flex-wrap items-center gap-1.5">
                                 {ds.url ? (
                                   <a
-                                    href={ds.url}
+                                    href={safeExternalHref(ds.url)}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="inline-flex items-center gap-1 font-semibold text-foreground hover:text-primary hover:underline"
@@ -821,7 +822,7 @@ export default function DataOrganizerPage() {
                                   <div className="flex flex-wrap items-center gap-1.5">
                                     {p.publisher_url ? (
                                       <a
-                                        href={p.publisher_url}
+                                        href={safeExternalHref(p.publisher_url)}
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         className="font-medium text-foreground hover:text-primary hover:underline"
@@ -856,7 +857,7 @@ export default function DataOrganizerPage() {
                                       {p.code_urls.map((cu) => (
                                         <a
                                           key={cu}
-                                          href={cu}
+                                          href={safeExternalHref(cu)}
                                           target="_blank"
                                           rel="noopener noreferrer"
                                           className="font-mono text-xs text-primary hover:underline"
@@ -941,7 +942,7 @@ export default function DataOrganizerPage() {
                                 {cand.source}
                               </Tag>
                               <a
-                                href={cand.url}
+                                href={safeExternalHref(cand.url)}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="inline-flex min-w-0 items-center gap-1 font-medium text-foreground hover:text-primary hover:underline"
@@ -1174,9 +1175,9 @@ export default function DataOrganizerPage() {
                     </code>
                   </div>
 
-                  {ds.phi_findings.length > 0 && (
-                    <div className="space-y-1.5" onClick={(e) => e.stopPropagation()}>
-                      <div className="flex flex-wrap items-center gap-2">
+                  <div className="space-y-1.5" onClick={(e) => e.stopPropagation()}>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {ds.phi_findings.length > 0 && (
                         <button
                           type="button"
                           aria-expanded={phiExpanded}
@@ -1201,15 +1202,16 @@ export default function DataOrganizerPage() {
                             <ChevronRight className="h-3 w-3" aria-hidden="true" />
                           )}
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => rescanDsM.mutate(ds.id)}
-                          className="text-xs text-muted-foreground underline hover:text-foreground"
-                        >
-                          Re-scan
-                        </button>
-                      </div>
-                      {phiExpanded && (
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => rescanDsM.mutate(ds.id)}
+                        className="text-xs text-muted-foreground underline hover:text-foreground"
+                      >
+                        {ds.phi_findings.length > 0 ? "Re-scan" : "Scan for PHI"}
+                      </button>
+                    </div>
+                      {phiExpanded && ds.phi_findings.length > 0 && (
                         <div className="space-y-2 rounded-md border border-danger-fill/30 bg-danger-fill/5 p-2.5 text-xs">
                           {ds.phi_findings.map((f, idx) => {
                             const fKey = f.finding_hash ?? `${ds.id}-${idx}`;
@@ -1315,7 +1317,6 @@ export default function DataOrganizerPage() {
                         </div>
                       )}
                     </div>
-                  )}
                   <div className="flex flex-wrap items-center gap-1.5 pt-1" onClick={(e) => e.stopPropagation()}>
                     <span className="text-xs text-muted-foreground">Projects:</span>
                     {ds.projects.length === 0 ? (
@@ -1503,12 +1504,21 @@ export default function DataOrganizerPage() {
                           <button
                             type="button"
                             title="Click to cycle PHI tag (safe → quasi-id → phi)"
-                            onClick={() =>
+                            onClick={async () => {
+                              if (tag === "phi" && nextTag !== "phi") {
+                                const ok = await askToConfirm({
+                                  title: `Remove PHI protection from "${c}"?`,
+                                  body: `Column "${c}" will change from PHI to ${nextTag} and may be visible to cloud agents.`,
+                                  confirmLabel: "Change tag",
+                                  danger: true,
+                                });
+                                if (!ok) return;
+                              }
                               patchDsM.mutate({
                                 datasetId: selectedDs.id,
                                 payload: { column_tags: { [c]: nextTag } } as Record<string, unknown>,
-                              })
-                            }
+                              });
+                            }}
                             className={cn(
                               "w-fit rounded border px-1 py-0 font-mono text-xs uppercase",
                               tag === "phi"

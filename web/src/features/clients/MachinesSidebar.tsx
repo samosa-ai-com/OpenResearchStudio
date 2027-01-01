@@ -14,6 +14,7 @@ import { ApiClientError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
+import { askToConfirm } from "@/components/ui/ask";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import {
   OS_HINT_LABELS,
@@ -442,7 +443,18 @@ export function MachinesSidebar({
               aria-checked={selectedMachine.enabled}
               aria-label={`Machine kill switch for ${selectedMachine.display_name}`}
               disabled={isSavingKillSwitch}
-              onClick={() => void onToggleKillSwitch(selectedMachine)}
+              onClick={async () => {
+                if (selectedMachine.enabled) {
+                  const ok = await askToConfirm({
+                    title: `Block all tokens on ${selectedMachine.display_name}?`,
+                    body: "Every agent running on this device will lose access immediately until re-enabled.",
+                    confirmLabel: "Block device",
+                    danger: true,
+                  });
+                  if (!ok) return;
+                }
+                void onToggleKillSwitch(selectedMachine);
+              }}
               className={cn(
                 "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
                 selectedMachine.enabled

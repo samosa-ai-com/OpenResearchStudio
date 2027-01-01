@@ -233,12 +233,17 @@ export function LiveStatusWidget({ enabled }: { enabled: boolean }) {
                 )}
               </div>
 
-              {/* Waiting for you */}
-              {data && waiting > 0 && (
+              {/* Waiting for you + non-urgent comments & memory proposals */}
+              {data &&
+                (waiting > 0 ||
+                  (data.attention.open_comments ?? 0) > 0 ||
+                  (data.attention.proposed_memories ?? 0) > 0) && (
                 <div className="space-y-2.5 p-3.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-semibold text-foreground">
-                      {plural(waiting, "thing")} waiting for you
+                      {waiting > 0
+                        ? `${plural(waiting, "thing")} waiting for you`
+                        : "Comments & memory proposals"}
                     </span>
                     <Link
                       to="/inbox"
@@ -254,18 +259,40 @@ export function LiveStatusWidget({ enabled }: { enabled: boolean }) {
 
               {/* Recent project */}
               {data?.active_project && (
-                <div className="space-y-1 p-3.5">
-                  <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    Recent Project
+                <div className="space-y-2 p-3.5">
+                  <div>
+                    <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Recent Project
+                    </div>
+                    <Link
+                      to={`/projects/${encodeURIComponent(data.active_project.slug)}/${data.active_project.suggested_tab}`}
+                      onClick={() => setOpen(false)}
+                      className="block truncate text-sm font-semibold text-foreground hover:text-primary hover:underline"
+                    >
+                      {data.active_project.name}
+                    </Link>
+                    <Tag>{humanizeStage(data.active_project.current_phase)}</Tag>
                   </div>
-                  <Link
-                    to={`/projects/${encodeURIComponent(data.active_project.slug)}/${data.active_project.suggested_tab}`}
-                    onClick={() => setOpen(false)}
-                    className="block truncate text-sm font-semibold text-foreground hover:text-primary hover:underline"
-                  >
-                    {data.active_project.name}
-                  </Link>
-                  <Tag>{humanizeStage(data.active_project.current_phase)}</Tag>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        { key: "data", label: "Data" },
+                        { key: "files", label: "Files" },
+                        { key: "pipeline", label: "Pipeline" },
+                        { key: "literature", label: "Lit" },
+                        { key: "submission", label: "Submit" },
+                      ] as const
+                    ).map(({ key, label }) => (
+                      <Link
+                        key={key}
+                        to={`/projects/${encodeURIComponent(data.active_project!.slug)}/${key}`}
+                        onClick={() => setOpen(false)}
+                        className="inline-flex h-6 items-center rounded-md border border-border bg-background px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                      >
+                        {label}
+                      </Link>
+                    ))}
+                  </div>
                 </div>
               )}
 

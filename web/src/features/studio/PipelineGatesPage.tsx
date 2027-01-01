@@ -1135,7 +1135,13 @@ export default function PipelineGatesPage() {
                       )}
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-1.5">
+                    <div
+                      className={cn(
+                        "flex flex-wrap items-center gap-1.5",
+                        isExpanded &&
+                          "sm:sticky sm:bottom-0 sm:z-20 -mx-3.5 mt-1 rounded-b-lg border-t border-border bg-card/95 px-3.5 py-2 backdrop-blur-xs"
+                      )}
+                    >
                       <Button
                         size="sm"
                         variant={isExpanded ? "secondary" : "outline"}
@@ -1506,7 +1512,15 @@ export default function PipelineGatesPage() {
                             aria-label={`Delete task ${t.title}`}
                             title="Delete task"
                             disabled={deleteTaskM.isPending}
-                            onClick={() => deleteTaskM.mutate(t.id)}
+                            onClick={async () => {
+                              const ok = await askToConfirm({
+                                title: "Delete task?",
+                                body: `Remove "${t.title}" from the plan?`,
+                                confirmLabel: "Delete",
+                                danger: true,
+                              });
+                              if (ok) deleteTaskM.mutate(t.id);
+                            }}
                             className="rounded p-1 text-muted-foreground transition-colors hover:bg-danger-fill/10 hover:text-danger"
                           >
                             <Trash2 className="h-3 w-3" aria-hidden="true" />

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronLeft,
   ChevronRight,
@@ -90,6 +90,7 @@ export default function LogsPage() {
 
   const auditQuery = useQuery({
     queryKey: ["audit-logs", queryParams],
+    placeholderData: keepPreviousData,
     queryFn: () =>
       api.get<AuditLogListResponse>("/api/v1/audit", {
         query: queryParams,

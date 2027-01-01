@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import os
+import secrets
 import shutil
 import sqlite3
 import tempfile
+import time
 import zipfile
 from contextlib import suppress
 from datetime import UTC, datetime
@@ -34,7 +36,15 @@ from openresearchstudio.api.deps import (
 )
 from openresearchstudio.api.errors import ApiError
 from openresearchstudio.config import enforce_private_dir_mode
-from openresearchstudio.db.repositories import AppSettingsRepository
+from openresearchstudio.db.migrator import MigrationError, run_migrations
+from openresearchstudio.db.repositories import (
+    AccessRuleRepository,
+    AgentRepository,
+    AppSettingsRepository,
+    ClientTokenRepository,
+    MachineRepository,
+    UpstreamServerRepository,
+)
 from openresearchstudio.export_import import (
     ExportImportConflictError,
     ExportImportValidationError,
@@ -45,6 +55,15 @@ from openresearchstudio.export_import import (
 from openresearchstudio.http.security import SecurityPolicy
 
 router = APIRouter(prefix="/backup", tags=["backup"])
+
+MAX_SQLITE_RESTORE_BYTES = 512 * 1024 * 1024  # 512 MiB
+_RESTORE_BUSY_DEADLINE_S = 5.0
+_SQLITE_BUSY = int(getattr(sqlite3, "SQLITE_BUSY", 5))
+_SQLITE_LOCKED = int(getattr(sqlite3, "SQLITE_LOCKED", 6))
+
+
+class _DatabaseBusyError(RuntimeError):
+    """Raised when restoring into a locked live SQLite database exceeds the deadline."""
 
 
 class BackupImportRequest(BaseModel):
@@ -266,16 +285,73 @@ def _build_full_archive(data_dir: Path, db_path: Path, out_zip: Path) -> dict[st
         _unlink_quietly(tmp_db_path)
 
 
-def _validate_sqlite_file(path: Path) -> bool:
+def _check_backup_file(path: Path) -> str | None:
+    """Return why ``path`` cannot be restored, or None when it is an intact studio database."""
     try:
-        conn = sqlite3.connect(str(path))
+        conn = sqlite3.connect(f"{path.as_uri()}?mode=ro&immutable=1", uri=True)
         try:
             row = conn.execute("PRAGMA integrity_check").fetchone()
-            return bool(row and str(row[0]).lower() == "ok")
+            if not row or str(row[0]).lower() != "ok":
+                return "This database file is damaged."
+            names = {str(r[0]) for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         finally:
             conn.close()
-    except Exception:
-        return False
+    except sqlite3.Error:
+        return "This is not a database file."
+    # An empty file is a valid SQLite database too, and restoring it would erase everything.
+    if not {"projects", "app_settings", "schema_migrations"} <= names:
+        return "This database does not come from OpenResearchStudio."
+    return None
+
+
+def _match_page_size(source: Path, db_path: Path) -> None:
+    """Ensure ``source`` uses the same SQLite page_size as a WAL-mode ``db_path``."""
+    dst = sqlite3.connect(f"{db_path.as_uri()}?mode=ro", uri=True)
+    try:
+        dst_ps = int(dst.execute("PRAGMA page_size").fetchone()[0])
+    finally:
+        dst.close()
+    src = sqlite3.connect(str(source))
+    try:
+        src_ps = int(src.execute("PRAGMA page_size").fetchone()[0])
+        if src_ps != dst_ps:
+            src.execute("PRAGMA journal_mode=DELETE")
+            src.execute(f"PRAGMA page_size={dst_ps}")
+            src.execute("VACUUM")
+    finally:
+        src.close()
+
+
+def _overwrite_live_database(source: Path, db_path: Path) -> None:
+    """Replace the content of the open database page by page, through SQLite itself.
+
+    Copying the file over it does nothing: SQLite puts the newer pages from the ``-wal`` file back.
+    """
+    _match_page_size(source, db_path)
+    src = sqlite3.connect(str(source))
+    dst = sqlite3.connect(str(db_path), timeout=0.25)
+    deadline = time.monotonic() + _RESTORE_BUSY_DEADLINE_S
+
+    def _progress(status: int, _remaining: int, _total: int) -> None:
+        if status in (_SQLITE_BUSY, _SQLITE_LOCKED) and time.monotonic() >= deadline:
+            raise _DatabaseBusyError("database is busy")
+
+    try:
+        src.backup(dst, pages=64, progress=_progress, sleep=0.05)
+    except sqlite3.OperationalError as exc:
+        msg = str(exc).lower()
+        if "locked" in msg or "busy" in msg:
+            raise _DatabaseBusyError("database is busy") from exc
+        raise
+    finally:
+        dst.close()
+        src.close()
+
+
+def _write_bytes(path: Path, data: bytes, append: bool) -> None:
+    mode = "ab" if append else "wb"
+    with path.open(mode) as out:
+        out.write(data)
 
 
 @router.get("/full-archive", operation_id="download_full_archive_backup")
@@ -320,30 +396,77 @@ async def restore_sqlite_backup(
     backups_dir.mkdir(parents=True, exist_ok=True)
     enforce_private_dir_mode(backups_dir)
 
-    fd, raw_path = tempfile.mkstemp(prefix="restore-", suffix=".db", dir=str(backups_dir))
-    os.close(fd)
-    temp_db = Path(raw_path)
-    os.chmod(temp_db, 0o600)
+    stage_dir = Path(tempfile.mkdtemp(prefix="ors-restore-", dir=str(backups_dir)))
+    enforce_private_dir_mode(stage_dir)
+    temp_db = stage_dir / "upload.db"
     try:
-        with temp_db.open("wb") as out:
-            while True:
-                chunk = await file.read(1024 * 1024)
-                if not chunk:
-                    break
-                out.write(chunk)
-        ok = await asyncio.to_thread(_validate_sqlite_file, temp_db)
-        if not ok:
-            raise ApiError(400, "INVALID_BACKUP", "Uploaded file failed SQLite PRAGMA integrity_check.")
-        bak_path = backups_dir / f"pre-restore-{_timestamp_slug()}.db.bak"
+        total_bytes = 0
+        append = False
+        while True:
+            chunk = await file.read(1024 * 1024)
+            if not chunk:
+                break
+            total_bytes += len(chunk)
+            if total_bytes > MAX_SQLITE_RESTORE_BYTES:
+                raise ApiError(
+                    413,
+                    "PAYLOAD_TOO_LARGE",
+                    f"Backup file exceeds maximum allowed size ({MAX_SQLITE_RESTORE_BYTES // (1024 * 1024)} MiB).",
+                )
+            await asyncio.to_thread(_write_bytes, temp_db, chunk, append)
+            append = True
+        if not append:
+            await asyncio.to_thread(temp_db.touch)
+        os.chmod(temp_db, 0o600)
+
+        problem = await asyncio.to_thread(_check_backup_file, temp_db)
+        if problem:
+            raise ApiError(400, "INVALID_BACKUP", problem)
+
+        try:
+            await run_migrations(temp_db)
+        except MigrationError as exc:
+            raise ApiError(400, "INVALID_BACKUP", f"Incompatible database schema: {exc}") from exc
+
+        bak_path = backups_dir / f"pre-restore-{_timestamp_slug()}-{secrets.token_hex(3)}.db.bak"
         await asyncio.to_thread(create_sqlite_backup, env_config.db_path, bak_path)
-        await asyncio.to_thread(shutil.copy2, str(temp_db), str(env_config.db_path))
+        try:
+            await asyncio.to_thread(_overwrite_live_database, temp_db, env_config.db_path)
+        except _DatabaseBusyError as exc:
+            raise ApiError(
+                503,
+                "DATABASE_BUSY",
+                "The database is busy. Nothing was changed. Try again.",
+            ) from exc
+        except sqlite3.Error as exc:
+            raise ApiError(500, "RESTORE_FAILED", f"Failed to restore database: {exc}") from exc
+
+        conn = get_db_conn(request)
+        policy_engine = get_policy_engine(request)
+        await policy_engine.reload(
+            server_repo=UpstreamServerRepository(conn),
+            machine_repo=MachineRepository(conn),
+            agent_repo=AgentRepository(conn),
+            token_repo=ClientTokenRepository(conn),
+            rule_repo=AccessRuleRepository(conn),
+        )
+        sec_ref = get_security_policy_ref(request)
+        if sec_ref is not None:
+            updated_settings = await AppSettingsRepository(conn).get()
+            sec_ref.policy = SecurityPolicy.from_settings(updated_settings)
+        discovery_middleware = get_discovery_middleware(request)
+        if discovery_middleware is not None and hasattr(discovery_middleware, "manager"):
+            invalidate_all = getattr(discovery_middleware.manager, "invalidate_all", None)
+            if callable(invalidate_all):
+                invalidate_all()
+
         return {
             "restored": True,
             "rollback_backup": str(bak_path),
             "note": "Restart OpenResearchStudio server to reload restored DB connections cleanly.",
         }
     finally:
-        _unlink_quietly(temp_db)
+        shutil.rmtree(stage_dir, ignore_errors=True)
 
 
 __all__ = ["BackupImportRequest", "BackupImportResponse", "router"]

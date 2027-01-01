@@ -8,10 +8,12 @@ import {
   BookOpen,
   Compass,
   Copy,
+  Cpu,
   Database,
   FileText,
   FolderGit2,
   GitBranch,
+  HardDrive,
   MessageSquare,
   Pencil,
   Plus,
@@ -139,6 +141,20 @@ export default function ProjectsPage() {
     queryKey: ["studio", "projects"],
     queryFn: () => studioApi.get<{ projects: ProjectSummary[] }>("/projects"),
   });
+
+  const hostQ = useQuery({
+    queryKey: ["studio", "host-resources"],
+    queryFn: () =>
+      studioApi.get<{
+        cpu_cores_logical: number;
+        ram_free_gb: number;
+        ram_total_gb: number;
+        gpus: Array<{ name: string; vram_free_gb: number; vram_total_gb: number }>;
+        disks: Array<{ path: string; free_gb: number; total_gb: number }>;
+      }>("/hub/host-resources"),
+    retry: 1,
+  });
+  const host = hostQ.data;
 
   const domainPacksQ = useQuery({
     queryKey: ["studio", "domain-packs"],
@@ -344,6 +360,43 @@ export default function ProjectsPage() {
           </Button>
         </div>
       </div>
+
+      {host && (
+        <div
+          data-testid="host-resources-bar"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-2.5 text-xs text-muted-foreground"
+        >
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 tabular-nums">
+            <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+              <Cpu className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+              {host.cpu_cores_logical} CPU · {host.ram_free_gb}/{host.ram_total_gb} GB RAM free
+            </span>
+            {host.gpus.length > 0 && (
+              <span className="inline-flex items-center gap-1.5">
+                <span className="font-medium text-foreground">GPU:</span>
+                {host.gpus[0].name} ({host.gpus[0].vram_free_gb}/{host.gpus[0].vram_total_gb} GB free)
+              </span>
+            )}
+            {host.disks[0] && (
+              <span className="inline-flex items-center gap-1.5">
+                <HardDrive className="h-3.5 w-3.5" aria-hidden="true" />
+                {host.disks[0].free_gb} GB free disk
+                <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground">
+                  {host.disks[0].path}
+                </code>
+              </span>
+            )}
+          </div>
+          <div className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+            <span>Live host budget</span>
+            <InfoTooltip
+              title="Host Resources & Preflight Budget"
+              side="left"
+              content="Live workstation CPU, RAM, GPU VRAM, and disk stats checked by the MCP preflight budget tool (`studio__check_preflight_budget`) before agents launch heavy training or simulation runs."
+            />
+          </div>
+        </div>
+      )}
 
       <LiveStatusBanner />
 

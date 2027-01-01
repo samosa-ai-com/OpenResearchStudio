@@ -8,6 +8,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { AskViewport } from "@/components/ui/ask";
 import ClientsPage from "./index";
 import { deriveServerMode, parseCidrInput } from "./utils";
 import type { ApiSchemas } from "@/lib/api";
@@ -28,6 +29,7 @@ function makeMachine(overrides: Partial<MachineDTO> = {}): MachineDTO {
     allowed_cidrs: ["192.168.1.0/24"],
     agent_count: 1,
     allowed_server_count: 2,
+    clearance_tier: "cloud",
     last_seen_at: "2026-12-16T22:50:00Z",
     created_at: "2026-12-16T00:00:00Z",
     updated_at: "2026-12-16T00:00:00Z",
@@ -218,7 +220,10 @@ function renderWithQuery(ui: React.ReactElement) {
     },
   });
   return render(
-    <QueryClientProvider client={client}>{ui}</QueryClientProvider>
+    <QueryClientProvider client={client}>
+      {ui}
+      <AskViewport />
+    </QueryClientProvider>
   );
 }
 
@@ -334,6 +339,8 @@ describe("ClientsPage (Screen 6)", () => {
     expect(killSwitch).toHaveAttribute("aria-checked", "true");
 
     fireEvent.click(killSwitch);
+    const confirmBlockBtn = await screen.findByRole("button", { name: "Block device" });
+    fireEvent.click(confirmBlockBtn);
 
     await waitFor(() => {
       const patchCall = fetchMock.mock.calls.find(

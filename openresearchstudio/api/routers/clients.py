@@ -25,6 +25,7 @@ from openresearchstudio.api.schemas import (
     AgentDTO,
     AgentListResponse,
     AgentUpdateRequest,
+    ClearanceTier,
     ClientTokenCreateRequest,
     ClientTokenCreateResponse,
     ClientTokenDeleteResponse,
@@ -277,12 +278,19 @@ async def _to_machine_dto(
             await _to_agent_dto(conn, ag, machine, policy_engine) for ag in agents
         ]
 
+    raw_tier = machine.clearance_tier
+    clearance_tier: ClearanceTier = (
+        raw_tier
+        if raw_tier in ("cloud", "zdr", "local-only", "hipaa-baa-verified")
+        else "cloud"
+    )
     return MachineDTO(
         id=machine.id,
         slug=machine.slug,
         display_name=machine.display_name,
         os_hint=machine.os_hint,
         allowed_cidrs=_safe_json_loads(machine.allowed_cidrs_json, None),
+        clearance_tier=clearance_tier,
         enabled=machine.enabled,
         last_seen_at=machine.last_seen_at,
         created_at=machine.created_at,
