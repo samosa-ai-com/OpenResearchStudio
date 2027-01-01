@@ -812,22 +812,6 @@ export function FileTreeSidebar({
             </button>
           )}
         </div>
-        <div className="flex items-center justify-between gap-1.5 rounded border border-border/80 bg-muted/35 px-2 py-1 text-xs">
-          <span className="min-w-0 truncate text-muted-foreground" title={targetDirForToolbar ? `${targetDirForToolbar}/` : "/"}>
-            Uploading into:{" "}
-            <code className="font-mono font-medium text-foreground">
-              {targetDirForToolbar ? `${targetDirForToolbar}/` : "/"}
-            </code>
-          </span>
-          <button
-            type="button"
-            onClick={() => triggerUpload(targetDirForToolbar)}
-            className="inline-flex shrink-0 items-center gap-1 rounded border border-border bg-background px-1.5 py-0.5 text-xs font-medium text-foreground hover:bg-accent"
-          >
-            <Upload className="h-2.5 w-2.5" aria-hidden="true" />
-            Upload
-          </button>
-        </div>
         <div className="flex items-center gap-1" role="group" aria-label="Artifact quick filter">
           {(
             [

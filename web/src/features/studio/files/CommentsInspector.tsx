@@ -62,6 +62,8 @@ export function CommentsInspector({
   const [body, setBody] = useState("");
   const [severity, setSeverity] = useState("note");
   const [replyMap, setReplyMap] = useState<Record<string, string>>({});
+  const [openReplyIds, setOpenReplyIds] = useState<Record<string, boolean>>({});
+  const [composerFocused, setComposerFocused] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editBody, setEditBody] = useState("");
   const [editSeverity, setEditSeverity] = useState("note");
@@ -103,10 +105,12 @@ export function CommentsInspector({
     return true;
   });
 
+  const composerExpanded = composerFocused || body.trim().length > 0 || Boolean(pendingAnchor);
   const handleSubmit = async () => {
     if (!selectedPath || !body.trim() || submitting) return;
     await onSubmitComment({ body: body.trim(), severity });
     setBody("");
+    setComposerFocused(false);
   };
 
   const pendingLabel = formatAnchorLabel(pendingAnchor);
@@ -190,37 +194,39 @@ export function CommentsInspector({
         </div>
       </div>
 
-      {/* Pin Composer */}
-      <div className="shrink-0 space-y-2 border-b border-border bg-muted/20 p-3">
-        <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <div className="flex min-w-0 items-center gap-1.5">
-            {pendingAnchor && pendingLabel ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-primary/12 px-2 py-0.5 text-xs font-medium text-primary tabular-nums">
-                {pendingLabel}
-                <button
-                  type="button"
-                  aria-label="Clear anchor"
-                  onClick={onClearAnchors}
-                  className="hover:text-foreground"
-                >
-                  <X className="h-2.5 w-2.5" />
-                </button>
-              </span>
-            ) : (
-              <span className="text-xs text-muted-foreground">Whole-file comment</span>
-            )}
+      {/* Pin Composer (compact single-row until focused or anchored) */}
+      <div className="shrink-0 space-y-2 border-b border-border bg-muted/20 p-2.5">
+        {(composerExpanded || pendingAnchor) && (
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <div className="flex min-w-0 items-center gap-1.5">
+              {pendingAnchor && pendingLabel ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-primary/12 px-2 py-0.5 text-xs font-medium text-primary tabular-nums">
+                  {pendingLabel}
+                  <button
+                    type="button"
+                    aria-label="Clear anchor"
+                    onClick={onClearAnchors}
+                    className="hover:text-foreground"
+                  >
+                    <X className="h-2.5 w-2.5" />
+                  </button>
+                </span>
+              ) : (
+                <span className="text-xs text-muted-foreground">Whole-file comment</span>
+              )}
+            </div>
+            <select
+              aria-label="Comment severity"
+              value={severity}
+              onChange={(e) => setSeverity(e.target.value)}
+              className="h-6 rounded border border-input bg-background px-1.5 text-xs text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            >
+              <option value="note">note</option>
+              <option value="suggestion">suggestion</option>
+              <option value="blocker">blocker</option>
+            </select>
           </div>
-          <select
-            aria-label="Comment severity"
-            value={severity}
-            onChange={(e) => setSeverity(e.target.value)}
-            className="h-6 rounded border border-input bg-background px-1.5 text-xs text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          >
-            <option value="note">note</option>
-            <option value="suggestion">suggestion</option>
-            <option value="blocker">blocker</option>
-          </select>
-        </div>
+        )}
 
         {pendingQuote && (
           <blockquote
@@ -233,8 +239,9 @@ export function CommentsInspector({
 
         <textarea
           ref={composerRef}
-          rows={2}
+          rows={composerExpanded ? 2 : 1}
           value={body}
+          onFocus={() => setComposerFocused(true)}
           onChange={(e) => setBody(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && isPrimaryModEvent(e)) {
@@ -246,15 +253,17 @@ export function CommentsInspector({
           className="ors-scroll w-full resize-none rounded-md border border-input bg-background px-2.5 py-1.5 text-xs text-foreground placeholder:text-muted-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring"
           data-testid="comment-body-input"
         />
-        <Button
-          size="sm"
-          className="h-7 w-full text-xs"
-          disabled={!selectedPath || !body.trim() || submitting}
-          onClick={() => void handleSubmit()}
-          data-testid="comment-submit-btn"
-        >
-          {submitting ? "Adding..." : pendingLabel ? `Add Comment (${pendingLabel})` : "Add Comment"}
-        </Button>
+        {composerExpanded && (
+          <Button
+            size="sm"
+            className="h-7 w-full text-xs"
+            disabled={!selectedPath || !body.trim() || submitting}
+            onClick={() => void handleSubmit()}
+            data-testid="comment-submit-btn"
+          >
+            {submitting ? "Adding..." : pendingLabel ? `Add Comment (${pendingLabel})` : "Add Comment"}
+          </Button>
+        )}
       </div>
 
       {/* Threads List */}
@@ -493,36 +502,51 @@ export function CommentsInspector({
                 ))}
 
                 {c.status !== "resolved" && (
-                  <div className="flex gap-1 pt-0.5">
-                    <Input
-                      className="h-7 text-xs"
-                      placeholder="Reply..."
-                      value={replyMap[c.id] ?? ""}
-                      onChange={(e) => setReplyMap((m) => ({ ...m, [c.id]: e.target.value }))}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" && (replyMap[c.id] ?? "").trim()) {
-                          e.preventDefault();
+                  openReplyIds[c.id] || (replyMap[c.id] ?? "").length > 0 ? (
+                    <div className="flex gap-1 pt-0.5">
+                      <Input
+                        autoFocus
+                        className="h-7 text-xs"
+                        placeholder="Reply..."
+                        value={replyMap[c.id] ?? ""}
+                        onChange={(e) => setReplyMap((m) => ({ ...m, [c.id]: e.target.value }))}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && (replyMap[c.id] ?? "").trim()) {
+                            e.preventDefault();
+                            const text = (replyMap[c.id] ?? "").trim();
+                            setReplyMap((m) => ({ ...m, [c.id]: "" }));
+                            setOpenReplyIds((m) => ({ ...m, [c.id]: false }));
+                            void onReply(c.id, text);
+                          } else if (e.key === "Escape" && !(replyMap[c.id] ?? "").trim()) {
+                            setOpenReplyIds((m) => ({ ...m, [c.id]: false }));
+                          }
+                        }}
+                      />
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 px-2 text-xs"
+                        onClick={() => {
                           const text = (replyMap[c.id] ?? "").trim();
+                          if (!text) return;
                           setReplyMap((m) => ({ ...m, [c.id]: "" }));
+                          setOpenReplyIds((m) => ({ ...m, [c.id]: false }));
                           void onReply(c.id, text);
-                        }
-                      }}
-                    />
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-7 px-2 text-xs"
-                      onClick={() => {
-                        const text = (replyMap[c.id] ?? "").trim();
-                        if (!text) return;
-                        setReplyMap((m) => ({ ...m, [c.id]: "" }));
-                        void onReply(c.id, text);
-                      }}
-                      disabled={!(replyMap[c.id] ?? "").trim()}
+                        }}
+                        disabled={!(replyMap[c.id] ?? "").trim()}
+                      >
+                        Send
+                      </Button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setOpenReplyIds((m) => ({ ...m, [c.id]: true }))}
+                      className="text-xs font-medium text-muted-foreground hover:text-primary"
                     >
-                      Send
-                    </Button>
-                  </div>
+                      Reply
+                    </button>
+                  )
                 )}
               </div>
             );

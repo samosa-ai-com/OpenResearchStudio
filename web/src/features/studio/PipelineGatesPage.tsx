@@ -155,6 +155,12 @@ export default function PipelineGatesPage() {
   const [commitDetails, setCommitDetails] = useState<Record<string, CommitDetail>>({});
   const [loadingCommitSha, setLoadingCommitSha] = useState<string | null>(null);
   const [telemetryTab, setTelemetryTab] = useState<"provenance" | "batches">("provenance");
+  const [showProjectSettings, setShowProjectSettings] = useState(false);
+  const [showAddTaskForm, setShowAddTaskForm] = useState(false);
+  const [showLogPivotForm, setShowLogPivotForm] = useState(false);
+  const [showRunsAndFigures, setShowRunsAndFigures] = useState(false);
+  const [showGitHistory, setShowGitHistory] = useState(false);
+  const [showAuditTelemetry, setShowAuditTelemetry] = useState(false);
 
   const detailQ = useQuery({
     queryKey: ["studio", "project", slug],
@@ -714,61 +720,109 @@ export default function PipelineGatesPage() {
                   : null;
                 return (
                   <div key={stage.key} className="flex flex-1 items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const targetGate = stage.gateAfter;
-                        if (targetGate) {
+                    {stage.gateAfter ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const targetGate = stage.gateAfter;
+                          if (targetGate) {
+                            setToggledGates((prev) => ({ ...prev, [targetGate]: true }));
+                            const el = document.getElementById(`gate-card-${targetGate}`);
+                            if (el && typeof el.scrollIntoView === "function") {
+                              el.scrollIntoView({ behavior: "smooth", block: "center" });
+                            }
+                          }
+                        }}
+                        title={
+                          driftAhead
+                            ? `${stage.label}: Artifacts detected on disk ahead of recorded phase`
+                            : `${stage.label} — click to jump to ${humanizeGate(stage.gateAfter, true)}`
+                        }
+                        className="flex min-w-0 flex-1 flex-col items-center gap-1.5 text-center rounded p-0.5 hover:bg-muted/50 transition-colors"
+                      >
+                        <div
+                          className={cn(
+                            "flex h-6 w-6 items-center justify-center rounded-full border text-xs font-semibold tabular-nums transition-colors",
+                            done
+                              ? "border-success-fill/60 bg-success-fill/15 text-success"
+                              : current
+                                ? "border-primary bg-primary text-primary-foreground"
+                                : driftAhead
+                                  ? "border-dashed border-warning-fill/70 bg-warning-fill/15 text-warning"
+                                  : "border-border bg-muted/40 text-muted-foreground"
+                          )}
+                        >
+                          {done ? "✓" : idx + 1}
+                        </div>
+                        <span
+                          className={cn(
+                            "truncate text-xs leading-tight",
+                            current
+                              ? "font-semibold text-foreground"
+                              : done
+                                ? "text-success"
+                                : driftAhead
+                                  ? "font-medium text-warning"
+                                  : "text-muted-foreground"
+                          )}
+                        >
+                          {stage.label}
+                        </span>
+                      </button>
+                    ) : (
+                      <div
+                        title={
+                          driftAhead
+                            ? `${stage.label}: Artifacts detected on disk ahead of recorded phase`
+                            : stage.label
+                        }
+                        className="flex min-w-0 flex-1 flex-col items-center gap-1.5 text-center rounded p-0.5"
+                      >
+                        <div
+                          className={cn(
+                            "flex h-6 w-6 items-center justify-center rounded-full border text-xs font-semibold tabular-nums transition-colors",
+                            done
+                              ? "border-success-fill/60 bg-success-fill/15 text-success"
+                              : current
+                                ? "border-primary bg-primary text-primary-foreground"
+                                : driftAhead
+                                  ? "border-dashed border-warning-fill/70 bg-warning-fill/15 text-warning"
+                                  : "border-border bg-muted/40 text-muted-foreground"
+                          )}
+                        >
+                          {done ? "✓" : idx + 1}
+                        </div>
+                        <span
+                          className={cn(
+                            "truncate text-xs leading-tight",
+                            current
+                              ? "font-semibold text-foreground"
+                              : done
+                                ? "text-success"
+                                : driftAhead
+                                  ? "font-medium text-warning"
+                                  : "text-muted-foreground"
+                          )}
+                        >
+                          {stage.label}
+                        </span>
+                      </div>
+                    )}
+                    {stage.gateAfter && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const targetGate = stage.gateAfter;
+                          if (!targetGate) return;
                           setToggledGates((prev) => ({ ...prev, [targetGate]: true }));
                           const el = document.getElementById(`gate-card-${targetGate}`);
                           if (el && typeof el.scrollIntoView === "function") {
                             el.scrollIntoView({ behavior: "smooth", block: "center" });
                           }
-                        }
-                      }}
-                      title={
-                        driftAhead
-                          ? `${stage.label}: Artifacts detected on disk ahead of recorded phase`
-                          : stage.gateAfter
-                            ? `${stage.label} — click to jump to ${humanizeGate(stage.gateAfter, true)}`
-                            : stage.label
-                      }
-                      className="flex min-w-0 flex-1 flex-col items-center gap-1.5 text-center rounded p-0.5 hover:bg-muted/50 transition-colors"
-                    >
-                      <div
+                        }}
+                        title={`${humanizeGate(stage.gateAfter, true)}: ${humanizeGateStatus(gateStatus ?? "locked")} — click to inspect`}
                         className={cn(
-                          "flex h-6 w-6 items-center justify-center rounded-full border text-xs font-semibold tabular-nums transition-colors",
-                          done
-                            ? "border-success-fill/60 bg-success-fill/15 text-success"
-                            : current
-                              ? "border-primary bg-primary text-primary-foreground"
-                              : driftAhead
-                                ? "border-dashed border-warning-fill/70 bg-warning-fill/15 text-warning"
-                                : "border-border bg-muted/40 text-muted-foreground"
-                        )}
-                      >
-                        {done ? "✓" : idx + 1}
-                      </div>
-                      <span
-                        className={cn(
-                          "truncate text-xs leading-tight",
-                          current
-                            ? "font-semibold text-foreground"
-                            : done
-                              ? "text-success"
-                              : driftAhead
-                                ? "font-medium text-warning"
-                                : "text-muted-foreground"
-                        )}
-                      >
-                        {stage.label}
-                      </span>
-                    </button>
-                    {stage.gateAfter && (
-                      <div
-                        title={`${stage.gateAfter}: ${gateStatus}`}
-                        className={cn(
-                          "mb-4 flex shrink-0 items-center rounded border px-1 py-0.5 font-mono text-xs font-semibold",
+                          "mb-4 flex shrink-0 items-center rounded border px-1 py-0.5 font-mono text-xs font-semibold transition-colors hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                           gateStatus === "approved" || gateStatus === "delegated_approved"
                             ? "border-success-fill/40 bg-success-fill/10 text-success"
                             : gateStatus === "waived"
@@ -783,7 +837,7 @@ export default function PipelineGatesPage() {
                         )}
                       >
                         G{gateNum}
-                      </div>
+                      </button>
                     )}
                     {!stage.gateAfter && idx < LIFECYCLE_STAGES.length - 1 && (
                       <div
@@ -820,238 +874,275 @@ export default function PipelineGatesPage() {
           />
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 p-3 text-xs">
-            <div className="flex flex-wrap items-center gap-3">
-              <label className="flex items-center gap-1.5 font-medium text-muted-foreground">
-                Subject:
-                <select
-                  aria-label="Project subject domain pack"
-                  data-testid="pipeline-domain-pack-select"
-                  value={d.project.domain_pack ?? "biomedical-engineering"}
-                  onChange={(e) => updateProjectSettingsM.mutate({ domain_pack: e.target.value })}
-                  className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
-                >
-                  <optgroup label="Active Fields">
+          <div className="rounded-lg border border-border bg-muted/20 text-xs">
+            <button
+              type="button"
+              aria-expanded={showProjectSettings}
+              data-testid="toggle-pipeline-settings"
+              onClick={() => setShowProjectSettings((v) => !v)}
+              className="flex w-full flex-wrap items-center justify-between gap-2 px-3 py-2 text-left transition-colors hover:bg-muted/40"
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                {showProjectSettings ? (
+                  <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+                ) : (
+                  <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+                )}
+                <span className="font-medium text-foreground">Project Settings &amp; Autonomy</span>
+                <Tag>
+                  {availableDomainPacks.find((dp) => dp.id === (d.project.domain_pack ?? "biomedical-engineering"))?.short_label ??
+                    d.project.domain_pack ??
+                    "Biomedical"}
+                </Tag>
+                <Tag className="capitalize">
+                  {((d.project as { rigor_mode?: string }).rigor_mode ?? "standard").replace(/_/g, " ")}
+                </Tag>
+                <Tag>
+                  {humanizeAutonomyMode(d.project.autonomy_mode)}
+                </Tag>
+              </div>
+              <span className="text-xs font-medium text-primary">
+                {showProjectSettings ? "Hide settings" : "Configure"}
+              </span>
+            </button>
+            {showProjectSettings && (
+              <div className="space-y-3 border-t border-border p-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="flex items-center gap-1.5 font-medium text-muted-foreground">
+                    Subject:
+                    <select
+                      aria-label="Project subject domain pack"
+                      data-testid="pipeline-domain-pack-select"
+                      value={d.project.domain_pack ?? "biomedical-engineering"}
+                      onChange={(e) => updateProjectSettingsM.mutate({ domain_pack: e.target.value })}
+                      className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
+                    >
+                      <optgroup label="Active Fields">
+                        {availableDomainPacks
+                          .filter((dp) => dp.id === "general" || dp.enabled !== false)
+                          .map((dp) => (
+                            <option key={dp.id} value={dp.id}>
+                              {dp.label}
+                            </option>
+                          ))}
+                      </optgroup>
+                      {availableDomainPacks.some((dp) => dp.id !== "general" && dp.enabled === false) && (
+                        <optgroup label="Other Installed Fields">
+                          {availableDomainPacks
+                            .filter((dp) => dp.id !== "general" && dp.enabled === false)
+                            .map((dp) => (
+                              <option key={dp.id} value={dp.id}>
+                                {dp.label}
+                              </option>
+                            ))}
+                        </optgroup>
+                      )}
+                      {d.project.domain_pack &&
+                        !availableDomainPacks.some((dp) => dp.id === d.project.domain_pack) && (
+                          <option value={d.project.domain_pack}>{d.project.domain_pack}</option>
+                        )}
+                    </select>
+                  </label>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-medium text-muted-foreground">Also blend:</span>
                     {availableDomainPacks
-                      .filter((dp) => dp.id === "general" || dp.enabled !== false)
-                      .map((dp) => (
-                        <option key={dp.id} value={dp.id}>
-                          {dp.label}
+                      .filter((dp) => {
+                        if (dp.id === "general") return false;
+                        if (dp.id === (d.project.domain_pack ?? "biomedical-engineering")) return false;
+                        const currentSec = d.project.secondary_domain_packs ?? [];
+                        return dp.enabled !== false || currentSec.includes(dp.id);
+                      })
+                      .map((dp) => {
+                        const currentSec = d.project.secondary_domain_packs ?? [];
+                        const isOn = currentSec.includes(dp.id);
+                        const nextSec = isOn
+                          ? currentSec.filter((id) => id !== dp.id)
+                          : [...currentSec, dp.id];
+                        return (
+                          <button
+                            key={dp.id}
+                            type="button"
+                            data-testid={`pipeline-secondary-pack-${dp.id}`}
+                            aria-pressed={isOn}
+                            disabled={updateProjectSettingsM.isPending}
+                            onClick={() =>
+                              updateProjectSettingsM.mutate({ secondary_domain_packs: nextSec })
+                            }
+                            className={cn(
+                              "rounded-full border px-2 py-0.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+                              isOn
+                                ? "border-primary bg-primary/15 text-primary"
+                                : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
+                            )}
+                          >
+                            {isOn ? "✓ " : "+ "}
+                            {dp.short_label || dp.label}
+                          </button>
+                        );
+                      })}
+                  </div>
+                  <label className="flex items-center gap-1.5 font-medium text-muted-foreground">
+                    Rigor Mode:
+                    <select
+                      aria-label="Project rigor mode"
+                      value={(d.project as { rigor_mode?: string }).rigor_mode ?? "standard"}
+                      onChange={(e) => updateProjectSettingsM.mutate({ rigor_mode: e.target.value })}
+                      className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
+                    >
+                      <option value="exploratory">Exploratory (G3 &amp; G5 required)</option>
+                      <option value="standard">Standard (EDA &amp; Draft unlocked)</option>
+                      <option value="preregistered_clinical">Preregistered Clinical (Strict G1–G5)</option>
+                    </select>
+                  </label>
+                  <label className="flex items-center gap-1.5 font-medium text-muted-foreground">
+                    Jump Phase:
+                    <select
+                      aria-label="Project current phase"
+                      value={d.project.current_phase}
+                      onChange={(e) => updateProjectSettingsM.mutate({ current_phase: e.target.value })}
+                      className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
+                    >
+                      {[
+                        "init",
+                        "lit_review",
+                        "gap_hypothesis",
+                        "study_and_protocol_design",
+                        "data_discovery",
+                        "live_data_collection",
+                        "full_analysis",
+                        "journal_match",
+                        "drafting",
+                        "peer_review",
+                        "submission_bundle",
+                      ].map((ph) => (
+                        <option key={ph} value={ph}>
+                          {humanizeStage(ph)}
                         </option>
                       ))}
-                  </optgroup>
-                  {availableDomainPacks.some((dp) => dp.id !== "general" && dp.enabled === false) && (
-                    <optgroup label="Other Installed Fields">
-                      {availableDomainPacks
-                        .filter((dp) => dp.id !== "general" && dp.enabled === false)
-                        .map((dp) => (
-                          <option key={dp.id} value={dp.id}>
-                            {dp.label}
-                          </option>
-                        ))}
-                    </optgroup>
-                  )}
-                  {d.project.domain_pack &&
-                    !availableDomainPacks.some((dp) => dp.id === d.project.domain_pack) && (
-                      <option value={d.project.domain_pack}>{d.project.domain_pack}</option>
-                    )}
-                </select>
-              </label>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="font-medium text-muted-foreground">Also blend:</span>
-                {availableDomainPacks
-                  .filter((dp) => {
-                    if (dp.id === "general") return false;
-                    if (dp.id === (d.project.domain_pack ?? "biomedical-engineering")) return false;
-                    const currentSec = d.project.secondary_domain_packs ?? [];
-                    return dp.enabled !== false || currentSec.includes(dp.id);
-                  })
-                  .map((dp) => {
-                    const currentSec = d.project.secondary_domain_packs ?? [];
-                    const isOn = currentSec.includes(dp.id);
-                    const nextSec = isOn
-                      ? currentSec.filter((id) => id !== dp.id)
-                      : [...currentSec, dp.id];
-                    return (
-                      <button
-                        key={dp.id}
-                        type="button"
-                        data-testid={`pipeline-secondary-pack-${dp.id}`}
-                        aria-pressed={isOn}
-                        disabled={updateProjectSettingsM.isPending}
-                        onClick={() =>
-                          updateProjectSettingsM.mutate({ secondary_domain_packs: nextSec })
-                        }
-                        className={cn(
-                          "rounded-full border px-2 py-0.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
-                          isOn
-                            ? "border-primary bg-primary/15 text-primary"
-                            : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
-                        )}
-                      >
-                        {isOn ? "✓ " : "+ "}
-                        {dp.short_label || dp.label}
-                      </button>
-                    );
-                  })}
-              </div>
-              <label className="flex items-center gap-1.5 font-medium text-muted-foreground">
-                Rigor Mode:
-                <select
-                  aria-label="Project rigor mode"
-                  value={(d.project as { rigor_mode?: string }).rigor_mode ?? "standard"}
-                  onChange={(e) => updateProjectSettingsM.mutate({ rigor_mode: e.target.value })}
-                  className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
-                >
-                  <option value="exploratory">Exploratory (G3 &amp; G5 required)</option>
-                  <option value="standard">Standard (EDA &amp; Draft unlocked)</option>
-                  <option value="preregistered_clinical">Preregistered Clinical (Strict G1–G5)</option>
-                </select>
-              </label>
-              <label className="flex items-center gap-1.5 font-medium text-muted-foreground">
-                Jump Phase:
-                <select
-                  aria-label="Project current phase"
-                  value={d.project.current_phase}
-                  onChange={(e) => updateProjectSettingsM.mutate({ current_phase: e.target.value })}
-                  className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
-                >
-                  {[
-                    "init",
-                    "lit_review",
-                    "gap_hypothesis",
-                    "study_and_protocol_design",
-                    "data_discovery",
-                    "live_data_collection",
-                    "full_analysis",
-                    "journal_match",
-                    "drafting",
-                    "peer_review",
-                    "submission_bundle",
-                  ].map((ph) => (
-                    <option key={ph} value={ph}>
-                      {humanizeStage(ph)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-
-            {/* Human-Authorized Gate Autonomy Policy Card */}
-            <div className="rounded-lg border border-primary/30 bg-primary/[0.03] p-3.5 text-xs space-y-2.5" data-testid="autonomy-policy-card">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
-                  <span className="font-semibold text-foreground">Gate Autonomy Policy</span>
-                  <Tag>
-                    {humanizeAutonomyMode(d.project.autonomy_mode)}
-                  </Tag>
+                    </select>
+                  </label>
                 </div>
-                {d.project.autonomy_mode && d.project.autonomy_mode !== "supervised" && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-7 text-xs"
-                    disabled={autonomyM.isPending}
-                    onClick={() =>
-                      autonomyM.mutate({ autonomy_mode: "supervised", delegated_gates: [] })
-                    }
-                  >
-                    Revoke to Supervised
-                  </Button>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={(d.project.autonomy_mode ?? "supervised") === "supervised" ? "default" : "outline"}
-                  className="h-7 text-xs"
-                  disabled={autonomyM.isPending}
-                  onClick={() => autonomyM.mutate({ autonomy_mode: "supervised", delegated_gates: [] })}
-                >
-                  Supervised (Default)
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={d.project.autonomy_mode === "autopilot_to_submission" ? "default" : "outline"}
-                  className="h-7 text-xs"
-                  disabled={autonomyM.isPending}
-                  onClick={() =>
-                    autonomyM.mutate({
-                      autonomy_mode: "autopilot_to_submission",
-                      delegated_gates: ["gate_1_direction", "gate_2_data_prereg", "gate_3_analysis_lock", "gate_4_journal"],
-                    })
-                  }
-                >
-                  Autopilot to Gate 5 (G1–G4)
-                </Button>
-                <div className="flex flex-wrap items-center gap-1.5 border-l border-border pl-2">
-                  {(["gate_1_direction", "gate_2_data_prereg", "gate_3_analysis_lock", "gate_4_journal"] as const).map((gk) => {
-                    const activeList = customDelegatedGates ?? d.project.delegated_gates ?? [];
-                    const checked = activeList.includes(gk);
-                    return (
-                      <label key={gk} className="inline-flex cursor-pointer items-center gap-1 rounded border border-border bg-background px-2 py-1 text-xs">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => {
-                            const next = checked
-                              ? activeList.filter((x) => x !== gk)
-                              : [...activeList, gk];
-                            setCustomDelegatedGates(next);
-                          }}
-                          className="accent-primary"
-                        />
-                        <span>{humanizeGate(gk, true)}</span>
-                      </label>
-                    );
-                  })}
-                  {customDelegatedGates !== null && (
+
+                {/* Human-Authorized Gate Autonomy Policy Card */}
+                <div className="rounded-lg border border-primary/30 bg-primary/[0.03] p-3.5 text-xs space-y-2.5" data-testid="autonomy-policy-card">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
+                      <span className="font-semibold text-foreground">Gate Autonomy Policy</span>
+                      <Tag>
+                        {humanizeAutonomyMode(d.project.autonomy_mode)}
+                      </Tag>
+                    </div>
+                    {d.project.autonomy_mode && d.project.autonomy_mode !== "supervised" && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-xs"
+                        disabled={autonomyM.isPending}
+                        onClick={() =>
+                          autonomyM.mutate({ autonomy_mode: "supervised", delegated_gates: [] })
+                        }
+                      >
+                        Revoke to Supervised
+                      </Button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
                     <Button
                       type="button"
                       size="sm"
+                      variant={(d.project.autonomy_mode ?? "supervised") === "supervised" ? "default" : "outline"}
+                      className="h-7 text-xs"
+                      disabled={autonomyM.isPending}
+                      onClick={() => autonomyM.mutate({ autonomy_mode: "supervised", delegated_gates: [] })}
+                    >
+                      Supervised (Default)
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={d.project.autonomy_mode === "autopilot_to_submission" ? "default" : "outline"}
                       className="h-7 text-xs"
                       disabled={autonomyM.isPending}
                       onClick={() =>
                         autonomyM.mutate({
-                          autonomy_mode: customDelegatedGates.length > 0 ? "delegated_gates" : "supervised",
-                          delegated_gates: customDelegatedGates,
+                          autonomy_mode: "autopilot_to_submission",
+                          delegated_gates: ["gate_1_direction", "gate_2_data_prereg", "gate_3_analysis_lock", "gate_4_journal"],
                         })
                       }
                     >
-                      Save Custom
+                      Autopilot to Gate 5 (G1–G4)
                     </Button>
-                  )}
+                    <div className="flex flex-wrap items-center gap-1.5 border-l border-border pl-2">
+                      {(["gate_1_direction", "gate_2_data_prereg", "gate_3_analysis_lock", "gate_4_journal"] as const).map((gk) => {
+                        const activeList = customDelegatedGates ?? d.project.delegated_gates ?? [];
+                        const checked = activeList.includes(gk);
+                        return (
+                          <label key={gk} className="inline-flex cursor-pointer items-center gap-1 rounded border border-border bg-background px-2 py-1 text-xs">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => {
+                                const next = checked
+                                  ? activeList.filter((x) => x !== gk)
+                                  : [...activeList, gk];
+                                setCustomDelegatedGates(next);
+                              }}
+                              className="accent-primary"
+                            />
+                            <span>{humanizeGate(gk, true)}</span>
+                          </label>
+                        );
+                      })}
+                      {customDelegatedGates !== null && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="h-7 text-xs"
+                          disabled={autonomyM.isPending}
+                          onClick={() =>
+                            autonomyM.mutate({
+                              autonomy_mode: customDelegatedGates.length > 0 ? "delegated_gates" : "supervised",
+                              delegated_gates: customDelegatedGates,
+                            })
+                          }
+                        >
+                          Save Custom
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Delegated gates are recorded sequentially as <span className="font-mono">delegated_approved</span> with provenance snapshots once required artifacts exist. Non-delegable rails: <strong>Gate 5</strong>, PHI egress, retracted citations, locked preregistration, and human-owned tasks.
+                  </p>
                 </div>
+                <label className="flex items-center gap-1.5 text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    checked={advanceOnApprove}
+                    onChange={(e) => setAdvanceOnApprove(e.target.checked)}
+                    className="rounded border-input"
+                  />
+                  Auto-advance phase on Approve/Waive
+                </label>
               </div>
-              <p className="text-xs text-muted-foreground">
-                Delegated gates are recorded sequentially as <span className="font-mono">delegated_approved</span> with provenance snapshots once required artifacts exist. Non-delegable rails: <strong>Gate 5</strong>, PHI egress, retracted citations, locked preregistration, and human-owned tasks.
-              </p>
-            </div>
-            <label className="flex items-center gap-1.5 text-muted-foreground">
-              <input
-                type="checkbox"
-                checked={advanceOnApprove}
-                onChange={(e) => setAdvanceOnApprove(e.target.checked)}
-                className="rounded border-input"
-              />
-              Auto-advance phase on Approve/Waive
-            </label>
+            )}
           </div>
 
           <div className="space-y-2.5">
-            {d.gates.map((g) => {
-              const defaultExpanded =
-                g.status === "pending" ||
-                g.status === "revision_requested" ||
-                focusedGateParam === g.gate_key;
-              const isExpanded =
-                toggledGates[g.gate_key] !== undefined
-                  ? toggledGates[g.gate_key]
-                  : defaultExpanded;
+            {(() => {
+              const firstActionableGateKey =
+                d.gates.find((gt) => gt.status === "pending" || gt.status === "revision_requested")
+                  ?.gate_key ?? null;
+              return d.gates.map((g) => {
+                const defaultExpanded = focusedGateParam
+                  ? focusedGateParam === g.gate_key
+                  : firstActionableGateKey === g.gate_key;
+                const isExpanded =
+                  toggledGates[g.gate_key] !== undefined
+                    ? toggledGates[g.gate_key]
+                    : defaultExpanded;
               const hasBrief = Boolean(g.brief_path) || Boolean(briefByGate[g.gate_key]);
               const isSettled =
                 g.status === "approved" ||
@@ -1314,7 +1405,8 @@ export default function PipelineGatesPage() {
                   )}
                 </div>
               );
-            })}
+              });
+            })()}
           </div>
         </CardContent>
       </Card>
@@ -1330,21 +1422,36 @@ export default function PipelineGatesPage() {
                 content="Separates physical or accountable tasks (data collection, wet-lab, IRB, ethics, HMAC gate sign-off) owned by humans from computational work (preprocessing, modeling, drafting, deterministic audits) delegated to AI agents."
               />
             </div>
-            <AgentPromptButton
-              prompt={agentPrompts.manageTasks(slug ?? "")}
-              label="Ask Agent to Plan Tasks"
-              size="xs"
-              testId="ask-agent-manage-tasks"
-            />
+            <div className="flex items-center gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 px-2.5 text-xs"
+                onClick={() => setShowAddTaskForm((v) => !v)}
+              >
+                {showAddTaskForm ? "Cancel" : "+ Add Task"}
+              </Button>
+              <AgentPromptButton
+                prompt={agentPrompts.manageTasks(slug ?? "")}
+                label="Ask Agent to Plan Tasks"
+                size="xs"
+                testId="ask-agent-manage-tasks"
+              />
+            </div>
           </CardHeader>
           <CardContent className="space-y-4">
-            <form
-              className="flex flex-wrap gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (taskTitle.trim()) addTaskM.mutate();
-              }}
-            >
+            {showAddTaskForm && (
+              <form
+                className="flex flex-wrap gap-2 rounded-lg border border-border bg-muted/20 p-2.5"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (taskTitle.trim()) {
+                    addTaskM.mutate();
+                    setShowAddTaskForm(false);
+                  }
+                }}
+              >
               <Input
                 className="min-w-[180px] flex-1"
                 placeholder="e.g., Collect 20 EEG sessions"
@@ -1388,7 +1495,8 @@ export default function PipelineGatesPage() {
               <Button size="sm" type="submit" disabled={!taskTitle.trim() || addTaskM.isPending}>
                 Add
               </Button>
-            </form>
+              </form>
+            )}
 
             {allTasks.length > 0 && (
               <div className="space-y-2">
@@ -1601,45 +1709,63 @@ export default function PipelineGatesPage() {
                 content="Canonical impact classes: Class A (Major hypothesis/endpoint/cohort redesign — reopens G1+G2 on approval), Class B (Methodological — reopens G2 on approval), Class C (Minor wording/metadata — reopens 0 gates). Proposals never lock gates until explicitly approved."
               />
             </div>
-            <AgentPromptButton
-              prompt={agentPrompts.proposePivot(slug ?? "")}
-              label="Draft Pivot via Agent"
-              size="xs"
-              testId="ask-agent-propose-pivot"
-            />
+            <div className="flex items-center gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 px-2.5 text-xs"
+                onClick={() => setShowLogPivotForm((v) => !v)}
+              >
+                {showLogPivotForm ? "Cancel" : "+ Log Pivot"}
+              </Button>
+              <AgentPromptButton
+                prompt={agentPrompts.proposePivot(slug ?? "")}
+                label="Draft Pivot via Agent"
+                size="xs"
+                testId="ask-agent-propose-pivot"
+              />
+            </div>
           </CardHeader>
           <CardContent className="space-y-3">
-            <div className="flex flex-wrap gap-2">
-              <Input
-                className="min-w-[180px] flex-1"
-                placeholder="Pivot title (e.g., Switch to external validation cohort)"
-                value={pivotTitle}
-                onChange={(e) => setPivotTitle(e.target.value)}
-              />
-              <select
-                aria-label="Pivot impact class"
-                value={pivotImpact}
-                onChange={(e) => setPivotImpact(e.target.value)}
-                className="h-9 rounded-md border border-input bg-background px-2.5 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              >
-                <option value="Class A">Class A — Major Hypothesis/Cohort (reopens G1+G2 on approval)</option>
-                <option value="Class B">Class B — Methodological (reopens G2 on approval)</option>
-                <option value="Class C">Class C — Minor Wording/Metadata (0 gates)</option>
-              </select>
-            </div>
-            <Input
-              placeholder="Rationale / constraint change"
-              value={pivotRationale}
-              onChange={(e) => setPivotRationale(e.target.value)}
-            />
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={!pivotTitle.trim() || pivotM.isPending}
-              onClick={() => pivotM.mutate()}
-            >
-              {pivotM.isPending ? "Logging..." : "Log Pivot"}
-            </Button>
+            {showLogPivotForm && (
+              <div className="space-y-2 rounded-lg border border-border bg-muted/20 p-2.5">
+                <div className="flex flex-wrap gap-2">
+                  <Input
+                    className="min-w-[180px] flex-1"
+                    placeholder="Pivot title (e.g., Switch to external validation cohort)"
+                    value={pivotTitle}
+                    onChange={(e) => setPivotTitle(e.target.value)}
+                  />
+                  <select
+                    aria-label="Pivot impact class"
+                    value={pivotImpact}
+                    onChange={(e) => setPivotImpact(e.target.value)}
+                    className="h-9 rounded-md border border-input bg-background px-2.5 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  >
+                    <option value="Class A">Class A — Major Hypothesis/Cohort (reopens G1+G2 on approval)</option>
+                    <option value="Class B">Class B — Methodological (reopens G2 on approval)</option>
+                    <option value="Class C">Class C — Minor Wording/Metadata (0 gates)</option>
+                  </select>
+                </div>
+                <Input
+                  placeholder="Rationale / constraint change"
+                  value={pivotRationale}
+                  onChange={(e) => setPivotRationale(e.target.value)}
+                />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!pivotTitle.trim() || pivotM.isPending}
+                  onClick={() => {
+                    pivotM.mutate();
+                    setShowLogPivotForm(false);
+                  }}
+                >
+                  {pivotM.isPending ? "Logging..." : "Log Pivot"}
+                </Button>
+              </div>
+            )}
 
             <div className="space-y-2 pt-1">
               {d.revisions.length === 0 ? (
@@ -1722,73 +1848,107 @@ export default function PipelineGatesPage() {
         </Card>
       </div>
 
-      {/* Experiment Runs & Registered Figures */}
+      {/* Experiment Runs & Registered Figures (collapsible) */}
       {((runsQ.data?.runs?.length ?? 0) > 0 || (figuresQ.data?.figures?.length ?? 0) > 0) && (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm">Experiment Analysis Runs ({runsQ.data?.runs?.length ?? 0})</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2 text-xs">
-              {(runsQ.data?.runs ?? []).slice(0, 8).map((run) => (
-                <div key={run.id} className="rounded border border-border bg-background p-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-foreground">{run.run_label}</span>
-                    <span className="font-mono text-xs text-muted-foreground">{run.git_commit_sha?.slice(0, 8) || "no-git"}</span>
-                  </div>
-                  <Link
-                    to={`/projects/${encodeURIComponent(slug ?? "")}/files?path=${encodeURIComponent(run.script_path)}`}
-                    className="mt-0.5 block font-mono text-xs text-primary hover:underline"
-                  >
-                    {run.script_path}
-                  </Link>
-                  {run.metrics && Object.keys(run.metrics).length > 0 && (
-                    <div className="mt-1 flex flex-wrap gap-1">
-                      {Object.entries(run.metrics).slice(0, 4).map(([k, v]) => (
-                        <Tag key={k} className="font-mono">
-                          {k}={String(v)}
-                        </Tag>
-                      ))}
+        <Card>
+          <button
+            type="button"
+            aria-expanded={showRunsAndFigures}
+            onClick={() => setShowRunsAndFigures((v) => !v)}
+            className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/30"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              {showRunsAndFigures ? (
+                <ChevronDown className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+              ) : (
+                <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+              )}
+              <span className="text-sm font-semibold text-foreground">
+                Experiment Runs &amp; Registered Figures
+              </span>
+              <Tag className="tabular-nums">{plural(runsQ.data?.runs?.length ?? 0, "run")}</Tag>
+              <Tag className="tabular-nums">{plural(figuresQ.data?.figures?.length ?? 0, "figure")}</Tag>
+            </div>
+            <span className="text-xs text-muted-foreground">
+              {showRunsAndFigures ? "Collapse" : "Expand"}
+            </span>
+          </button>
+          {showRunsAndFigures && (
+            <CardContent className="grid grid-cols-1 gap-4 border-t border-border pt-4 md:grid-cols-2">
+              <div className="space-y-2 text-xs">
+                <div className="font-semibold text-foreground">
+                  Experiment Analysis Runs ({runsQ.data?.runs?.length ?? 0})
+                </div>
+                {(runsQ.data?.runs ?? []).slice(0, 8).map((run) => (
+                  <div key={run.id} className="rounded border border-border bg-background p-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-foreground">{run.run_label}</span>
+                      <span className="font-mono text-xs text-muted-foreground">{run.git_commit_sha?.slice(0, 8) || "no-git"}</span>
                     </div>
-                  )}
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm">Registered Figures ({figuresQ.data?.figures?.length ?? 0})</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2 text-xs">
-              {(figuresQ.data?.figures ?? []).slice(0, 8).map((fig, idx) => (
-                <div key={fig.id ?? `${fig.rel_path}-${idx}`} className="rounded border border-border bg-background p-2.5">
-                  <div className="flex items-center justify-between gap-2">
                     <Link
-                      to={`/projects/${encodeURIComponent(slug ?? "")}/files?path=${encodeURIComponent(fig.rel_path)}`}
-                      className="font-semibold text-primary hover:underline"
+                      to={`/projects/${encodeURIComponent(slug ?? "")}/files?path=${encodeURIComponent(run.script_path)}`}
+                      className="mt-0.5 block font-mono text-xs text-primary hover:underline"
                     >
-                      {fig.figure_label || fig.rel_path}
+                      {run.script_path}
                     </Link>
-                    <span className="font-mono text-xs text-muted-foreground">{fig.sha256?.slice(0, 8)}</span>
+                    {run.metrics && Object.keys(run.metrics).length > 0 && (
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {Object.entries(run.metrics).slice(0, 4).map(([k, v]) => (
+                          <Tag key={k} className="font-mono">
+                            {k}={String(v)}
+                          </Tag>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                  {fig.caption && (
-                    <p className="mt-0.5 text-xs text-muted-foreground line-clamp-2">
-                      <AutoLinkProjectFiles slug={slug} text={fig.caption} />
-                    </p>
-                  )}
+                ))}
+              </div>
+              <div className="space-y-2 text-xs">
+                <div className="font-semibold text-foreground">
+                  Registered Figures ({figuresQ.data?.figures?.length ?? 0})
                 </div>
-              ))}
+                {(figuresQ.data?.figures ?? []).slice(0, 8).map((fig, idx) => (
+                  <div key={fig.id ?? `${fig.rel_path}-${idx}`} className="rounded border border-border bg-background p-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <Link
+                        to={`/projects/${encodeURIComponent(slug ?? "")}/files?path=${encodeURIComponent(fig.rel_path)}`}
+                        className="font-semibold text-primary hover:underline"
+                      >
+                        {fig.figure_label || fig.rel_path}
+                      </Link>
+                      <span className="font-mono text-xs text-muted-foreground">{fig.sha256?.slice(0, 8)}</span>
+                    </div>
+                    {fig.caption && (
+                      <p className="mt-0.5 text-xs text-muted-foreground line-clamp-2">
+                        <AutoLinkProjectFiles slug={slug} text={fig.caption} />
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
             </CardContent>
-          </Card>
-        </div>
+          )}
+        </Card>
       )}
 
-      {/* Revertible Agent Git History */}
+      {/* Revertible Agent Git History (collapsible) */}
       <Card>
-        <CardHeader className="flex-row items-center justify-between gap-3 space-y-0 pb-4">
-          <div className="flex items-center gap-2">
-            <GitCommit className="h-4 w-4 text-primary" aria-hidden="true" />
-            <CardTitle className="text-base">Revertible Agent Git History</CardTitle>
+        <div className="flex items-center justify-between gap-3 px-4 py-3">
+          <div className="flex flex-1 items-center gap-2">
+            <button
+              type="button"
+              aria-expanded={showGitHistory}
+              onClick={() => setShowGitHistory((v) => !v)}
+              className="flex items-center gap-2 text-left text-sm font-semibold text-foreground hover:text-primary"
+            >
+              {showGitHistory ? (
+                <ChevronDown className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+              ) : (
+                <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+              )}
+              <GitCommit className="h-4 w-4 text-primary" aria-hidden="true" />
+              <span>Revertible Agent Git History</span>
+            </button>
             <InfoTooltip
               title="Revertible Agent Commits"
               content="Every write made through Studio MCP is committed with its agent role and project phase tag. Click a commit to inspect changed files, or Revert to create a clean git revert without erasing audit history."
@@ -1797,8 +1957,9 @@ export default function PipelineGatesPage() {
           <Tag className="tabular-nums">
             {plural(d.commits.length, "commit")}
           </Tag>
-        </CardHeader>
-        <CardContent className="space-y-2">
+        </div>
+        {showGitHistory && (
+        <CardContent className="space-y-2 border-t border-border pt-4">
           {d.commits.length === 0 ? (
             <p className="rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
               No git commits recorded yet.
@@ -1872,18 +2033,34 @@ export default function PipelineGatesPage() {
             })
           )}
         </CardContent>
+        )}
       </Card>
 
-      {/* Provenance Snapshots & Data Collection Batch QC */}
+      {/* Provenance Snapshots & Data Collection Batch QC (collapsible) */}
       <Card>
-        <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 space-y-0 pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-2">
-            <CardTitle className="text-base">Audit Telemetry</CardTitle>
+            <button
+              type="button"
+              aria-expanded={showAuditTelemetry}
+              onClick={() => setShowAuditTelemetry((v) => !v)}
+              className="flex items-center gap-2 text-left text-sm font-semibold text-foreground hover:text-primary"
+            >
+              {showAuditTelemetry ? (
+                <ChevronDown className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+              ) : (
+                <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+              )}
+              <span>Audit Telemetry</span>
+            </button>
             <InfoTooltip
               title="Provenance & Collection QC"
               content="Tamper-evident SHA-256 directory snapshots recorded on every gate approval, plus rolling quality-control records logged during live data collection."
             />
+            <Tag className="tabular-nums">{snapshots.length} snapshots</Tag>
+            <Tag className="tabular-nums">{batches.length} batches</Tag>
           </div>
+          {showAuditTelemetry && (
           <div className="flex items-center gap-1.5" role="tablist" onKeyDown={moveAndSelect} aria-label="Audit telemetry sections">
             <button
               type="button"
@@ -1918,8 +2095,10 @@ export default function PipelineGatesPage() {
               Batch QC ({batches.length})
             </button>
           </div>
-        </CardHeader>
-        <CardContent className="space-y-2 text-xs">
+          )}
+        </div>
+        {showAuditTelemetry && (
+        <CardContent className="space-y-2 border-t border-border pt-4 text-xs">
           {telemetryTab === "provenance" ? (
             snapshots.length === 0 ? (
               <p className="rounded-lg border border-dashed border-border p-4 text-center text-muted-foreground">
@@ -2003,6 +2182,7 @@ export default function PipelineGatesPage() {
             ))
           )}
         </CardContent>
+        )}
       </Card>
     </div>
   );

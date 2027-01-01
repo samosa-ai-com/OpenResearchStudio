@@ -110,15 +110,24 @@ export default function FilesCommentsPage() {
     }
     return true;
   });
-  const [commentsOpen, setCommentsOpen] = useState<boolean>(() => {
+  const [commentsPref, setCommentsPref] = useState<"auto" | "open" | "closed">(() => {
     try {
       const saved = window.localStorage.getItem(COMMENTS_OPEN_KEY);
-      if (saved === "false") return false;
+      if (saved === "true") return "open";
+      if (saved === "false") return "closed";
     } catch {
       /* ignore */
     }
-    return true;
+    return "auto";
   });
+  const setCommentsOpen = useCallback((next: boolean) => {
+    setCommentsPref(next ? "open" : "closed");
+    try {
+      window.localStorage.setItem(COMMENTS_OPEN_KEY, String(next));
+    } catch {
+      /* ignore */
+    }
+  }, []);
   const initialHasDirOnly = Boolean(
     searchParams.get("dir") && !searchParams.get("path")
   );
@@ -153,14 +162,6 @@ export default function FilesCommentsPage() {
       /* ignore */
     }
   }, [sidebarOpen]);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(COMMENTS_OPEN_KEY, String(commentsOpen));
-    } catch {
-      /* ignore */
-    }
-  }, [commentsOpen]);
 
   const [showHidden, setShowHidden] = useState(false);
   const [sortMode, setSortMode] = useState<SortMode>("name");
@@ -716,6 +717,7 @@ export default function FilesCommentsPage() {
     queryLine,
     queryPage,
     queryCommentId,
+    setCommentsOpen,
     setSearchParams,
     syncPathParam,
   ]);
@@ -1081,6 +1083,12 @@ export default function FilesCommentsPage() {
     () => allComments.filter((c) => c.artifact_path === selectedPath),
     [allComments, selectedPath]
   );
+  const commentsOpen =
+    commentsPref === "open"
+      ? true
+      : commentsPref === "closed"
+        ? false
+        : fileComments.length > 0 || Boolean(pendingAnchor) || Boolean(searchParams.get("comment"));
 
   const switcherMatches = useMemo(() => {
     const q = switcherQuery.trim().toLowerCase();
@@ -1345,7 +1353,7 @@ export default function FilesCommentsPage() {
                 showComments();
               }}
               onCopyText={handleCopyText}
-              onToggleComments={() => (narrow ? setPane("comments") : setCommentsOpen((o) => !o))}
+              onToggleComments={() => (narrow ? setPane("comments") : setCommentsOpen(!commentsOpen))}
               onUploadFiles={handleUploadFiles}
             />
           )}

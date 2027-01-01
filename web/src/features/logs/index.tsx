@@ -305,7 +305,7 @@ export default function LogsPage() {
     }
     return (
       <div className="ors-scroll min-h-0 flex-1 overflow-auto rounded-lg border border-border">
-        <table className="w-full min-w-[600px] border-collapse text-left text-xs">
+        <table className="w-full border-collapse text-left text-xs">
           <thead className="sticky top-0 z-10 bg-muted/95 backdrop-blur-xs">
             <tr className="border-b border-border text-muted-foreground">
               <th className="px-2.5 py-2 font-medium">Timestamp</th>
@@ -350,23 +350,21 @@ export default function LogsPage() {
                   >
                     {row.tool_name ?? row.mcp_method}
                   </button>
-                  {row.tool_name && (
+                  {row.tool_name && row.mcp_method !== "tools/call" && (
                     <div className="font-mono text-xs text-muted-foreground">
                       {row.mcp_method}
                     </div>
                   )}
                 </td>
-                <td className="px-2.5 py-2">
+                <td
+                  className="px-2.5 py-2"
+                  title={row.token_prefix ? `Token prefix: ${row.token_prefix}` : undefined}
+                >
                   <div className="text-foreground">
                     {row.agent_display_name ??
                       row.machine_display_name ??
                       row.actor_type}
                   </div>
-                  {row.token_prefix && (
-                    <div className="font-mono text-xs text-muted-foreground">
-                      {row.token_prefix}
-                    </div>
-                  )}
                 </td>
                 <td className="whitespace-nowrap px-2.5 py-2 text-right font-mono text-muted-foreground tabular-nums">
                   {row.duration_ms.toFixed(1)} ms

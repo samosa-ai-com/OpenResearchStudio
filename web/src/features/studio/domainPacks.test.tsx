@@ -229,6 +229,8 @@ describe("Multi-domain Pack UI Selectors", () => {
       "/projects/combinatorics-demo/pipeline"
     );
 
+    const toggleBtn = await screen.findByTestId("toggle-pipeline-settings");
+    fireEvent.click(toggleBtn);
     const select = await screen.findByTestId("pipeline-domain-pack-select");
     fireEvent.change(select, { target: { value: "mathematics" } });
 

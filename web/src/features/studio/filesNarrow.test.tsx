@@ -71,11 +71,13 @@ describe("Files & Comments on a small screen", () => {
     expect(screen.getByTestId("comment-body-input")).toHaveValue("Check n");
   });
 
-  it("shows everything side by side when there is room", async () => {
+  it("maximizes reading width on 0-comment files and opens comments on demand when there is room", async () => {
     renderFiles(1200);
     await screen.findByRole("heading", { name: "Files & Comments", level: 1 });
     expect(screen.queryByRole("tablist", { name: "What to show" })).not.toBeInTheDocument();
     expect(screen.getByLabelText("Project file explorer")).toBeInTheDocument();
+    expect(screen.queryByTestId("comment-body-input")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /comments/i }));
     expect(screen.getByTestId("comment-body-input")).toBeInTheDocument();
   });
 });
