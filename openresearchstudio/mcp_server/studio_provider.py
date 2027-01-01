@@ -2897,7 +2897,7 @@ def build_studio_mcp_server(ctx: StudioContext) -> FastMCP:
         language: str | None = None,
         preset: str | None = None,
     ) -> dict[str, Any]:
-        """Bulk enable or disable skills by IDs, filters, or named preset (`biomedical_core`, `mathematics_core`, `cs_ai_core`, `physics_engineering_core`, `english_only`, etc.)."""
+        """Bulk enable or disable skills by IDs, filters, or named preset (`reset_to_active_fields`, `disable_personas`, `disable_non_english`, `english_only`, `biomedical_core`, `mathematics_core`, `cs_ai_core`, `physics_engineering_core`, etc.). Built-in core `ors:*` Studio methodology skills remain protected and cannot be disabled."""
         conn = ctx.require_conn()
         return await bulk_toggle_skills(
             conn,

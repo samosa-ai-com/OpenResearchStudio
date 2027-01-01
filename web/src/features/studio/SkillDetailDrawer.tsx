@@ -6,6 +6,7 @@ import {
   Eye,
   EyeOff,
   Languages,
+  Lock,
   Maximize2,
   Minimize2,
   ShieldCheck,
@@ -13,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
+import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { Status, Tag } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -31,6 +33,7 @@ export interface SkillDetailMeta {
   audit_status?: string;
   precedence?: number;
   enabled?: boolean;
+  is_core?: boolean;
   rigidity?: string;
   origin?: string;
 }
@@ -364,6 +367,10 @@ export function SkillDetailDrawer({
         : typeof initialMeta?.enabled === "boolean"
           ? initialMeta.enabled
           : true,
+    is_core:
+      typeof data?.is_core === "boolean"
+        ? data.is_core
+        : Boolean(initialMeta?.is_core),
     rigidity: data?.rigidity ?? initialMeta?.rigidity,
     origin: data?.origin ?? initialMeta?.origin,
   };
@@ -404,7 +411,16 @@ export function SkillDetailDrawer({
                 <h2 className="truncate text-base font-semibold tracking-tight">
                   {meta.name}
                 </h2>
-                {!meta.enabled && (
+                {meta.is_core && (
+                  <Status
+                    tone="info"
+                    title="Built-in OpenResearchStudio methodology skill — always stays active across all projects."
+                  >
+                    <Lock className="h-3 w-3" aria-hidden="true" />
+                    Core · Always On
+                  </Status>
+                )}
+                {!meta.enabled && !meta.is_core && (
                   <Tag>
                     Ignored
                   </Tag>
@@ -481,25 +497,44 @@ export function SkillDetailDrawer({
 
           {onToggleEnabled && (
             <div className="mt-3 flex items-center gap-2">
-              <Button
-                type="button"
-                variant={meta.enabled ? "outline" : "secondary"}
-                size="sm"
-                disabled={togglingEnabled}
-                onClick={() => onToggleEnabled(skillId, !meta.enabled)}
-              >
-                {meta.enabled ? (
-                  <>
-                    <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{togglingEnabled ? "Updating..." : "Ignore in Catalog"}</span>
-                  </>
-                ) : (
-                  <>
-                    <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{togglingEnabled ? "Updating..." : "Enable in Catalog"}</span>
-                  </>
-                )}
-              </Button>
+              {meta.is_core ? (
+                <div className="inline-flex items-center gap-1.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled
+                    className="cursor-not-allowed opacity-80"
+                  >
+                    <Lock className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                    <span>Core Skill · Always Active</span>
+                  </Button>
+                  <InfoTooltip
+                    title="Core Studio Methodology Skill"
+                    content="This built-in OpenResearchStudio methodology skill always stays active across all projects and cannot be disabled."
+                  />
+                </div>
+              ) : (
+                <Button
+                  type="button"
+                  variant={meta.enabled ? "outline" : "secondary"}
+                  size="sm"
+                  disabled={togglingEnabled}
+                  onClick={() => onToggleEnabled(skillId, !meta.enabled)}
+                >
+                  {meta.enabled ? (
+                    <>
+                      <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{togglingEnabled ? "Updating..." : "Ignore in Catalog"}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{togglingEnabled ? "Updating..." : "Enable in Catalog"}</span>
+                    </>
+                  )}
+                </Button>
+              )}
             </div>
           )}
         </div>

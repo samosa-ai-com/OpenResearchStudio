@@ -136,8 +136,10 @@ from openresearchstudio.studio.projects import (
 )
 from openresearchstudio.studio.review_packets import create_review_packet, list_review_packets
 from openresearchstudio.studio.skill_librarian import (
+    CoreSkillProtectedError,
     bulk_toggle_skills,
     query_skills_catalog,
+    reset_skill_overrides,
     set_skill_enabled,
     skills_load,
     sync_skill_catalog,
@@ -1552,7 +1554,7 @@ async def api_search_skills(
         raise ApiError(400, "VALIDATION_ERROR", str(exc))
 
 
-# IMPORTANT: Define static sub-routes (/skills/custom, /skills/bulk-toggle)
+# IMPORTANT: Define static sub-routes (/skills/custom, /skills/bulk-toggle, /skills/reset-overrides)
 # BEFORE catch-all /skills/{skill_id:path}.
 @router.post("/skills/custom", status_code=201)
 async def api_create_custom_skill(body: CustomSkillIn, request: Request) -> dict[str, Any]:
@@ -1607,6 +1609,11 @@ async def api_delete_custom_skill(skill_id: str, request: Request) -> dict[str, 
     if not sk_dir.exists():
         raise ApiError(404, "NOT_FOUND", f"Custom skill not found: {skill_id!r}")
     rmtree_force(sk_dir)
+    await request.app.state.db_conn.execute(
+        "DELETE FROM skill_preferences WHERE skill_id = ?",
+        (f"lab:{sk_slug}",),
+    )
+    await request.app.state.db_conn.commit()
     stats = await sync_skill_catalog(
         request.app.state.db_conn,
         catalog_path=resolve_skill_catalog_path(),
@@ -1615,10 +1622,17 @@ async def api_delete_custom_skill(skill_id: str, request: Request) -> dict[str, 
     return {"deleted": f"lab:{sk_slug}", "sync_stats": stats}
 
 
+@router.post("/skills/reset-overrides")
+async def api_reset_skill_overrides(request: Request) -> dict[str, Any]:
+    res = await reset_skill_overrides(request.app.state.db_conn)
+    _publish_studio_changed(request, kind="skills_updated", detail={"action": "reset_overrides"})
+    return res
+
+
 @router.post("/skills/bulk-toggle")
 async def api_bulk_toggle_skills(body: BulkToggleSkillsIn, request: Request) -> dict[str, Any]:
     try:
-        return await bulk_toggle_skills(
+        res = await bulk_toggle_skills(
             request.app.state.db_conn,
             enabled=body.enabled,
             skill_ids=body.skill_ids,
@@ -1628,6 +1642,10 @@ async def api_bulk_toggle_skills(body: BulkToggleSkillsIn, request: Request) -> 
             source_repo=body.source_repo,
             preset=body.preset,
         )
+        _publish_studio_changed(request, kind="skills_updated", detail={"preset": body.preset})
+        return res
+    except CoreSkillProtectedError as exc:
+        raise ApiError(400, "CORE_SKILL_PROTECTED", str(exc))
     except ValueError as exc:
         raise ApiError(400, "VALIDATION_ERROR", str(exc))
 
@@ -1635,7 +1653,11 @@ async def api_bulk_toggle_skills(body: BulkToggleSkillsIn, request: Request) -> 
 @router.patch("/skills/{skill_id:path}")
 async def api_patch_skill(skill_id: str, body: SkillPatchIn, request: Request) -> dict[str, Any]:
     try:
-        return await set_skill_enabled(request.app.state.db_conn, skill_id, body.enabled)
+        res = await set_skill_enabled(request.app.state.db_conn, skill_id, body.enabled)
+        _publish_studio_changed(request, kind="skills_updated", detail={"skill_id": skill_id})
+        return res
+    except CoreSkillProtectedError as exc:
+        raise ApiError(400, "CORE_SKILL_PROTECTED", str(exc))
     except KeyError as exc:
         raise ApiError(404, "NOT_FOUND", str(exc))
 

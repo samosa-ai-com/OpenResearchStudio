@@ -378,15 +378,29 @@ async def update_studio_preferences(
             )
 
     if non_english_changed is not None:
-        await conn.execute(
-            """
-            UPDATE skills
-            SET enabled = ?, updated_at = ?
-            WHERE language != 'en'
-              AND id NOT IN (SELECT skill_id FROM skill_preferences)
-            """,
-            (1 if non_english_changed else 0, now),
-        )
+        if non_english_changed:
+            await conn.execute(
+                """
+                UPDATE skills
+                SET enabled = 1, updated_at = ?
+                WHERE language != 'en'
+                  AND audit_status != 'quarantined'
+                  AND id NOT IN (SELECT skill_id FROM skill_preferences)
+                """,
+                (now,),
+            )
+        else:
+            uni_ph = ",".join("?" for _ in UNIVERSAL_ORS_SKILL_IDS)
+            await conn.execute(
+                f"""
+                UPDATE skills
+                SET enabled = 0, updated_at = ?
+                WHERE language != 'en'
+                  AND id NOT IN ({uni_ph})
+                  AND id NOT IN (SELECT skill_id FROM skill_preferences)
+                """,
+                [now, *UNIVERSAL_ORS_SKILL_IDS],
+            )
 
     await conn.commit()
     return await get_studio_preferences(conn)

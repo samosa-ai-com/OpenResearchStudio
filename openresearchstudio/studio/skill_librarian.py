@@ -64,6 +64,7 @@ VALID_SKILL_PRESETS = frozenset(
         "disable_non_english",
         "disable_personas",
         "enable_all_english",
+        "reset_to_active_fields",
     }
 )
 
@@ -83,6 +84,44 @@ _CORE_PRESET_DOMAINS: dict[str, str] = {
 }
 
 _UNIVERSAL_ORS_SKILL_IDS: tuple[str, ...] = UNIVERSAL_ORS_SKILL_IDS
+
+# Built-in Studio methodology skills that stay enabled across all projects and cannot be disabled.
+CORE_PROTECTED_SKILL_IDS: frozenset[str] = frozenset(UNIVERSAL_ORS_SKILL_IDS)
+
+
+def is_core_protected_skill(skill_id: str) -> bool:
+    """Return True if `skill_id` is a built-in core Studio methodology skill."""
+    return skill_id in CORE_PROTECTED_SKILL_IDS
+
+
+class CoreSkillProtectedError(ValueError):
+    """Raised when an operation attempts to disable a built-in core Studio skill."""
+
+
+def _default_skill_enabled(
+    *,
+    skill_id: str,
+    domain: str,
+    origin: str,
+    language: str,
+    audit_status: str,
+    enabled_packs: set[str],
+    include_non_english: bool,
+    base_enabled: bool = True,
+) -> bool:
+    if audit_status == "quarantined":
+        return False
+    if is_core_protected_skill(skill_id):
+        return True
+    if language != "en":
+        return bool(include_non_english)
+    is_subject_skill = (
+        domain not in {"general", "lab", "project"}
+        and origin not in {"lab_overlay", "project_overlay"}
+    )
+    if is_subject_skill and domain not in enabled_packs:
+        return False
+    return bool(base_enabled)
 
 
 def _infer_overlay_language(name: str, description: str, body: str) -> str:
@@ -269,7 +308,6 @@ async def sync_skill_catalog(
                 }
             )
 
-    universal_ids = set(_UNIVERSAL_ORS_SKILL_IDS)
     for rec in records:
         if rec.get("audit_status") == "quarantined":
             quarantined += 1
@@ -278,21 +316,29 @@ async def sync_skill_catalog(
             non_english += 1
         rec_domain = str(rec.get("domain") or "general")
         rec_origin = str(rec.get("origin") or "builtin")
-        is_subject_skill = (
-            rec_domain not in {"general", "lab", "project"}
-            and rec_origin not in {"lab_overlay", "project_overlay"}
-            and rec["id"] not in universal_ids
-        )
-        if rec.get("audit_status") == "quarantined":
+        rec_audit = str(rec.get("audit_status") or "pending")
+        if rec_audit == "quarantined":
             enabled_int = 0
+        elif is_core_protected_skill(str(rec["id"])):
+            # Core built-in Studio methodology skills always stay active even if a stale override exists.
+            enabled_int = 1
         elif rec["id"] in overrides:
             enabled_int = 1 if overrides[rec["id"]] else 0
-        elif lang != "en":
-            enabled_int = 1 if include_non_english else 0
-        elif is_subject_skill and rec_domain not in enabled_packs:
-            enabled_int = 0
         else:
-            enabled_int = 1 if rec.get("enabled", True) else 0
+            enabled_int = (
+                1
+                if _default_skill_enabled(
+                    skill_id=str(rec["id"]),
+                    domain=rec_domain,
+                    origin=rec_origin,
+                    language=lang,
+                    audit_status=rec_audit,
+                    enabled_packs=enabled_packs,
+                    include_non_english=include_non_english,
+                    base_enabled=bool(rec.get("enabled", True)),
+                )
+                else 0
+            )
         if enabled_int == 0:
             disabled += 1
         await conn.execute(
@@ -418,8 +464,10 @@ def _build_skill_filters(
 
 
 async def get_skill_counts(conn: aiosqlite.Connection) -> dict[str, int]:
+    core_ids = sorted(CORE_PROTECTED_SKILL_IDS)
+    core_ph = ",".join("?" for _ in core_ids)
     cur = await conn.execute(
-        """
+        f"""
         SELECT
             COUNT(*) AS total,
             COALESCE(SUM(CASE WHEN audit_status = 'verified' THEN 1 ELSE 0 END), 0) AS verified,
@@ -427,12 +475,25 @@ async def get_skill_counts(conn: aiosqlite.Connection) -> dict[str, int]:
             COALESCE(SUM(CASE WHEN audit_status = 'quarantined' THEN 1 ELSE 0 END), 0) AS quarantined,
             COALESCE(SUM(CASE WHEN enabled = 1 THEN 1 ELSE 0 END), 0) AS enabled,
             COALESCE(SUM(CASE WHEN enabled = 0 THEN 1 ELSE 0 END), 0) AS disabled,
-            COALESCE(SUM(CASE WHEN language != 'en' THEN 1 ELSE 0 END), 0) AS non_english
+            COALESCE(SUM(CASE WHEN language != 'en' THEN 1 ELSE 0 END), 0) AS non_english,
+            COALESCE(SUM(CASE WHEN id IN ({core_ph}) AND audit_status != 'quarantined' THEN 1 ELSE 0 END), 0) AS core_protected
         FROM skills
-        """
+        """,
+        core_ids,
     )
     row = await cur.fetchone()
     await cur.close()
+    ov_cur = await conn.execute(
+        f"""
+        SELECT COUNT(*) AS cnt
+        FROM skill_preferences p
+        JOIN skills s ON s.id = p.skill_id
+        WHERE s.id NOT IN ({core_ph})
+        """,
+        core_ids,
+    )
+    ov_row = await ov_cur.fetchone()
+    await ov_cur.close()
     return {
         "total": int(row["total"]) if row else 0,
         "verified": int(row["verified"]) if row else 0,
@@ -441,6 +502,8 @@ async def get_skill_counts(conn: aiosqlite.Connection) -> dict[str, int]:
         "enabled": int(row["enabled"]) if row else 0,
         "disabled": int(row["disabled"]) if row else 0,
         "non_english": int(row["non_english"]) if row else 0,
+        "core_protected": int(row["core_protected"]) if row else 0,
+        "overrides": int(ov_row["cnt"]) if ov_row else 0,
     }
 
 
@@ -551,6 +614,7 @@ async def skills_search(
     await cur.close()
     for r in rows:
         r["enabled"] = bool(r["enabled"])
+        r["is_core"] = is_core_protected_skill(str(r["id"]))
     return rows
 
 
@@ -656,6 +720,10 @@ async def set_skill_enabled(
     await cur.close()
     if row is None:
         raise KeyError(f"Skill not found: {skill_id!r}")
+    if not enabled and is_core_protected_skill(skill_id):
+        raise CoreSkillProtectedError(
+            f"Built-in core Studio methodology skill {skill_id!r} cannot be disabled."
+        )
 
     now = _utc_now_iso()
     en_int = 1 if enabled else 0
@@ -680,6 +748,7 @@ async def set_skill_enabled(
         "language": str(row["language"]),
         "audit_status": str(row["audit_status"]),
         "enabled": bool(en_int),
+        "is_core": is_core_protected_skill(str(row["id"])),
         "updated_at": now,
     }
 
@@ -690,7 +759,9 @@ async def _apply_skill_toggle_ids(
     enabled: bool,
     now: str,
 ) -> int:
-    if not skill_ids:
+    # Skip core protected skills so we never store redundant or stale overrides for them.
+    mutable_ids = [sid for sid in skill_ids if not is_core_protected_skill(sid)]
+    if not mutable_ids:
         return 0
     en_int = 1 if enabled else 0
     await conn.executemany(
@@ -701,13 +772,70 @@ async def _apply_skill_toggle_ids(
             enabled = excluded.enabled,
             updated_at = excluded.updated_at
         """,
-        [(sid, en_int, now) for sid in skill_ids],
+        [(sid, en_int, now) for sid in mutable_ids],
     )
     await conn.executemany(
         "UPDATE skills SET enabled = ?, updated_at = ? WHERE id = ?",
-        [(en_int, now, sid) for sid in skill_ids],
+        [(en_int, now, sid) for sid in mutable_ids],
     )
-    return len(skill_ids)
+    return len(mutable_ids)
+
+
+async def reset_skill_overrides(conn: aiosqlite.Connection) -> dict[str, Any]:
+    """Clear all manual `skill_preferences` overrides and re-apply active-field defaults."""
+    now = _utc_now_iso()
+    ov_cur = await conn.execute("SELECT COUNT(*) AS cnt FROM skill_preferences")
+    ov_row = await ov_cur.fetchone()
+    await ov_cur.close()
+    cleared_overrides = int(ov_row["cnt"]) if ov_row else 0
+
+    await conn.execute("DELETE FROM skill_preferences")
+
+    prefs = await get_studio_preferences(conn)
+    enabled_packs = set(prefs.get("enabled_domain_packs") or [])
+    include_non_english = bool(prefs.get("include_non_english_skills", False))
+
+    cur = await conn.execute(
+        "SELECT id, domain, origin, language, audit_status, enabled FROM skills"
+    )
+    rows = await cur.fetchall()
+    await cur.close()
+
+    updates: list[tuple[int, str, str]] = []
+    for row in rows:
+        sid = str(row["id"])
+        desired = (
+            1
+            if _default_skill_enabled(
+                skill_id=sid,
+                domain=str(row["domain"] or "general"),
+                origin=str(row["origin"] or "builtin"),
+                language=str(row["language"] or "en"),
+                audit_status=str(row["audit_status"] or "pending"),
+                enabled_packs=enabled_packs,
+                include_non_english=include_non_english,
+                # All non-quarantined English catalog skills default to enabled=True.
+                base_enabled=True,
+            )
+            else 0
+        )
+        if int(row["enabled"]) != desired:
+            updates.append((desired, now, sid))
+
+    if updates:
+        await conn.executemany(
+            "UPDATE skills SET enabled = ?, updated_at = ? WHERE id = ?",
+            updates,
+        )
+
+    await conn.commit()
+    return {
+        "cleared_overrides": cleared_overrides,
+        "updated_count": len(updates),
+        "enabled_domain_packs": sorted(enabled_packs),
+        "include_non_english_skills": include_non_english,
+        "counts": await get_skill_counts(conn),
+    }
 
 
 async def bulk_toggle_skills(
@@ -724,14 +852,27 @@ async def bulk_toggle_skills(
     """Bulk enable/disable skills by explicit IDs, filters, or named preset.
 
     Every changed skill writes an explicit row to `skill_preferences` so choices
-    survive `sync_skill_catalog` reloads.
+    survive `sync_skill_catalog` reloads. Built-in core Studio methodology skills
+    cannot be disabled and are always preserved.
     """
     now = _utc_now_iso()
     updated = 0
+    skipped_core_count = 0
 
     if preset is not None:
         if preset not in VALID_SKILL_PRESETS:
             raise ValueError(f"Unknown skill preset: {preset!r}. Expected one of {sorted(VALID_SKILL_PRESETS)}")
+
+        if preset == "reset_to_active_fields":
+            res = await reset_skill_overrides(conn)
+            return {
+                "updated_count": res["updated_count"],
+                "cleared_overrides": res["cleared_overrides"],
+                "enabled": True,
+                "preset": preset,
+                "skipped_core_count": 0,
+                "counts": res["counts"],
+            }
 
         if preset in _CORE_PRESET_DOMAINS:
             target_domain = _CORE_PRESET_DOMAINS[preset]
@@ -768,32 +909,45 @@ async def bulk_toggle_skills(
                 """,
                 [target_domain, *keep_ids],
             )
-            off_ids = [str(r["id"]) for r in await cur_off.fetchall()]
+            raw_off_ids = [str(r["id"]) for r in await cur_off.fetchall()]
             await cur_off.close()
+            off_ids = [sid for sid in raw_off_ids if not is_core_protected_skill(sid)]
+            skipped_core_count = len(raw_off_ids) - len(off_ids)
             off_set = set(off_ids)
             on_ids = [sid for sid in on_ids if sid not in off_set]
             updated += await _apply_skill_toggle_ids(conn, on_ids, True, now)
             updated += await _apply_skill_toggle_ids(conn, off_ids, False, now)
         elif preset == "english_only":
-            cur_on = await conn.execute(
-                "SELECT id FROM skills WHERE language = 'en' AND audit_status != 'quarantined'"
-            )
-            on_ids = [str(r["id"]) for r in await cur_on.fetchall()]
-            await cur_on.close()
+            # Only hide non-English skills and keep core methodology skills active;
+            # never secretly enable generic personas or inactive-field skills.
             cur_off = await conn.execute("SELECT id FROM skills WHERE language != 'en'")
-            off_ids = [str(r["id"]) for r in await cur_off.fetchall()]
+            raw_off_ids = [str(r["id"]) for r in await cur_off.fetchall()]
             await cur_off.close()
-            updated += await _apply_skill_toggle_ids(conn, on_ids, True, now)
+            off_ids = [sid for sid in raw_off_ids if not is_core_protected_skill(sid)]
+            skipped_core_count = len(raw_off_ids) - len(off_ids)
             updated += await _apply_skill_toggle_ids(conn, off_ids, False, now)
+            core_ids = sorted(CORE_PROTECTED_SKILL_IDS)
+            core_ph = ",".join("?" for _ in core_ids)
+            cur_core = await conn.execute(
+                f"SELECT id FROM skills WHERE id IN ({core_ph}) AND audit_status != 'quarantined' AND enabled = 0",
+                core_ids,
+            )
+            core_enable_ids = [str(r["id"]) for r in await cur_core.fetchall()]
+            await cur_core.close()
+            updated += await _apply_skill_toggle_ids(conn, core_enable_ids, True, now)
         elif preset == "disable_non_english":
             cur = await conn.execute("SELECT id FROM skills WHERE language != 'en'")
-            ids = [str(r["id"]) for r in await cur.fetchall()]
+            raw_ids = [str(r["id"]) for r in await cur.fetchall()]
             await cur.close()
+            ids = [sid for sid in raw_ids if not is_core_protected_skill(sid)]
+            skipped_core_count = len(raw_ids) - len(ids)
             updated += await _apply_skill_toggle_ids(conn, ids, False, now)
         elif preset == "disable_personas":
             cur = await conn.execute("SELECT id FROM skills WHERE category = 'persona'")
-            ids = [str(r["id"]) for r in await cur.fetchall()]
+            raw_ids = [str(r["id"]) for r in await cur.fetchall()]
             await cur.close()
+            ids = [sid for sid in raw_ids if not is_core_protected_skill(sid)]
+            skipped_core_count = len(raw_ids) - len(ids)
             updated += await _apply_skill_toggle_ids(conn, ids, False, now)
         elif preset == "enable_all_english":
             cur = await conn.execute(
@@ -831,6 +985,16 @@ async def bulk_toggle_skills(
         cur = await conn.execute(f"SELECT id FROM skills WHERE {' AND '.join(clauses)}", params)
         target_ids = [str(r["id"]) for r in await cur.fetchall()]
         await cur.close()
+        if not enabled:
+            mutable_ids = [sid for sid in target_ids if not is_core_protected_skill(sid)]
+            protected_ids = [sid for sid in target_ids if is_core_protected_skill(sid)]
+            skipped_core_count = len(protected_ids)
+            if skill_ids and protected_ids and not mutable_ids:
+                raise CoreSkillProtectedError(
+                    "Built-in core Studio methodology skills cannot be disabled: "
+                    + ", ".join(sorted(protected_ids))
+                )
+            target_ids = mutable_ids
         updated = await _apply_skill_toggle_ids(conn, target_ids, enabled, now)
 
     await conn.commit()
@@ -838,6 +1002,7 @@ async def bulk_toggle_skills(
         "updated_count": updated,
         "enabled": enabled,
         "preset": preset,
+        "skipped_core_count": skipped_core_count,
         "counts": await get_skill_counts(conn),
     }
 
@@ -933,7 +1098,10 @@ async def skills_recommend(
                 found.append(ex)
             if len(found) >= limit:
                 break
-    return found[:limit]
+    results = found[:limit]
+    for item in results:
+        item["is_core"] = is_core_protected_skill(str(item["id"]))
+    return results
 
 
 def _missing_companion_files(content: str, skill_dir: Path) -> list[str]:
@@ -979,6 +1147,7 @@ async def skills_load(
         "origin": row["origin"],
         "language": row["language"] if "language" in row.keys() else "en",
         "enabled": bool(row["enabled"]) if "enabled" in row.keys() else True,
+        "is_core": is_core_protected_skill(str(row["id"])),
         "audit_status": row["audit_status"],
         "license": row["license"],
         "section": section,

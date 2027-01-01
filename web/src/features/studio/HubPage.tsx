@@ -13,6 +13,9 @@ import {
   ChevronUp,
   FilePlus2,
   Languages,
+  LayoutGrid,
+  List,
+  Lock,
   PenTool,
   Plug,
   Plus,
@@ -40,6 +43,7 @@ import { SkillDetailDrawer, type SkillDetailMeta } from "./SkillDetailDrawer";
 import { studioApi } from "./studioApi";
 
 type HubTab = "skills" | "memory" | "custom" | "voice";
+type SkillsViewMode = "grid" | "table";
 type LanguageFilter = "en" | "all" | "non_en" | "zh";
 type EnabledFilter = "all" | "enabled" | "disabled";
 type SkillSort = "precedence" | "name_asc" | "name_desc" | "domain" | "enabled";
@@ -63,6 +67,7 @@ interface SkillRow {
   audit_notes?: string;
   precedence: number;
   enabled: boolean;
+  is_core?: boolean;
   language: string;
 }
 
@@ -79,6 +84,8 @@ interface SkillCounts {
   enabled: number;
   disabled: number;
   non_english: number;
+  core_protected?: number;
+  overrides?: number;
 }
 
 interface SkillsResponse {
@@ -97,6 +104,16 @@ interface BulkToggleResponse {
   updated_count: number;
   enabled: boolean;
   preset: string | null;
+  skipped_core_count?: number;
+  cleared_overrides?: number;
+  counts: SkillCounts;
+}
+
+interface ResetOverridesResponse {
+  cleared_overrides: number;
+  updated_count: number;
+  enabled_domain_packs: string[];
+  include_non_english_skills: boolean;
   counts: SkillCounts;
 }
 
@@ -135,7 +152,29 @@ interface CustomSkillCreateResponse {
   path: string;
 }
 
-const PAGE_SIZE = 36;
+const GRID_PAGE_SIZE = 12;
+const TABLE_PAGE_SIZE = 15;
+const SKILLS_VIEW_STORAGE_KEY = "ors:hub:skillsView";
+
+function readStoredSkillsView(): SkillsViewMode {
+  try {
+    const val = window.localStorage.getItem(SKILLS_VIEW_STORAGE_KEY);
+    return val === "table" ? "table" : "grid";
+  } catch {
+    return "grid";
+  }
+}
+
+function writeStoredSkillsView(mode: SkillsViewMode): void {
+  try {
+    window.localStorage.setItem(SKILLS_VIEW_STORAGE_KEY, mode);
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
+const CORE_SKILL_TOOLTIP =
+  "Built-in OpenResearchStudio methodology skill — always stays active across all projects and cannot be ignored.";
 
 const SELECT_CLS =
   "h-9 rounded-md border border-input bg-background px-2.5 text-xs text-foreground shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50";
@@ -179,14 +218,23 @@ const DOMAIN_SUGGESTIONS = [
   "humanities-law-and-interdisciplinary",
 ] as const;
 
-const PRESET_ACTIONS = [
-  { preset: "biomedical_core", label: "Biomedical Core" },
-  { preset: "mathematics_core", label: "Mathematics Core" },
-  { preset: "cs_ai_core", label: "CS & AI/ML Core" },
-  { preset: "physics_engineering_core", label: "Physics & Eng Core" },
-  { preset: "english_only", label: "English Only" },
-  { preset: "disable_non_english", label: "Hide Non-English" },
-  { preset: "disable_personas", label: "Hide Generic Personas" },
+const QUICK_CURATE_PRESETS = [
+  {
+    preset: "disable_personas",
+    label: "Hide Generic Personas",
+    confirmTitle: "Hide generic persona skills?",
+    confirmBody:
+      "This ignores role-play persona skills across the catalog while leaving your active research fields and built-in Core skills untouched.",
+    confirmLabel: "Hide Personas",
+  },
+  {
+    preset: "disable_non_english",
+    label: "Hide Non-English",
+    confirmTitle: "Hide optional non-English skills?",
+    confirmBody:
+      "This ignores optional non-English skills without enabling inactive research fields or generic personas. Built-in Core skills remain active.",
+    confirmLabel: "Hide Non-English",
+  },
 ] as const;
 
 function useDebouncedValue<T>(value: T, delayMs: number): T {
@@ -240,9 +288,77 @@ function toSkillMeta(skill: SkillRow): SkillDetailMeta {
     audit_status: skill.audit_status,
     precedence: skill.precedence,
     enabled: skill.enabled,
+    is_core: Boolean(skill.is_core),
     rigidity: skill.rigidity,
     origin: skill.origin,
   };
+}
+
+interface SkillsPaginationBarProps {
+  rangeStart: number;
+  rangeEnd: number;
+  totalSkills: number;
+  skillPage: number;
+  totalPages: number;
+  isFetching: boolean;
+  onPrev: () => void;
+  onNext: () => void;
+  compact?: boolean;
+}
+
+function SkillsPaginationBar({
+  rangeStart,
+  rangeEnd,
+  totalSkills,
+  skillPage,
+  totalPages,
+  isFetching,
+  onPrev,
+  onNext,
+  compact = false,
+}: SkillsPaginationBarProps) {
+  return (
+    <nav
+      aria-label="Skills catalog pagination"
+      className={cn(
+        "flex flex-wrap items-center gap-2 text-xs text-muted-foreground",
+        compact ? "justify-end" : "justify-between border-t border-border pt-3"
+      )}
+    >
+      <span className="tabular-nums">
+        {compact
+          ? `${rangeStart}–${rangeEnd} of ${totalSkills}`
+          : `Showing ${rangeStart}–${rangeEnd} of ${totalSkills} skills`}
+      </span>
+      <div className="flex items-center gap-1.5">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={skillPage === 0 || isFetching}
+          onClick={onPrev}
+          className={cn("gap-1 px-2 text-xs", compact ? "h-7" : "h-8 px-2.5")}
+        >
+          <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>{compact ? "Prev" : "Previous"}</span>
+        </Button>
+        <span className="px-1 font-medium tabular-nums text-foreground">
+          Page {skillPage + 1} of {totalPages}
+        </span>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={skillPage + 1 >= totalPages || isFetching}
+          onClick={onNext}
+          className={cn("gap-1 px-2 text-xs", compact ? "h-7" : "h-8 px-2.5")}
+        >
+          <span>Next</span>
+          <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+        </Button>
+      </div>
+    </nav>
+  );
 }
 
 /** Nearly every skill passes its audit, so only the exceptions are marked. The skill panel shows the full result. */
@@ -296,8 +412,9 @@ export default function HubPage() {
   }, [tabParam]);
 
   // --- Skill Catalog state ---
+  const [skillsView, setSkillsView] = useState<SkillsViewMode>(() => readStoredSkillsView());
   const [skillQuery, setSkillQuery] = useState("");
-  const debouncedSkillQuery = useDebouncedValue(skillQuery, 150);
+  const [debouncedSkillQuery, setDebouncedSkillQuery] = useState("");
   const [skillDomain, setSkillDomain] = useState("all");
   const [skillCategory, setSkillCategory] = useState("all");
   const [skillLanguage, setSkillLanguage] = useState<LanguageFilter>("en");
@@ -308,6 +425,65 @@ export default function HubPage() {
   const [togglingSkillId, setTogglingSkillId] = useState<string | null>(null);
   const [activePreset, setActivePreset] = useState<string | null>(null);
   const selectPageRef = useRef<HTMLInputElement | null>(null);
+
+  const pageSize = skillsView === "table" ? TABLE_PAGE_SIZE : GRID_PAGE_SIZE;
+
+  // Debounce search text while resetting page & selection synchronously with the query commit
+  // so we never issue a wasted stale-offset request or call setters inside a React state updater.
+  const debouncedSkillQueryRef = useRef(debouncedSkillQuery);
+  debouncedSkillQueryRef.current = debouncedSkillQuery;
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      if (debouncedSkillQueryRef.current === skillQuery) return;
+      debouncedSkillQueryRef.current = skillQuery;
+      setDebouncedSkillQuery(skillQuery);
+      setSkillPage(0);
+      setSelectedIds(new Set());
+    }, 150);
+    return () => window.clearTimeout(id);
+  }, [skillQuery]);
+
+  const handleDomainChange = (next: string) => {
+    setSkillDomain(next);
+    setSkillPage(0);
+    setSelectedIds(new Set());
+  };
+
+  const handleCategoryChange = (next: string) => {
+    setSkillCategory(next);
+    setSkillPage(0);
+    setSelectedIds(new Set());
+  };
+
+  const handleLanguageChange = (next: LanguageFilter) => {
+    setSkillLanguage(next);
+    setSkillPage(0);
+    setSelectedIds(new Set());
+  };
+
+  const handleEnabledFilterChange = (next: EnabledFilter) => {
+    setSkillEnabledFilter(next);
+    setSkillPage(0);
+    setSelectedIds(new Set());
+  };
+
+  const handleSortChange = (next: SkillSort) => {
+    setSkillSort(next);
+    setSkillPage(0);
+    setSelectedIds(new Set());
+  };
+
+  const handleViewChange = (next: SkillsViewMode) => {
+    setSkillsView(next);
+    writeStoredSkillsView(next);
+    setSkillPage(0);
+    setSelectedIds(new Set());
+  };
+
+  const handlePageChange = (next: number) => {
+    setSkillPage(Math.max(0, next));
+    setSelectedIds(new Set());
+  };
 
   // Drawer state
   const [drawerSkillId, setDrawerSkillId] = useState<string | null>(null);
@@ -340,16 +516,6 @@ export default function HubPage() {
   const [csPhase, setCsPhase] = useState("any");
   const [csBody, setCsBody] = useState("");
 
-  // Clear selection when skill filters/query/page change
-  useEffect(() => {
-    setSelectedIds(new Set());
-  }, [debouncedSkillQuery, skillDomain, skillCategory, skillLanguage, skillEnabledFilter, skillSort, skillPage]);
-
-  // Reset pagination when search/filters change
-  useEffect(() => {
-    setSkillPage(0);
-  }, [debouncedSkillQuery, skillDomain, skillCategory, skillLanguage, skillEnabledFilter, skillSort]);
-
   const skillsSearchParams = useMemo(() => {
     const params = new URLSearchParams();
     if (debouncedSkillQuery.trim()) params.set("query", debouncedSkillQuery.trim());
@@ -358,15 +524,18 @@ export default function HubPage() {
     params.set("language", skillLanguage);
     params.set("enabled_filter", skillEnabledFilter);
     params.set("sort", skillSort);
-    params.set("limit", String(PAGE_SIZE));
-    params.set("offset", String(skillPage * PAGE_SIZE));
+    params.set("limit", String(pageSize));
+    params.set("offset", String(skillPage * pageSize));
     return params.toString();
-  }, [debouncedSkillQuery, skillDomain, skillCategory, skillLanguage, skillEnabledFilter, skillSort, skillPage]);
+  }, [debouncedSkillQuery, skillDomain, skillCategory, skillLanguage, skillEnabledFilter, skillSort, skillPage, pageSize]);
 
   const skillsQ = useQuery({
-    queryKey: ["studio", "skills", skillsSearchParams],
+    queryKey: ["studio", "skills", pageSize, skillsSearchParams],
     queryFn: () => studioApi.get<SkillsResponse>(`/skills?${skillsSearchParams}`),
-    placeholderData: (prev) => prev,
+    placeholderData: (prev, prevQuery) => {
+      const prevPageSize = prevQuery?.queryKey?.[2];
+      return prevPageSize === pageSize ? prev : undefined;
+    },
   });
 
   const customSkillsQ = useQuery({
@@ -431,23 +600,28 @@ export default function HubPage() {
 
   // Clamp page if total shrunk after filtering/bulk-toggling
   useEffect(() => {
-    if (skillsQ.isFetching) return;
-    if (skillPage > 0 && skillPage * PAGE_SIZE >= totalSkills) {
-      setSkillPage(Math.max(0, Math.ceil(totalSkills / PAGE_SIZE) - 1));
+    if (skillsQ.isFetching || skillsQ.isError) return;
+    if (skillPage > 0 && skillPage * pageSize >= totalSkills) {
+      setSkillPage(Math.max(0, Math.ceil(totalSkills / pageSize) - 1));
     }
-  }, [skillPage, totalSkills, skillsQ.isFetching]);
+  }, [skillPage, totalSkills, pageSize, skillsQ.isFetching, skillsQ.isError]);
 
-  // Indeterminate state for Select Page checkbox
-  const pageIds = useMemo(() => skills.map((s) => s.id), [skills]);
-  const selectedOnPageCount = pageIds.filter((id) => selectedIds.has(id)).length;
-  const allPageSelected = pageIds.length > 0 && selectedOnPageCount === pageIds.length;
+  // Indeterminate state for Select Page checkbox (excludes protected core skills)
+  const hasSelection = selectedIds.size > 0;
+  const selectablePageIds = useMemo(
+    () => skills.filter((s) => !s.is_core).map((s) => s.id),
+    [skills]
+  );
+  const selectedOnPageCount = selectablePageIds.filter((id) => selectedIds.has(id)).length;
+  const allPageSelected =
+    selectablePageIds.length > 0 && selectedOnPageCount === selectablePageIds.length;
   const somePageSelected = selectedOnPageCount > 0 && !allPageSelected;
 
   useEffect(() => {
     if (selectPageRef.current) {
       selectPageRef.current.indeterminate = somePageSelected;
     }
-  }, [somePageSelected]);
+  }, [somePageSelected, hasSelection]);
 
   const invalidateSkillQueries = () => {
     void qc.invalidateQueries({ queryKey: ["studio", "skills"] });
@@ -496,10 +670,29 @@ export default function HubPage() {
       if (drawerSkillId) {
         void qc.invalidateQueries({ queryKey: ["studio", "skill-detail", drawerSkillId] });
       }
-      pushToast(`${label}: updated ${res.updated_count} skill${res.updated_count === 1 ? "" : "s"}`);
+      const skipped = res.skipped_core_count ?? 0;
+      const suffix = skipped > 0 ? ` (${skipped} core kept active)` : "";
+      pushToast(
+        `${label}: updated ${res.updated_count} skill${res.updated_count === 1 ? "" : "s"}${suffix}`
+      );
     },
     onError: (e: Error) => pushToast(e.message, "destructive"),
     onSettled: () => setActivePreset(null),
+  });
+
+  const resetOverridesM = useMutation({
+    mutationFn: () => studioApi.post<ResetOverridesResponse>("/skills/reset-overrides", {}),
+    onSuccess: (res) => {
+      setSelectedIds(new Set());
+      invalidateSkillQueries();
+      if (drawerSkillId) {
+        void qc.invalidateQueries({ queryKey: ["studio", "skill-detail", drawerSkillId] });
+      }
+      pushToast(
+        `Reset ${res.cleared_overrides} manual override${res.cleared_overrides === 1 ? "" : "s"} — now following active fields`
+      );
+    },
+    onError: (e: Error) => pushToast(e.message, "destructive"),
   });
 
   const [memFormProjectId, setMemFormProjectId] = useState("");
@@ -607,12 +800,14 @@ export default function HubPage() {
 
   const resetSkillFilters = () => {
     setSkillQuery("");
+    setDebouncedSkillQuery("");
     setSkillDomain("all");
     setSkillCategory("all");
     setSkillLanguage("en");
     setSkillEnabledFilter("all");
     setSkillSort("precedence");
     setSkillPage(0);
+    setSelectedIds(new Set());
   };
 
   const resetMemoryFilters = () => {
@@ -637,7 +832,7 @@ export default function HubPage() {
     if (allPageSelected) {
       setSelectedIds(new Set());
     } else {
-      setSelectedIds(new Set(pageIds));
+      setSelectedIds(new Set(selectablePageIds));
     }
   };
 
@@ -655,9 +850,11 @@ export default function HubPage() {
     });
   };
 
-  const rangeStart = totalSkills === 0 ? 0 : skillPage * PAGE_SIZE + 1;
-  const rangeEnd = totalSkills === 0 ? 0 : Math.min(totalSkills, skillPage * PAGE_SIZE + skills.length);
-  const totalPages = Math.max(1, Math.ceil(totalSkills / PAGE_SIZE));
+  const rangeStart = totalSkills === 0 ? 0 : skillPage * pageSize + 1;
+  const rangeEnd = totalSkills === 0 ? 0 : Math.min(totalSkills, skillPage * pageSize + skills.length);
+  const totalPages = Math.max(1, Math.ceil(totalSkills / pageSize));
+  const overridesCount = counts.overrides ?? 0;
+  const coreCount = counts.core_protected ?? 7;
 
   return (
     <div className="space-y-6">
@@ -785,14 +982,37 @@ export default function HubPage() {
 
       {/* TAB 1: SKILLS CATALOG */}
       {activeTab === "skills" && (
-        <div role="tabpanel" aria-label="Skills Catalog" className="space-y-4">
+        <div role="tabpanel" aria-label="Skills Catalog" className="space-y-3">
+          {/* How Auto-Selection Works Explainer */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/35 px-3.5 py-2 text-xs text-muted-foreground">
+            <div className="flex min-w-0 items-start gap-2">
+              <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+              <p className="leading-relaxed">
+                <strong className="font-medium text-foreground">How skill auto-selection works:</strong>{" "}
+                Projects automatically receive skills from your enabled fields in{" "}
+                <Link to="/settings?tab=defaults" className="font-medium text-primary hover:underline">
+                  Settings → Research Fields
+                </Link>
+                , and the{" "}
+                <span className="font-medium text-foreground">{coreCount} built-in Core skills</span>{" "}
+                always stay active. Manual toggles below are only needed for exceptions.
+              </p>
+            </div>
+            <Link
+              to="/settings?tab=defaults"
+              className="shrink-0 text-xs font-medium text-primary hover:underline"
+            >
+              Manage 12 Fields →
+            </Link>
+          </div>
+
           {/* Quick Curate Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-border bg-card px-3.5 py-2">
+            <div className="flex flex-wrap items-center gap-1.5">
               <span className="mr-1 text-xs font-medium text-muted-foreground">
                 Quick curate:
               </span>
-              {PRESET_ACTIONS.map(({ preset, label }) => {
+              {QUICK_CURATE_PRESETS.map(({ preset, label, confirmTitle, confirmBody, confirmLabel }) => {
                 const isRunning = bulkToggleM.isPending && activePreset === preset;
                 return (
                   <Button
@@ -800,13 +1020,13 @@ export default function HubPage() {
                     type="button"
                     variant="outline"
                     size="sm"
-                    disabled={bulkToggleM.isPending}
+                    disabled={bulkToggleM.isPending || resetOverridesM.isPending}
                     className="h-7 px-2.5 text-xs"
                     onClick={async () => {
                       const ok = await askToConfirm({
-                        title: `Apply preset "${label}"?`,
-                        body: "This updates which skills are enabled across the catalog.",
-                        confirmLabel: "Apply preset",
+                        title: confirmTitle,
+                        body: confirmBody,
+                        confirmLabel,
                       });
                       if (ok) bulkToggleM.mutate({ preset, label });
                     }}
@@ -815,44 +1035,74 @@ export default function HubPage() {
                   </Button>
                 );
               })}
-              <Link
-                to="/settings?tab=defaults"
-                className="ml-1 text-xs font-medium text-primary hover:underline"
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={bulkToggleM.isPending || resetOverridesM.isPending}
+                className="h-7 gap-1.5 px-2.5 text-xs"
+                onClick={async () => {
+                  const ok = await askToConfirm({
+                    title: "Reset manual overrides to active fields?",
+                    body:
+                      overridesCount > 0
+                        ? `This clears ${overridesCount} manual per-skill override${overridesCount === 1 ? "" : "s"} so the catalog follows your enabled fields in Settings → Research Fields plus the ${coreCount} Core skills.`
+                        : `Re-applies your enabled fields in Settings → Research Fields plus the ${coreCount} Core skills.`,
+                    confirmLabel: "Reset Overrides",
+                  });
+                  if (ok) resetOverridesM.mutate();
+                }}
               >
-                Manage 12 Fields →
-              </Link>
+                <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                <span>
+                  {resetOverridesM.isPending
+                    ? "Resetting…"
+                    : overridesCount > 0
+                      ? `Reset Overrides to Active Fields (${overridesCount})`
+                      : "Reset Overrides to Active Fields"}
+                </span>
+              </Button>
             </div>
 
-            <AgentPromptButton
-              prompt={agentPrompts.curateSkills()}
-              label="Ask Agent to Curate"
-              size="xs"
-            />
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1 text-xs tabular-nums">
+                <Tag>{counts.enabled} active</Tag>
+                <Tag>{counts.disabled} ignored</Tag>
+                <Tag>
+                  <Lock className="h-3 w-3 text-primary" aria-hidden="true" />
+                  {coreCount} core locked
+                </Tag>
+                {overridesCount > 0 && (
+                  <Tag>
+                    {overridesCount} override{overridesCount === 1 ? "" : "s"}
+                  </Tag>
+                )}
+                <Tag>
+                  {counts.patched} audit warnings
+                  <InfoTooltip
+                    title="Skill audit"
+                    content="Every skill is audited before it ships. Only the ones with a warning are marked below; the rest passed. Open a skill to read its audit result."
+                  />
+                </Tag>
+                <Tag>
+                  {counts.non_english} non-EN
+                  <InfoTooltip
+                    title="Optional Non-English Skills"
+                    content="Non-English skills (such as Mandarin) are disabled by default to keep agent prompts focused in English. Switch the Language filter to Non-English (Optional) to enable specific ones or open any skill to ask your agent to translate it into an English custom lab overlay."
+                  />
+                </Tag>
+              </div>
+              <AgentPromptButton
+                prompt={agentPrompts.curateSkills()}
+                label="Ask Agent to Curate"
+                size="xs"
+              />
+            </div>
           </div>
 
-          {/* Counts */}
-          <div className="flex flex-wrap items-center gap-x-1 gap-y-1.5 tabular-nums">
-            <Tag>{counts.enabled} active</Tag>
-            <Tag>{counts.disabled} ignored</Tag>
-            <Tag>
-              {counts.patched} with audit warnings
-              <InfoTooltip
-                title="Skill audit"
-                content="Every skill is audited before it ships. Only the ones with a warning are marked below; the rest passed. Open a skill to read its audit result."
-              />
-            </Tag>
-            <Tag>
-              {counts.non_english} not in English
-              <InfoTooltip
-                title="Optional Non-English Skills"
-                content="Non-English skills (such as Mandarin) are disabled by default to keep agent prompts focused in English. Switch the Language filter to Non-English (Optional) to enable specific ones or open any skill to ask your agent to translate it into an English custom lab overlay."
-              />
-            </Tag>
-          </div>
-
-          {/* Filter & Sort Bar */}
+          {/* Filter, Sort & View Bar */}
           <div className="flex flex-wrap items-center gap-2">
-            <div className="relative min-w-[220px] flex-1">
+            <div className="relative min-w-[200px] flex-1">
               <Search
                 className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
                 aria-hidden="true"
@@ -861,7 +1111,7 @@ export default function HubPage() {
                 value={skillQuery}
                 onChange={(e) => setSkillQuery(e.target.value)}
                 placeholder="Search skills (e.g., stats, neuro, voice, tripod)..."
-                className="pl-8 pr-8 text-xs"
+                className="h-8 pl-8 pr-8 text-xs"
                 data-testid="skills-search-input"
                 aria-label="Search skills"
               />
@@ -869,7 +1119,12 @@ export default function HubPage() {
                 <button
                   type="button"
                   aria-label="Clear skill search"
-                  onClick={() => setSkillQuery("")}
+                  onClick={() => {
+                    setSkillQuery("");
+                    setDebouncedSkillQuery("");
+                    setSkillPage(0);
+                    setSelectedIds(new Set());
+                  }}
                   className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -879,9 +1134,9 @@ export default function HubPage() {
 
             <select
               value={skillDomain}
-              onChange={(e) => setSkillDomain(e.target.value)}
+              onChange={(e) => handleDomainChange(e.target.value)}
               aria-label="Filter by domain"
-              className={SELECT_CLS}
+              className={cn(SELECT_CLS, "h-8")}
             >
               <option value="all">All Domains</option>
               {facets.domains.map((f) => (
@@ -893,9 +1148,9 @@ export default function HubPage() {
 
             <select
               value={skillCategory}
-              onChange={(e) => setSkillCategory(e.target.value)}
+              onChange={(e) => handleCategoryChange(e.target.value)}
               aria-label="Filter by category"
-              className={SELECT_CLS}
+              className={cn(SELECT_CLS, "h-8")}
             >
               <option value="all">All Categories</option>
               {facets.categories.map((f) => (
@@ -907,9 +1162,9 @@ export default function HubPage() {
 
             <select
               value={skillLanguage}
-              onChange={(e) => setSkillLanguage(e.target.value as LanguageFilter)}
+              onChange={(e) => handleLanguageChange(e.target.value as LanguageFilter)}
               aria-label="Filter by language"
-              className={SELECT_CLS}
+              className={cn(SELECT_CLS, "h-8")}
             >
               <option value="en">English Only (Default)</option>
               <option value="all">All Languages</option>
@@ -919,9 +1174,9 @@ export default function HubPage() {
 
             <select
               value={skillEnabledFilter}
-              onChange={(e) => setSkillEnabledFilter(e.target.value as EnabledFilter)}
+              onChange={(e) => handleEnabledFilterChange(e.target.value as EnabledFilter)}
               aria-label="Filter by catalog status"
-              className={SELECT_CLS}
+              className={cn(SELECT_CLS, "h-8")}
             >
               <option value="all">Active &amp; Ignored</option>
               <option value="enabled">Active Only</option>
@@ -930,9 +1185,9 @@ export default function HubPage() {
 
             <select
               value={skillSort}
-              onChange={(e) => setSkillSort(e.target.value as SkillSort)}
+              onChange={(e) => handleSortChange(e.target.value as SkillSort)}
               aria-label="Sort skills"
-              className={SELECT_CLS}
+              className={cn(SELECT_CLS, "h-8")}
             >
               <option value="precedence">Recommended</option>
               <option value="name_asc">Name A → Z</option>
@@ -941,13 +1196,54 @@ export default function HubPage() {
               <option value="enabled">Active First</option>
             </select>
 
+            <div
+              role="group"
+              aria-label="Skills view mode"
+              className="inline-flex h-8 shrink-0 items-center rounded-md border border-input bg-background p-0.5"
+            >
+              <button
+                type="button"
+                data-testid="skills-view-grid"
+                aria-pressed={skillsView === "grid"}
+                aria-label="Grid view (12 per page)"
+                title="Grid view (12 per page)"
+                onClick={() => handleViewChange("grid")}
+                className={cn(
+                  "inline-flex h-full items-center gap-1 rounded px-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  skillsView === "grid"
+                    ? "bg-primary/15 text-primary"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Grid</span>
+              </button>
+              <button
+                type="button"
+                data-testid="skills-view-table"
+                aria-pressed={skillsView === "table"}
+                aria-label="Compact table view (15 per page)"
+                title="Compact table view (15 per page)"
+                onClick={() => handleViewChange("table")}
+                className={cn(
+                  "inline-flex h-full items-center gap-1 rounded px-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  skillsView === "table"
+                    ? "bg-primary/15 text-primary"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <List className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Table</span>
+              </button>
+            </div>
+
             {hasSkillFilters && (
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
                 onClick={resetSkillFilters}
-                className="h-9 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+                className="h-8 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground"
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                 Reset
@@ -955,15 +1251,16 @@ export default function HubPage() {
             )}
           </div>
 
-          {/* Bulk Action Bar or Page Select Row */}
+          {/* Bulk Action Bar or Top Select + Pagination Row */}
           {selectedIds.size > 0 ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/35 bg-primary/8 px-4 py-2 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/35 bg-primary/8 px-3.5 py-2 text-xs">
               <div className="flex items-center gap-3">
                 <label className="inline-flex cursor-pointer items-center gap-2 font-medium text-foreground">
                   <input
                     ref={selectPageRef}
                     type="checkbox"
                     checked={allPageSelected}
+                    disabled={selectablePageIds.length === 0}
                     onChange={toggleSelectPage}
                     className="h-4 w-4 rounded border-input accent-primary"
                   />
@@ -1018,35 +1315,45 @@ export default function HubPage() {
             </div>
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-muted-foreground">
-              <label className="inline-flex cursor-pointer items-center gap-2 hover:text-foreground">
-                <input
-                  ref={selectPageRef}
-                  type="checkbox"
-                  checked={allPageSelected}
-                  disabled={skills.length === 0}
-                  onChange={toggleSelectPage}
-                  className="h-4 w-4 rounded border-input accent-primary"
-                />
-                <span>Select Page</span>
-              </label>
-              <div className="flex items-center gap-2 tabular-nums">
+              <div className="flex items-center gap-3">
+                <label className="inline-flex cursor-pointer items-center gap-2 hover:text-foreground">
+                  <input
+                    ref={selectPageRef}
+                    type="checkbox"
+                    checked={allPageSelected}
+                    disabled={selectablePageIds.length === 0}
+                    onChange={toggleSelectPage}
+                    className="h-4 w-4 rounded border-input accent-primary"
+                  />
+                  <span>Select Page</span>
+                </label>
                 {skillsQ.isFetching && !skillsQ.isPending && (
                   <span className="text-xs text-primary">Refreshing…</span>
                 )}
-                <span>
-                  Showing {rangeStart}–{rangeEnd} of {totalSkills}
-                </span>
               </div>
+              {!skillsQ.isPending && !skillsQ.isError && totalSkills > 0 && (
+                <SkillsPaginationBar
+                  compact
+                  rangeStart={rangeStart}
+                  rangeEnd={rangeEnd}
+                  totalSkills={totalSkills}
+                  skillPage={skillPage}
+                  totalPages={totalPages}
+                  isFetching={skillsQ.isFetching}
+                  onPrev={() => handlePageChange(skillPage - 1)}
+                  onNext={() => handlePageChange(skillPage + 1)}
+                />
+              )}
             </div>
           )}
 
-          {/* Skills Grid */}
+          {/* Skills Grid or Compact Table */}
           {skillsQ.isPending ? (
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3" aria-busy="true">
-              {Array.from({ length: 9 }).map((_, idx) => (
+            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3" aria-busy="true">
+              {Array.from({ length: 6 }).map((_, idx) => (
                 <div
                   key={idx}
-                  className="flex h-40 flex-col justify-between rounded-xl border border-border bg-card p-4"
+                  className="flex h-32 flex-col justify-between rounded-xl border border-border bg-card p-3"
                 >
                   <div className="space-y-2">
                     <div className="flex items-center gap-2">
@@ -1099,59 +1406,192 @@ export default function HubPage() {
                     type="button"
                     variant="secondary"
                     size="sm"
-                    onClick={() => setSkillLanguage("all")}
+                    onClick={() => handleLanguageChange("all")}
                   >
                     Show All Languages
                   </Button>
                 )}
               </div>
             </div>
+          ) : skillsView === "table" ? (
+            <div className="overflow-x-auto rounded-lg border border-border bg-card">
+              <table className="w-full min-w-[760px] text-left text-xs">
+                <thead className="border-b border-border bg-muted/40 text-xs font-medium text-muted-foreground">
+                  <tr>
+                    <th className="w-9 px-3 py-2">
+                      <span className="sr-only">Select</span>
+                    </th>
+                    <th className="w-36 px-2 py-2">Status</th>
+                    <th className="px-2 py-2">Skill</th>
+                    <th className="w-52 px-2 py-2">Domain · Phase</th>
+                    <th className="w-40 px-2 py-2">Tags</th>
+                    <th className="w-36 px-3 py-2">Origin</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/70">
+                  {skills.map((skill) => {
+                    const langInfo = formatLanguagePill(skill.language);
+                    const isSelected = selectedIds.has(skill.id);
+                    const isToggling = togglingSkillId === skill.id;
+                    const isCore = Boolean(skill.is_core);
+                    return (
+                      <tr
+                        key={skill.id}
+                        onClick={() => openSkillDrawer(skill)}
+                        className={cn(
+                          "cursor-pointer transition-colors",
+                          skill.enabled ? "hover:bg-accent/25" : "bg-muted/30 hover:bg-muted/50",
+                          isSelected && "bg-primary/8"
+                        )}
+                      >
+                        <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            disabled={isCore}
+                            title={
+                              isCore
+                                ? "Core skills stay active and cannot be bulk-ignored"
+                                : "Select for bulk Enable / Ignore actions"
+                            }
+                            aria-label={`Select ${skill.name} for bulk action`}
+                            onChange={() => toggleSelectOne(skill.id)}
+                            className="h-3.5 w-3.5 rounded border-input accent-primary disabled:cursor-not-allowed disabled:opacity-45"
+                          />
+                        </td>
+                        <td className="px-2 py-2" onClick={(e) => e.stopPropagation()}>
+                          {isCore ? (
+                            <span
+                              title={CORE_SKILL_TOOLTIP}
+                              className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary whitespace-nowrap"
+                            >
+                              <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              Core · Always On
+                            </span>
+                          ) : (
+                            <label
+                              title="Check to keep active in MCP catalog; uncheck to ignore"
+                              className={cn(
+                                "inline-flex cursor-pointer items-center gap-1.5 font-medium whitespace-nowrap",
+                                skill.enabled ? "text-foreground" : "text-muted-foreground"
+                              )}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={skill.enabled}
+                                disabled={isToggling}
+                                aria-label={`Toggle ${skill.name} ${skill.enabled ? "ignored" : "active"} in catalog`}
+                                onChange={(e) => {
+                                  e.stopPropagation();
+                                  toggleSkillM.mutate({
+                                    skillId: skill.id,
+                                    enabled: !skill.enabled,
+                                  });
+                                }}
+                                className="h-3 w-3 shrink-0 cursor-pointer rounded border-input accent-primary disabled:cursor-wait"
+                              />
+                              <span>{skill.enabled ? "Active" : "Ignored"}</span>
+                            </label>
+                          )}
+                        </td>
+                        <td className="max-w-[340px] px-2 py-2">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openSkillDrawer(skill);
+                            }}
+                            className="block w-full truncate text-left font-semibold text-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            {skill.name}
+                          </button>
+                          <p className="truncate text-muted-foreground">
+                            {skill.description || "No description provided."}
+                          </p>
+                        </td>
+                        <td className="px-2 py-2 font-mono text-muted-foreground">
+                          <span className="block truncate">{skill.domain}</span>
+                          <span className="block truncate opacity-80">{skill.phase}</span>
+                        </td>
+                        <td className="px-2 py-2">
+                          <div className="flex flex-wrap items-center gap-1">
+                            {skill.category && <Tag>{skill.category}</Tag>}
+                            {langInfo.isNonEnglish && (
+                              <Tag>
+                                <Languages className="h-3 w-3" aria-hidden="true" />
+                                {langInfo.label}
+                              </Tag>
+                            )}
+                            <AuditStatus status={skill.audit_status} notes={skill.audit_notes} />
+                          </div>
+                        </td>
+                        <td className="px-3 py-2 text-muted-foreground">
+                          <span className="block truncate">{skill.origin}</span>
+                          <span className="block truncate opacity-80">{skill.license}</span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           ) : (
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">
               {skills.map((skill) => {
                 const langInfo = formatLanguagePill(skill.language);
                 const isSelected = selectedIds.has(skill.id);
                 const isToggling = togglingSkillId === skill.id;
+                const isCore = Boolean(skill.is_core);
                 return (
                   <article
                     key={skill.id}
                     onClick={() => openSkillDrawer(skill)}
                     className={cn(
-                      "group flex h-full cursor-pointer flex-col justify-between gap-3 rounded-xl border p-4 transition-colors",
+                      "group flex h-full cursor-pointer flex-col justify-between gap-2 rounded-xl border p-3 transition-colors",
                       skill.enabled
                         ? "border-border bg-card hover:border-primary/40 hover:bg-accent/20"
                         : "border-border/80 bg-muted/35 hover:border-border",
                       isSelected && "border-primary/60 ring-2 ring-primary/25"
                     )}
                   >
-                    <div className="space-y-2.5">
+                    <div className="space-y-1.5">
                       {/* Card Header */}
-                      <div className="space-y-1.5">
+                      <div className="space-y-1">
                         <div className="flex items-center justify-between gap-2">
-                          <label
-                            onClick={(e) => e.stopPropagation()}
-                            title="Check to keep active in MCP catalog; uncheck to ignore"
-                            className={cn(
-                              "inline-flex shrink-0 cursor-pointer items-center gap-1.5 text-xs font-medium hover:text-foreground",
-                              skill.enabled ? "text-foreground" : "text-muted-foreground"
-                            )}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={skill.enabled}
-                              disabled={isToggling}
-                              aria-label={`Toggle ${skill.name} ${skill.enabled ? "ignored" : "active"} in catalog`}
-                              onChange={(e) => {
-                                e.stopPropagation();
-                                toggleSkillM.mutate({
-                                  skillId: skill.id,
-                                  enabled: !skill.enabled,
-                                });
-                              }}
-                              className="h-3 w-3 shrink-0 cursor-pointer rounded border-input accent-primary disabled:cursor-wait"
-                            />
-                            <span>{skill.enabled ? "Active" : "Ignored"}</span>
-                          </label>
+                          {isCore ? (
+                            <span
+                              title={CORE_SKILL_TOOLTIP}
+                              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary"
+                            >
+                              <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              Core · Always On
+                            </span>
+                          ) : (
+                            <label
+                              onClick={(e) => e.stopPropagation()}
+                              title="Check to keep active in MCP catalog; uncheck to ignore"
+                              className={cn(
+                                "inline-flex shrink-0 cursor-pointer items-center gap-1.5 text-xs font-medium hover:text-foreground",
+                                skill.enabled ? "text-foreground" : "text-muted-foreground"
+                              )}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={skill.enabled}
+                                disabled={isToggling}
+                                aria-label={`Toggle ${skill.name} ${skill.enabled ? "ignored" : "active"} in catalog`}
+                                onChange={(e) => {
+                                  e.stopPropagation();
+                                  toggleSkillM.mutate({
+                                    skillId: skill.id,
+                                    enabled: !skill.enabled,
+                                  });
+                                }}
+                                className="h-3 w-3 shrink-0 cursor-pointer rounded border-input accent-primary disabled:cursor-wait"
+                              />
+                              <span>{skill.enabled ? "Active" : "Ignored"}</span>
+                            </label>
+                          )}
 
                           <AuditStatus status={skill.audit_status} notes={skill.audit_notes} />
                         </div>
@@ -1167,7 +1607,7 @@ export default function HubPage() {
                           >
                             {skill.name}
                           </button>
-                          <span className="block break-words font-mono text-xs text-muted-foreground">
+                          <span className="block truncate font-mono text-xs text-muted-foreground">
                             {skill.domain} · {skill.phase}
                           </span>
                         </div>
@@ -1179,41 +1619,47 @@ export default function HubPage() {
                       </p>
 
                       {/* Badges */}
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {langInfo.isNonEnglish && (
-                          <Tag>
-                            <Languages className="h-3 w-3" aria-hidden="true" />
-                            {langInfo.label}
-                          </Tag>
-                        )}
-                        {skill.category && (
-                          <Tag>
-                            {skill.category}
-                          </Tag>
-                        )}
-                      </div>
+                      {(langInfo.isNonEnglish || skill.category) && (
+                        <div className="flex flex-wrap items-center gap-1">
+                          {langInfo.isNonEnglish && (
+                            <Tag>
+                              <Languages className="h-3 w-3" aria-hidden="true" />
+                              {langInfo.label}
+                            </Tag>
+                          )}
+                          {skill.category && <Tag>{skill.category}</Tag>}
+                        </div>
+                      )}
                     </div>
 
                     {/* Footer */}
-                    <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-2.5 text-xs text-muted-foreground">
-                      <span className="min-w-0 break-words">
+                    <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-2 text-xs text-muted-foreground">
+                      <span className="min-w-0 truncate">
                         {skill.origin} · {skill.license}
                       </span>
 
                       <label
                         onClick={(e) => e.stopPropagation()}
                         className={cn(
-                          "inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded px-1.5 py-0.5 transition-colors hover:bg-accent hover:text-foreground",
+                          "inline-flex shrink-0 items-center gap-1.5 rounded px-1.5 py-0.5 transition-colors",
+                          isCore
+                            ? "cursor-not-allowed opacity-50"
+                            : "cursor-pointer hover:bg-accent hover:text-foreground",
                           isSelected && "bg-primary/10 font-medium text-primary"
                         )}
-                        title="Select for bulk Enable / Ignore actions"
+                        title={
+                          isCore
+                            ? "Core skills stay active and cannot be bulk-ignored"
+                            : "Select for bulk Enable / Ignore actions"
+                        }
                       >
                         <input
                           type="checkbox"
                           checked={isSelected}
+                          disabled={isCore}
                           aria-label={`Select ${skill.name} for bulk action`}
                           onChange={() => toggleSelectOne(skill.id)}
-                          className="h-3.5 w-3.5 rounded border-input accent-primary"
+                          className="h-3.5 w-3.5 rounded border-input accent-primary disabled:cursor-not-allowed"
                         />
                         <span>Select</span>
                       </label>
@@ -1226,38 +1672,16 @@ export default function HubPage() {
 
           {/* Pagination Footer */}
           {!skillsQ.isPending && !skillsQ.isError && totalSkills > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3 text-xs text-muted-foreground">
-              <span className="tabular-nums">
-                Showing {rangeStart}–{rangeEnd} of {totalSkills} skills
-              </span>
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={skillPage === 0 || skillsQ.isFetching}
-                  onClick={() => setSkillPage((p) => Math.max(0, p - 1))}
-                  className="h-8 gap-1 px-2.5 text-xs"
-                >
-                  <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                  Previous
-                </Button>
-                <span className="px-1 font-medium tabular-nums text-foreground">
-                  Page {skillPage + 1} of {totalPages}
-                </span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={skillPage + 1 >= totalPages || skillsQ.isFetching}
-                  onClick={() => setSkillPage((p) => p + 1)}
-                  className="h-8 gap-1 px-2.5 text-xs"
-                >
-                  Next
-                  <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </Button>
-              </div>
-            </div>
+            <SkillsPaginationBar
+              rangeStart={rangeStart}
+              rangeEnd={rangeEnd}
+              totalSkills={totalSkills}
+              skillPage={skillPage}
+              totalPages={totalPages}
+              isFetching={skillsQ.isFetching}
+              onPrev={() => handlePageChange(skillPage - 1)}
+              onNext={() => handlePageChange(skillPage + 1)}
+            />
           )}
         </div>
       )}
