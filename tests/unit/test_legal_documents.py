@@ -5,7 +5,10 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from httpx import ASGITransport, AsyncClient
 
+from openresearchstudio.app import create_gateway_app
+from openresearchstudio.config import EnvConfig
 from openresearchstudio.legal import (
     LEGAL_CONTACT_EMAIL,
     LEGAL_EFFECTIVE_DATE,
@@ -109,3 +112,66 @@ def test_get_legal_bundle_metadata() -> None:
     assert bundle["accepted_version"] == LEGAL_POLICY_VERSION
     assert bundle["accepted_at"] == "2027-01-01T00:00:00+00:00"
     assert len(bundle["documents"]) == 4
+
+
+async def test_legal_endpoint_and_consent_timestamp_persistence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ORS_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("ORS_VAULT_BACKEND", "encrypted_file")
+    monkeypatch.setenv("ORS_TELEMETRY", "0")
+    app = create_gateway_app(config=EnvConfig.from_env())
+    async with app.router.lifespan_context(app):
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://127.0.0.1:8790",
+        ) as ac:
+            r_before = await ac.get("/api/v1/studio/legal")
+            assert r_before.status_code == 200
+            data_before = r_before.json()
+            assert data_before["publisher"] == LEGAL_PUBLISHER
+            assert data_before["terms_accepted"] is False
+            assert data_before["accepted_version"] == 0
+            assert data_before["accepted_at"] is None
+            assert [d["id"] for d in data_before["documents"]] == [
+                "terms",
+                "disclaimer",
+                "privacy",
+                "notices",
+            ]
+
+            r_reject = await ac.post(
+                "/api/v1/studio/telemetry/consent",
+                json={
+                    "terms_accepted": False,
+                    "telemetry_enabled": False,
+                    "surface": "first_run",
+                },
+            )
+            assert r_reject.status_code == 400
+
+            r_accept = await ac.post(
+                "/api/v1/studio/telemetry/consent",
+                json={
+                    "terms_accepted": True,
+                    "telemetry_enabled": False,
+                    "surface": "first_run",
+                },
+            )
+            assert r_accept.status_code == 200
+            status_after = r_accept.json()
+            assert status_after["terms_accepted"] is True
+            assert status_after["terms_accepted_version"] == LEGAL_POLICY_VERSION
+            assert isinstance(status_after["terms_accepted_at"], str)
+            assert status_after["terms_accepted_at"].endswith("Z")
+
+            r_status = await ac.get("/api/v1/studio/telemetry/status")
+            assert r_status.status_code == 200
+            assert r_status.json()["terms_accepted_at"] == status_after["terms_accepted_at"]
+
+            r_after = await ac.get("/api/v1/studio/legal")
+            assert r_after.status_code == 200
+            data_after = r_after.json()
+            assert data_after["terms_accepted"] is True
+            assert data_after["accepted_version"] == LEGAL_POLICY_VERSION
+            assert data_after["accepted_at"] == status_after["terms_accepted_at"]

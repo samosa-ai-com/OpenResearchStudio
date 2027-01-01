@@ -24,6 +24,7 @@ from openresearchstudio.config import EnvConfig
 from openresearchstudio.db.repositories import SecretMetadataRepository, VaultBackend
 from openresearchstudio.engine.activity_tracker import describe_mcp_action, extract_project_ref
 from openresearchstudio.http.security import extract_host_parts
+from openresearchstudio.legal import get_legal_bundle
 from openresearchstudio.mcp_server.studio_provider import get_role_tools_matrix
 from openresearchstudio.paths import resolve_skill_catalog_path
 from openresearchstudio.studio.air_presets import (
@@ -1871,6 +1872,16 @@ async def api_update_preferences(body: StudioPreferencesIn, request: Request) ->
                 val = "enabled" if updates["allow_remote_job_exec"] else "disabled"
                 await tel.record_event("setting_changed", {"key": "remote_exec", "value": val})
     return {"preferences": prefs}
+
+
+@router.get("/legal")
+async def api_get_legal(request: Request) -> dict[str, Any]:
+    prefs = await get_studio_preferences(request.app.state.db_conn)
+    return get_legal_bundle(
+        terms_accepted=bool(prefs.get("telemetry_terms_accepted", False)),
+        accepted_version=int(prefs.get("telemetry_terms_version") or 0),
+        accepted_at=prefs.get("telemetry_terms_accepted_at"),
+    )
 
 
 @router.get("/telemetry/status")

@@ -102,6 +102,7 @@ DEFAULT_STUDIO_PREFERENCES: dict[str, Any] = {
     "telemetry_enabled": True,
     "telemetry_terms_accepted": False,
     "telemetry_terms_version": 0,
+    "telemetry_terms_accepted_at": None,
     "requested_air_tiers": [],
 }
 
@@ -129,6 +130,7 @@ async def get_studio_preferences(conn: aiosqlite.Connection) -> dict[str, Any]:
         "telemetry_enabled": DEFAULT_STUDIO_PREFERENCES["telemetry_enabled"],
         "telemetry_terms_accepted": DEFAULT_STUDIO_PREFERENCES["telemetry_terms_accepted"],
         "telemetry_terms_version": DEFAULT_STUDIO_PREFERENCES["telemetry_terms_version"],
+        "telemetry_terms_accepted_at": DEFAULT_STUDIO_PREFERENCES["telemetry_terms_accepted_at"],
         "requested_air_tiers": [],
     }
     cur = await conn.execute("SELECT key, value_json FROM studio_preferences")
@@ -156,6 +158,12 @@ async def get_studio_preferences(conn: aiosqlite.Connection) -> dict[str, Any]:
         prefs["telemetry_terms_version"] = max(0, int(prefs["telemetry_terms_version"] or 0))
     except (TypeError, ValueError):
         prefs["telemetry_terms_version"] = 0
+    raw_accepted_at = prefs.get("telemetry_terms_accepted_at")
+    prefs["telemetry_terms_accepted_at"] = (
+        raw_accepted_at.strip()
+        if isinstance(raw_accepted_at, str) and raw_accepted_at.strip()
+        else None
+    )
     if not isinstance(prefs["requested_air_tiers"], list):
         prefs["requested_air_tiers"] = []
     else:
@@ -267,6 +275,13 @@ async def update_studio_preferences(
             if isinstance(val, bool) or not isinstance(val, int) or val < 0:
                 raise ValueError("telemetry_terms_version must be a non-negative integer")
             clean_val = val
+        elif key == "telemetry_terms_accepted_at":
+            if val is None:
+                clean_val = None
+            elif isinstance(val, str) and val.strip():
+                clean_val = val.strip()
+            else:
+                raise ValueError("telemetry_terms_accepted_at must be an ISO timestamp string or null")
         elif key == "requested_air_tiers":
             if not isinstance(val, list) or not all(isinstance(item, str) for item in val):
                 raise ValueError("requested_air_tiers must be a list of tier strings")

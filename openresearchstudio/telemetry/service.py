@@ -446,6 +446,7 @@ class TelemetryService:
             {
                 "telemetry_terms_accepted": True,
                 "telemetry_terms_version": POLICY_VERSION,
+                "telemetry_terms_accepted_at": _utc_now_iso(),
                 "telemetry_enabled": effective_enabled,
             },
         )
@@ -935,6 +936,8 @@ class TelemetryService:
                 "env_disabled": self.env_disabled,
                 "env_disabled_reason": self._config.telemetry_env_disabled_reason,
                 "terms_accepted": False,
+                "terms_accepted_version": 0,
+                "terms_accepted_at": None,
                 "telemetry_enabled": False,
                 "effective_active": False,
                 "server_paused": False,
@@ -993,6 +996,8 @@ class TelemetryService:
             "env_disabled": self.env_disabled,
             "env_disabled_reason": self._config.telemetry_env_disabled_reason,
             "terms_accepted": terms_accepted,
+            "terms_accepted_version": int(prefs.get("telemetry_terms_version") or 0),
+            "terms_accepted_at": prefs.get("telemetry_terms_accepted_at"),
             "telemetry_enabled": pref_enabled and not self.env_disabled,
             "effective_active": self._is_effectively_active(prefs, state),
             "server_paused": server_paused,
