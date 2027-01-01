@@ -144,3 +144,77 @@ def test_projects_scaling_pinning_layout_and_n_plus_one(tmp_path: Path) -> None:
         assert light_q <= 8, f"Expected <=8 SELECT queries for light list_projects, got {light_q}"
         assert all(row["phase_drift"] is None for row in light_rows)
         assert all(isinstance(row["phase_drift"], dict) for row in full_rows)
+
+
+def test_home_dashboard_preference_validation_and_persistence(tmp_path: Path) -> None:
+    data = tmp_path / "data"
+    cfg = EnvConfig(
+        data_dir=data,
+        master_key_file=data / "master.key",
+        env_file=data / ".env",
+        host="127.0.0.1",
+        port=8790,
+        no_auth=True,
+    )
+    app = create_gateway_app(config=cfg)
+    with TestClient(app) as client:
+        # Defaults match classic overview
+        resp = client.get("/api/v1/studio/preferences")
+        assert resp.status_code == 200
+        defaults = resp.json()["preferences"]["home_dashboard"]
+        assert defaults == {
+            "widgets_placement": "top",
+            "show_waiting": True,
+            "show_activity": True,
+            "show_host_budget": True,
+            "compact_header": False,
+            "custom_override": False,
+        }
+
+        # Valid partial/full update persists
+        payload = {
+            "widgets_placement": "rail",
+            "show_waiting": True,
+            "show_activity": False,
+            "show_host_budget": True,
+            "compact_header": True,
+            "custom_override": True,
+        }
+        put_resp = client.put("/api/v1/studio/preferences", json={"home_dashboard": payload})
+        assert put_resp.status_code == 200
+        assert put_resp.json()["preferences"]["home_dashboard"] == payload
+
+        refetched = client.get("/api/v1/studio/preferences").json()["preferences"]["home_dashboard"]
+        assert refetched == payload
+
+        # Partial update preserves omitted fields instead of resetting to defaults
+        partial_resp = client.put(
+            "/api/v1/studio/preferences",
+            json={"home_dashboard": {"show_waiting": False}},
+        )
+        assert partial_resp.status_code == 200
+        assert partial_resp.json()["preferences"]["home_dashboard"] == {
+            **payload,
+            "show_waiting": False,
+        }
+
+        # Invalid placement rejected
+        bad_place = client.put(
+            "/api/v1/studio/preferences",
+            json={"home_dashboard": {"widgets_placement": "floating"}},
+        )
+        assert bad_place.status_code == 400
+
+        # Unknown key rejected
+        bad_key = client.put(
+            "/api/v1/studio/preferences",
+            json={"home_dashboard": {"extra_flag": True}},
+        )
+        assert bad_key.status_code == 400
+
+        # Non-boolean toggle rejected
+        bad_bool = client.put(
+            "/api/v1/studio/preferences",
+            json={"home_dashboard": {"show_waiting": "yes"}},
+        )
+        assert bad_bool.status_code == 400

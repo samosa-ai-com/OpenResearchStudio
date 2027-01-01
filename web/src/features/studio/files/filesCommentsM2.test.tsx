@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AskViewport } from "@/components/ui/ask";
 import FilesCommentsPage from "../FilesCommentsPage";
@@ -161,5 +161,93 @@ describe("Files & Comments Milestone 2 (Chrome compression, context menus, comme
       expect(screen.queryByRole("button", { name: "Close c.md" })).not.toBeInTheDocument();
     });
     expect(screen.getByRole("button", { name: "Close a.md" })).toBeInTheDocument();
+  });
+
+  it("persists and isolates open file tabs and active file per project when switching slugs", async () => {
+    window.localStorage.clear();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1280);
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/comments")) return jsonResp({ comments: [] });
+      if (url.includes("/projects/alpha/files")) {
+        return jsonResp({
+          files: [
+            { path: "a.md", size: 10, is_symlink: false, ext: ".md" },
+            { path: "b.md", size: 10, is_symlink: false, ext: ".md" },
+          ],
+          directories: [],
+          root_path: "/tmp/alpha",
+        });
+      }
+      if (url.includes("/projects/beta/files")) {
+        return jsonResp({
+          files: [{ path: "x.md", size: 10, is_symlink: false, ext: ".md" }],
+          directories: [],
+          root_path: "/tmp/beta",
+        });
+      }
+      if (url.includes("/projects/alpha/file?path=a.md")) {
+        return jsonResp({ path: "a.md", size: 10, content: "# Alpha A", is_binary: false });
+      }
+      if (url.includes("/projects/alpha/file?path=b.md")) {
+        return jsonResp({ path: "b.md", size: 10, content: "# Alpha B", is_binary: false });
+      }
+      if (url.includes("/projects/beta/file?path=x.md")) {
+        return jsonResp({ path: "x.md", size: 10, content: "# Beta X", is_binary: false });
+      }
+      return jsonResp({});
+    });
+
+    function Switcher() {
+      const navigate = useNavigate();
+      return (
+        <div>
+          <button type="button" onClick={() => navigate("/projects/beta/files")}>
+            Go Beta
+          </button>
+          <button type="button" onClick={() => navigate("/projects/alpha/files")}>
+            Go Alpha
+          </button>
+        </div>
+      );
+    }
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={["/projects/alpha/files?path=a.md"]}>
+          <Switcher />
+          <Routes>
+            <Route path="/projects/:slug/files" element={<FilesCommentsPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    // Open both a.md and b.md in Alpha (b.md becomes active)
+    expect(await screen.findByRole("button", { name: "Close a.md" })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("treeitem", { name: "b.md" }));
+    expect(await screen.findByRole("button", { name: "Close b.md" })).toBeInTheDocument();
+
+    // Switch to Beta -> only x.md should be open (no Alpha tabs leaked)
+    fireEvent.click(screen.getByRole("button", { name: "Go Beta" }));
+    expect(await screen.findByRole("button", { name: "Close x.md" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Close a.md" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Close b.md" })).not.toBeInTheDocument();
+
+    // Switch back to Alpha -> both a.md and b.md are restored, x.md is gone
+    fireEvent.click(screen.getByRole("button", { name: "Go Alpha" }));
+    expect(await screen.findByRole("button", { name: "Close a.md" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Close b.md" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Close x.md" })).not.toBeInTheDocument();
   });
 });

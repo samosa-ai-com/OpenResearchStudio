@@ -22,6 +22,7 @@ import {
   Pin,
   Plus,
   Search,
+  SlidersHorizontal,
   Trash2,
   X,
 } from "lucide-react";
@@ -35,6 +36,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { pushToast } from "@/components/ui/toast";
 import { copyToClipboard } from "@/lib/clipboard";
 import { humanizeAutonomyMode, humanizeGate, humanizeStage, plural } from "@/lib/labels";
+import { useDialog } from "@/lib/useDialog";
 import { cn } from "@/lib/utils";
 import { agentPrompts } from "./agentPrompts";
 import {
@@ -46,14 +48,19 @@ import {
   filterAndSortProjects,
   formatRelativeTime,
   getLifecycleIndex,
+  HOME_DASHBOARD_PRESETS,
   LIFECYCLE_BUCKETS,
+  normalizeHomeDashboardConfig,
   PAGE_SIZE_OPTIONS,
   paginateItems,
   PHASE_FILTER_OPTIONS,
   QUICK_ACTIONS,
+  resolveEffectiveHomeDashboard,
   SORT_OPTIONS,
   TIER_DESCRIPTIONS,
   VALID_PROJECTS_LAYOUTS,
+  type HomeDashboardConfig,
+  type HomeWidgetsPlacement,
   type ProjectSortKey,
   type ProjectsLayout,
 } from "./projects/projectHelpers";
@@ -67,17 +74,28 @@ import {
 import { studioApi, type DomainPackInfo, type ProjectSummary } from "./studioApi";
 
 const PROJECTS_LAYOUT_KEY = "ors.projects.layout";
+const HOME_DASHBOARD_KEY = "ors.home.dashboard";
 
 const LAYOUT_BUTTONS: ReadonlyArray<{
   id: ProjectsLayout;
   label: string;
   Icon: typeof LayoutGrid;
 }> = [
-  { id: "cards", label: "Classic Cards", Icon: LayoutGrid },
-  { id: "table", label: "Compact Table", Icon: List },
-  { id: "split", label: "Split Workbench", Icon: Columns3 },
-  { id: "board", label: "Phase Board", Icon: Kanban },
-  { id: "grid", label: "Focus Grid", Icon: Grid2x2 },
+  { id: "cards", label: "Classic Overview (Top Strip + Cards)", Icon: LayoutGrid },
+  { id: "table", label: "Compact Table (Slim Bar + Table)", Icon: List },
+  { id: "split", label: "Split Workbench (Slim Bar + Split)", Icon: Columns3 },
+  { id: "board", label: "Phase Board (Minimal Bar + Kanban)", Icon: Kanban },
+  { id: "grid", label: "Focus Grid (Side Rail + Grid)", Icon: Grid2x2 },
+];
+
+const PLACEMENT_OPTIONS: ReadonlyArray<{
+  id: HomeWidgetsPlacement;
+  label: string;
+}> = [
+  { id: "top", label: "Top Strip" },
+  { id: "slim", label: "Slim Bar" },
+  { id: "rail", label: "Side Rail" },
+  { id: "hidden", label: "Hidden" },
 ];
 
 function readSavedLayout(): ProjectsLayout {
@@ -90,6 +108,18 @@ function readSavedLayout(): ProjectsLayout {
     /* ignore */
   }
   return "cards";
+}
+
+function readSavedHomeDashboard(fallbackLayout: ProjectsLayout): HomeDashboardConfig {
+  try {
+    const raw = window.localStorage.getItem(HOME_DASHBOARD_KEY);
+    if (raw) {
+      return normalizeHomeDashboardConfig(JSON.parse(raw), fallbackLayout);
+    }
+  } catch {
+    /* ignore */
+  }
+  return { ...HOME_DASHBOARD_PRESETS[fallbackLayout], custom_override: false };
 }
 
 const FALLBACK_DOMAIN_PACKS: DomainPackInfo[] = [
@@ -119,9 +149,37 @@ export default function ProjectsPage() {
   const [sortKey, setSortKey] = useState<ProjectSortKey>("updated_desc");
   const [showArchived, setShowArchived] = useState(false);
   const [layout, setLayout] = useState<ProjectsLayout>(readSavedLayout);
+  const [homeDashboard, setHomeDashboard] = useState<HomeDashboardConfig>(() =>
+    readSavedHomeDashboard(readSavedLayout())
+  );
+  const [customizeOpen, setCustomizeOpen] = useState(false);
+  const customizeWrapRef = useRef<HTMLDivElement>(null);
+  const customizeDialogRef = useDialog({
+    open: customizeOpen,
+    onClose: () => setCustomizeOpen(false),
+    modal: false,
+  });
   const userChoseLayoutRef = useRef(false);
+  const userChangedDashboardRef = useRef(false);
+  const layoutRef = useRef<ProjectsLayout>(layout);
+  layoutRef.current = layout;
+  const customOverrideRef = useRef<boolean>(homeDashboard.custom_override);
+  customOverrideRef.current = homeDashboard.custom_override;
+  const dashboardRef = useRef<HomeDashboardConfig>(homeDashboard);
+  dashboardRef.current = homeDashboard;
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(12);
+
+  useEffect(() => {
+    if (!customizeOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (customizeWrapRef.current && !customizeWrapRef.current.contains(e.target as Node)) {
+        setCustomizeOpen(false);
+      }
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    return () => window.removeEventListener("pointerdown", onPointerDown);
+  }, [customizeOpen]);
 
   useEffect(() => {
     if (searchParams.get("create") === "1") {
@@ -197,6 +255,7 @@ export default function ProjectsPage() {
           enabled_domain_packs?: string[];
           fields_onboarding_completed?: boolean;
           projects_layout?: ProjectsLayout;
+          home_dashboard?: Partial<HomeDashboardConfig>;
         };
       }>("/preferences"),
   });
@@ -217,22 +276,157 @@ export default function ProjectsPage() {
     }
   }, [prefsQ.data?.preferences?.projects_layout]);
 
+  useEffect(() => {
+    if (userChangedDashboardRef.current) return;
+    const remoteDashboard = prefsQ.data?.preferences?.home_dashboard;
+    if (!remoteDashboard || typeof remoteDashboard !== "object") return;
+    const remoteLayout = prefsQ.data?.preferences?.projects_layout;
+    const fallbackLayout: ProjectsLayout =
+      remoteLayout && (VALID_PROJECTS_LAYOUTS as readonly string[]).includes(remoteLayout)
+        ? remoteLayout
+        : layoutRef.current;
+    const normalized = normalizeHomeDashboardConfig(remoteDashboard, fallbackLayout);
+    dashboardRef.current = normalized;
+    customOverrideRef.current = normalized.custom_override;
+    setHomeDashboard(normalized);
+    try {
+      window.localStorage.setItem(HOME_DASHBOARD_KEY, JSON.stringify(normalized));
+    } catch {
+      /* ignore */
+    }
+  }, [prefsQ.data?.preferences?.home_dashboard, prefsQ.data?.preferences?.projects_layout]);
+
   const saveLayoutM = useMutation({
-    mutationFn: (nextLayout: ProjectsLayout) =>
-      studioApi.put("/preferences", { projects_layout: nextLayout }),
-    onError: (err: Error) => pushToast(err.message, "destructive"),
+    mutationFn: (payload: {
+      projects_layout?: ProjectsLayout;
+      home_dashboard?: HomeDashboardConfig;
+      _prevLayout: ProjectsLayout;
+      _prevDashboard: HomeDashboardConfig;
+    }) => {
+      const body: {
+        projects_layout?: ProjectsLayout;
+        home_dashboard?: HomeDashboardConfig;
+      } = {};
+      if (payload.projects_layout !== undefined) body.projects_layout = payload.projects_layout;
+      if (payload.home_dashboard !== undefined) body.home_dashboard = payload.home_dashboard;
+      return studioApi.put<{
+        preferences?: {
+          enabled_domain_packs?: string[];
+          fields_onboarding_completed?: boolean;
+          projects_layout?: ProjectsLayout;
+          home_dashboard?: HomeDashboardConfig;
+        };
+      }>("/preferences", body);
+    },
+    onSuccess: (res, vars) => {
+      if (!res?.preferences) return;
+      qc.setQueryData<{
+        preferences?: {
+          enabled_domain_packs?: string[];
+          fields_onboarding_completed?: boolean;
+          projects_layout?: ProjectsLayout;
+          home_dashboard?: HomeDashboardConfig;
+        };
+      }>(["studio", "preferences"], (old) => ({
+        ...old,
+        preferences: {
+          ...old?.preferences,
+          ...(vars.projects_layout !== undefined
+            ? { projects_layout: res.preferences?.projects_layout ?? vars.projects_layout }
+            : {}),
+          ...(vars.home_dashboard !== undefined
+            ? { home_dashboard: res.preferences?.home_dashboard ?? vars.home_dashboard }
+            : {}),
+        },
+      }));
+    },
+    onError: (err: Error, vars) => {
+      pushToast(err.message, "destructive");
+      if (vars.projects_layout !== undefined) {
+        layoutRef.current = vars._prevLayout;
+        setLayout(vars._prevLayout);
+        try {
+          window.localStorage.setItem(PROJECTS_LAYOUT_KEY, vars._prevLayout);
+        } catch {
+          /* ignore */
+        }
+      }
+      if (vars.home_dashboard !== undefined) {
+        dashboardRef.current = vars._prevDashboard;
+        customOverrideRef.current = vars._prevDashboard.custom_override;
+        setHomeDashboard(vars._prevDashboard);
+        try {
+          window.localStorage.setItem(HOME_DASHBOARD_KEY, JSON.stringify(vars._prevDashboard));
+        } catch {
+          /* ignore */
+        }
+      }
+    },
   });
 
+  const persistHomeDashboard = (next: HomeDashboardConfig) => {
+    const prevDashboard = dashboardRef.current;
+    const prevLayout = layoutRef.current;
+    userChangedDashboardRef.current = true;
+    dashboardRef.current = next;
+    customOverrideRef.current = next.custom_override;
+    setHomeDashboard(next);
+    try {
+      window.localStorage.setItem(HOME_DASHBOARD_KEY, JSON.stringify(next));
+    } catch {
+      /* ignore */
+    }
+    saveLayoutM.mutate({
+      home_dashboard: next,
+      _prevLayout: prevLayout,
+      _prevDashboard: prevDashboard,
+    });
+  };
+
   const handleSelectLayout = (nextLayout: ProjectsLayout) => {
+    const prevLayout = layoutRef.current;
+    const prevDashboard = dashboardRef.current;
     userChoseLayoutRef.current = true;
+    layoutRef.current = nextLayout;
     setLayout(nextLayout);
     try {
       window.localStorage.setItem(PROJECTS_LAYOUT_KEY, nextLayout);
     } catch {
       /* ignore */
     }
-    saveLayoutM.mutate(nextLayout);
+    if (!customOverrideRef.current) {
+      const nextDashboard: HomeDashboardConfig = {
+        ...HOME_DASHBOARD_PRESETS[nextLayout],
+        custom_override: false,
+      };
+      userChangedDashboardRef.current = true;
+      dashboardRef.current = nextDashboard;
+      customOverrideRef.current = false;
+      setHomeDashboard(nextDashboard);
+      try {
+        window.localStorage.setItem(HOME_DASHBOARD_KEY, JSON.stringify(nextDashboard));
+      } catch {
+        /* ignore */
+      }
+      saveLayoutM.mutate({
+        projects_layout: nextLayout,
+        home_dashboard: nextDashboard,
+        _prevLayout: prevLayout,
+        _prevDashboard: prevDashboard,
+      });
+      return;
+    }
+    saveLayoutM.mutate({
+      projects_layout: nextLayout,
+      _prevLayout: prevLayout,
+      _prevDashboard: prevDashboard,
+    });
   };
+
+  const effectiveDashboard = useMemo(
+    () => resolveEffectiveHomeDashboard(layout, homeDashboard),
+    [layout, homeDashboard]
+  );
 
   const saveFieldsM = useMutation({
     mutationFn: (ids: string[]) =>
@@ -420,9 +614,15 @@ export default function ProjectsPage() {
     if (page !== safePage) setPage(safePage);
   }, [page, safePage]);
 
+  const showHostWidget = Boolean(effectiveDashboard.show_host_budget && host);
+  const showStatusWidget = effectiveDashboard.show_waiting || effectiveDashboard.show_activity;
+  const hasAnyRailWidget = showHostWidget || showStatusWidget;
+  const isRailMode = effectiveDashboard.widgets_placement === "rail" && hasAnyRailWidget;
+
   const sharedLayoutProps: SharedLayoutProps = {
     projects: layout === "board" ? filteredProjects : pageItems,
     packShortLabel,
+    hasRail: isRailMode,
     onTogglePin: (proj) => pinM.mutate({ slug: proj.slug, pinned: !proj.pinned }),
     onToggleArchive: (proj) =>
       updateM.mutate({
@@ -436,72 +636,472 @@ export default function ProjectsPage() {
     isPinning: pinM.isPending,
   };
 
+  const fullHostBar = host ? (
+    <div
+      data-testid="host-resources-bar"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-2.5 text-xs text-muted-foreground"
+    >
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 tabular-nums">
+        <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+          <Cpu className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+          {host.cpu_cores_logical} CPU · {host.ram_free_gb}/{host.ram_total_gb} GB RAM free
+        </span>
+        {host.gpus.length > 0 && (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="font-medium text-foreground">GPU:</span>
+            {host.gpus[0].name} ({host.gpus[0].vram_free_gb}/{host.gpus[0].vram_total_gb} GB free)
+          </span>
+        )}
+        {host.disks[0] && (
+          <span className="inline-flex items-center gap-1.5">
+            <HardDrive className="h-3.5 w-3.5" aria-hidden="true" />
+            {host.disks[0].free_gb} GB free disk
+            <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground">
+              {host.disks[0].path}
+            </code>
+          </span>
+        )}
+      </div>
+      <div className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+        <span>Live host budget</span>
+        <InfoTooltip
+          title="Host Resources & Preflight Budget"
+          side="left"
+          content="Live workstation CPU, RAM, GPU VRAM, and disk stats checked by the MCP preflight budget tool (`studio__check_preflight_budget`) before agents launch heavy training or simulation runs."
+        />
+      </div>
+    </div>
+  ) : null;
+
+  const slimHostSummary = host ? (
+    <div
+      data-testid="host-resources-bar"
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground tabular-nums"
+    >
+      <span className="inline-flex items-center gap-1 font-medium text-foreground">
+        <Cpu className="h-3 w-3 text-primary" aria-hidden="true" />
+        {host.cpu_cores_logical}C · {host.ram_free_gb}/{host.ram_total_gb}G
+      </span>
+      {host.gpus.length > 0 && (
+        <span className="hidden truncate lg:inline">
+          GPU {host.gpus[0].vram_free_gb}/{host.gpus[0].vram_total_gb}G
+        </span>
+      )}
+      {host.disks[0] && (
+        <span className="hidden items-center gap-1 2xl:inline-flex">
+          <HardDrive className="h-3 w-3" aria-hidden="true" />
+          {host.disks[0].free_gb}G
+        </span>
+      )}
+    </div>
+  ) : null;
+
+  const railHostCard = host ? (
+    <div
+      data-testid="host-resources-bar"
+      className="space-y-2 rounded-xl border border-border bg-card p-3.5 text-xs text-muted-foreground"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-semibold uppercase tracking-wider text-muted-foreground">
+          Host Budget
+        </span>
+        <InfoTooltip
+          title="Host Resources & Preflight Budget"
+          side="left"
+          content="Live workstation CPU, RAM, GPU VRAM, and disk stats checked by `studio__check_preflight_budget` before heavy runs."
+        />
+      </div>
+      <div className="space-y-1 tabular-nums">
+        <div className="flex items-center gap-1.5 font-medium text-foreground">
+          <Cpu className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+          {host.cpu_cores_logical} CPU · {host.ram_free_gb}/{host.ram_total_gb} GB RAM free
+        </div>
+        {host.gpus.length > 0 && (
+          <div className="truncate">
+            <span className="font-medium text-foreground">GPU:</span> {host.gpus[0].name} (
+            {host.gpus[0].vram_free_gb}/{host.gpus[0].vram_total_gb} GB)
+          </div>
+        )}
+        {host.disks[0] && (
+          <div className="flex items-center gap-1.5">
+            <HardDrive className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="truncate">
+              {host.disks[0].free_gb} GB free on{" "}
+              <code className="rounded bg-muted px-1 py-0.5 font-mono text-[11px] text-foreground">
+                {host.disks[0].path}
+              </code>
+            </span>
+          </div>
+        )}
+      </div>
+    </div>
+  ) : null;
+
+  const updateDashboardField = (patch: Partial<HomeDashboardConfig>) => {
+    persistHomeDashboard({
+      ...effectiveDashboard,
+      ...patch,
+      custom_override: true,
+    });
+  };
+
+  const renderCustomizeControl = (align: "left" | "right" = "right") => (
+    <div ref={customizeWrapRef} className="relative">
+      <Button
+        type="button"
+        variant={customizeOpen ? "secondary" : "outline"}
+        size="sm"
+        data-testid="customize-home-btn"
+        aria-expanded={customizeOpen}
+        aria-haspopup="dialog"
+        aria-label={
+          homeDashboard.custom_override
+            ? "Customize home dashboard (custom layout active)"
+            : "Customize home dashboard"
+        }
+        onClick={() => setCustomizeOpen((v) => !v)}
+        className="h-8 gap-1.5 px-2.5 text-xs"
+      >
+        <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+        <span className="hidden sm:inline">Customize</span>
+        {homeDashboard.custom_override && (
+          <>
+            <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
+            <span className="sr-only">(custom)</span>
+          </>
+        )}
+      </Button>
+
+      {customizeOpen && (
+        <div
+          ref={customizeDialogRef}
+          tabIndex={-1}
+          role="dialog"
+          aria-label="Customize home dashboard"
+          data-testid="customize-home-popover"
+          className={cn(
+            "absolute top-full z-50 mt-1.5 max-h-[calc(100vh-6rem)] w-72 overflow-y-auto rounded-xl border border-border bg-card p-3.5 text-xs shadow-xl focus:outline-none",
+            align === "left" ? "left-0 sm:left-auto sm:right-0" : "right-0"
+          )}
+        >
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <span className="font-semibold text-foreground">Home Dashboard</span>
+            <button
+              type="button"
+              aria-label="Close customize menu"
+              onClick={() => setCustomizeOpen(false)}
+              className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                Widget Placement
+              </div>
+              <div
+                role="group"
+                aria-label="Widget placement"
+                className="grid grid-cols-2 gap-1 rounded-md border border-border bg-muted/40 p-0.5"
+              >
+                {PLACEMENT_OPTIONS.map(({ id, label }) => {
+                  const active = effectiveDashboard.widgets_placement === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      data-testid={`widget-placement-${id}`}
+                      aria-pressed={active}
+                      onClick={() => updateDashboardField({ widgets_placement: id })}
+                      className={cn(
+                        "rounded px-2 py-1 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        active
+                          ? "bg-background text-foreground shadow-2xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-1.5 border-t border-border pt-2.5">
+              <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                Visible Sections
+              </div>
+              <label className="flex cursor-pointer items-center justify-between gap-2 rounded px-1 py-1 hover:bg-muted/50">
+                <span className="text-foreground">Waiting for you</span>
+                <input
+                  type="checkbox"
+                  data-testid="toggle-widget-waiting"
+                  checked={effectiveDashboard.show_waiting}
+                  onChange={(e) => updateDashboardField({ show_waiting: e.target.checked })}
+                  className="h-3.5 w-3.5 accent-primary"
+                />
+              </label>
+              <label className="flex cursor-pointer items-center justify-between gap-2 rounded px-1 py-1 hover:bg-muted/50">
+                <span className="text-foreground">Recent MCP Activity</span>
+                <input
+                  type="checkbox"
+                  data-testid="toggle-widget-activity"
+                  checked={effectiveDashboard.show_activity}
+                  onChange={(e) => updateDashboardField({ show_activity: e.target.checked })}
+                  className="h-3.5 w-3.5 accent-primary"
+                />
+              </label>
+              <label className="flex cursor-pointer items-center justify-between gap-2 rounded px-1 py-1 hover:bg-muted/50">
+                <span className="text-foreground">Host Budget</span>
+                <input
+                  type="checkbox"
+                  data-testid="toggle-widget-host"
+                  checked={effectiveDashboard.show_host_budget}
+                  onChange={(e) => updateDashboardField({ show_host_budget: e.target.checked })}
+                  className="h-3.5 w-3.5 accent-primary"
+                />
+              </label>
+              <label className="flex cursor-pointer items-center justify-between gap-2 rounded px-1 py-1 hover:bg-muted/50">
+                <span className="text-foreground">Compact Page Header</span>
+                <input
+                  type="checkbox"
+                  data-testid="toggle-widget-compact-header"
+                  checked={effectiveDashboard.compact_header}
+                  onChange={(e) => updateDashboardField({ compact_header: e.target.checked })}
+                  className="h-3.5 w-3.5 accent-primary"
+                />
+              </label>
+            </div>
+
+            <div className="flex flex-col gap-1.5 border-t border-border pt-2.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="preset-projects-only-btn"
+                className="h-7 w-full justify-center text-xs"
+                onClick={() =>
+                  persistHomeDashboard({
+                    widgets_placement: "hidden",
+                    show_waiting: false,
+                    show_activity: false,
+                    show_host_budget: false,
+                    compact_header: true,
+                    custom_override: true,
+                  })
+                }
+              >
+                Projects Only (Hide Widgets)
+              </Button>
+              <button
+                type="button"
+                data-testid="reset-home-dashboard-btn"
+                onClick={() =>
+                  persistHomeDashboard({
+                    ...HOME_DASHBOARD_PRESETS[layout],
+                    custom_override: false,
+                  })
+                }
+                className="py-1 text-center text-[11px] font-medium text-primary hover:underline"
+              >
+                Reset to layout defaults
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  const projectsToolbar = projects.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-[200px] flex-1 max-w-xs">
+            <Search
+              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <Input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Filter projects by title, slug, or brief..."
+              aria-label="Filter projects"
+              className="h-8 pl-8 pr-7 text-xs"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                aria-label="Clear project search"
+                onClick={() => setSearchQuery("")}
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+          <select
+            aria-label="Sort projects"
+            data-testid="projects-sort-select"
+            value={sortKey}
+            onChange={(e) => setSortKey(e.target.value as ProjectSortKey)}
+            className="h-8 rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          >
+            {SORT_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                Sort: {opt.label}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter projects by phase"
+            value={phaseFilter}
+            onChange={(e) => setPhaseFilter(e.target.value)}
+            className="h-8 rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          >
+            {PHASE_FILTER_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter projects by field"
+            data-testid="projects-domain-filter"
+            value={domainFilter}
+            onChange={(e) => setDomainFilter(e.target.value)}
+            className="h-8 rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          >
+            <option value="">All fields</option>
+            {allInstalledPacks.map((dp) => (
+              <option key={dp.id} value={dp.id}>
+                {dp.short_label || dp.label}
+              </option>
+            ))}
+            <option value="general">General</option>
+          </select>
+          <Button
+            type="button"
+            size="sm"
+            variant={pinnedOnly ? "secondary" : "outline"}
+            className="h-8 gap-1 px-2.5 text-xs"
+            data-testid="projects-pinned-only-btn"
+            aria-pressed={pinnedOnly}
+            onClick={() => setPinnedOnly((v) => !v)}
+          >
+            <Pin className={cn("h-3 w-3", pinnedOnly && "fill-primary/25 text-primary")} />
+            <span>Pinned{pinnedCount > 0 ? ` (${pinnedCount})` : ""}</span>
+          </Button>
+          {archivedCount > 0 && (
+            <Button
+              type="button"
+              size="sm"
+              variant={showArchived ? "secondary" : "outline"}
+              className="h-8 text-xs"
+              onClick={() => setShowArchived((v) => !v)}
+            >
+              <Archive className="h-3.5 w-3.5" />
+              {showArchived ? "Hide archived" : `Archived (${archivedCount})`}
+            </Button>
+          )}
+
+          <div className="ml-auto flex items-center gap-2">
+            <span className="hidden text-xs text-muted-foreground tabular-nums sm:inline">
+              {filteredProjects.length}/{projects.length}
+            </span>
+            <div
+              role="group"
+              aria-label="Projects layout"
+              className="inline-flex items-center rounded-md border border-border bg-muted/40 p-0.5"
+            >
+              {LAYOUT_BUTTONS.map(({ id, label, Icon }) => {
+                const active = layout === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    data-testid={`layout-btn-${id}`}
+                    title={label}
+                    aria-label={label}
+                    aria-pressed={active}
+                    onClick={() => handleSelectLayout(id)}
+                    className={cn(
+                      "inline-flex h-6 w-7 items-center justify-center rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      active
+                        ? "bg-background text-foreground shadow-2xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                );
+              })}
+            </div>
+            {renderCustomizeControl()}
+          </div>
+        </div>
+  ) : null;
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
+    <div className={effectiveDashboard.compact_header ? "space-y-3" : "space-y-6"}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-semibold tracking-tight">Research Projects</h1>
+            <h1 className={cn("font-semibold tracking-tight", effectiveDashboard.compact_header ? "text-xl" : "text-2xl")}>
+              Research Projects
+            </h1>
             <InfoTooltip
               title="Workspace Scaffold"
               content="Each project initializes a 12-folder git workspace (data, analysis, figures, manuscript, submission, logs) with Gate 1–5 controls and an auto-synced AGENTS.md / CLAUDE.md contract."
             />
           </div>
-          <p className="max-w-2xl text-sm text-muted-foreground">
-            Local-first, MCP-controlled research workspaces. Drive them from Claude Code, Codex, Cursor, OpenCode, or Antigravity with zero embedded chatbot.
-          </p>
+          {!effectiveDashboard.compact_header && (
+            <p className="max-w-2xl text-sm text-muted-foreground">
+              Local-first, MCP-controlled research workspaces. Drive them from Claude Code, Codex, Cursor, OpenCode, or Antigravity with zero embedded chatbot.
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {projects.length === 0 && renderCustomizeControl("left")}
           <AgentPromptButton
             prompt={agentPrompts.createProject()}
             label="Ask Agent to Create"
             testId="ask-agent-create-project"
           />
-          <Button onClick={() => setShowCreate((v) => !v)} data-testid="new-project-btn">
+          <Button
+            size={effectiveDashboard.compact_header ? "sm" : "default"}
+            onClick={() => setShowCreate((v) => !v)}
+            data-testid="new-project-btn"
+          >
             <Plus className="h-4 w-4" />
             New Project
           </Button>
         </div>
       </div>
 
-      {host && (
-        <div
-          data-testid="host-resources-bar"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-2.5 text-xs text-muted-foreground"
-        >
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 tabular-nums">
-            <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-              <Cpu className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-              {host.cpu_cores_logical} CPU · {host.ram_free_gb}/{host.ram_total_gb} GB RAM free
-            </span>
-            {host.gpus.length > 0 && (
-              <span className="inline-flex items-center gap-1.5">
-                <span className="font-medium text-foreground">GPU:</span>
-                {host.gpus[0].name} ({host.gpus[0].vram_free_gb}/{host.gpus[0].vram_total_gb} GB free)
-              </span>
-            )}
-            {host.disks[0] && (
-              <span className="inline-flex items-center gap-1.5">
-                <HardDrive className="h-3.5 w-3.5" aria-hidden="true" />
-                {host.disks[0].free_gb} GB free disk
-                <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground">
-                  {host.disks[0].path}
-                </code>
-              </span>
-            )}
-          </div>
-          <div className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-            <span>Live host budget</span>
-            <InfoTooltip
-              title="Host Resources & Preflight Budget"
-              side="left"
-              content="Live workstation CPU, RAM, GPU VRAM, and disk stats checked by the MCP preflight budget tool (`studio__check_preflight_budget`) before agents launch heavy training or simulation runs."
+      {effectiveDashboard.widgets_placement === "top" && (
+        <>
+          {showHostWidget && fullHostBar}
+          {showStatusWidget && (
+            <LiveStatusBanner
+              variant="full"
+              showWaiting={effectiveDashboard.show_waiting}
+              showActivity={effectiveDashboard.show_activity}
             />
-          </div>
-        </div>
+          )}
+        </>
       )}
 
-      <LiveStatusBanner />
+      {effectiveDashboard.widgets_placement === "slim" && (showStatusWidget || showHostWidget) && (
+        <LiveStatusBanner
+          variant="slim"
+          showWaiting={effectiveDashboard.show_waiting}
+          showActivity={effectiveDashboard.show_activity}
+          hostSummary={showHostWidget ? slimHostSummary : undefined}
+        />
+      )}
+
+      {effectiveDashboard.widgets_placement === "hidden" && showHostWidget && fullHostBar}
 
       {needsFieldsOnboarding && projects.length > 0 && !dismissedGetStarted ? (
         <div
@@ -856,133 +1456,14 @@ export default function ProjectsPage() {
         </Card>
       )}
 
-      {projects.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-[200px] flex-1 max-w-xs">
-            <Search
-              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <Input
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Filter projects by title, slug, or brief..."
-              aria-label="Filter projects"
-              className="h-8 pl-8 pr-7 text-xs"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                aria-label="Clear project search"
-                onClick={() => setSearchQuery("")}
-                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
-          <select
-            aria-label="Sort projects"
-            data-testid="projects-sort-select"
-            value={sortKey}
-            onChange={(e) => setSortKey(e.target.value as ProjectSortKey)}
-            className="h-8 rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          >
-            {SORT_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                Sort: {opt.label}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Filter projects by phase"
-            value={phaseFilter}
-            onChange={(e) => setPhaseFilter(e.target.value)}
-            className="h-8 rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          >
-            {PHASE_FILTER_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Filter projects by field"
-            data-testid="projects-domain-filter"
-            value={domainFilter}
-            onChange={(e) => setDomainFilter(e.target.value)}
-            className="h-8 rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          >
-            <option value="">All fields</option>
-            {allInstalledPacks.map((dp) => (
-              <option key={dp.id} value={dp.id}>
-                {dp.short_label || dp.label}
-              </option>
-            ))}
-            <option value="general">General</option>
-          </select>
-          <Button
-            type="button"
-            size="sm"
-            variant={pinnedOnly ? "secondary" : "outline"}
-            className="h-8 gap-1 px-2.5 text-xs"
-            data-testid="projects-pinned-only-btn"
-            aria-pressed={pinnedOnly}
-            onClick={() => setPinnedOnly((v) => !v)}
-          >
-            <Pin className={cn("h-3 w-3", pinnedOnly && "fill-primary/25 text-primary")} />
-            <span>Pinned{pinnedCount > 0 ? ` (${pinnedCount})` : ""}</span>
-          </Button>
-          {archivedCount > 0 && (
-            <Button
-              type="button"
-              size="sm"
-              variant={showArchived ? "secondary" : "outline"}
-              className="h-8 text-xs"
-              onClick={() => setShowArchived((v) => !v)}
-            >
-              <Archive className="h-3.5 w-3.5" />
-              {showArchived ? "Hide archived" : `Archived (${archivedCount})`}
-            </Button>
-          )}
-
-          <div
-            className="ml-auto flex items-center gap-2"
-          >
-            <span className="hidden text-xs text-muted-foreground tabular-nums sm:inline">
-              {filteredProjects.length}/{projects.length}
-            </span>
-            <div
-              role="group"
-              aria-label="Projects layout"
-              className="inline-flex items-center rounded-md border border-border bg-muted/40 p-0.5"
-            >
-              {LAYOUT_BUTTONS.map(({ id, label, Icon }) => {
-                const active = layout === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    data-testid={`layout-btn-${id}`}
-                    title={label}
-                    aria-label={label}
-                    aria-pressed={active}
-                    onClick={() => handleSelectLayout(id)}
-                    className={cn(
-                      "inline-flex h-6 w-7 items-center justify-center rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                      active
-                        ? "bg-background text-foreground shadow-2xs"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
+      <div
+        data-testid={isRailMode ? "home-rail-layout" : undefined}
+        className={cn(
+          isRailMode && "grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_320px]"
+        )}
+      >
+        <div className={cn("min-w-0", effectiveDashboard.compact_header ? "space-y-3" : "space-y-4")}>
+          {projectsToolbar}
 
       {projectsQ.isPending ? (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2" aria-busy="true">
@@ -1552,6 +2033,18 @@ export default function ProjectsPage() {
           )}
         </div>
       )}
+        </div>
+        {isRailMode && (
+          <aside className="min-w-0 space-y-3 xl:sticky xl:top-16" aria-label="Dashboard widgets">
+            <LiveStatusBanner
+              variant="rail"
+              showWaiting={effectiveDashboard.show_waiting}
+              showActivity={effectiveDashboard.show_activity}
+              hostSummary={showHostWidget ? railHostCard : undefined}
+            />
+          </aside>
+        )}
+      </div>
     </div>
   );
 }

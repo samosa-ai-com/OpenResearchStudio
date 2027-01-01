@@ -324,6 +324,7 @@ class StudioPreferencesIn(BaseModel):
     allow_remote_job_exec: bool | None = None
     allowed_data_roots: list[str] | None = None
     projects_layout: str | None = None
+    home_dashboard: dict[str, Any] | None = None
 
 
 class TelemetryConsentIn(BaseModel):

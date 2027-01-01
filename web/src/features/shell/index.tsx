@@ -54,6 +54,7 @@ import { FirstRunPrivacyDialog } from "./FirstRunPrivacyDialog";
 import { LiveStatusWidget } from "./LiveStatusWidget";
 import { LoginGate } from "./LoginGate";
 import { ProjectTabBar } from "./ProjectTabBar";
+import { resolveProjectRoute, saveProjectLastRoute } from "./projectRouteMemory";
 
 type AuthStatusResponse = ApiSchemas["AuthStatusResponse"];
 type ReadyzResponse = ApiSchemas["ReadyzResponse"];
@@ -251,11 +252,14 @@ export function AppShell() {
   }, [mobileNavOpen]);
 
   const activeProjectSlug = extractProjectSlug(location.pathname);
-  const activeSubTabMatch = /^\/projects\/[^/]+\/([^/]+)/.exec(location.pathname);
-  const currentProjectSubTab = activeSubTabMatch ? activeSubTabMatch[1] : "pipeline";
   const isWorkbenchRoute = /^\/projects\/[^/]+\/files\/?$/.test(location.pathname);
   const isCockpitRoute = /^\/logs\/?$/.test(location.pathname);
   const inFocusMode = focusChrome && Boolean(activeProjectSlug);
+
+  useEffect(() => {
+    if (!activeProjectSlug) return;
+    saveProjectLastRoute(activeProjectSlug, location.pathname, location.search);
+  }, [activeProjectSlug, location.pathname, location.search]);
 
   const authQuery = useQuery({
     queryKey: ["auth", "status"],
@@ -775,7 +779,6 @@ export function AppShell() {
             projects={projectsListQ.data?.projects ?? []}
             loaded={projectsListQ.isSuccess}
             activeProjectSlug={activeProjectSlug}
-            currentSubTab={currentProjectSubTab}
           />
 
           <div className="flex shrink-0 items-center gap-1.5">
@@ -859,9 +862,7 @@ export function AppShell() {
                     onChange={(e) => {
                       const nextSlug = e.target.value;
                       if (!nextSlug || nextSlug === activeProjectSlug) return;
-                      const segMatch = /^\/projects\/[^/]+\/([^/]+)/.exec(location.pathname);
-                      const tab = segMatch ? segMatch[1] : "pipeline";
-                      navigate(`/projects/${encodeURIComponent(nextSlug)}/${tab}`);
+                      navigate(resolveProjectRoute(nextSlug, "pipeline"));
                     }}
                     className="h-7 max-w-[240px] truncate rounded-md border border-border bg-card px-2 text-xs font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >

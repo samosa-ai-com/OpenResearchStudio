@@ -28,6 +28,11 @@ import {
   type FileEntry,
   type SortMode,
 } from "./files/fileTreeUtils";
+import {
+  loadFilesWorkspace,
+  saveFilesWorkspace,
+  type SavedFilesWorkspace,
+} from "./files/fileWorkspaceMemory";
 import { PaneSwitch, type Pane } from "./files/PaneSwitch";
 import { studioApi, type CommentItem } from "./studioApi";
 
@@ -68,7 +73,22 @@ export default function FilesCommentsPage() {
   const appliedQueryDirRef = useRef<string>("");
   const appliedQueryCommentRef = useRef<string>("");
   const pendingSyncedPathRef = useRef<string | null>(null);
+  const pendingSyncedFromRef = useRef<string | null>(null);
   const jumpSeqRef = useRef<number>(0);
+  const workspaceOwnerSlugRef = useRef<string | undefined>(slug);
+  const hydratedSlugRef = useRef<string>("");
+  const latestWorkspaceRef = useRef<{ ownerSlug: string | undefined } & SavedFilesWorkspace>({
+    ownerSlug: slug,
+    openTabs: [],
+    selectedPath: "",
+    activeFolder: "",
+    expanded: [],
+  });
+  const initialSavedRef = useRef<SavedFilesWorkspace | null | undefined>(undefined);
+  if (initialSavedRef.current === undefined) {
+    initialSavedRef.current = slug ? loadFilesWorkspace(slug) : null;
+  }
+  const initialSaved = initialSavedRef.current;
 
   const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
     try {
@@ -97,11 +117,18 @@ export default function FilesCommentsPage() {
     }
     return true;
   });
-  const [activeFolder, setActiveFolder] = useState<string>("");
+  const initialHasDirOnly = Boolean(
+    searchParams.get("dir") && !searchParams.get("path")
+  );
+  const [activeFolder, setActiveFolder] = useState<string>(
+    () => normalizeRelDir(searchParams.get("dir") ?? "") || initialSaved?.activeFolder || ""
+  );
 
   const pageRef = useRef<HTMLDivElement>(null);
   const narrow = useNarrow(pageRef, THREE_PANES_WIDTH);
-  const [pane, setPane] = useState<Pane>(() => (searchParams.get("path") ? "file" : "files"));
+  const [pane, setPane] = useState<Pane>(() =>
+    !initialHasDirOnly && (searchParams.get("path") || initialSaved?.selectedPath) ? "file" : "files"
+  );
   const lastPane = useRef(pane);
   useEffect(() => {
     if (lastPane.current === pane) return;
@@ -137,10 +164,14 @@ export default function FilesCommentsPage() {
   const [sortMode, setSortMode] = useState<SortMode>("name");
   const [searchQuery, setSearchQuery] = useState("");
   const [artifactFilter, setArtifactFilter] = useState<"all" | "briefs" | "figures">("all");
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [expanded, setExpanded] = useState<Set<string>>(
+    () => new Set(initialSaved?.expanded ?? [])
+  );
 
-  const [openTabs, setOpenTabs] = useState<string[]>([]);
-  const [selectedPath, setSelectedPath] = useState<string>("");
+  const [openTabs, setOpenTabs] = useState<string[]>(() => initialSaved?.openTabs ?? []);
+  const [selectedPath, setSelectedPath] = useState<string>(() =>
+    initialHasDirOnly ? "" : searchParams.get("path") || initialSaved?.selectedPath || ""
+  );
   const [draftBuffers, setDraftBuffers] = useState<Record<string, string>>({});
   const [savedBuffers, setSavedBuffers] = useState<Record<string, string>>({});
 
@@ -161,10 +192,64 @@ export default function FilesCommentsPage() {
     };
   }, []);
 
+  useEffect(() => {
+    latestWorkspaceRef.current = {
+      ownerSlug: workspaceOwnerSlugRef.current,
+      openTabs,
+      selectedPath,
+      activeFolder,
+      expanded: Array.from(expanded),
+    };
+  }, [openTabs, selectedPath, activeFolder, expanded]);
+
+  // Flush the active project's workspace state on unmount
+  useEffect(() => {
+    return () => {
+      const latest = latestWorkspaceRef.current;
+      if (latest.ownerSlug && hydratedSlugRef.current === latest.ownerSlug) {
+        saveFilesWorkspace(latest.ownerSlug, {
+          openTabs: latest.openTabs,
+          selectedPath: latest.selectedPath,
+          activeFolder: latest.activeFolder,
+          expanded: latest.expanded,
+        });
+      }
+    };
+  }, []);
+
+  // Persist per-project workspace state once hydrated for the current slug
+  useEffect(() => {
+    if (!slug) return;
+    if (workspaceOwnerSlugRef.current !== slug || hydratedSlugRef.current !== slug) return;
+    saveFilesWorkspace(slug, {
+      openTabs,
+      selectedPath,
+      activeFolder,
+      expanded: Array.from(expanded),
+    });
+  }, [slug, openTabs, selectedPath, activeFolder, expanded]);
+
   const prevSlugRef = useRef<string | undefined>(slug);
   useEffect(() => {
     if (prevSlugRef.current === slug) return;
+    const prevSlug = prevSlugRef.current;
+    // Flush previous project state ONLY if it belongs to prevSlug and was hydrated
+    if (
+      prevSlug &&
+      workspaceOwnerSlugRef.current === prevSlug &&
+      hydratedSlugRef.current === prevSlug
+    ) {
+      const latest = latestWorkspaceRef.current;
+      saveFilesWorkspace(prevSlug, {
+        openTabs: latest.openTabs,
+        selectedPath: latest.selectedPath,
+        activeFolder: latest.activeFolder,
+        expanded: latest.expanded,
+      });
+    }
     prevSlugRef.current = slug;
+    workspaceOwnerSlugRef.current = slug;
+    hydratedSlugRef.current = "";
     if (lockTimerRef.current !== null) {
       window.clearTimeout(lockTimerRef.current);
       lockTimerRef.current = null;
@@ -173,9 +258,25 @@ export default function FilesCommentsPage() {
     appliedQueryPathRef.current = "";
     appliedQueryCommentRef.current = "";
     pendingSyncedPathRef.current = null;
+    pendingSyncedFromRef.current = null;
     autoExpandedSlugRef.current = "";
-    setOpenTabs([]);
-    setSelectedPath("");
+    const saved = slug ? loadFilesWorkspace(slug) : null;
+    const urlPath = searchParams.get("path") ?? "";
+    const urlDir = normalizeRelDir(searchParams.get("dir") ?? "");
+    const dirOnly = Boolean(urlDir && !urlPath);
+    const nextTabs = saved?.openTabs ?? [];
+    const nextSelected = dirOnly ? "" : urlPath || saved?.selectedPath || "";
+    const nextFolder = urlDir || saved?.activeFolder || "";
+    const nextExpanded = new Set(saved?.expanded ?? []);
+    latestWorkspaceRef.current = {
+      ownerSlug: slug,
+      openTabs: nextTabs,
+      selectedPath: nextSelected,
+      activeFolder: nextFolder,
+      expanded: Array.from(nextExpanded),
+    };
+    setOpenTabs(nextTabs);
+    setSelectedPath(nextSelected);
     setDraftBuffers({});
     setSavedBuffers({});
     setPendingAnchor(null);
@@ -185,13 +286,13 @@ export default function FilesCommentsPage() {
     setTypingLockActive(false);
     setSearchQuery("");
     setArtifactFilter("all");
-    setExpanded(new Set());
+    setExpanded(nextExpanded);
     setSwitcherOpen(false);
     setSwitcherQuery("");
     setSwitcherIdx(0);
-    setActiveFolder("");
-    setPane("files");
-  }, [slug]);
+    setActiveFolder(nextFolder);
+    setPane(nextSelected ? "file" : "files");
+  }, [slug, searchParams]);
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -277,7 +378,13 @@ export default function FilesCommentsPage() {
 
   const fileQ = useQuery({
     queryKey: ["studio", "file", slug, selectedPath],
-    enabled: Boolean(slug && selectedPath && !skipTextFetch && !filesQ.isPending),
+    enabled: Boolean(
+      slug &&
+        workspaceOwnerSlugRef.current === slug &&
+        selectedPath &&
+        !skipTextFetch &&
+        !filesQ.isPending
+    ),
     queryFn: () =>
       studioApi.get<FileDetailResponse>(
         `/projects/${slug}/file?path=${encodeURIComponent(selectedPath)}`
@@ -308,6 +415,35 @@ export default function FilesCommentsPage() {
     /^\d+$/.test(queryPageRaw) && Number(queryPageRaw) > 0 ? Number(queryPageRaw) : null;
   const queryCommentId = searchParams.get("comment") ?? "";
 
+  const syncPathParam = useCallback(
+    (nextPath: string) => {
+      if (slug) {
+        if (nextPath !== queryPath) {
+          pendingSyncedPathRef.current = nextPath;
+          pendingSyncedFromRef.current = queryPath;
+        } else {
+          pendingSyncedPathRef.current = null;
+          pendingSyncedFromRef.current = null;
+          appliedQueryPathRef.current = nextPath ? `${slug}:${nextPath}` : "";
+        }
+      }
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete("dir");
+          next.delete("line");
+          next.delete("page");
+          next.delete("comment");
+          if (nextPath) next.set("path", nextPath);
+          else next.delete("path");
+          return next;
+        },
+        { replace: true }
+      );
+    },
+    [slug, queryPath, setSearchParams]
+  );
+
   useEffect(() => {
     if (!slug) return;
 
@@ -315,7 +451,194 @@ export default function FilesCommentsPage() {
       if (queryPath === pendingSyncedPathRef.current) {
         appliedQueryPathRef.current = queryPath ? `${slug}:${queryPath}` : "";
         pendingSyncedPathRef.current = null;
+        pendingSyncedFromRef.current = null;
+      } else if (queryPath !== pendingSyncedFromRef.current) {
+        // An external navigation changed ?path= while our sync was in flight; let it win
+        pendingSyncedPathRef.current = null;
+        pendingSyncedFromRef.current = null;
+      } else {
+        return;
       }
+    }
+
+    // Reconcile persisted per-project workspace state once the file index loads
+    if (filesQ.isSuccess && workspaceOwnerSlugRef.current === slug && hydratedSlugRef.current !== slug) {
+      hydratedSlugRef.current = slug;
+      const saved = loadFilesWorkspace(slug);
+      const filePathSet = new Set(files.map((f) => f.path));
+      const prunedTabs = (saved?.openTabs ?? []).filter((p) => filePathSet.has(p));
+
+      // Handle expanded folders: preserve saved expansion (even empty = collapsed all) if present
+      let nextExpandedBase: Set<string>;
+      if (saved) {
+        nextExpandedBase = new Set(saved.expanded.filter((d) => knownFolderPaths.has(d)));
+      } else {
+        nextExpandedBase = new Set<string>();
+        for (const f of files) {
+          const first = f.path.split("/")[0];
+          if (f.path.includes("/") && first && !first.startsWith(".")) {
+            nextExpandedBase.add(first);
+          }
+        }
+      }
+      if (queryDir) {
+        nextExpandedBase = expandWithAncestors(nextExpandedBase, queryDir);
+      }
+      autoExpandedSlugRef.current = slug;
+
+      if (queryDir && appliedQueryDirRef.current !== `${slug}:${queryDir}`) {
+        appliedQueryDirRef.current = `${slug}:${queryDir}`;
+        setOpenTabs(prunedTabs);
+        setActiveFolder(queryDir);
+        setExpanded(nextExpandedBase);
+        if (!queryPath) {
+          latestWorkspaceRef.current = {
+            ownerSlug: slug,
+            openTabs: prunedTabs,
+            selectedPath: "",
+            activeFolder: queryDir,
+            expanded: Array.from(nextExpandedBase),
+          };
+          setSelectedPath("");
+          setPane("files");
+          setHighlightedLine(null);
+          setJumpToPage(null);
+          return;
+        }
+      }
+
+      if (queryPath && !knownFolderPaths.has(normalizeRelDir(queryPath))) {
+        appliedQueryPathRef.current = `${slug}:${queryPath}`;
+        const mergedTabs = prunedTabs.includes(queryPath)
+          ? prunedTabs
+          : [...prunedTabs, queryPath];
+        const parent = getParentDir(queryPath);
+        const finalExpanded = parent
+          ? expandWithAncestors(nextExpandedBase, parent)
+          : nextExpandedBase;
+        latestWorkspaceRef.current = {
+          ownerSlug: slug,
+          openTabs: mergedTabs,
+          selectedPath: queryPath,
+          activeFolder: parent || "",
+          expanded: Array.from(finalExpanded),
+        };
+        setOpenTabs(mergedTabs);
+        setSelectedPath(queryPath);
+        setHighlightedLine(queryLine);
+        setJumpToPage(queryPage ? { page: queryPage, seq: ++jumpSeqRef.current } : null);
+        if (queryCommentId && appliedQueryCommentRef.current !== `${slug}:${queryCommentId}`) {
+          appliedQueryCommentRef.current = `${slug}:${queryCommentId}`;
+          setActiveCommentId(queryCommentId);
+          setCommentsOpen(true);
+        }
+        setPane("file");
+        if (parent) setActiveFolder(parent);
+        setExpanded(finalExpanded);
+        return;
+      }
+
+      if (queryPath && knownFolderPaths.has(normalizeRelDir(queryPath))) {
+        const normPath = normalizeRelDir(queryPath);
+        appliedQueryPathRef.current = `${slug}:${queryPath}`;
+        const finalExpanded = expandWithAncestors(nextExpandedBase, normPath);
+        latestWorkspaceRef.current = {
+          ownerSlug: slug,
+          openTabs: prunedTabs,
+          selectedPath: "",
+          activeFolder: normPath,
+          expanded: Array.from(finalExpanded),
+        };
+        setOpenTabs(prunedTabs);
+        setActiveFolder(normPath);
+        setSelectedPath("");
+        setPane("files");
+        setHighlightedLine(null);
+        setJumpToPage(null);
+        setExpanded(finalExpanded);
+        setSearchParams(
+          (prev) => {
+            const next = new URLSearchParams(prev);
+            next.delete("path");
+            next.delete("line");
+            next.delete("page");
+            next.set("dir", normPath);
+            return next;
+          },
+          { replace: true }
+        );
+        return;
+      }
+
+      if (saved) {
+        const validSelected =
+          saved.selectedPath && filePathSet.has(saved.selectedPath)
+            ? saved.selectedPath
+            : prunedTabs[prunedTabs.length - 1] ?? "";
+        const mergedTabs =
+          validSelected && !prunedTabs.includes(validSelected)
+            ? [...prunedTabs, validSelected]
+            : prunedTabs;
+        const parent = validSelected ? getParentDir(validSelected) : "";
+        const validFolder = parent
+          ? parent
+          : saved.activeFolder && knownFolderPaths.has(saved.activeFolder)
+            ? saved.activeFolder
+            : "";
+        const finalExpanded = parent
+          ? expandWithAncestors(nextExpandedBase, parent)
+          : nextExpandedBase;
+        latestWorkspaceRef.current = {
+          ownerSlug: slug,
+          openTabs: mergedTabs,
+          selectedPath: validSelected,
+          activeFolder: validFolder,
+          expanded: Array.from(finalExpanded),
+        };
+        setOpenTabs(mergedTabs);
+        setSelectedPath(validSelected);
+        setExpanded(finalExpanded);
+        setActiveFolder(validFolder);
+        if (validSelected) {
+          setPane("file");
+          syncPathParam(validSelected);
+        } else {
+          setPane("files");
+        }
+        return;
+      }
+
+      // First-ever visit to this project with no saved state
+      if (files.length > 0) {
+        const initial = pickInitialFile(files);
+        if (initial) {
+          const parent = getParentDir(initial);
+          const finalExpanded = parent
+            ? expandWithAncestors(nextExpandedBase, parent)
+            : nextExpandedBase;
+          latestWorkspaceRef.current = {
+            ownerSlug: slug,
+            openTabs: [initial],
+            selectedPath: initial,
+            activeFolder: parent || "",
+            expanded: Array.from(finalExpanded),
+          };
+          setSelectedPath(initial);
+          setOpenTabs([initial]);
+          setPane("file");
+          if (parent) setActiveFolder(parent);
+          setExpanded(finalExpanded);
+          return;
+        }
+      }
+      latestWorkspaceRef.current = {
+        ownerSlug: slug,
+        openTabs: [],
+        selectedPath: "",
+        activeFolder: "",
+        expanded: Array.from(nextExpandedBase),
+      };
+      setExpanded(nextExpandedBase);
       return;
     }
 
@@ -381,36 +704,11 @@ export default function FilesCommentsPage() {
         setCommentsOpen(true);
       }
     }
-    if (files.length === 0) return;
-    if (!selectedPath && !queryPath && !queryDir) {
-      const initial = pickInitialFile(files);
-      if (initial) {
-        setSelectedPath(initial);
-        setOpenTabs([initial]);
-        const parent = getParentDir(initial);
-        if (parent) setActiveFolder(parent);
-      }
-    }
-    if (autoExpandedSlugRef.current !== slug) {
-      const topFolders = new Set<string>();
-      for (const f of files) {
-        const first = f.path.split("/")[0];
-        if (f.path.includes("/") && first && !first.startsWith(".")) {
-          topFolders.add(first);
-        }
-      }
-      setExpanded((prev) => {
-        const merged = new Set(topFolders);
-        for (const p of prev) merged.add(p);
-        if (queryDir) return expandWithAncestors(merged, queryDir);
-        return merged;
-      });
-      autoExpandedSlugRef.current = slug;
-    }
   }, [
     slug,
     files,
     filesQ.isPending,
+    filesQ.isSuccess,
     knownFolderPaths,
     selectedPath,
     queryPath,
@@ -419,6 +717,7 @@ export default function FilesCommentsPage() {
     queryPage,
     queryCommentId,
     setSearchParams,
+    syncPathParam,
   ]);
 
   const commentStatsByPath = useMemo(() => {
@@ -468,33 +767,6 @@ export default function FilesCommentsPage() {
     }
     return dirty;
   }, [draftBuffers, savedBuffers]);
-
-  const syncPathParam = useCallback(
-    (nextPath: string) => {
-      if (slug) {
-        if (nextPath !== queryPath) {
-          pendingSyncedPathRef.current = nextPath;
-        } else {
-          pendingSyncedPathRef.current = null;
-          appliedQueryPathRef.current = nextPath ? `${slug}:${nextPath}` : "";
-        }
-      }
-      setSearchParams(
-        (prev) => {
-          const next = new URLSearchParams(prev);
-          next.delete("dir");
-          next.delete("line");
-          next.delete("page");
-          next.delete("comment");
-          if (nextPath) next.set("path", nextPath);
-          else next.delete("path");
-          return next;
-        },
-        { replace: true }
-      );
-    },
-    [slug, queryPath, setSearchParams]
-  );
 
   const selectFile = useCallback(
     (relPath: string) => {

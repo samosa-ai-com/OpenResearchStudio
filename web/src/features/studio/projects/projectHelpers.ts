@@ -35,6 +35,100 @@ export const VALID_PROJECTS_LAYOUTS: readonly ProjectsLayout[] = [
   "grid",
 ] as const;
 
+export type HomeWidgetsPlacement = "top" | "slim" | "rail" | "hidden";
+
+export const VALID_WIDGETS_PLACEMENTS: readonly HomeWidgetsPlacement[] = [
+  "top",
+  "slim",
+  "rail",
+  "hidden",
+] as const;
+
+export interface HomeDashboardConfig {
+  widgets_placement: HomeWidgetsPlacement;
+  show_waiting: boolean;
+  show_activity: boolean;
+  show_host_budget: boolean;
+  compact_header: boolean;
+  custom_override: boolean;
+}
+
+export const HOME_DASHBOARD_PRESETS: Record<
+  ProjectsLayout,
+  Omit<HomeDashboardConfig, "custom_override">
+> = {
+  cards: {
+    widgets_placement: "top",
+    show_waiting: true,
+    show_activity: true,
+    show_host_budget: true,
+    compact_header: false,
+  },
+  table: {
+    widgets_placement: "slim",
+    show_waiting: true,
+    show_activity: true,
+    show_host_budget: true,
+    compact_header: true,
+  },
+  split: {
+    widgets_placement: "slim",
+    show_waiting: true,
+    show_activity: true,
+    show_host_budget: true,
+    compact_header: true,
+  },
+  board: {
+    widgets_placement: "slim",
+    show_waiting: true,
+    show_activity: false,
+    show_host_budget: false,
+    compact_header: true,
+  },
+  grid: {
+    widgets_placement: "rail",
+    show_waiting: true,
+    show_activity: true,
+    show_host_budget: true,
+    compact_header: true,
+  },
+};
+
+export function normalizeHomeDashboardConfig(
+  raw: unknown,
+  fallbackLayout: ProjectsLayout = "cards"
+): HomeDashboardConfig {
+  const base = HOME_DASHBOARD_PRESETS[fallbackLayout] ?? HOME_DASHBOARD_PRESETS.cards;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { ...base, custom_override: false };
+  }
+  const obj = raw as Record<string, unknown>;
+  const rawPlacement =
+    typeof obj.widgets_placement === "string" ? obj.widgets_placement.trim().toLowerCase() : "";
+  const placement =
+    rawPlacement && (VALID_WIDGETS_PLACEMENTS as readonly string[]).includes(rawPlacement)
+      ? (rawPlacement as HomeWidgetsPlacement)
+      : base.widgets_placement;
+  return {
+    widgets_placement: placement,
+    show_waiting: typeof obj.show_waiting === "boolean" ? obj.show_waiting : base.show_waiting,
+    show_activity: typeof obj.show_activity === "boolean" ? obj.show_activity : base.show_activity,
+    show_host_budget:
+      typeof obj.show_host_budget === "boolean" ? obj.show_host_budget : base.show_host_budget,
+    compact_header:
+      typeof obj.compact_header === "boolean" ? obj.compact_header : base.compact_header,
+    custom_override: typeof obj.custom_override === "boolean" ? obj.custom_override : false,
+  };
+}
+
+export function resolveEffectiveHomeDashboard(
+  layout: ProjectsLayout,
+  config: HomeDashboardConfig
+): HomeDashboardConfig {
+  if (config.custom_override) return config;
+  return { ...HOME_DASHBOARD_PRESETS[layout], custom_override: false };
+}
+
 export const LIFECYCLE_BUCKETS = [
   { label: "Init", phases: ["init"] },
   { label: "Lit", phases: ["lit_review", "gap_hypothesis"] },

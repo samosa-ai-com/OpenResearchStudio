@@ -32,6 +32,61 @@ UNIVERSAL_ORS_SKILL_IDS: tuple[str, ...] = (
 
 VALID_PROJECTS_LAYOUTS: frozenset[str] = frozenset({"cards", "table", "split", "board", "grid"})
 
+VALID_HOME_WIDGETS_PLACEMENTS: frozenset[str] = frozenset({"top", "slim", "rail", "hidden"})
+
+DEFAULT_HOME_DASHBOARD: dict[str, Any] = {
+    "widgets_placement": "top",
+    "show_waiting": True,
+    "show_activity": True,
+    "show_host_budget": True,
+    "compact_header": False,
+    "custom_override": False,
+}
+
+_HOME_DASHBOARD_BOOL_KEYS: tuple[str, ...] = (
+    "show_waiting",
+    "show_activity",
+    "show_host_budget",
+    "compact_header",
+    "custom_override",
+)
+_ALLOWED_HOME_DASHBOARD_KEYS: frozenset[str] = frozenset(
+    {"widgets_placement", *_HOME_DASHBOARD_BOOL_KEYS}
+)
+
+
+def _normalize_home_dashboard(
+    val: Any,
+    *,
+    strict: bool,
+    base: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    fallback = dict(base) if isinstance(base, dict) else dict(DEFAULT_HOME_DASHBOARD)
+    if not isinstance(val, dict):
+        if strict:
+            raise ValueError("home_dashboard must be an object")
+        return fallback
+    if strict:
+        unknown_keys = set(val.keys()) - _ALLOWED_HOME_DASHBOARD_KEYS
+        if unknown_keys:
+            raise ValueError(f"Unsupported home_dashboard keys: {sorted(unknown_keys)}")
+    result = dict(fallback)
+    if "widgets_placement" in val:
+        raw_placement = val["widgets_placement"]
+        if isinstance(raw_placement, str) and raw_placement.strip().lower() in VALID_HOME_WIDGETS_PLACEMENTS:
+            result["widgets_placement"] = raw_placement.strip().lower()
+        elif strict:
+            raise ValueError(
+                f"home_dashboard.widgets_placement must be one of {sorted(VALID_HOME_WIDGETS_PLACEMENTS)}"
+            )
+    for bkey in _HOME_DASHBOARD_BOOL_KEYS:
+        if bkey in val:
+            if isinstance(val[bkey], bool):
+                result[bkey] = val[bkey]
+            elif strict:
+                raise ValueError(f"home_dashboard.{bkey} must be a boolean")
+    return result
+
 DEFAULT_STUDIO_PREFERENCES: dict[str, Any] = {
     "active_model_preset": "byok",
     "preset_base_urls": {},
@@ -43,6 +98,7 @@ DEFAULT_STUDIO_PREFERENCES: dict[str, Any] = {
     "allow_remote_job_exec": False,
     "allowed_data_roots": [],
     "projects_layout": "cards",
+    "home_dashboard": dict(DEFAULT_HOME_DASHBOARD),
     "telemetry_enabled": True,
     "telemetry_terms_accepted": False,
     "telemetry_terms_version": 0,
@@ -69,6 +125,7 @@ async def get_studio_preferences(conn: aiosqlite.Connection) -> dict[str, Any]:
         "allow_remote_job_exec": DEFAULT_STUDIO_PREFERENCES["allow_remote_job_exec"],
         "allowed_data_roots": [],
         "projects_layout": DEFAULT_STUDIO_PREFERENCES["projects_layout"],
+        "home_dashboard": dict(DEFAULT_HOME_DASHBOARD),
         "telemetry_enabled": DEFAULT_STUDIO_PREFERENCES["telemetry_enabled"],
         "telemetry_terms_accepted": DEFAULT_STUDIO_PREFERENCES["telemetry_terms_accepted"],
         "telemetry_terms_version": DEFAULT_STUDIO_PREFERENCES["telemetry_terms_version"],
@@ -133,6 +190,7 @@ async def get_studio_preferences(conn: aiosqlite.Connection) -> dict[str, Any]:
         ]
     layout_val = str(prefs.get("projects_layout") or "").strip().lower()
     prefs["projects_layout"] = layout_val if layout_val in VALID_PROJECTS_LAYOUTS else "cards"
+    prefs["home_dashboard"] = _normalize_home_dashboard(prefs.get("home_dashboard"), strict=False)
     return prefs
 
 
@@ -232,6 +290,22 @@ async def update_studio_preferences(
                     f"projects_layout must be one of {sorted(VALID_PROJECTS_LAYOUTS)}"
                 )
             clean_val = val.strip().lower()
+        elif key == "home_dashboard":
+            cur_hd = await conn.execute(
+                "SELECT value_json FROM studio_preferences WHERE key = 'home_dashboard'"
+            )
+            hd_row = await cur_hd.fetchone()
+            await cur_hd.close()
+            existing_hd: dict[str, Any] = dict(DEFAULT_HOME_DASHBOARD)
+            if hd_row:
+                try:
+                    existing_hd = _normalize_home_dashboard(
+                        json.loads(hd_row["value_json"]),
+                        strict=False,
+                    )
+                except json.JSONDecodeError:
+                    existing_hd = dict(DEFAULT_HOME_DASHBOARD)
+            clean_val = _normalize_home_dashboard(val, strict=True, base=existing_hd)
         elif key == "preset_base_urls":
             if not isinstance(val, dict):
                 raise ValueError("preset_base_urls must be an object mapping preset_id -> base_url")

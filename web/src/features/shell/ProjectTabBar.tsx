@@ -5,6 +5,7 @@ import type { ProjectSummary } from "@/features/studio/studioApi";
 import { humanizeStage } from "@/lib/labels";
 import { useDialog } from "@/lib/useDialog";
 import { cn } from "@/lib/utils";
+import { getProjectLastSectionLabels, resolveProjectRoute } from "./projectRouteMemory";
 
 const OPEN_TABS_KEY = "ors.header.open_tabs";
 const MAX_VISIBLE_TABS = 5;
@@ -36,14 +37,13 @@ export interface ProjectTabBarProps {
   projects: ProjectSummary[];
   loaded?: boolean;
   activeProjectSlug: string | null;
-  currentSubTab: string;
+  currentSubTab?: string;
 }
 
 export function ProjectTabBar({
   projects,
   loaded = false,
   activeProjectSlug,
-  currentSubTab,
 }: ProjectTabBarProps) {
   const navigate = useNavigate();
   const [openSlugs, setOpenSlugs] = useState<string[]>(readSavedTabSlugs);
@@ -109,6 +109,13 @@ export function ProjectTabBar({
     });
   }, [loaded, activeProjectSlug, bySlug]);
 
+  const sectionLabels = useMemo(() => {
+    // Re-read route labels whenever the active project changes or the switcher opens
+    void activeProjectSlug;
+    void menuOpen;
+    return getProjectLastSectionLabels();
+  }, [activeProjectSlug, menuOpen]);
+
   const tabProjects = useMemo(() => {
     const pinned = projects
       .filter((p) => p.pinned)
@@ -162,12 +169,11 @@ export function ProjectTabBar({
 
   if (projects.length === 0) return null;
 
-  const targetSegment = currentSubTab || "pipeline";
-
   const goToProject = (slug: string) => {
     setOpenSlugs((prev) => (prev.includes(slug) ? prev : [...prev, slug]));
     setMenuOpen(false);
-    navigate(`/projects/${encodeURIComponent(slug)}/${targetSegment}`);
+    if (slug === activeProjectSlug) return;
+    navigate(resolveProjectRoute(slug, "pipeline"));
   };
 
   const closeTab = (slug: string) => {
@@ -175,7 +181,7 @@ export function ProjectTabBar({
     if (slug === activeProjectSlug) {
       const remaining = tabProjects.filter((p) => p.slug !== slug);
       if (remaining.length > 0) {
-        navigate(`/projects/${encodeURIComponent(remaining[0].slug)}/${targetSegment}`);
+        navigate(resolveProjectRoute(remaining[0].slug, "pipeline"));
       } else {
         navigate("/");
       }
@@ -207,7 +213,12 @@ export function ProjectTabBar({
               <button
                 type="button"
                 onClick={() => goToProject(p.slug)}
-                title={`${p.name} (${humanizeStage(p.current_phase)})`}
+                title={(() => {
+                  const section = sectionLabels.get(p.slug);
+                  return section
+                    ? `${p.name} · ${section} (${humanizeStage(p.current_phase)})`
+                    : `${p.name} (${humanizeStage(p.current_phase)})`;
+                })()}
                 className="flex min-w-0 items-center gap-1.5 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {p.pinned ? (
@@ -343,6 +354,11 @@ export function ProjectTabBar({
                               />
                             )}
                             <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                            {sectionLabels.has(p.slug) && (
+                              <span className="hidden shrink-0 text-[10px] text-muted-foreground sm:inline">
+                                {sectionLabels.get(p.slug)}
+                              </span>
+                            )}
                             {visibleSlugs.has(p.slug) && (
                               <span className="shrink-0 text-[10px] text-muted-foreground">open</span>
                             )}

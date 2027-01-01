@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AppShell from "@/features/shell";
+import { saveProjectLastRoute } from "@/features/shell/projectRouteMemory";
 import ProjectsPage from "../ProjectsPage";
 import type { ProjectSummary } from "../studioApi";
 import { filterAndSortProjects, paginateItems } from "./projectHelpers";
@@ -215,6 +216,95 @@ describe("ProjectsPage M3 scaling, pinning & 5 layouts", () => {
     fireEvent.click(screen.getByRole("button", { name: /Next/i }));
     expect(screen.getByTestId("projects-pagination")).toHaveTextContent("13–24");
   });
+
+  it("couples layout presets to whole-page widget placement and supports Customize popover", async () => {
+    const seeded = [makeProject(1), makeProject(2)];
+    const putBodies: Array<Record<string, unknown>> = [];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      if (url.includes("/api/v1/studio/live-status")) {
+        return jsonResponse({
+          state: "idle",
+          active_project: null,
+          in_flight: [],
+          active_agents: [],
+          ongoing_tasks: [],
+          recent_activity: [],
+          attention: {
+            open_human_requests: [],
+            open_paywall_count: 0,
+            pending_gates: [],
+            open_comments: 0,
+            proposed_memories: 0,
+          },
+        });
+      }
+      if (url.includes("/api/v1/studio/hub/host-resources")) {
+        return jsonResponse({ cpu_cores_logical: 8, ram_free_gb: 16, ram_total_gb: 32, gpus: [], disks: [] });
+      }
+      if (url.includes("/api/v1/studio/domain-packs")) {
+        return jsonResponse({ domain_packs: [] });
+      }
+      if (url === "/api/v1/studio/preferences" && method === "GET") {
+        return jsonResponse({ preferences: { projects_layout: "cards", fields_onboarding_completed: true } });
+      }
+      if (url === "/api/v1/studio/preferences" && method === "PUT") {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        putBodies.push(body);
+        return jsonResponse({ preferences: { ...body, fields_onboarding_completed: true } });
+      }
+      if (url === "/api/v1/studio/projects" && method === "GET") {
+        return jsonResponse({ projects: seeded });
+      }
+      return jsonResponse({});
+    });
+
+    renderWithQuery(<ProjectsPage />);
+
+    // Default cards layout uses full top banner + host bar
+    const banner = await screen.findByTestId("live-status-banner");
+    expect(banner).toHaveAttribute("data-variant", "full");
+    expect(await screen.findByTestId("host-resources-bar")).toBeInTheDocument();
+
+    // Switching to Compact Table changes whole page to slim bar
+    fireEvent.click(screen.getByTestId("layout-btn-table"));
+    await waitFor(() => {
+      expect(screen.getByTestId("live-status-banner")).toHaveAttribute("data-variant", "slim");
+    });
+
+    // Switching to Focus Grid switches whole page to side rail
+    fireEvent.click(screen.getByTestId("layout-btn-grid"));
+    await waitFor(() => {
+      expect(screen.getByTestId("home-rail-layout")).toBeInTheDocument();
+      expect(screen.getByTestId("live-status-banner")).toHaveAttribute("data-variant", "rail");
+    });
+
+    // Customize popover -> Projects Only hides banner & host bar and persists custom_override
+    fireEvent.click(screen.getByTestId("customize-home-btn"));
+    expect(await screen.findByTestId("customize-home-popover")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("preset-projects-only-btn"));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId("live-status-banner")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("host-resources-bar")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("home-rail-layout")).not.toBeInTheDocument();
+    });
+    expect(
+      putBodies.some((b) => {
+        const hd = b.home_dashboard as Record<string, unknown> | undefined;
+        return hd?.widgets_placement === "hidden" && hd?.custom_override === true;
+      })
+    ).toBe(true);
+
+    // Reset to layout defaults restores grid's rail layout
+    fireEvent.click(screen.getByTestId("reset-home-dashboard-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("home-rail-layout")).toBeInTheDocument();
+      expect(screen.getByTestId("live-status-banner")).toHaveAttribute("data-variant", "rail");
+    });
+  });
 });
 
 describe("AppShell ProjectTabBar & Focus Mode", () => {
@@ -304,4 +394,91 @@ describe("AppShell ProjectTabBar & Focus Mode", () => {
     fireEvent.click(focusBtn);
     expect(screen.getByTestId("toggle-focus-chrome")).toHaveTextContent("Exit Focus");
   });
+
+  it("remembers independent route and query params per project when switching tabs", async () => {
+    const projects = [
+      makeProject(0, { name: "Alpha", slug: "alpha", pinned: true, pinned_at: "2026-12-29T00:00:00Z" }),
+      makeProject(1, { name: "Beta", slug: "beta", pinned: true, pinned_at: "2026-12-28T00:00:00Z" }),
+    ];
+    saveProjectLastRoute("beta", "/projects/beta/pipeline", "?gate=gate_2_protocol");
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/api/v1/auth/status")) {
+        return jsonResponse({
+          auth_mode: "loopback_unlocked",
+          authenticated: true,
+          lan_mode_enabled: false,
+          password_set: false,
+          password_updated_at: null,
+          session: null,
+          setup_completed: true,
+        });
+      }
+      if (url.includes("/readyz")) return jsonResponse({ status: "ok", db: "ok", vault: "ok" });
+      if (url.includes("/healthz")) return jsonResponse({ status: "ok", version: "0.23.0" });
+      if (url.includes("/api/v1/studio/live-status")) {
+        return jsonResponse({
+          state: "idle",
+          active_project: null,
+          in_flight: [],
+          active_agents: [],
+          ongoing_tasks: [],
+          recent_activity: [],
+          attention: {
+            open_human_requests: [],
+            open_paywall_count: 0,
+            pending_gates: [],
+            open_comments: 0,
+            proposed_memories: 0,
+          },
+        });
+      }
+      if (url.includes("/api/v1/studio/projects?light=true")) {
+        return jsonResponse({ projects });
+      }
+      return jsonResponse({});
+    });
+
+    function LocationSpy({ testId }: { testId: string }) {
+      const loc = useLocation();
+      return <div data-testid={testId}>{loc.pathname + loc.search}</div>;
+    }
+
+    renderWithQuery(
+      <Routes>
+        <Route path="/" element={<AppShell />}>
+          <Route path="projects/:slug/files" element={<LocationSpy testId="route-spy" />} />
+          <Route path="projects/:slug/pipeline" element={<LocationSpy testId="route-spy" />} />
+        </Route>
+      </Routes>,
+      "/projects/alpha/files?path=notes%2F00_brief.md"
+    );
+
+    expect(await screen.findByTestId("route-spy")).toHaveTextContent(
+      "/projects/alpha/files?path=notes%2F00_brief.md"
+    );
+
+    // Click Beta tab -> lands on Beta's remembered pipeline route, NOT /files
+    const betaTab = await screen.findByTestId("header-project-tab-beta");
+    fireEvent.click(withinTabButton(betaTab, "Beta"));
+    expect(await screen.findByTestId("route-spy")).toHaveTextContent(
+      "/projects/beta/pipeline?gate=gate_2_protocol"
+    );
+
+    // Click Alpha tab -> lands back on Alpha's exact files route & query param
+    const alphaTab = screen.getByTestId("header-project-tab-alpha");
+    fireEvent.click(withinTabButton(alphaTab, "Alpha"));
+    expect(await screen.findByTestId("route-spy")).toHaveTextContent(
+      "/projects/alpha/files?path=notes%2F00_brief.md"
+    );
+  });
 });
+
+function withinTabButton(container: HTMLElement, name: string): HTMLButtonElement {
+  const btn = Array.from(container.querySelectorAll("button")).find((el) =>
+    el.textContent?.includes(name)
+  );
+  if (!btn) throw new Error(`Tab button for ${name} not found`);
+  return btn;
+}

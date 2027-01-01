@@ -28,6 +28,7 @@ import {
 export interface SharedLayoutProps {
   projects: ProjectSummary[];
   packShortLabel: Map<string, string>;
+  hasRail?: boolean;
   onTogglePin: (project: ProjectSummary) => void;
   onToggleArchive: (project: ProjectSummary) => void;
   onUpdateProject: (slug: string, payload: { name: string; description: string }) => void;
@@ -686,13 +687,17 @@ export function PhaseBoardView({
 export function FocusGridView({
   projects,
   packShortLabel,
+  hasRail = false,
   onTogglePin,
   isPinning,
 }: SharedLayoutProps) {
   return (
     <div
       data-testid="projects-layout-grid"
-      className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+      className={cn(
+        "grid grid-cols-1 gap-3 sm:grid-cols-2",
+        hasRail ? "lg:grid-cols-2 2xl:grid-cols-4" : "lg:grid-cols-3 xl:grid-cols-4"
+      )}
     >
       {projects.map((p) => {
         const actions = getOpenActionsCount(p);
