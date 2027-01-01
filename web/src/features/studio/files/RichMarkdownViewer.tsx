@@ -1,7 +1,16 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type MutableRefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+  type MutableRefObject,
+} from "react";
 import { Copy, MessageSquarePlus } from "lucide-react";
 import { useInRouterContext, useNavigate } from "react-router-dom";
 import { ContextMenu, type ContextMenuItem } from "@/components/ui/ContextMenu";
+import { isMobileSelectionLayout, isTouchContextMenuEvent } from "@/lib/pointer";
 import { cn } from "@/lib/utils";
 import { useProjectFileIndex } from "../useProjectFileIndex";
 import {
@@ -11,6 +20,7 @@ import {
   type PendingAnchor,
 } from "./commentAnchors";
 import { renderMarkdownHtml } from "./fileTreeUtils";
+import { SelectionCommentBar } from "./SelectionCommentBar";
 
 function RouterNavigateBridge({
   navRef,
@@ -67,6 +77,10 @@ export function RichMarkdownViewer({
 }: RichMarkdownViewerProps) {
   const containerRef = useRef<HTMLElement | null>(null);
   const navRef = useRef<((to: string) => void) | null>(null);
+  const mouseSelectingRef = useRef(false);
+  const selDebounceRef = useRef<number | null>(null);
+  const interactingWithBarRef = useRef(false);
+  const barInteractTimerRef = useRef<number | null>(null);
   const inRouter = useInRouterContext();
   const [themeTick, setThemeTick] = useState(0);
   const [menu, setMenu] = useState<MdMenuState | null>(null);
@@ -74,6 +88,7 @@ export function RichMarkdownViewer({
     x: number;
     y: number;
     anchor: PendingAnchor;
+    dockBottom: boolean;
   } | null>(null);
   const fileIndex = useProjectFileIndex(projectSlug);
 
@@ -100,18 +115,101 @@ export function RichMarkdownViewer({
     return () => obs.disconnect();
   }, []);
 
-  // Dismiss floating selection comment button when selection clears
+  const syncSelection = useCallback(() => {
+    if (!onAnchorComment || !containerRef.current) return;
+    const selAnchor = extractMarkdownSelectionAnchor(containerRef.current);
+    if (!selAnchor) {
+      setFloating(null);
+      return;
+    }
+    const dockBottom = isMobileSelectionLayout();
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0) {
+      setFloating(null);
+      return;
+    }
+    const range = sel.getRangeAt(0);
+    const rect =
+      typeof range.getBoundingClientRect === "function"
+        ? range.getBoundingClientRect()
+        : { left: 0, top: 0, width: 0, height: 0 };
+    if (!dockBottom && rect.width === 0 && rect.height === 0) {
+      return;
+    }
+    const x =
+      rect.width > 0 || rect.height > 0
+        ? Math.min(window.innerWidth - 180, Math.max(12, rect.left + rect.width / 2 - 70))
+        : 12;
+    const y = rect.width > 0 || rect.height > 0 ? Math.max(12, rect.top - 36) : 12;
+    setFloating({
+      x,
+      y,
+      anchor: selAnchor,
+      dockBottom,
+    });
+  }, [onAnchorComment]);
+
+  const markBarInteract = useCallback(() => {
+    interactingWithBarRef.current = true;
+    if (barInteractTimerRef.current !== null) {
+      window.clearTimeout(barInteractTimerRef.current);
+    }
+    barInteractTimerRef.current = window.setTimeout(() => {
+      interactingWithBarRef.current = false;
+      barInteractTimerRef.current = null;
+    }, 450);
+  }, []);
+
+  // Keep floating/bottom selection comment bar in sync across desktop & touch handle dragging
   useEffect(() => {
     if (!onAnchorComment || typeof document === "undefined") return;
     const onSelChange = () => {
+      if (selDebounceRef.current !== null) {
+        window.clearTimeout(selDebounceRef.current);
+        selDebounceRef.current = null;
+      }
       const sel = window.getSelection();
       if (!sel || sel.isCollapsed || !sel.toString().trim()) {
-        setFloating(null);
+        if (interactingWithBarRef.current) {
+          return;
+        }
+        selDebounceRef.current = window.setTimeout(() => {
+          selDebounceRef.current = null;
+          if (!interactingWithBarRef.current) {
+            setFloating(null);
+          }
+        }, 150);
+        return;
+      }
+      if (mouseSelectingRef.current) {
+        return;
+      }
+      selDebounceRef.current = window.setTimeout(() => {
+        selDebounceRef.current = null;
+        syncSelection();
+      }, 100);
+    };
+    const onWindowMouseUp = () => {
+      if (mouseSelectingRef.current) {
+        mouseSelectingRef.current = false;
+        syncSelection();
       }
     };
     document.addEventListener("selectionchange", onSelChange);
-    return () => document.removeEventListener("selectionchange", onSelChange);
-  }, [onAnchorComment]);
+    window.addEventListener("mouseup", onWindowMouseUp);
+    return () => {
+      if (selDebounceRef.current !== null) {
+        window.clearTimeout(selDebounceRef.current);
+        selDebounceRef.current = null;
+      }
+      if (barInteractTimerRef.current !== null) {
+        window.clearTimeout(barInteractTimerRef.current);
+        barInteractTimerRef.current = null;
+      }
+      document.removeEventListener("selectionchange", onSelChange);
+      window.removeEventListener("mouseup", onWindowMouseUp);
+    };
+  }, [onAnchorComment, syncSelection]);
 
   useEffect(() => {
     const root = containerRef.current;
@@ -209,25 +307,8 @@ export function RichMarkdownViewer({
     }
   };
 
-  const handleMouseUp = () => {
-    if (!onAnchorComment) return;
-    const selAnchor = extractMarkdownSelectionAnchor(containerRef.current);
-    if (!selAnchor) {
-      setFloating(null);
-      return;
-    }
-    const sel = window.getSelection();
-    if (!sel || sel.rangeCount === 0) return;
-    const rect = sel.getRangeAt(0).getBoundingClientRect();
-    if (rect.width === 0 && rect.height === 0) return;
-    setFloating({
-      x: Math.min(window.innerWidth - 180, Math.max(12, rect.left + rect.width / 2 - 70)),
-      y: Math.max(12, rect.top - 36),
-      anchor: selAnchor,
-    });
-  };
-
   const handleContextMenu = (e: MouseEvent<HTMLElement>) => {
+    if (isTouchContextMenuEvent(e)) return;
     if (!onAnchorComment && !onCopyText) return;
     const selAnchor = extractMarkdownSelectionAnchor(containerRef.current);
     const blockAnchor = extractMarkdownBlockAnchor(e.target);
@@ -282,25 +363,44 @@ export function RichMarkdownViewer({
         ref={containerRef}
         className={cn("ors-markdown", className)}
         onClick={handleClick}
-        onMouseUp={handleMouseUp}
+        onMouseDown={() => {
+          mouseSelectingRef.current = true;
+        }}
+        onMouseUp={() => {
+          mouseSelectingRef.current = false;
+          syncSelection();
+        }}
+        onTouchEnd={() => {
+          if (selDebounceRef.current !== null) {
+            window.clearTimeout(selDebounceRef.current);
+          }
+          selDebounceRef.current = window.setTimeout(() => {
+            selDebounceRef.current = null;
+            syncSelection();
+          }, 60);
+        }}
         onContextMenu={handleContextMenu}
         dangerouslySetInnerHTML={{ __html: html }}
       />
       {floating && onAnchorComment && (
-        <button
-          type="button"
-          style={{ left: floating.x, top: floating.y }}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => {
+        <SelectionCommentBar
+          anchorLabel={formatAnchorLabel(floating.anchor)}
+          quote={floating.anchor.kind === "text" ? floating.anchor.quote : undefined}
+          position={{ x: floating.x, y: floating.y }}
+          dockBottom={floating.dockBottom}
+          onInteractStart={markBarInteract}
+          onComment={() => {
+            interactingWithBarRef.current = false;
             onAnchorComment(floating.anchor);
             setFloating(null);
             window.getSelection()?.removeAllRanges();
           }}
-          className="fixed z-[65] inline-flex h-7 items-center gap-1.5 rounded-full border border-primary/40 bg-popover px-2.5 text-xs font-medium text-primary shadow-md transition-colors hover:bg-primary hover:text-primary-foreground"
-        >
-          <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden="true" />
-          Comment ({formatAnchorLabel(floating.anchor) ?? "text"})
-        </button>
+          onDismiss={() => {
+            interactingWithBarRef.current = false;
+            setFloating(null);
+            window.getSelection()?.removeAllRanges();
+          }}
+        />
       )}
       <ContextMenu
         open={Boolean(menu && menuItems.length > 0)}

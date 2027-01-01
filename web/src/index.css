@@ -216,6 +216,15 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    overflow-x: clip;
+  }
+
+  @media (pointer: coarse) {
+    button,
+    a,
+    select {
+      -webkit-tap-highlight-color: transparent;
+    }
   }
 
   code,

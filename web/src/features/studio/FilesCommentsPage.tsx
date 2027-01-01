@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileText, Search } from "lucide-react";
-import { AgentPromptButton } from "@/components/ui/AgentPromptButton";
 import { QueryErrorState } from "@/components/ui/QueryErrorState";
 import { askToConfirm } from "@/components/ui/ask";
 import { pushToast } from "@/components/ui/toast";
@@ -12,7 +11,6 @@ import { plural } from "@/lib/labels";
 import { useDialog } from "@/lib/useDialog";
 import { useNarrow } from "@/lib/useNarrow";
 import { cn } from "@/lib/utils";
-import { agentPrompts } from "./agentPrompts";
 import { serializePendingAnchor, type PendingAnchor } from "./files/commentAnchors";
 import { CommentsInspector } from "./files/CommentsInspector";
 import { EditorWorkbench, type FileDetailResponse } from "./files/EditorWorkbench";
@@ -1149,6 +1147,7 @@ export default function FilesCommentsPage() {
       {/* Narrow-screen pane switcher bar (hidden on desktop to maximize reading height) */}
       {narrow && (
         <>
+          {/* Narrow-screen pane switcher bar (reclaims reading height by moving agent prompts into More menu) */}
           <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-2.5">
             <PaneSwitch
               pane={pane}
@@ -1165,29 +1164,11 @@ export default function FilesCommentsPage() {
                 setSwitcherIdx(0);
                 setSwitcherOpen(true);
               }}
-              className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-border bg-background px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md border border-border bg-background px-2.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <Search className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </div>
-          {pane !== "files" && (
-            <div className="flex shrink-0 justify-end border-b border-border bg-card px-3 py-1">
-              {pane === "file" ? (
-                <AgentPromptButton
-                  prompt={agentPrompts.explainVisually(slug ?? "")}
-                  label="Visual Brief"
-                  variant="secondary"
-                  size="xs"
-                />
-              ) : (
-                <AgentPromptButton
-                  prompt={agentPrompts.reviewComments(slug ?? "")}
-                  label="Review Open Comments"
-                  size="xs"
-                />
-              )}
-            </div>
-          )}
         </>
       )}
 

@@ -298,7 +298,7 @@ export function ModelPresetsSection() {
                     data-testid={`preset-card-${preset.id}`}
                     onClick={() => handleSelectCard(preset)}
                     className={cn(
-                      "flex h-full flex-col justify-between gap-3 rounded-xl border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      "flex h-full min-w-0 flex-col justify-between gap-3 rounded-xl border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                       isActive
                         ? "border-primary bg-primary/[0.04] ring-1 ring-primary/40"
                         : isEditing
@@ -310,10 +310,10 @@ export function ModelPresetsSection() {
                   >
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-start justify-between gap-2">
-                        <span className="text-sm font-semibold text-foreground">
+                        <span className="min-w-0 text-sm font-semibold text-foreground">
                           {preset.label}
                         </span>
-                        <div className="flex shrink-0 items-center gap-1.5">
+                        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                           {isComingSoon && (
                             <Tag>
                               Coming Soon
@@ -545,7 +545,7 @@ export function ModelPresetsSection() {
                       size="sm"
                       disabled={savePresetMutation.isPending}
                       onClick={handleSavePreset}
-                      className="h-9 shrink-0"
+                      className="h-9 shrink-0 whitespace-nowrap"
                     >
                       {savePresetMutation.isPending
                         ? "Saving…"

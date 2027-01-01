@@ -123,13 +123,13 @@ export function CommentsInspector({
       aria-label="Comments"
     >
       {/* Inspector Header */}
-      <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-border px-3">
-        <div className="flex items-center gap-1.5">
-          <MessageSquarePlus className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-          <span className="text-xs font-semibold tracking-wider text-muted-foreground">
+      <div className="flex h-9 shrink-0 items-center justify-between gap-1.5 overflow-hidden border-b border-border px-2.5">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <MessageSquarePlus className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+          <span className="truncate text-xs font-semibold tracking-wider text-muted-foreground">
             COMMENTS
           </span>
-          <span className="text-xs tabular-nums text-muted-foreground">
+          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
             {fileComments.length}
           </span>
           <InfoTooltip
@@ -138,15 +138,17 @@ export function CommentsInspector({
             content="Each comment remembers the file version, line range, PDF page, or image spot it was written on. Select text in Edit, Markdown Preview, or PDF view to quote and anchor automatically."
           />
         </div>
-        <AgentPromptButton
-          prompt={agentPrompts.reviewComments(
-            slug,
-            scope === "file" && selectedPath ? selectedPath : undefined
-          )}
-          label="Ask Agent to Review"
-          size="xs"
-          variant="ghost"
-        />
+        <div className="shrink-0">
+          <AgentPromptButton
+            prompt={agentPrompts.reviewComments(
+              slug,
+              scope === "file" && selectedPath ? selectedPath : undefined
+            )}
+            label="Review"
+            size="xs"
+            variant="ghost"
+          />
+        </div>
       </div>
 
       {/* Scope & Status Filter */}

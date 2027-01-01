@@ -47,6 +47,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tag } from "@/components/ui/status";
 import { lazyWithRetry } from "@/lib/chunkRecovery";
 import { plural } from "@/lib/labels";
+import { isMobileSelectionLayout, isTouchContextMenuEvent } from "@/lib/pointer";
 import { formatShortcut, isPrimaryModEvent } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 import { agentPrompts } from "../agentPrompts";
@@ -68,6 +69,7 @@ import {
 } from "./fileTreeUtils";
 import { HtmlBriefViewer } from "./HtmlBriefViewer";
 import { RichMarkdownViewer } from "./RichMarkdownViewer";
+import { SelectionCommentBar } from "./SelectionCommentBar";
 
 const PdfDocumentViewer = lazyWithRetry(() =>
   import("./PdfDocumentViewer").then((m) => ({ default: m.PdfDocumentViewer }))
@@ -214,6 +216,9 @@ export function EditorWorkbench({
   const [imageBackdrop, setImageBackdrop] = useState<ImageBackdrop>("light");
   const [showPins, setShowPins] = useState(true);
   const [textSelAnchor, setTextSelAnchor] = useState<PendingAnchor | null>(null);
+  const interactingWithBarRef = useRef(false);
+  const blurClearTimerRef = useRef<number | null>(null);
+  const barInteractTimerRef = useRef<number | null>(null);
 
   // Context menu states
   const [tabMenu, setTabMenu] = useState<{ x: number; y: number; path: string } | null>(null);
@@ -246,6 +251,12 @@ export function EditorWorkbench({
   const isZip = kind === "zip";
   const isBinary = Boolean(fileData?.is_binary) || kind === "binary";
   const isDirty = dirtyPaths.has(selectedPath);
+  useEffect(() => {
+    if (!narrow) return;
+    if (mdMode === "split") setMdMode("preview");
+    if (htmlMode === "split") setHtmlMode("preview");
+  }, [narrow, mdMode, htmlMode]);
+
   const effectiveLinkedExternal = isLinkedExternal || Boolean(fileData?.is_linked_external);
   const isTextEditable = !isImage && !isPdf && !isZip && !isBinary && Boolean(selectedPath);
   const canEditFile = isTextEditable && !effectiveLinkedExternal;
@@ -336,15 +347,15 @@ export function EditorWorkbench({
     if (appliedHighlightModeKeyRef.current === key) return;
     appliedHighlightModeKeyRef.current = key;
     if (kind === "markdown" && mdMode === "preview") {
-      setMdMode("split");
+      setMdMode(narrow ? "edit" : "split");
     } else if (kind === "json" && jsonMode !== "raw") {
       setJsonMode("raw");
     } else if (kind === "csv" && tableMode !== "raw") {
       setTableMode("raw");
     } else if (kind === "html" && htmlMode === "preview") {
-      setHtmlMode("split");
+      setHtmlMode(narrow ? "code" : "split");
     }
-  }, [highlightedLine, selectedPath, editorText, kind, mdMode, jsonMode, tableMode, htmlMode]);
+  }, [highlightedLine, selectedPath, editorText, kind, mdMode, jsonMode, tableMode, htmlMode, narrow]);
 
   // Scroll separately once the line-numbered gutter is actually mounted.
   useEffect(() => {
@@ -382,7 +393,7 @@ export function EditorWorkbench({
     isTextEditable,
   ]);
 
-  const updateTextareaSelection = () => {
+  const updateTextareaSelection = useCallback(() => {
     const el = textareaRef.current;
     if (!el) return;
     if (el.selectionEnd > el.selectionStart) {
@@ -396,7 +407,29 @@ export function EditorWorkbench({
     } else {
       setTextSelAnchor(null);
     }
-  };
+  }, [editorText]);
+
+  // Keep textarea selection synced on mobile handle drags (which emit selectionchange)
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const onSelChange = () => {
+      if (document.activeElement === textareaRef.current) {
+        updateTextareaSelection();
+      }
+    };
+    document.addEventListener("selectionchange", onSelChange);
+    return () => {
+      document.removeEventListener("selectionchange", onSelChange);
+      if (blurClearTimerRef.current !== null) {
+        window.clearTimeout(blurClearTimerRef.current);
+        blurClearTimerRef.current = null;
+      }
+      if (barInteractTimerRef.current !== null) {
+        window.clearTimeout(barInteractTimerRef.current);
+        barInteractTimerRef.current = null;
+      }
+    };
+  }, [updateTextareaSelection]);
 
   const isCurrentFileReady =
     Boolean(selectedPath) &&
@@ -589,7 +622,19 @@ export function EditorWorkbench({
         onSelect={updateTextareaSelection}
         onMouseUp={updateTextareaSelection}
         onKeyUp={updateTextareaSelection}
+        onBlur={() => {
+          if (blurClearTimerRef.current !== null) {
+            window.clearTimeout(blurClearTimerRef.current);
+          }
+          blurClearTimerRef.current = window.setTimeout(() => {
+            blurClearTimerRef.current = null;
+            if (!interactingWithBarRef.current) {
+              setTextSelAnchor(null);
+            }
+          }, 160);
+        }}
         onContextMenu={(e) => {
+          if (isTouchContextMenuEvent(e)) return;
           const el = e.currentTarget;
           const range = selectionToLineRange(editorText, el.selectionStart, el.selectionEnd);
           const hasSelection = el.selectionEnd > el.selectionStart;
@@ -631,7 +676,7 @@ export function EditorWorkbench({
       {kind === "markdown" && selectedPath && (
         <div className="inline-flex rounded-md border border-border bg-muted/40 p-0.5">
           {(["preview", "split", "edit"] as MdViewMode[])
-            .filter((m) => !effectiveLinkedExternal || m === "preview")
+            .filter((m) => (!narrow || m !== "split") && (!effectiveLinkedExternal || m === "preview"))
             .map((m) => (
             <button
               key={m}
@@ -653,7 +698,7 @@ export function EditorWorkbench({
       {kind === "html" && selectedPath && (
         <div className="inline-flex rounded-md border border-border bg-muted/40 p-0.5">
           {(["preview", "split", "code"] as HtmlViewMode[])
-            .filter((m) => !effectiveLinkedExternal || m === "preview")
+            .filter((m) => (!narrow || m !== "split") && (!effectiveLinkedExternal || m === "preview"))
             .map((m) => (
             <button
               key={m}
@@ -768,7 +813,7 @@ export function EditorWorkbench({
                   <ZoomIn className="h-3 w-3" aria-hidden="true" />
                 </button>
               </div>
-              <span className="text-muted-foreground">Click image to pin a comment</span>
+              <span className="hidden text-muted-foreground sm:inline">Click image to pin a comment</span>
             </div>
 
             <div className="flex items-center gap-2">
@@ -1194,6 +1239,7 @@ export function EditorWorkbench({
                   <tr
                     key={ri}
                     onContextMenu={(e) => {
+                      if (isTouchContextMenuEvent(e)) return;
                       e.preventDefault();
                       setCsvRowMenu({
                         x: e.clientX,
@@ -1204,8 +1250,21 @@ export function EditorWorkbench({
                     }}
                     className="hover:bg-muted/40"
                   >
-                    <td className="border-b border-r border-border bg-muted/20 px-2 py-1 text-right text-xs tabular-nums text-muted-foreground">
-                      {ri + 1}
+                    <td className="border-b border-r border-border bg-muted/20 p-0 text-right text-xs tabular-nums text-muted-foreground">
+                      <button
+                        type="button"
+                        title={`Anchor comment to row ${ri + 1}`}
+                        onClick={() =>
+                          onAnchorSelect({
+                            kind: "table",
+                            row: ri + 1,
+                            quote: trimQuote(row.join(", ")),
+                          })
+                        }
+                        className="block w-full px-2 py-1 text-right hover:bg-primary/15 hover:text-primary"
+                      >
+                        {ri + 1}
+                      </button>
                     </td>
                     {csvData.headers.map((_, ci) => (
                       <td
@@ -1462,7 +1521,16 @@ export function EditorWorkbench({
       (kind !== "markdown" && kind !== "html" && kind !== "csv" && kind !== "json"));
 
   const moreMenuItems: ContextMenuItem[] = [];
+  const pushMoreSeparator = (id: string) => {
+    if (moreMenuItems.length > 0 && moreMenuItems[moreMenuItems.length - 1]?.type !== "separator") {
+      moreMenuItems.push({ type: "separator", id });
+    }
+  };
+  if (narrow) {
+    moreMenuItems.push(...agentMenuItems);
+  }
   if (!narrow && onOpenQuickOpen) {
+    pushMoreSeparator("more-sep-agent");
     moreMenuItems.push({
       id: "more-quick-open",
       label: "Quick Open File…",
@@ -1472,6 +1540,7 @@ export function EditorWorkbench({
     });
   }
   if (isSourceVisible) {
+    pushMoreSeparator("more-sep-agent");
     moreMenuItems.push({
       id: "more-word-wrap",
       label: wordWrap ? "Disable Word Wrap" : "Enable Word Wrap",
@@ -1480,9 +1549,7 @@ export function EditorWorkbench({
     });
   }
   if (selectedPath) {
-    if (moreMenuItems.length > 0) {
-      moreMenuItems.push({ type: "separator", id: "more-sep-1" });
-    }
+    pushMoreSeparator("more-sep-1");
     moreMenuItems.push(
       {
         id: "more-copy-path",
@@ -1649,9 +1716,9 @@ export function EditorWorkbench({
               Linked external
             </Tag>
           )}
-          {renderModeSwitcher()}
+          {!graphMode && renderModeSwitcher()}
 
-          {canEditFile && isDirty && (
+          {!graphMode && canEditFile && isDirty && (
             <button
               type="button"
               title="Discard unsaved changes"
@@ -1671,10 +1738,10 @@ export function EditorWorkbench({
             </button>
           )}
 
-          {canEditFile && (
+          {!graphMode && canEditFile && (
             <Button
               size="sm"
-              className="h-6 gap-1 px-2 text-xs"
+              className={cn("h-6 gap-1 px-2 text-xs", !isDirty && "hidden sm:inline-flex")}
               disabled={!isDirty || saving}
               onClick={onSave}
             >
@@ -1971,6 +2038,34 @@ export function EditorWorkbench({
           )}
         </div>
       </footer>
+
+      {/* Touch / mobile selection comment bar for raw textarea & code editing */}
+      {textSelAnchor && (narrow || isMobileSelectionLayout()) && (
+        <SelectionCommentBar
+          dockBottom
+          anchorLabel={formatAnchorLabel(textSelAnchor)}
+          quote={textSelAnchor.kind === "text" ? textSelAnchor.quote : undefined}
+          onInteractStart={() => {
+            interactingWithBarRef.current = true;
+            if (barInteractTimerRef.current !== null) {
+              window.clearTimeout(barInteractTimerRef.current);
+            }
+            barInteractTimerRef.current = window.setTimeout(() => {
+              interactingWithBarRef.current = false;
+              barInteractTimerRef.current = null;
+            }, 450);
+          }}
+          onComment={() => {
+            interactingWithBarRef.current = false;
+            onAnchorSelect(textSelAnchor);
+            setTextSelAnchor(null);
+          }}
+          onDismiss={() => {
+            interactingWithBarRef.current = false;
+            setTextSelAnchor(null);
+          }}
+        />
+      )}
 
       {/* Shared Right-Click Context Menus */}
       <ContextMenu

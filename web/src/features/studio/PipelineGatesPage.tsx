@@ -581,12 +581,15 @@ export default function PipelineGatesPage() {
           }}
         />
       )}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">
-            Pipeline, Gates & Human-AI Plan — {d.project.name}
+      <div className="flex flex-wrap items-start justify-between gap-3 sm:gap-4">
+        <div className="min-w-0 space-y-1">
+          <h1 className="text-lg font-semibold tracking-tight sm:text-2xl">
+            <span className="sm:hidden">Pipeline &amp; Gates</span>
+            <span className="hidden sm:inline">
+              Pipeline, Gates &amp; Human-AI Plan — {d.project.name}
+            </span>
           </h1>
-          <p className="max-w-2xl text-sm text-muted-foreground">
+          <p className="max-w-2xl text-xs text-muted-foreground sm:text-sm">
             HMAC-signed human approval gates, Human-vs-AI responsibility split, mid-study pivots, and revertible agent git history.
           </p>
         </div>
@@ -723,8 +726,8 @@ export default function PipelineGatesPage() {
       )}
 
       <Card>
-        <CardContent className="p-4">
-          <div className="overflow-x-auto">
+        <CardContent className="p-3 sm:p-4">
+          <div className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <div className="flex min-w-[740px] items-start justify-between gap-1">
               {LIFECYCLE_STAGES.map((stage, idx) => {
                 const done = idx < activeStageIdx;

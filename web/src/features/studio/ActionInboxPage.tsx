@@ -1251,8 +1251,8 @@ export default function ActionInboxPage() {
               </CardHeader>
               <CardContent className="divide-y divide-border text-xs">
                 {openHumanTasks.map((tk) => (
-                  <div key={tk.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-                    <div className="min-w-0 flex-1 space-y-0.5">
+                  <div key={tk.id} className="flex flex-col gap-2.5 py-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <Tag className="capitalize">
                           {tk.owner}
@@ -1260,11 +1260,11 @@ export default function ActionInboxPage() {
                         {tk.status === "blocked" && (
                           <Status tone="danger">Blocked</Status>
                         )}
-                        <span className="font-medium text-foreground">
+                        <span className="font-medium break-words text-foreground">
                           <AutoLinkProjectFiles slug={tk.project_slug} text={tk.title} />
                         </span>
                       </div>
-                      <div className="text-xs text-muted-foreground">
+                      <div className="break-words text-xs leading-relaxed text-muted-foreground">
                         <Link
                           to={`/projects/${encodeURIComponent(tk.project_slug)}/pipeline`}
                           className="hover:text-primary hover:underline"
@@ -1280,13 +1280,13 @@ export default function ActionInboxPage() {
                         )}
                       </div>
                     </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
+                    <div className="flex shrink-0 items-center gap-2">
                       <select
                         aria-label={`Status for ${tk.title}`}
                         value={tk.status}
                         disabled={taskStatusM.isPending && taskStatusM.variables?.id === tk.id}
                         onChange={(e) => taskStatusM.mutate({ id: tk.id, status: e.target.value })}
-                        className="h-7 rounded-md border border-input bg-background px-2 text-xs disabled:opacity-60"
+                        className="h-8 flex-1 rounded-md border border-input bg-background px-2 text-xs sm:h-7 sm:flex-initial disabled:opacity-60"
                       >
                         <option value="pending">Pending</option>
                         <option value="in_progress">In Progress</option>
@@ -1297,7 +1297,7 @@ export default function ActionInboxPage() {
                         type="button"
                         variant="outline"
                         size="sm"
-                        className="h-7 gap-1 px-2.5 text-xs"
+                        className="h-8 gap-1 px-3 text-xs sm:h-7 sm:px-2.5"
                         aria-label={`Mark "${tk.title}" done`}
                         disabled={taskStatusM.isPending && taskStatusM.variables?.id === tk.id}
                         onClick={() => taskStatusM.mutate({ id: tk.id, status: "done" })}
@@ -1355,13 +1355,13 @@ export default function ActionInboxPage() {
                       {data.open_paywall_items.slice(0, 10).map((pw) => (
                         <div
                           key={pw.id}
-                          className="flex items-center justify-between gap-2 rounded border border-border p-2 hover:bg-muted/30"
+                          className="flex flex-col gap-2 rounded border border-border p-2.5 hover:bg-muted/30 sm:flex-row sm:items-center sm:justify-between sm:p-2"
                         >
                           <Link
                             to={`/projects/${encodeURIComponent(pw.project_slug)}/literature`}
                             className="min-w-0 flex-1"
                           >
-                            <div className="truncate font-medium text-foreground hover:text-primary hover:underline">
+                            <div className="break-words font-medium text-foreground hover:text-primary hover:underline sm:truncate">
                               {pw.title}
                             </div>
                             <div className="text-xs text-muted-foreground">{pw.project_name}</div>
@@ -1370,7 +1370,7 @@ export default function ActionInboxPage() {
                             type="button"
                             variant="outline"
                             size="sm"
-                            className="h-7 shrink-0 gap-1 px-2.5 text-xs"
+                            className="h-8 shrink-0 gap-1 self-start px-2.5 text-xs sm:h-7 sm:self-auto"
                             aria-label={`Mark paywall item "${pw.title}" done`}
                             disabled={
                               resolvePaywallM.isPending &&

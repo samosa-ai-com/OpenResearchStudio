@@ -115,7 +115,7 @@ export function LiveStatusWidget({ enabled }: { enabled: boolean }) {
         data-testid="live-status-pill"
         onClick={() => setOpen((o) => !o)}
         className={cn(
-          "inline-flex h-8 min-w-0 max-w-[340px] items-center gap-2 rounded-md border border-border px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "inline-flex h-8 min-w-0 max-w-[195px] items-center gap-1.5 rounded-md border border-border px-2 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:max-w-[340px] sm:gap-2 sm:px-2.5",
           open && "bg-accent"
         )}
       >
