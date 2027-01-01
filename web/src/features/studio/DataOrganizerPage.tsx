@@ -655,7 +655,7 @@ export default function DataOrganizerPage() {
         )}
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 flex-1 items-center gap-3.5">
+          <div className="flex min-w-[240px] flex-1 items-center gap-3.5">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-primary">
               <Upload className="h-5 w-5" aria-hidden="true" />
             </div>
