@@ -321,18 +321,20 @@ export function StudioPreferencesSection() {
 
             {/* 3. Remote Agent Controls (collapsed by default unless configured) */}
             <div className="overflow-hidden rounded-xl border border-border bg-muted/20">
-              <button
-                type="button"
-                aria-expanded={remoteSectionOpen || allowRemoteJobExec || Boolean(allowedDataRootsText.trim())}
-                onClick={() => setRemoteSectionOpen((v) => !v)}
-                className="flex w-full flex-wrap items-center justify-between gap-2 px-3.5 py-3 text-left hover:bg-muted/30"
-              >
+              <div className="flex w-full flex-wrap items-center justify-between gap-2 px-3.5 py-3">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-sm font-semibold text-foreground">
-                    {remoteSectionOpen || allowRemoteJobExec || Boolean(allowedDataRootsText.trim()) ? "▾" : "▸"}{" "}
-                    Remote Agent Controls
-                  </span>
-                  <span className="text-xs text-muted-foreground">(Tailscale / LAN)</span>
+                  <button
+                    type="button"
+                    aria-expanded={remoteSectionOpen || allowRemoteJobExec || Boolean(allowedDataRootsText.trim())}
+                    onClick={() => setRemoteSectionOpen((v) => !v)}
+                    className="inline-flex items-center gap-1.5 text-left text-sm font-semibold text-foreground hover:text-primary"
+                  >
+                    <span>
+                      {remoteSectionOpen || allowRemoteJobExec || Boolean(allowedDataRootsText.trim()) ? "▾" : "▸"}{" "}
+                      Remote Agent Controls
+                    </span>
+                    <span className="text-xs font-normal text-muted-foreground">(Tailscale / LAN)</span>
+                  </button>
                   <InfoTooltip
                     title="Remote Execution & Host Path Safeguards"
                     content="Local agents always run sandboxed project jobs inside the project workspace. Remote machine tokens require explicit opt-in before executing scripts or reading host dataset directories."
@@ -342,7 +344,7 @@ export function StudioPreferencesSection() {
                 <span className="text-xs text-muted-foreground">
                   {allowRemoteJobExec ? "Remote jobs enabled" : "Local-only defaults"}
                 </span>
-              </button>
+              </div>
               {(remoteSectionOpen || allowRemoteJobExec || Boolean(allowedDataRootsText.trim())) && (
                 <div className="space-y-3 border-t border-border p-3.5">
 
