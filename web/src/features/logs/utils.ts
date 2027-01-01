@@ -1,4 +1,4 @@
-import { ApiClientError, type ApiSchemas } from "@/lib/api";
+import { downloadBlobFromApi, type ApiSchemas } from "@/lib/api";
 import type {
   ClientConnectedEvent,
   PolicyChangedEvent,
@@ -154,32 +154,5 @@ export async function downloadFileFromApi(
   url: string,
   fallbackFilename: string
 ): Promise<void> {
-  const response = await fetch(url, {
-    method: "GET",
-    credentials: "include",
-  });
-  if (!response.ok) {
-    const text = await response.text().catch(() => "");
-    throw new ApiClientError(
-      response.status,
-      `HTTP_${response.status}`,
-      text || `Download failed with status ${response.status}`
-    );
-  }
-  const blob = await response.blob();
-  const disposition = response.headers.get("content-disposition") ?? "";
-  const match = /filename="?([^";]+)"?/i.exec(disposition);
-  const filename = match?.[1] ?? fallbackFilename;
-
-  const objectUrl = URL.createObjectURL(blob);
-  try {
-    const anchor = document.createElement("a");
-    anchor.href = objectUrl;
-    anchor.download = filename;
-    document.body.appendChild(anchor);
-    anchor.click();
-    document.body.removeChild(anchor);
-  } finally {
-    URL.revokeObjectURL(objectUrl);
-  }
+  return downloadBlobFromApi(url, fallbackFilename);
 }

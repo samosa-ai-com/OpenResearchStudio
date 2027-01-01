@@ -88,15 +88,10 @@ export function BackupSection() {
     try {
       const fd = new FormData();
       fd.append("file", file);
-      const res = await fetch("/api/v1/backup/restore-sqlite", {
-        method: "POST",
-        body: fd,
-        credentials: "include",
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data?.error?.message || data?.detail || `HTTP ${res.status}`);
-      }
+      const data = await api.post<{ rollback_backup?: string }>(
+        "/api/v1/backup/restore-sqlite",
+        fd
+      );
       pushToast(
         data?.rollback_backup
           ? `SQLite backup restored (rollback saved to ${data.rollback_backup}). Restart server to reload connections.`
@@ -115,9 +110,14 @@ export function BackupSection() {
     if (!file) return;
     setImportFilename(file.name);
     setImportFormat(file.name.toLowerCase().endsWith(".json") ? "json" : "yaml");
-    const text = await file.text();
-    setImportContent(text);
-    setImportError(null);
+    try {
+      const text = await file.text();
+      setImportContent(text);
+      setImportError(null);
+    } catch {
+      setImportContent("");
+      setImportError("Could not read the selected file. Please check file permissions and try again.");
+    }
   };
 
   const handleImportSubmit = async (e: React.FormEvent) => {

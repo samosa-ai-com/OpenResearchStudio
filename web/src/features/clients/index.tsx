@@ -18,6 +18,8 @@ import {
   Sparkles,
 } from "lucide-react";
 import { api } from "@/lib/api";
+import { formatErrorMessage } from "@/lib/errorFormatting";
+import { studioApi } from "@/features/studio/studioApi";
 import { moveAndSelect } from "@/lib/moveFocus";
 import { cn } from "@/lib/utils";
 import { Status, Tag } from "@/components/ui/status";
@@ -571,18 +573,20 @@ export default function ClientsPage() {
                         });
                         if (!ok) return;
                       }
-                      void fetch(`/api/v1/studio/machines/${selectedMachine.id}/clearance`, {
-                        method: "PATCH",
-                        headers: { "Content-Type": "application/json" },
-                        credentials: "include",
-                        body: JSON.stringify({ clearance_tier: next }),
-                      })
-                        .then(async (r) => {
-                          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+                      void studioApi
+                        .patch(`/machines/${selectedMachine.id}/clearance`, {
+                          clearance_tier: next,
+                        })
+                        .then(() => {
                           pushToast(`PHI clearance set to ${next}`);
                           void queryClient.invalidateQueries({ queryKey: ["machines"] });
                         })
-                        .catch((err) => pushToast(err instanceof Error ? err.message : "Failed to update clearance", "destructive"));
+                        .catch((err) =>
+                          pushToast(
+                            formatErrorMessage(err, "Failed to update clearance"),
+                            "destructive"
+                          )
+                        );
                     }}
                     className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
                   >

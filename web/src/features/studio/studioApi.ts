@@ -1,4 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { ApiClientError, parseApiErrorResponse } from "@/lib/api";
+import { friendlyHttpMessage, isAbortError, looksLikeHtml } from "@/lib/errorFormatting";
 
 export interface DomainPackInfo {
   id: string;
@@ -112,28 +114,49 @@ export interface CommentItem {
 }
 
 async function req<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
-    credentials: "include",
-    ...init,
-    headers: {
-      ...(init?.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
-      ...(init?.headers ?? {}),
-    },
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      credentials: "include",
+      ...init,
+      headers: {
+        ...(init?.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
+        ...(init?.headers ?? {}),
+      },
+    });
+  } catch (err) {
+    if (isAbortError(err)) throw err;
+    throw new ApiClientError(0, "NETWORK_ERROR", friendlyHttpMessage(0));
+  }
+
+  if (res.status === 204) {
+    return undefined as T;
+  }
+
   const text = await res.text();
-  let data: any = {};
+  let data: unknown = {};
+  let parsedOk = true;
   if (text) {
     try {
       data = JSON.parse(text);
     } catch {
-      data = { detail: res.ok ? "Invalid JSON response from server" : text.slice(0, 240) };
+      parsedOk = false;
+      data = null;
     }
   }
   if (!res.ok) {
     if (res.status === 401 && typeof window !== "undefined") {
       window.dispatchEvent(new Event("ors:unauthenticated"));
     }
-    throw new Error(data?.error?.message || data?.detail || `HTTP ${res.status}`);
+    const fallback = !parsedOk && text && !looksLikeHtml(text) ? text : res.statusText;
+    throw parseApiErrorResponse(res.status, parsedOk ? data : null, fallback);
+  }
+  if (text && !parsedOk) {
+    throw new ApiClientError(
+      res.status,
+      "INVALID_RESPONSE",
+      "Received an unexpected response from the server."
+    );
   }
   return data as T;
 }
